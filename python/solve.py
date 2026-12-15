@@ -12,7 +12,7 @@ import random
 import sys
 from rlc import Program, compile, State
 from shutil import which
-from ml.ppg.envs import exit_on_invalid_env
+from ml.env import exit_on_invalid_env
 from command_line import load_program_from_args, make_rlc_argparse
 
 
@@ -52,12 +52,8 @@ def main():
 
     args = parser.parse_args()
     with load_program_from_args(args) as program:
-        if not program.module.print_enumeration_errors(
-            program.module.AnyGameAction()
-        ):
-            exit(-1)
         exit_on_invalid_env(program, forced_one_player=True, needs_score=False)
-        state = program.start()
+        state = program.start(grouped=True)
 
         out = open(args.output, "w+") if args.output != "" else sys.stdout
         current = 0

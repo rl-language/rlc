@@ -14,7 +14,7 @@ In this document, you will learn:
 
 Specifically, we will cover:
 - Handling tensor serialization, including custom serialization methods.
-- Accessing the full list of actions and the subset of valid actions.
+- Accessing the current action table and the subset of valid actions.
 - Retrieving returns and rewards.
 - Checking for the end of a game.
 - Managing secret information and handling randomness.
@@ -177,7 +177,11 @@ In this example, the serialized state is a one-hot representation:
  [[0.]]
  [[0.]]]
 ```
-## All Actions
+## Action tables
+
+The policy has one output per slot in the largest action table. Each resumption point has its own table, selected by the current game state's `resume_index`. In rock-paper-scissors, both players use slots 0 through 2, so the policy needs three outputs. Slot 1 selects rock for whichever player is moving.
+
+Call `env.actions()` before stepping to look up the move for a slot. The next step can give the same slot a different meaning. Use `env.get_action_count()` for the fixed policy width.
 
 ```python
 with compile(["./rockpaperscissor.rl"]) as program:
@@ -191,7 +195,7 @@ Running this program will print:
 
 ```
 Here are the game actions:
-['player1_move {g1: paper} ', 'player1_move {g1: rock} ', 'player1_move {g1: scissor} ', 'player2_move {g2: paper} ', 'player2_move {g2: rock} ', 'player2_move {g2: scissor} ']
+['player1_move {g1: paper} ', 'player1_move {g1: rock} ', 'player1_move {g1: scissor} ']
 ```
 
 ## Valid Actions
@@ -206,10 +210,10 @@ with compile(["./rockpaperscissor.rl"]) as program:
 
 ```
 Here is a NumPy array indicating which actions are currently valid:
-[1 1 1 0 0 0]
+[1 1 1]
 ```
 
-As expected, only the three actions available to player 0 are valid at the start of the game.
+The mask has the fixed policy width. It contains zeros for moves whose preconditions fail and for unused slots when the current table is shorter.
 
 ## Applying actions
 
@@ -236,7 +240,7 @@ with compile(["./rockpaperscissor.rl"]) as program:
     exit_on_invalid_env(program)
     env = SingleRLCEnvironment(program, solve_randomness=True)
     env.step(1)
-    env.step(5)
+    env.step(2)
     env.print()
     print(env.current_score)
 ```
@@ -270,7 +274,7 @@ with compile(["./file.rl"]) as program:
     exit_on_invalid_env(program)
     env = SingleRLCEnvironment(program, solve_randomness=True)
     env.step(1)
-    env.step(5)
+    env.step(2)
     print(env.is_done_underlying())
 ```
 
@@ -334,7 +338,7 @@ env = SingleRLCEnvironment(program, solve_randomness=True)
 print(env.current_score)
 env.step(1)
 print(env.current_score)
-env.step(3)
+env.step(0)
 print(env.current_score)
 print(env.is_done_underlying())
 print(env.is_done_for_everyone())

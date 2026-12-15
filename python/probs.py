@@ -28,7 +28,7 @@ def print_probs(program, model, env):
         current = current + 1
 
     print("------------------------------")
-    return indicies
+    return indicies[:current]
 
 
 def select_action(program, model, env):
@@ -66,12 +66,18 @@ def main():
                     env.pretty_print(0)
                 else:
                     env.print(0)
+                if env.games[0].is_done_underling():
+                    # Only final rewards remain. There is no active action table.
+                    env.step_one(0, [0])
+                    if env.first_for_all_players(0):
+                        break
+                    continue
                 actions = print_probs(program, model, env)
 
                 action = None
                 if args.pretty_print:
                     user_input = input()
-                    if user_input.isnumeric():
+                    if user_input.isnumeric() and int(user_input) < len(actions):
                         action = actions[int(user_input) : int(user_input) + 1]
                     else:
                         action = select_action(program, model, env)

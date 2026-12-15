@@ -14,16 +14,16 @@ def make_action(model, env, rnn_state):
     game = env.games[0]
     if game.get_current_player() == -1:
         action_index = game.random_valid_action_index()
-        game.step(action_index)
         action = game.actions()[action_index]
+        game.step_action(action)
         return action, rnn_state
 
     lastrew, ob, first = tree_util.tree_map(tu.np2th, env.observe())
     action_mask = tu.np2th(env.action_mask())
     act, state_out, _ = model.act(ob, first, rnn_state, action_mask)
     action_index = act[0, 0]
-    game.step(action_index)
     action = game.actions()[action_index]
+    game.step_action(action)
 
     return action, state_out
 

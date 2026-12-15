@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+from functools import cached_property
 from types import ModuleType
 from shutil import which
 from importlib import import_module, machinery, util
@@ -42,22 +43,56 @@ def import_file(name, file_path):
     return mod
 
 
+class _ActionTable:
+    def __init__(self, vector):
+        self.vector = vector
+        self.actions = [vector.get(i).contents for i in range(vector.size())]
+
+
 class State:
-    def __init__(self, program):
+    def __init__(self, program, grouped=False):
         self.program = program
-        action = self.module.AnyGameAction()
-        self._actions = self.program.module.enumerate(action)
-        self.actions = []
-        for i in range(self._actions.size()):
-            self.actions.append(self._actions.get(i).contents)
+        # Older precompiled Python wrappers only expose the flat enumeration.
+        self._grouped = grouped and hasattr(self.module, "policy_action_tables")
+        self.state = self.module.play()
 
-        self.num_actions = len(self.actions)
+    @cached_property
+    def _tables(self):
+        # Trace replay applies parsed actions directly and needs no enumeration.
+        if self._grouped:
+            return self.program.policy_tables
+        actions = self.module.enumerate(self.module.AnyGameAction())
+        return {0: _ActionTable(actions)}
 
-        self.state = self.program.module.play()
+    @cached_property
+    def _largest_table(self):
+        return max(self._tables.values(), key=lambda table: len(table.actions))
+
+    @property
+    def num_actions(self):
+        return len(self._largest_table.actions)
+
+    @cached_property
+    def valid_action_vector(self):
+        return self.module.make_valid_actions_vector(self._largest_table.vector, self.state)
+
+    def update_valid_actions(self):
+        # Only the active prefix is written. Fixed-width consumers clear padding.
+        self.module.rl_get_valid_actions__VectorTint8_tT_VectorTAnyGameActionT_Game(
+            self.valid_action_vector, self.raw_actions, self.state
+        )
+
+    @property
+    def _active_table(self):
+        return self._tables[self.state.resume_index if self._grouped else 0]
 
     @property
     def raw_actions(self):
-        return self._actions
+        return self._active_table.vector
+
+    @property
+    def actions(self):
+        return self._active_table.actions
 
     @property
     def module(self):
@@ -65,19 +100,19 @@ class State:
 
     @property
     def legal_actions_indicies(self):
-        x = []
-        for i, action in enumerate(self.actions):
-            if self.program.module.can_apply(action, self.state):
-                x.append(i)
-        return x
+        actions = self.actions
+        if not self._grouped:
+            return [i for i, action in enumerate(actions) if self.can_apply(action)]
+        if not actions:
+            return []
+        self.update_valid_actions()
+        mask = self.valid_action_vector.get(0)[:len(actions)]
+        return [i for i, valid in enumerate(mask) if valid]
 
     @property
     def legal_actions(self):
-        x = []
-        for action in self.actions:
-            if self.program.module.can_apply(action, self.state):
-                x.append(action)
-        return x
+        actions = self.actions
+        return [actions[i] for i in self.legal_actions_indicies]
 
     def reset(self, seed=None, options=None, path_to_binary_state=None):
         if path_to_binary_state == None:
@@ -139,8 +174,22 @@ class Program:
             self.module_path = None
         self.tmp_dir = tmp_dir
 
-    def start(self) -> State:
-        return State(self)
+    @cached_property
+    def policy_tables(self):
+        # Keep the owning vector alive for all environments sharing these views.
+        self._policy_vectors = self.module.policy_action_tables(
+            self.module.ResumptionGameAction(), self.module.AnyGameAction()
+        )
+        # Live resumption points are one-based. Completed frames have no moves.
+        tables = {
+            i + 1: _ActionTable(self._policy_vectors.get(i).contents)
+            for i in range(self._policy_vectors.size())
+        }
+        tables[-1] = _ActionTable(self.module.VectorTAnyGameActionT())
+        return tables
+
+    def start(self, grouped=False) -> State:
+        return State(self, grouped=grouped)
 
     def parse_action(self, action: str):
         any_action = self.module.actionToAnyFunctionType["play"]()

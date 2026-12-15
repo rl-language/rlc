@@ -105,13 +105,14 @@ def get_action_from_string(string: str, state):
 
 
 def solve_randomness(program: Program, state: State, trace_output):
-    current_player = program.module.get_current_player(state.state)
-    while len(state.legal_actions) == 1 or current_player == -1 and not state.is_done():
-        action = choice(state.legal_actions)
+    while not state.is_done():
+        actions = state.legal_actions
+        if len(actions) != 1 and program.module.get_current_player(state.state) != -1:
+            break
+        action = choice(actions)
         trace_output.write(str(action) + "\n")
         trace_output.flush()
         state.step(action)
-        current_player = program.module.get_current_player(state.state)
         yield (action, "")
 
 
@@ -128,7 +129,7 @@ def make_llm(args, program):
 def run_game(llm, program: Program, rules: str, output=stdout, trace_output=stdout):
     prompt_message = "The following is the current state, follwed by the actions you can take. Terminate your message with the number of the action you want to take, with the following sintax ACTION: INDEX. Explain your decisions."
     num_players = program.module.get_num_players()
-    state = program.start()
+    state = program.start(grouped=True)
     for x in solve_randomness(program, state, trace_output):
         yield x
     output.write(rules)

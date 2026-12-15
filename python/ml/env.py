@@ -90,26 +90,20 @@ class SingleRLCEnvironment:
         self.has_score_function = has_score_function(self.module)
         self.has_get_current_player_f = has_get_current_player(self.module)
         self.num_players = get_num_players(self.module)
-        self.state = self.program.start()
-        self.valid_action_vector = self.module.make_valid_actions_vector(
-            self.state.raw_actions, self.state.state
-        )
+        self.state = self.program.start(grouped=True)
+        self.num_actions = self.state.num_actions
         self.score_fn = (
             (lambda g, p: self.state.state.score)
             if not self.has_score_function
             else self.module.rl_score__Game_int64_t_r_double
         )
-        self.num_actions = len(self.state.actions)
         self.serialized = self.module.VectorTdoubleT()
         self.serialized.resize(self.get_state_size())
         self.serialized_player_id = self.serialized.get(self.get_state_size() - 1)
         self.to_observation_tensor = (
             self.module.rl_to_observation_tensor__Game_int64_t_VectorTdoubleT
         )
-        self.get_valid_actions = (
-            self.module.rl_get_valid_actions__VectorTint8_tT_VectorTAnyGameActionT_Game
-        )
-        self.ptr_to_valid_actions = self.valid_action_vector.get(0)
+        self.ptr_to_valid_actions = self.state.valid_action_vector.get(0)
         self.last_valid_action_mask = np.ctypeslib.as_array(
             self.ptr_to_valid_actions, shape=(self.num_actions,)
         )
@@ -186,9 +180,11 @@ class SingleRLCEnvironment:
         return to_return
 
     def get_action_mask(self):
-        self.get_valid_actions(
-            self.valid_action_vector, self.state.raw_actions, self.state.state
-        )
+        # The native routine writes only the active prefix.
+        self.last_valid_action_mask.fill(0)
+        if self.is_done_underling():
+            return self.last_valid_action_mask
+        self.state.update_valid_actions()
         return self.last_valid_action_mask
 
     def total_score(self, player_id):
@@ -230,6 +226,9 @@ class SingleRLCEnvironment:
         return self.first_move[player_id]
 
     def step(self, action):
+        # Final rewards for other players require no further game action.
+        if self.is_terminating_episode:
+            return self.step_action(None)
         return self.step_action(self.actions()[action])
 
     def step_action(self, action):
