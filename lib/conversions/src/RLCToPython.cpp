@@ -20,6 +20,7 @@ limitations under the License.
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/MemberFunctionsTable.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/Types.hpp"
 #include "rlc/dialect/Visits.hpp"
@@ -162,7 +163,8 @@ namespace mlir::rlc
 			mlir::FunctionType type,
 			StreamWriter& w,
 			mlir::Type resultType,
-			bool isMemberFunction)
+			bool isMemberFunction,
+			bool trivialCopy)
 	{
 		w.write("def ", mangledName);
 		printFunctionDecl(
@@ -176,8 +178,14 @@ namespace mlir::rlc
 			w.writenl(")()");
 		}
 
-		w.write("lib.", mangledName);
-		printCallArgs(type.getInputs(), argsInfo, w, resultType);
+		if (trivialCopy)
+			w.writenl("ctypes.memmove(ctypes.byref(self), ctypes.byref(other), "
+								"ctypes.sizeof(self))");
+		else
+		{
+			w.write("lib.", mangledName);
+			printCallArgs(type.getInputs(), argsInfo, w, resultType);
+		}
 
 		// for functions that return something emit
 		// return __result
@@ -226,7 +234,8 @@ namespace mlir::rlc
 			mlir::FunctionType type,
 			StreamWriter& w,
 			bool isMemberFunction,
-			bool declareOveralods = true)
+			bool declareOveralods = true,
+			bool trivialCopy = false)
 	{
 		mlir::Type resultType = type.getNumResults() == 0
 																? mlir::rlc::VoidType::get(type.getContext())
@@ -244,7 +253,8 @@ namespace mlir::rlc
 				type,
 				w,
 				resultType,
-				isMemberFunction);
+				isMemberFunction,
+				trivialCopy);
 
 		// register the overload
 		w.writenl("wrappers[\"", unmangledName, "\"].append(", mangledName, ")");
@@ -354,7 +364,7 @@ namespace mlir::rlc
 					.endLine();
 		}
 
-		if (not table.isTriviallyCopiable(type))
+		if (table.hasCopyAssignment(type))
 		{
 			w.writenl("def clone(self):");
 			auto _2 = w.indent();
@@ -366,10 +376,7 @@ namespace mlir::rlc
 			w.write("new_one = ");
 			w.writeType(type);
 			w.writenl("()");
-			w.writenl(
-					"lib.",
-					mangled_assign_name,
-					"(ctypes.byref(new_one), ctypes.byref(self))");
+			w.writenl(mangled_assign_name, "(new_one, self)");
 			w.writenl("return new_one").endLine();
 		}
 	}
@@ -484,7 +491,7 @@ namespace mlir::rlc
 			mlir::Type type, mlir::rlc::StreamWriter& w, MemberFunctionsTable& table)
 	{
 		llvm::StringMap<llvm::SmallVector<mlir::FunctionType>> sortedOverloads;
-		for (auto memberFunction : table.getMemberFunctionsOf(type))
+		for (auto memberFunction : table.getMemberFunctionsOf(type, /*includeCopy=*/true))
 		{
 			declareOverload(
 					memberFunction.getUnmangledName(),
@@ -691,7 +698,8 @@ namespace mlir::rlc
 					op.getFunctionType(),
 					w,
 					op.getIsMemberFunction(),
-					not op.getIsMemberFunction());
+					not op.getIsMemberFunction(),
+					isTrivialCopy(op));
 			if (not op.getPrecondition().empty())
 				declarePythonFunction(
 						"can_" + op.getUnmangledName().str(),

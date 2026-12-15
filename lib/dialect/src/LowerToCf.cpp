@@ -18,6 +18,7 @@ limitations under the License.
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 static void mergeYieldsIntoSplittedBlock(
@@ -573,9 +574,34 @@ static mlir::LogicalResult squashCF(
 	return mlir::LogicalResult::success();
 }
 
+// Keep the overload available throughout template and action lowering. Once
+// all direct calls are known, copy in place and discard the unused function.
+// An address-taken overload still needs its callable implementation.
+static void lowerTrivialCopies(mlir::ModuleOp module, mlir::IRRewriter& rewriter)
+{
+	using namespace mlir::rlc;
+	for (auto fun : llvm::make_early_inc_range(module.getOps<FunctionOp>()))
+	{
+		if (!isTrivialCopy(fun))
+			continue;
+		for (auto* user : llvm::make_early_inc_range(fun.getResult().getUsers()))
+		{
+			auto call = mlir::dyn_cast<CallOp>(user);
+			if (!call || call.getCallee() != fun.getResult())
+				continue;
+			rewriter.setInsertionPoint(call);
+			rewriter.replaceOpWithNewOp<MemMove>(
+					call, call.getArgs()[0], call.getArgs()[1]);
+		}
+		if (fun.getResult().use_empty())
+			rewriter.eraseOp(fun);
+	}
+}
+
 static mlir::LogicalResult flattenModule(mlir::ModuleOp op)
 {
 	mlir::IRRewriter rewriter(op.getContext());
+	lowerTrivialCopies(op, rewriter);
 
 	llvm::SmallVector<mlir::rlc::FunctionOp, 2> ops(
 			op.getOps<mlir::rlc::FunctionOp>());

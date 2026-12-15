@@ -23,6 +23,7 @@ limitations under the License.
 #include "rlc/conversions/RLCToC.hpp"
 #include "rlc/dialect/MemberFunctionsTable.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/SymbolTable.h"
 #include "rlc/dialect/Types.hpp"
@@ -112,6 +113,7 @@ namespace mlir::rlc
 		// writer.writenl("#ifdef __cplusplus");
 		// writer.writenl("extern \"C\" {");
 		// writer.writenl("endif");
+		writer.writenl("#include <string.h>");
 		writer.writenl("#ifndef RLC_HEADER");
 		writer.writenl("#ifdef RLC_C_HEADER");
 		writer.writenl("#undef RLC_C_HEADER");
@@ -292,6 +294,14 @@ namespace mlir::rlc
 				return;
 			if (op.getUnmangledName() == "main")
 				return;
+			if (isTrivialCopy(op))
+			{
+				w.writenl("#ifdef RLC_GET_FUNCTION_DECLS");
+				w.write(::rlc::trivialCopyDefinition(
+						op.getMangledName(), op.getArgumentTypes().front()));
+				w.writenl("#endif");
+				return;
+			}
 			std::string cShortName =
 					((not op.getFunctionType().getInputs().empty() and
 						mlir::isa<mlir::rlc::ClassType>(

@@ -27,6 +27,11 @@ class Tester {
         if (pair.inner.x.get_long != null) {
             return -10;
         }
+        Outer copy = new Outer();
+        copy.inner.x.assign(pair.inner.x);
+        pair.inner.x.assign(7L);
+        if (copy.inner.x.get_double != 2.2) return 1;
+        pair.inner.x.assign(copy.inner.x);
         return (int)(pair.inner.x.get_double - 2.2);
     }
 }

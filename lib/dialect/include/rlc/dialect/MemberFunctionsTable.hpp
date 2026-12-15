@@ -90,14 +90,18 @@ namespace mlir::rlc
 					method.getType().getInput(1) == t);
 		}
 
-		bool isTriviallyCopiable(mlir::Type t)
+		bool hasCopyAssignment(mlir::Type t)
 		{
-			return assignFunction.count(t.getAsOpaquePointer()) == 0;
+			return assignFunction.count(t.getAsOpaquePointer()) != 0;
 		}
 
-		llvm::DenseSet<mlir::rlc::FunctionOp> getMemberFunctionsOf(mlir::Type type)
+		llvm::DenseSet<mlir::rlc::FunctionOp> getMemberFunctionsOf(
+				mlir::Type type, bool includeCopy = false)
 		{
-			return typeToMethods[type.getAsOpaquePointer()];
+			auto methods = typeToMethods[type.getAsOpaquePointer()];
+			if (includeCopy && hasCopyAssignment(type))
+				methods.insert(assignFunction.at(type.getAsOpaquePointer()));
+			return methods;
 		}
 
 		private:

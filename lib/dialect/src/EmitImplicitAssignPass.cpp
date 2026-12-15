@@ -17,6 +17,7 @@ limitations under the License.
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 namespace mlir::rlc
@@ -80,6 +81,7 @@ namespace mlir::rlc
 						fType.getContext(), { "self", "other" }),
 				true);
 
+		markSynthetic(fun);
 		table.add(mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(), fun);
 		return fun;
 	}
@@ -368,21 +370,63 @@ namespace mlir::rlc
 		}
 	}
 
-	static bool isTriviallyCopiable(mlir::Type t)
+	// Classify concrete types after declaring all overloads. A user-defined
+	// copy (including a template specialization) takes precedence. Switching
+	// alternatives must also preserve custom initialization and destruction.
+	class TrivialCopyAnalysis
 	{
-		bool leafesAreAllPrimitiveTypes = true;
-		t.walk([&](mlir::Type inner) {
-			if (mlir::isa<mlir::rlc::ClassType>(inner))
-				leafesAreAllPrimitiveTypes = false;
-		});
-		if (mlir::isa<mlir::rlc::ClassType>(t))
-			leafesAreAllPrimitiveTypes = false;
+		OverloadResolver resolver;
+		llvm::DenseSet<mlir::Type> implicitCopies;
+		llvm::DenseMap<mlir::Type, bool> cache;
 
-		return leafesAreAllPrimitiveTypes;
-	}
+		bool compute(mlir::Type type)
+		{
+			if (isBuiltinType(type))
+				return true;
+			if (auto array = mlir::dyn_cast<ArrayType>(type))
+				return isTrivial(array.getUnderlying());
+			if (!implicitCopies.contains(type))
+				return false;
+
+			auto loc = mlir::UnknownLoc::get(type.getContext());
+			for (auto name : { "init", "drop" })
+				for (auto method : resolver.findOverloads(loc, true, name, { type }))
+					if (!isSynthetic(method.getDefiningOp()))
+						return false;
+
+			if (auto cls = mlir::dyn_cast<ClassType>(type))
+				return llvm::all_of(cls.getMembers(), [&](ClassFieldAttr field) {
+					return isTrivial(field.getType());
+				});
+			if (auto alt = mlir::dyn_cast<AlternativeType>(type))
+				return llvm::all_of(alt.getUnderlying(), [&](mlir::Type field) {
+					return isTrivial(field);
+				});
+			return false;
+		}
+
+	public:
+		explicit TrivialCopyAnalysis(ModuleBuilder& builder)
+				: resolver(builder.getSymbolTable())
+		{
+			for (auto value : builder.getSymbolTable().get("assign"))
+				if (auto fun = value.getDefiningOp<FunctionOp>(); fun && isSynthetic(fun))
+					implicitCopies.insert(fun.getArgumentTypes().front());
+		}
+
+		bool isTrivial(mlir::Type type)
+		{
+			auto found = cache.find(type);
+			if (found != cache.end())
+				return found->second;
+			return cache[type] = compute(type);
+		}
+	};
 
 	static void emitImplicitAssign(
-			mlir::rlc::ModuleBuilder& builder, mlir::rlc::FunctionOp fun)
+			mlir::rlc::ModuleBuilder& builder,
+			mlir::rlc::FunctionOp fun,
+			TrivialCopyAnalysis& copies)
 	{
 		auto& rewriter = builder.getRewriter();
 		if (not fun.getBody().empty())
@@ -405,8 +449,10 @@ namespace mlir::rlc
 		{
 			emitImplicitAssignAlternatveField(builder, fun);
 		}
-		else if (isTriviallyCopiable(lhs))
+		else if (copies.isTrivial(lhs))
 		{
+			if (mlir::isa<ClassType, AlternativeType>(lhs))
+				fun->setAttr(trivialCopyAttr, rewriter.getUnitAttr());
 			emitMemMove(builder.getRewriter(), fun);
 		}
 		else if (auto arraytype = mlir::dyn_cast<mlir::rlc::ArrayType>(lhs))
@@ -436,9 +482,10 @@ namespace mlir::rlc
 	{
 		mlir::IRRewriter& rewriter = builder.getRewriter();
 
+		TrivialCopyAnalysis copies(builder);
 		for (auto decl : builder.getSymbolTable().get(
 						 mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>()))
-			emitImplicitAssign(builder, decl.getDefiningOp<mlir::rlc::FunctionOp>());
+			emitImplicitAssign(builder, decl.getDefiningOp<FunctionOp>(), copies);
 	}
 
 	mlir::LogicalResult emitImplicitAssign(

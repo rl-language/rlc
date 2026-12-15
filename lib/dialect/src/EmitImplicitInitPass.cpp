@@ -91,6 +91,7 @@ namespace mlir::rlc
 				mlir::rlc::FunctionInfoAttr::get(op.getContext(), { "self" }),
 				true);
 
+		markSynthetic(fun);
 		table.add(mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>(), fun);
 		return fun;
 	}

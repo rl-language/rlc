@@ -19,6 +19,7 @@ limitations under the License.
 #include "rlc/conversions/RLCToC.hpp"
 #include "rlc/dialect/MemberFunctionsTable.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/Types.hpp"
 #include "rlc/dialect/Visits.hpp"
@@ -454,6 +455,14 @@ namespace mlir::rlc
 			auto _ = writer.indent();
 			if (op.isInternal())
 				return;
+			if (isTrivialCopy(op))
+			{
+				auto name = typeToMangled(op.getArgumentTypes().front());
+				writer.writenl(
+						"public static void ", op.getMangledName(), "(ref ", name,
+						".Content self, ref ", name, ".Content other) { self = other; }");
+				return;
+			}
 			declareFunction(
 					op.getMangledName(),
 					op.getFunctionType().getInputs(),
@@ -750,7 +759,7 @@ namespace mlir::rlc
 
 		writer.write("}").endLine();
 
-		if (not table.isTriviallyCopiable(type))
+		if (table.hasCopyAssignment(type))
 		{
 			writer.write("public void assign(", name, " other) {");
 			writer.indentOnce(1);

@@ -33,3 +33,8 @@ pair.inner.y = 2
 puts(pair.to_invoke)
 raise "this is wrong" unless pair.to_invoke == 5
 
+copy = pair.dup
+pair.inner.x = 7
+raise "copy shares storage" unless copy.to_invoke == 5
+copy.assign(pair)
+raise "assignment failed" unless copy.to_invoke == 9

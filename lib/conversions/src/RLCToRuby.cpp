@@ -21,6 +21,7 @@ limitations under the License.
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/MemberFunctionsTable.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/Types.hpp"
 #include "rlc/dialect/Visits.hpp"
@@ -73,6 +74,19 @@ namespace mlir::rlc
 		{
 			if (f.isInternal())
 				continue;
+			if (isTrivialCopy(f))
+			{
+				writer.writenl("def self.", f.getMangledName(), "(dest, src)");
+				{
+					auto _ = writer.indent();
+					writer.write("size = RLC_");
+					writer.writeType(f.getArgumentTypes().front());
+					writer.writenl(".size");
+					writer.writenl("dest.to_ptr[0, size] = src.to_ptr[0, size]");
+				}
+				writer.writenl("end");
+				continue;
+			}
 			printCFunDecl(writer, f.getType(), f.getMangledName());
 			if (not f.getPrecondition().empty())
 			{
@@ -580,7 +594,7 @@ namespace mlir::rlc
 							"drop",
 							true,
 							mlir::FunctionType::get(type.getContext(), { type }, {}));
-					w.writenl("_", mangled_init_function_name, "@content.to_ptr")
+					w.writenl("MyLib::", mangled_init_function_name, " @content.to_ptr")
 							.endLine();
 				}
 				w.writenl("@content.to_ptr.free");
@@ -589,7 +603,7 @@ namespace mlir::rlc
 		}
 		w.writenl("end");
 
-		if (not table.isTriviallyCopiable(type))
+		if (table.hasCopyAssignment(type))
 		{
 			w.writenl("def dup");
 			{
@@ -599,13 +613,11 @@ namespace mlir::rlc
 						"assign",
 						true,
 						mlir::FunctionType::get(type.getContext(), { type, type }, {}));
-				w.write("new_one = ");
-				w.writeType(type);
-				w.writenl(".malloc");
+				w.writenl("new_one = self.class.new");
 				w.writenl(
-						"_ ",
+						"MyLib::",
 						mangled_assign_name,
-						" new_one.content.to_ptr @content.to_ptr");
+						"(new_one.__rlc_data, @content)");
 				w.writenl("return new_one").endLine();
 			}
 			w.writenl("end");
@@ -790,7 +802,7 @@ namespace mlir::rlc
 			mlir::Type type, mlir::rlc::StreamWriter& w, MemberFunctionsTable& table)
 	{
 		llvm::StringMap<llvm::SmallVector<mlir::FunctionType>> sortedOverloads;
-		for (auto memberFunction : table.getMemberFunctionsOf(type))
+		for (auto memberFunction : table.getMemberFunctionsOf(type, /*includeCopy=*/true))
 		{
 			// declareOverload(
 			// memberFunction.getUnmangledName(),

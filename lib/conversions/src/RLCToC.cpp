@@ -18,6 +18,7 @@ limitations under the License.
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Format.h"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TrivialCopy.hpp"
 #include "rlc/dialect/Types.hpp"
 #include "rlc/dialect/Visits.hpp"
 
@@ -587,17 +588,28 @@ static void printTypeDefinition(
 			});
 }
 
+std::string rlc::trivialCopyDefinition(llvm::StringRef name, mlir::Type type)
+{
+	auto t = typeToString(type);
+	return ("static inline void " + name + "(" + t + " *self, " + t +
+					" *other) { if (self != other) memcpy((void *)self, "
+					"(const void *)other, sizeof(*self)); }\n").str();
+}
+
 static void printFunctionSignature(
 		llvm::StringRef originalName,
 		bool isMemberFunction,
 		llvm::StringRef cShortName,
 		mlir::FunctionType type,
 		llvm::ArrayRef<llvm::StringRef> fieldNames,
-		llvm::raw_ostream& OS)
+		llvm::raw_ostream& OS,
+		bool trivialCopy = false)
 {
 	std::string name =
 			mlir::rlc::mangledName(originalName, isMemberFunction, type);
 	OS << "#ifdef RLC_GET_FUNCTION_DECLS\n";
+	if (trivialCopy)
+		OS << "static inline ";
 	OS << "void ";
 	OS << name << "(";
 
@@ -665,10 +677,11 @@ static void printFunctionAndCanFunctionSignature(
 		llvm::StringRef cShortName,
 		mlir::FunctionType type,
 		llvm::ArrayRef<llvm::StringRef> fieldNames,
-		llvm::raw_ostream& OS)
+		llvm::raw_ostream& OS,
+		bool trivialCopy = false)
 {
 	printFunctionSignature(
-			originalName, isMemberFunction, cShortName, type, fieldNames, OS);
+			originalName, isMemberFunction, cShortName, type, fieldNames, OS, trivialCopy);
 	auto canType = mlir::FunctionType::get(
 			type.getContext(),
 			type.getInputs(),
@@ -736,7 +749,8 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 				cShortName,
 				fun.getFunctionType(),
 				fun.getArgNames(),
-				OS);
+				OS,
+				mlir::rlc::isTrivialCopy(fun));
 	}
 
 	for (auto fun : Module.getOps<mlir::rlc::ActionFunction>())
@@ -809,6 +823,14 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 	for (auto type : postOrderTypes(Module))
 		printTypeDefinition(
 				type, OS, typeToMethods[type.getAsOpaquePointer()], builder);
+
+	// The declarations above only see forward declarations. sizeof needs
+	// the complete definitions, before the C++ and Godot methods call us.
+	OS << "#include <string.h>\n";
+	for (auto fun : Module.getOps<mlir::rlc::FunctionOp>())
+		if (!fun.isInternal() && mlir::rlc::isTrivialCopy(fun))
+			OS << trivialCopyDefinition(
+					fun.getMangledName(), fun.getArgumentTypes().front());
 
 	OS << "#ifdef __cplusplus\n";
 	OS << "}\n";

@@ -32,6 +32,11 @@ class Tester {
         pair.inner.x = 2;
         pair.inner.y = 1;
         
+        Outer copy = new Outer();
+        copy.assign(pair);
+        pair.inner.x = 7;
+        if (copy.inner.to_invoke() != 3) return 1;
+        pair.assign(copy);
         return ((int) pair.inner.to_invoke()) - 3;
     }
 }

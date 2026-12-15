@@ -21,8 +21,11 @@ require_relative 'library'
 
 outer = RLC::Outer.new;
 outer.inner.x.assign(2.2);
-if outer.inner.x[1] != nil
-    return -10;
-end
-raise "this is wrong" unless outer.inner.x[1] - 2.2
+raise "wrong active member" unless outer.inner.x[0].nil?
+raise "wrong value" unless outer.inner.x[1] == 2.2
 
+copy = outer.inner.x.dup
+outer.inner.x.assign(7)
+raise "union copy lost its value" unless copy[1] == 2.2
+copy.assign(outer.inner.x)
+raise "union assignment lost its tag" unless copy[0] == 7
