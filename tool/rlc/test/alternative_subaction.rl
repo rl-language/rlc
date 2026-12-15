@@ -33,9 +33,20 @@ act play(GameCard card) -> Game:
   subaction* current_state
 
 fun main() -> Int:
-  let x = play(GameCard::second_card)
-  x.ask_for_something()
-  if x.is_done():
-    return 0
-  return 1
+  let first = play(GameCard::first_card)
+  if !can first.query_some_info1() or can first.ask_for_something():
+    return 1
+  first.query_some_info1()
+  if can first.query_some_info1() or !can first.query_some_info2():
+    return 2
+  first.query_some_info2()
+  if !can first.query_some_info2() or can first.ask_for_something():
+    return 3
 
+  let second = play(GameCard::second_card)
+  if !can second.ask_for_something() or can second.query_some_info1() or can second.query_some_info2():
+    return 4
+  second.ask_for_something()
+  if !second.is_done():
+    return 5
+  return 0

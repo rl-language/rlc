@@ -49,8 +49,7 @@ static void insertTerminatorResumptionIndexStore(
 
 static llvm::DenseMap<int64_t, mlir::Block*> splitActionBlocks(
 		mlir::rlc::FlatFunctionOp fun,
-		mlir::IRRewriter& rewriter,
-		mlir::Value resumeIndex)
+		mlir::IRRewriter& rewriter)
 {
 	llvm::DenseMap<int64_t, mlir::Block*> resumePoints;
 	llvm::SmallVector<mlir::Block*, 4> blocksToAnalyze;
@@ -75,10 +74,6 @@ static llvm::DenseMap<int64_t, mlir::Block*> splitActionBlocks(
 
 			rewriter.setInsertionPoint(casted);
 
-			auto newResumeIndexValue = rewriter.create<mlir::rlc::Constant>(
-					casted.getLoc(), (int64_t) casted.getResumptionPoint());
-			rewriter.create<mlir::rlc::BuiltinAssignOp>(
-					casted.getLoc(), resumeIndex, newResumeIndexValue);
 			rewriter.create<mlir::rlc::Yield>(casted.getLoc());
 			rewriter.eraseOp(casted);
 
@@ -205,7 +200,7 @@ static mlir::LogicalResult actionsToBraches(mlir::rlc::FlatFunctionOp fun)
 			fun.getLoc(), entry.getArgument(0), 0);
 
 	insertTerminatorResumptionIndexStore(fun, rewriter, routineIndex);
-	auto resumePoints = splitActionBlocks(fun, rewriter, routineIndex);
+	auto resumePoints = splitActionBlocks(fun, rewriter);
 	resumePoints[0] = everythingElse;
 	llvm::SmallVector<mlir::Block*, 2> sortedResumePoints(resumePoints.size());
 	llvm::SmallVector<int64_t, 2> resumptionIndexes(resumePoints.size());

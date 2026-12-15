@@ -15,6 +15,8 @@ limitations under the License.
 */
 #include "rlc/dialect/Operations.hpp"
 
+#include "ActionResumptions.hpp"
+#include <limits>
 #include <set>
 
 #include "llvm/ADT/StringExtras.h"
@@ -36,40 +38,41 @@ void mlir::rlc::RLCDialect::registerOperations()
 			>();
 }
 
-static void assignActionIndicies(mlir::rlc::ActionFunction fun)
+static mlir::LogicalResult assignActionIndices(
+		mlir::rlc::ActionFunction fun, mlir::rlc::ModuleBuilder &builder)
 {
-	mlir::IRRewriter rewriter(fun.getContext());
+	using namespace mlir::rlc;
+	ActionResumptions ranges(builder);
+	// Both namespaces are local to the frame. Zero is the entry point
+	// and -1 marks completion. Live point p occupies group slot p - 1.
+	int64_t nextId = 1;
+	int64_t nextPoint = 1;
+	llvm::DenseMap<ActionsStatement, int64_t> groups;
 
-	static size_t lastId = 1;
-	static int64_t lastResumePoint = 1;
-	llvm::SmallVector<mlir::rlc::ActionStatement, 2> statments;
-	fun.walk([&](mlir::rlc::ActionStatement statement) {
-		statments.push_back(statement);
+	auto result = fun.walk([&](ActionStatement statement) {
+		statement.setId(nextId++);
+		auto group = mlir::dyn_cast<ActionsStatement>(statement->getParentOp());
+		if (group && groups.count(group))
+		{
+			statement.setResumptionPoint(groups.lookup(group));
+			return mlir::WalkResult::advance();
+		}
+
+		// Reserve the entire child range once per forwarding site.
+		auto width = ranges.siteWidth(statement);
+		if (width > std::numeric_limits<int64_t>::max() - nextPoint)
+		{
+			auto _ = logError(group ? group.getOperation() : statement.getOperation(),
+					"action resumption index range overflow");
+			return mlir::WalkResult::interrupt();
+		}
+		statement.setResumptionPoint(nextPoint);
+		if (group)
+			groups[group] = nextPoint;
+		nextPoint += width;
+		return mlir::WalkResult::advance();
 	});
-
-	llvm::DenseMap<mlir::rlc::ActionsStatement, int64_t> asctionsToResumePoint;
-
-	for (auto statement : statments)
-	{
-		rewriter.setInsertionPoint(statement);
-
-		int64_t resumePoint;
-		if (auto parent = mlir::dyn_cast<mlir::rlc::ActionsStatement>(
-						statement->getParentOp()))
-		{
-			if (asctionsToResumePoint.count(parent) == 0)
-				asctionsToResumePoint[parent] = lastResumePoint++;
-			resumePoint = asctionsToResumePoint[parent];
-		}
-		else
-		{
-			resumePoint = lastResumePoint++;
-		}
-
-		statement.setResumptionPoint(resumePoint);
-		statement.setId(lastId);
-		lastId++;
-	}
+	return mlir::failure(result.wasInterrupted());
 }
 
 static mlir::LogicalResult getFunctionsTypesGeneratedByAction(
@@ -227,6 +230,8 @@ static mlir::rlc::ActionFunction deduceActionType(mlir::rlc::ActionFunction fun)
 {
 	auto op = fun->getParentOfType<mlir::ModuleOp>();
 	mlir::rlc::ModuleBuilder builder(op);
+	if (assignActionIndices(fun, builder).failed())
+		return nullptr;
 	mlir::IRRewriter &rewriter = builder.getRewriter();
 
 	auto funType = builder.typeOfAction(fun);
@@ -589,71 +594,6 @@ static mlir::Type declareActionStatementType(
 	return type;
 }
 
-static llvm::DenseSet<mlir::rlc::ActionFunction> discoverReachedActionFunctions(
-		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
-{
-	llvm::DenseSet<mlir::rlc::ActionFunction> toReturn = { function };
-	llvm::SmallVector<mlir::rlc::ActionFunction, 4> frontier = { function };
-
-	while (not frontier.empty())
-	{
-		auto f = frontier.back();
-		frontier.pop_back();
-
-		f.walk([&](mlir::Operation *op) {
-			for (auto result : op->getResults())
-			{
-				if (not builder.isClassOfAction(result.getType()))
-					continue;
-
-				auto function = mlir::cast<mlir::rlc::ActionFunction>(
-						builder.getActionOf(result.getType()).getDefiningOp());
-
-				if (toReturn.contains(function))
-					continue;
-
-				toReturn.insert(function);
-				frontier.push_back(function);
-			}
-		});
-	}
-
-	return toReturn;
-}
-
-static llvm::DenseMap<int, llvm::SmallVector<mlir::rlc::ActionStatement, 4>>
-resumptionIndexToActions(
-		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
-{
-	auto allInvolvedActionFunctions =
-			discoverReachedActionFunctions(function, builder);
-	llvm::DenseMap<int, llvm::SmallVector<mlir::rlc::ActionStatement, 4>>
-			toReturn;
-
-	for (auto actionF : allInvolvedActionFunctions)
-	{
-		actionF.walk([&](mlir::rlc::ActionStatement current) {
-			if (not mlir::rlc::isSynthetic(current))
-				toReturn[current.getResumptionPoint()].push_back(current);
-		});
-	}
-
-	return toReturn;
-}
-
-static void defineCoroStateToActionAlternative(
-		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
-{
-	auto map = resumptionIndexToActions(function, builder);
-
-	for (auto &[resumption_index, actions] : map)
-	{
-		llvm::errs() << resumption_index << "\n";
-		for (auto &action : actions)
-			action.getNameAttr().dump();
-	}
-}
-
 // given a action function X, for each action statement y of X, declares a type
 // called X + y[0].toUppercase() + y[1:] that has a field for each argument of y
 // with the same name and the same type.
@@ -712,8 +652,6 @@ static mlir::LogicalResult declareActionTypes(
 	defineApplyFunctionAlternative(
 			function, builder, alternative, applyFunctions);
 
-	defineCoroStateToActionAlternative(function, builder);
-
 	return mlir::success();
 }
 
@@ -771,7 +709,6 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 	// remove the marker
 	fun.getBody().front().front().erase();
 
-	assignActionIndicies(fun);
 	auto newF = deduceActionType(fun);
 	if (not newF)
 		return nullptr;

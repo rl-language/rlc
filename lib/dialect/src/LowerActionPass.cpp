@@ -13,9 +13,12 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "ActionResumptions.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/Transforms/RegionUtils.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
@@ -175,25 +178,41 @@ namespace mlir::rlc
 		}
 	}
 
-	// add the precondition "actionClass.resumptionPoint ==
-	// actionStatement.resumptionIndex" to the subActionFunction.
+	// Both can() and the actual wrapper must select the same forwarding
+	// site, even when two sites wait on instances of the same child.
+	static void emitResumeCondition(
+			mlir::Value frame,
+			ActionStatement statement,
+			ActionResumptions& ranges,
+			mlir::IRRewriter& rewriter)
+	{
+		auto loc = statement.getLoc();
+		auto saved = rewriter.create<MemberAccess>(loc, frame, 0);
+		int64_t first = statement.getResumptionPoint();
+		auto begin = rewriter.create<Constant>(loc, first);
+		auto width = ranges.siteWidth(statement);
+		mlir::Value matches;
+		if (width == 1)
+			matches = rewriter.create<EqualOp>(loc, saved, begin);
+		else
+		{
+			auto end = rewriter.create<Constant>(loc, first + width);
+			auto lower = rewriter.create<GreaterEqualOp>(loc, saved, begin);
+			auto upper = rewriter.create<LessOp>(loc, saved, end);
+			matches = rewriter.create<AndOp>(loc, lower, upper);
+		}
+		rewriter.create<Yield>(loc, mlir::ValueRange{ matches });
+	}
+
 	static void addResumptionPointPrecondition(
 			mlir::Block* block,
 			mlir::rlc::ActionStatement actionStatement,
+			ActionResumptions& ranges,
 			mlir::IRRewriter& rewriter)
 	{
 		auto emitResumeIndexCondition = [&]() {
-			auto savedResumptionIndex = rewriter.create<MemberAccess>(
-					actionStatement.getLoc(), block->getArgument(0), 0);
-			auto expectedResumptionIndex = rewriter.create<Constant>(
-					actionStatement.getLoc(),
-					(int64_t) actionStatement.getResumptionPoint());
-			auto eq = rewriter.create<EqualOp>(
-					actionStatement->getLoc(),
-					savedResumptionIndex,
-					expectedResumptionIndex);
-			rewriter.create<mlir::rlc::Yield>(
-					actionStatement.getLoc(), mlir::ValueRange{ eq });
+			emitResumeCondition(
+					block->getArgument(0), actionStatement, ranges, rewriter);
 		};
 
 		auto yield = mlir::dyn_cast<mlir::rlc::Yield>(block->back());
@@ -268,7 +287,7 @@ namespace mlir::rlc
 	}
 
 	// emits:
-	// if expected_resume_index == frame.resume_index:
+	// if frame.resume_index is in this site's range:
 	//   frame.args... = actual_args...
 	//   frame.resumption_index = correct_resumptiom_index
 	static void emitDispatchToImpl(
@@ -277,19 +296,15 @@ namespace mlir::rlc
 			mlir::IRRewriter& rewriter,
 			mlir::rlc::ClassType classType,
 			mlir::rlc::FunctionOp subF,
-			const Frames& frames)
+			const Frames& frames,
+			ActionResumptions& ranges)
 	{
 		auto hiddenClassType = getHiddenFrameType(action);
 		auto ifStatement = rewriter.create<mlir::rlc::IfStatement>(subF.getLoc());
 		auto* condition = rewriter.createBlock(&ifStatement.getCondition());
 
-		auto savedResumptionIndex = rewriter.create<MemberAccess>(
-				subF.getLoc(), subF.getBody().front().getArgument(0), 0);
-		auto expectedResumptionIndex = rewriter.create<Constant>(
-				subF.getLoc(), (int64_t) subAction.getResumptionPoint());
-		auto eq = rewriter.create<EqualOp>(
-				subF->getLoc(), savedResumptionIndex, expectedResumptionIndex);
-		rewriter.create<mlir::rlc::Yield>(subF.getLoc(), mlir::ValueRange({ eq }));
+		emitResumeCondition(
+				subF.getBody().front().getArgument(0), subAction, ranges, rewriter);
 
 		auto* trueBranch = rewriter.createBlock(&ifStatement.getTrueBranch());
 		auto frameHidden = rewriter.create<mlir::rlc::UninitializedConstruct>(
@@ -406,7 +421,8 @@ namespace mlir::rlc
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::ArrayRef<mlir::Operation*> subActions,
 			size_t subActionIndex,
-			const Frames& frames)
+			const Frames& frames,
+			ActionResumptions& ranges)
 	{
 		mlir::IRRewriter rewriter(action.getContext());
 		rewriter.setInsertionPoint(action);
@@ -441,7 +457,7 @@ namespace mlir::rlc
 					subF.getArgumentTypes().front(),
 					subF.getLoc());
 			addResumptionPointPrecondition(
-					&subF.getPrecondition().back(), subAction, rewriter);
+					&subF.getPrecondition().back(), subAction, ranges, rewriter);
 		}
 
 		mergePreconditionBlocksIntoOne(subF);
@@ -459,7 +475,8 @@ namespace mlir::rlc
 		for (auto* subAct : subActions)
 		{
 			auto subAction = mlir::cast<mlir::rlc::ActionStatement>(subAct);
-			emitDispatchToImpl(action, subAction, rewriter, classType, subF, frames);
+			emitDispatchToImpl(
+					action, subAction, rewriter, classType, subF, frames, ranges);
 		}
 
 		rewriter.setInsertionPointToEnd(&subF.getBody().front());
@@ -469,7 +486,8 @@ namespace mlir::rlc
 	static void emitActionWrapperCalls(
 			mlir::rlc::ActionFunction action,
 			mlir::rlc::ModuleBuilder& builder,
-			const Frames& frames)
+			const Frames& frames,
+			ActionResumptions& ranges)
 	{
 		mlir::IRRewriter rewriter(action.getContext());
 
@@ -563,7 +581,7 @@ namespace mlir::rlc
 					builder,
 					builder.actionFunctionValueToActionStatement(subAction.value()),
 					subAction.index(),
-					frames);
+					frames, ranges);
 		}
 	}
 
@@ -619,6 +637,93 @@ namespace mlir::rlc
 		});
 	}
 
+	// One-shot waits and alternative branches have no concrete receiver
+	// in a loop condition. Reproduce only the receiver expression, keeping
+	// forwarded arguments and the can() call inside the precondition.
+	static mlir::Value materializeReceiver(
+			ActionStatement statement, mlir::IRRewriter& rewriter)
+	{
+		auto receiver = ActionResumptions::receiver(statement);
+		auto& block = statement.getPrecondition().front();
+		llvm::SetVector<mlir::Value> needed;
+		needed.insert(receiver);
+		llvm::SmallVector<mlir::Operation*> slice;
+		for (auto& op : llvm::reverse(block))
+		{
+			if (!llvm::any_of(op.getResults(), [&](mlir::Value result) {
+						return needed.contains(result);
+					}))
+				continue;
+			slice.push_back(&op);
+			needed.insert(op.operand_begin(), op.operand_end());
+			mlir::getUsedValuesDefinedAbove(op.getRegions(), needed);
+		}
+
+		mlir::IRMapping mapping;
+		for (auto* op : llvm::reverse(slice))
+			rewriter.clone(*op, mapping);
+		return mapping.lookupOrDefault(receiver);
+	}
+
+	static void emitResumeStores(
+			ActionFunction action, ActionResumptions& ranges, mlir::IRRewriter& rewriter)
+	{
+		auto frame = action.getBody().front().getArgument(0);
+		llvm::DenseSet<ActionsStatement> emitted;
+		action.walk([&](ActionStatement statement) {
+			auto group = mlir::dyn_cast<ActionsStatement>(statement->getParentOp());
+			if (group && !emitted.insert(group).second)
+				return;
+			rewriter.setInsertionPoint(
+					group ? group.getOperation() : statement.getOperation());
+			auto loc = statement.getLoc();
+			int64_t point = statement.getResumptionPoint();
+			mlir::Value awaited;
+			if (ranges.siteWidth(statement) > 1)
+			{
+				// For subaction* the condition already evaluates the frame
+				// on every iteration. Use it there, before the condition yields.
+				if (auto loop = mlir::dyn_cast<WhileStatement>(group->getParentOp()))
+				{
+					for (auto done : loop.getCondition().getOps<IsDoneOp>())
+					{
+						rewriter.setInsertionPointAfter(done);
+						awaited = done.getCoroFrame();
+						break;
+					}
+				}
+				if (!awaited)
+					awaited = materializeReceiver(statement, rewriter);
+			}
+
+			auto target = rewriter.create<MemberAccess>(loc, frame, 0);
+			auto base = rewriter.create<Constant>(loc, point);
+			if (!awaited)
+			{
+				rewriter.create<BuiltinAssignOp>(loc, target, base);
+				return;
+			}
+
+			// A one-shot subaction may await an already completed frame.
+			// Keep the site base for sentinel values, otherwise adding the
+			// offset could accidentally enable an unrelated continuation.
+			auto index = rewriter.create<MemberAccess>(loc, awaited, 0);
+			auto live = rewriter.create<IfStatement>(loc);
+			rewriter.createBlock(&live.getCondition());
+			auto zero = rewriter.create<Constant>(loc, int64_t(0));
+			auto positive = rewriter.create<GreaterOp>(loc, index, zero);
+			rewriter.create<Yield>(loc, mlir::ValueRange{ positive });
+			rewriter.createBlock(&live.getTrueBranch());
+			auto offset = rewriter.create<Constant>(loc, point - 1);
+			auto mapped = rewriter.create<AddOp>(loc, index, offset);
+			rewriter.create<BuiltinAssignOp>(loc, target, mapped);
+			rewriter.create<Yield>(loc);
+			rewriter.createBlock(&live.getElseBranch());
+			rewriter.create<BuiltinAssignOp>(loc, target, base);
+			rewriter.create<Yield>(loc);
+		});
+	}
+
 	void moveCastsNearUses(mlir::ModuleOp module)
 	{
 		llvm::SmallVector<mlir::rlc::StorageCast, 4> casts;
@@ -660,13 +765,18 @@ namespace mlir::rlc
 					getOperation().getOps<mlir::rlc::ActionFunction>());
 			mlir::IRRewriter rewriter(getOperation().getContext());
 
+			// Cache all site widths before erasing any action functions.
+			ActionResumptions ranges(builder);
+			getOperation().walk([&](ActionStatement op) { ranges.siteWidth(op); });
+
 			for (auto action : acts)
 			{
 				const Frames& frames = action.getFrameLists();
 				replaceAllAccessesWithIndirectOnes(action, builder, frames);
 				replaceAllDeclarationsWithIndirectOnes(action, builder, frames);
 				redirectActionArgumentsToFrame(action, frames);
-				emitActionWrapperCalls(action, builder, frames);
+				emitResumeStores(action, ranges, rewriter);
+				emitActionWrapperCalls(action, builder, frames, ranges);
 
 				rewriter.setInsertionPoint(action);
 

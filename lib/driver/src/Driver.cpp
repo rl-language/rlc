@@ -101,9 +101,6 @@ namespace mlir::rlc
 		manager.addPass(mlir::rlc::createEmitImplicitInitPass());
 		manager.addPass(mlir::rlc::createLowerArrayCallsPass());
 
-		if (emitBoundChecks)
-			manager.addPass(mlir::rlc::createAddOutOfBoundsCheckPass());
-
 		if (request == Request::dumpCWrapper)
 		{
 			manager.addPass(mlir::rlc::createPrintCHeaderPass({ OS }));
@@ -156,6 +153,11 @@ namespace mlir::rlc
 
 		manager.addPass(mlir::rlc::createLowerActionPass());
 		manager.addPass(mlir::rlc::createLowerAssignPass());
+
+		// Action lowering materializes array accesses for subaction receivers.
+		// Instrument those accesses as well as the original expressions.
+		if (emitBoundChecks)
+			manager.addPass(mlir::rlc::createAddOutOfBoundsCheckPass());
 
 		if (request == Request::dumpAfterImplicit)
 		{

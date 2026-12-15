@@ -14,13 +14,12 @@ act outer() -> Outer:
 
 fun main() -> Int:
   let state = outer()
-  if state.is_done():
+  if !can state.asd() or !can state.asd2():
     return 1
   state.asd()
-  if state.is_done():
-    return 1
+  if state.is_done() or can state.asd() or !can state.asd2():
+    return 2
   state.asd2()
-  if state.is_done():
-    return 0
-  return 1
-
+  if !state.is_done():
+    return 3
+  return 0
