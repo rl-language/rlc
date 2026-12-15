@@ -594,16 +594,59 @@ static mlir::Type declareActionStatementType(
 	return type;
 }
 
-// given a action function X, for each action statement y of X, declares a type
-// called X + y[0].toUppercase() + y[1:] that has a field for each argument of y
-// with the same name and the same type.
-//
-// the generated type contains a function called apply that takes the action
-// frame and ever ctx argument, and invokes the underlying y action statement
-// using the content of the generated type.
-//
-// it declares as well a type called XAction that is a alternative type
-// containing a entry for each generated action type
+using ActionGroup = llvm::SmallVector<mlir::Type, 2>;
+
+// Fill the slots owned by this frame. Forwarding preserves the action name,
+// but can bind arguments, so always use the outer frame's generated classes.
+static void collectActionGroups(
+		mlir::rlc::ActionFunction function,
+		mlir::rlc::ModuleBuilder &builder,
+		mlir::rlc::ActionResumptions &ranges,
+		const llvm::StringMap<mlir::Type> &actionTypes,
+		llvm::MutableArrayRef<ActionGroup> groups)
+{
+	function.walk([&](mlir::rlc::ActionStatement statement) {
+		auto slot = statement.getResumptionPoint() - 1;
+		auto width = ranges.siteWidth(statement);
+		auto &group = groups[slot];
+		if (width > 1)
+		{
+			// All synthetic statements at this site forward the same child.
+			// Expand its local groups just once per call site.
+			if (!group.empty())
+				return;
+			auto receiver = mlir::rlc::ActionResumptions::receiver(statement);
+			auto action = builder.getActionOf(receiver.getType());
+			auto child = action.getDefiningOp<mlir::rlc::ActionFunction>();
+			collectActionGroups(
+					child, builder, ranges, actionTypes, groups.slice(slot, width));
+			return;
+		}
+
+		// A simultaneous wait has one slot containing all forwarded actions.
+		auto type = actionTypes.lookup(statement.getName());
+		assert(type);
+		if (!llvm::is_contained(group, type))
+			group.push_back(type);
+	});
+}
+
+static mlir::rlc::AlternativeType declareActionAlternative(
+		mlir::rlc::ActionFunction function,
+		mlir::rlc::ModuleBuilder &builder,
+		llvm::StringRef name,
+		llvm::ArrayRef<mlir::Type> members)
+{
+	auto type =
+			mlir::rlc::AlternativeType::get(function.getContext(), members, name);
+	auto alias = builder.getRewriter().create<mlir::rlc::TypeAliasOp>(
+			function.getLoc(), name, type, nullptr, nullptr);
+	mlir::rlc::markSynthetic(alias);
+	return type;
+}
+
+// @classes exposes the flat action set and a second alternative whose
+// member at slot p - 1 is the action group for live resumption point p.
 static mlir::LogicalResult declareActionTypes(
 		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
 {
@@ -626,11 +669,14 @@ static mlir::LogicalResult declareActionTypes(
 
 	llvm::SmallVector<mlir::Type, 4> declaredTypes;
 	llvm::SmallVector<mlir::rlc::FunctionOp, 4> applyFunctions;
-	for (auto action : function.getActions())
+	llvm::StringMap<mlir::Type> actionTypes;
+	auto names = builder.actionNames(function.getResult());
+	for (auto [action, name] : llvm::zip_equal(function.getActions(), names))
 	{
 		auto declaredType =
 				declareActionStatementType(function, builder, action, applyFunctions);
 		declaredTypes.push_back(declaredType);
+		actionTypes[name] = declaredType;
 	}
 
 	builder.getRewriter().setInsertionPoint(function);
@@ -638,16 +684,30 @@ static mlir::LogicalResult declareActionTypes(
 	if (declaredTypes.empty())
 		return mlir::success();
 
-	// declares a type that contains the alternative between all possible actions
-	auto alternative = mlir::rlc::AlternativeType::get(
-			function.getContext(),
-			declaredTypes,
-			("Any" + function.getClassType().getName() + "Action").str());
+	auto name = function.getClassType().getName();
+	auto alternative = declareActionAlternative(
+			function, builder, ("Any" + name + "Action").str(), declaredTypes);
 
-	auto alias = builder.getRewriter().create<mlir::rlc::TypeAliasOp>(
-
-			function.getLoc(), alternative.getName(), alternative, nullptr, nullptr);
-	mlir::rlc::markSynthetic(alias);
+	mlir::rlc::ActionResumptions ranges(builder);
+	auto count = ranges.numResumptionPoints(function);
+	llvm::SmallVector<ActionGroup> groups;
+	llvm::SmallVector<mlir::Type> alternatives;
+	if (static_cast<uint64_t>(count) >
+			std::min(groups.max_size(), alternatives.max_size()))
+		return mlir::rlc::logError(function, "too many resumption groups");
+	groups.resize(count);
+	collectActionGroups(function, builder, ranges, actionTypes, groups);
+	alternatives.reserve(count);
+	for (auto [slot, members] : llvm::enumerate(groups))
+	{
+		// Preserve singleton groups and distinguish sites with identical actions.
+		assert(!members.empty());
+		auto groupName = (name + "ActionGroup" + llvm::Twine(slot)).str();
+		alternatives.push_back(mlir::rlc::AlternativeType::get(
+				function.getContext(), members, groupName));
+	}
+	declareActionAlternative(
+			function, builder, ("Resumption" + name + "Action").str(), alternatives);
 
 	defineApplyFunctionAlternative(
 			function, builder, alternative, applyFunctions);

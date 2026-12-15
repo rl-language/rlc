@@ -61,10 +61,11 @@ namespace mlir::rlc
 		rewriter.setInsertionPointToStart(BB);
 
 		while (not cloned.getBody().front().empty())
-		{
 			cloned.getBody().front().front().moveBefore(BB, BB->end());
-			lowerForFields(builder, &BB->front());
-		}
+
+		// Nested field loops can follow other statements in the cloned body.
+		// Lower the entire scope once its field types have been substituted.
+		lowerForFields(builder, newScope);
 
 		rewriter.eraseOp(cloned);
 		rewriter.setInsertionPointAfter(newScope);

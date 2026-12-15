@@ -24,13 +24,6 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	static bool isBuiltinType(mlir::Type type)
-	{
-		return mlir::isa<mlir::rlc::IntegerType>(type) or
-					 mlir::isa<mlir::rlc::FloatType>(type) or
-					 mlir::isa<mlir::rlc::BoolType>(type);
-	}
-
 	static mlir::LogicalResult typeRequiresDestructor(
 			mlir::rlc::ModuleBuilder& builder,
 			llvm::DenseMap<mlir::Type, bool>& requireDestructor,
@@ -216,15 +209,17 @@ namespace mlir::rlc
 	}
 
 	static void emitImplicitDestructorAlternativeType(
-			IRRewriter& rewriter,
+			mlir::rlc::ModuleBuilder& builder,
+			llvm::DenseMap<mlir::Type, bool>& map,
 			mlir::rlc::FunctionOp fun,
 			OverloadResolver& resolver)
 	{
+		auto& rewriter = builder.getRewriter();
 		for (auto field : mlir::cast<mlir::rlc::AlternativeType>(
 													fun.getBody().getArgument(0).getType())
 													.getUnderlying())
 		{
-			if (isBuiltinType(field))
+			if (typeRequiresDestructor(builder, map, field).failed())
 				continue;
 
 			rewriter.setInsertionPointToEnd(&fun.getBody().front());
@@ -308,7 +303,7 @@ namespace mlir::rlc
 			}
 			else if (auto casted = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
 			{
-				emitImplicitDestructorAlternativeType(rewriter, fun, resolver);
+				emitImplicitDestructorAlternativeType(builder, map, fun, resolver);
 			}
 
 			rewriter.create<mlir::rlc::Yield>(fun.getLoc());

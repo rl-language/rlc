@@ -276,6 +276,19 @@ using AnyInstallerAction = InstallerSelectLocation | InstallerInstallExperimenta
 
 These classes can be **stored**, **serialized**, **printed**, **copied**, and—most importantly—**applied** using the built-in `apply` function.
 
+`@classes` also generates `ResumptionInstallerAction`, a nested alternative with one group for each point where the installer waits for input. The first group contains only `InstallerSelectLocation` and the second contains only `InstallerInstallExperimentalContent`. Choices in the same `actions` block share a group. Separate waits have distinct groups even when they offer the same choices.
+
+You can inspect the groups with nested field loops. Each group lists candidate actions. Use `can apply` on a concrete action to check its preconditions against the current state.
+
+```rlc
+fun show_choices():
+    let groups : ResumptionInstallerAction
+    for group of groups:
+        print("Choices")
+        for name, action of group:
+            print(name)
+```
+
 By treating actions as first-class values, Rulebook allows you to **schedule and manage user interactions** without coupling your application logic to the GUI framework—encouraging cleaner, more modular architectures.
 
 
