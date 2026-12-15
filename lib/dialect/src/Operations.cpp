@@ -40,8 +40,8 @@ static void assignActionIndicies(mlir::rlc::ActionFunction fun)
 {
 	mlir::IRRewriter rewriter(fun.getContext());
 
-	size_t lastId = 1;
-	int64_t lastResumePoint = 1;
+	static size_t lastId = 1;
+	static int64_t lastResumePoint = 1;
 	llvm::SmallVector<mlir::rlc::ActionStatement, 2> statments;
 	fun.walk([&](mlir::rlc::ActionStatement statement) {
 		statments.push_back(statement);
@@ -589,6 +589,71 @@ static mlir::Type declareActionStatementType(
 	return type;
 }
 
+static llvm::DenseSet<mlir::rlc::ActionFunction> discoverReachedActionFunctions(
+		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
+{
+	llvm::DenseSet<mlir::rlc::ActionFunction> toReturn = { function };
+	llvm::SmallVector<mlir::rlc::ActionFunction, 4> frontier = { function };
+
+	while (not frontier.empty())
+	{
+		auto f = frontier.back();
+		frontier.pop_back();
+
+		f.walk([&](mlir::Operation *op) {
+			for (auto result : op->getResults())
+			{
+				if (not builder.isClassOfAction(result.getType()))
+					continue;
+
+				auto function = mlir::cast<mlir::rlc::ActionFunction>(
+						builder.getActionOf(result.getType()).getDefiningOp());
+
+				if (toReturn.contains(function))
+					continue;
+
+				toReturn.insert(function);
+				frontier.push_back(function);
+			}
+		});
+	}
+
+	return toReturn;
+}
+
+static llvm::DenseMap<int, llvm::SmallVector<mlir::rlc::ActionStatement, 4>>
+resumptionIndexToActions(
+		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
+{
+	auto allInvolvedActionFunctions =
+			discoverReachedActionFunctions(function, builder);
+	llvm::DenseMap<int, llvm::SmallVector<mlir::rlc::ActionStatement, 4>>
+			toReturn;
+
+	for (auto actionF : allInvolvedActionFunctions)
+	{
+		actionF.walk([&](mlir::rlc::ActionStatement current) {
+			if (not mlir::rlc::isSynthetic(current))
+				toReturn[current.getResumptionPoint()].push_back(current);
+		});
+	}
+
+	return toReturn;
+}
+
+static void defineCoroStateToActionAlternative(
+		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
+{
+	auto map = resumptionIndexToActions(function, builder);
+
+	for (auto &[resumption_index, actions] : map)
+	{
+		llvm::errs() << resumption_index << "\n";
+		for (auto &action : actions)
+			action.getNameAttr().dump();
+	}
+}
+
 // given a action function X, for each action statement y of X, declares a type
 // called X + y[0].toUppercase() + y[1:] that has a field for each argument of y
 // with the same name and the same type.
@@ -646,6 +711,8 @@ static mlir::LogicalResult declareActionTypes(
 
 	defineApplyFunctionAlternative(
 			function, builder, alternative, applyFunctions);
+
+	defineCoroStateToActionAlternative(function, builder);
 
 	return mlir::success();
 }
@@ -3513,4 +3580,14 @@ llvm::SmallVector<mlir::Operation *, 2> mlir::rlc::CallOp::getUsedOperations()
 	else
 		toReturn.push_back(getCallee().getDefiningOp());
 	return toReturn;
+}
+
+mlir::Block *mlir::rlc::SelectBranch::getSuccessorFromIndex(int64_t index)
+{
+	auto iter = llvm::find(
+			getIndexes(),
+			mlir::IntegerAttr::get(mlir::IntegerType::get(getContext(), 64), index));
+	if (iter == getIndexes().end())
+		return nullptr;
+	return getSuccessor(std::distance(getIndexes().begin(), iter));
 }

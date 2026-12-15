@@ -103,6 +103,7 @@ act play() -> Game:
     # how this is implemented
     subaction*(deck.value) shuffling = shuffle(deck.value)
 
+
     # deal the initial cards
     deal(deck.value, player_hand)
     deal(deck.value, dealer_hand.value)

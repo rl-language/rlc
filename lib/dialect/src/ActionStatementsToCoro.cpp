@@ -179,9 +179,9 @@ static mlir::rlc::FlatFunctionOp createDispatcher(
 	auto switchOp = *switches.begin();
 
 	assert(actionId >= 0);
-	assert(static_cast<uint64_t>(actionId) < switchOp->getNumSuccessors());
 
-	mlir::Block* target = switchOp.getSuccessor(actionId);
+	mlir::Block* target = switchOp.getSuccessorFromIndex(actionId);
+	assert(target != nullptr);
 
 	rewriter.setInsertionPoint(switchOp);
 	rewriter.replaceOpWithNewOp<mlir::rlc::Branch>(switchOp, target);
@@ -208,12 +208,20 @@ static mlir::LogicalResult actionsToBraches(mlir::rlc::FlatFunctionOp fun)
 	auto resumePoints = splitActionBlocks(fun, rewriter, routineIndex);
 	resumePoints[0] = everythingElse;
 	llvm::SmallVector<mlir::Block*, 2> sortedResumePoints(resumePoints.size());
-	for (auto& pair : resumePoints)
-		sortedResumePoints[pair.first] = pair.second;
+	llvm::SmallVector<int64_t, 2> resumptionIndexes(resumePoints.size());
+
+	for (const auto& pair : llvm::enumerate(resumePoints))
+	{
+		sortedResumePoints[pair.index()] = pair.value().second;
+		resumptionIndexes[pair.index()] = pair.value().getFirst();
+	}
 
 	rewriter.setInsertionPoint(&entry, entry.end());
 	rewriter.create<mlir::rlc::SelectBranch>(
-			fun.getLoc(), routineIndex, sortedResumePoints);
+			fun.getLoc(),
+			routineIndex,
+			rewriter.getI64ArrayAttr(resumptionIndexes),
+			sortedResumePoints);
 	return mlir::success();
 }
 

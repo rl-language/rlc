@@ -2173,13 +2173,17 @@ def RLC_SelectBranch : RLC_Dialect<"switch", [Terminator, DeclareOpInterfaceMeth
 	expression.
   }];
 
-  let arguments = (ins RLC_IntegerType:$cond);
+  let arguments = (ins RLC_IntegerType:$cond, I64ArrayAttr:$indexes);
 
   let successors = (successor VariadicSuccessor<AnySuccessor>:$nexts);
 
 
   let assemblyFormat = [{
-	$cond type($cond) $nexts attr-dict
+	$cond type($cond) $indexes $nexts attr-dict
+  }];
+
+  let extraClassDeclaration = [{
+      Block* getSuccessorFromIndex(int64_t i);
   }];
 }
 

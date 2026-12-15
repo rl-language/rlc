@@ -1479,9 +1479,10 @@ class SelectRewriter: public mlir::OpConversionPattern<mlir::rlc::SelectBranch>
 
 		llvm::SmallVector<int32_t, 2> indexes;
 		llvm::SmallVector<mlir::ValueRange, 2> arguments;
-		for (const auto& enumeration : llvm::enumerate(op.getSuccessors()))
+		for (const auto& index : op.getIndexes())
 		{
-			indexes.push_back(enumeration.index());
+			indexes.push_back(
+					mlir::cast<mlir::IntegerAttr>(index).getValue().getSExtValue());
 			arguments.emplace_back(mlir::ValueRange());
 		}
 
