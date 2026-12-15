@@ -129,7 +129,7 @@ def make_llm(args, program):
 def run_game(llm, program: Program, rules: str, output=stdout, trace_output=stdout):
     prompt_message = "The following is the current state, follwed by the actions you can take. Terminate your message with the number of the action you want to take, with the following sintax ACTION: INDEX. Explain your decisions."
     num_players = program.module.get_num_players()
-    state = program.start(grouped=True)
+    state = program.start()
     for x in solve_randomness(program, state, trace_output):
         yield x
     output.write(rules)

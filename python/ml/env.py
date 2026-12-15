@@ -90,7 +90,7 @@ class SingleRLCEnvironment:
         self.has_score_function = has_score_function(self.module)
         self.has_get_current_player_f = has_get_current_player(self.module)
         self.num_players = get_num_players(self.module)
-        self.state = self.program.start(grouped=True)
+        self.state = self.program.start()
         self.num_actions = self.state.num_actions
         self.score_fn = (
             (lambda g, p: self.state.state.score)

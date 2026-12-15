@@ -50,31 +50,19 @@ class _ActionTable:
 
 
 class State:
-    def __init__(self, program, grouped=False):
+    def __init__(self, program):
         self.program = program
-        # Older precompiled Python wrappers only expose the flat enumeration.
-        self._grouped = grouped and hasattr(self.module, "policy_action_tables")
         self.state = self.module.play()
-
-    @cached_property
-    def _tables(self):
-        # Trace replay applies parsed actions directly and needs no enumeration.
-        if self._grouped:
-            return self.program.policy_tables
-        actions = self.module.enumerate(self.module.AnyGameAction())
-        return {0: _ActionTable(actions)}
-
-    @cached_property
-    def _largest_table(self):
-        return max(self._tables.values(), key=lambda table: len(table.actions))
 
     @property
     def num_actions(self):
-        return len(self._largest_table.actions)
+        return len(self.program.largest_policy_table.actions)
 
     @cached_property
     def valid_action_vector(self):
-        return self.module.make_valid_actions_vector(self._largest_table.vector, self.state)
+        return self.module.make_valid_actions_vector(
+            self.program.largest_policy_table.vector, self.state
+        )
 
     def update_valid_actions(self):
         # Only the active prefix is written. Fixed-width consumers clear padding.
@@ -84,7 +72,7 @@ class State:
 
     @property
     def _active_table(self):
-        return self._tables[self.state.resume_index if self._grouped else 0]
+        return self.program.policy_tables[self.state.resume_index]
 
     @property
     def raw_actions(self):
@@ -101,8 +89,6 @@ class State:
     @property
     def legal_actions_indicies(self):
         actions = self.actions
-        if not self._grouped:
-            return [i for i, action in enumerate(actions) if self.can_apply(action)]
         if not actions:
             return []
         self.update_valid_actions()
@@ -188,8 +174,12 @@ class Program:
         tables[-1] = _ActionTable(self.module.VectorTAnyGameActionT())
         return tables
 
-    def start(self, grouped=False) -> State:
-        return State(self, grouped=grouped)
+    @cached_property
+    def largest_policy_table(self):
+        return max(self.policy_tables.values(), key=lambda table: len(table.actions))
+
+    def start(self) -> State:
+        return State(self)
 
     def parse_action(self, action: str):
         any_action = self.module.actionToAnyFunctionType["play"]()

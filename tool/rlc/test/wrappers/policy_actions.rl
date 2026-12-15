@@ -39,7 +39,11 @@ from rlc import Program
 from ml.env import SingleRLCEnvironment
 
 program = Program(wrapper)
-assert program.start().num_actions == 6
+state = program.start()
+assert state.num_actions == 3
+assert len(state.actions) == 1
+state.step(state.actions[0])
+assert state.legal_actions_indicies == [0, 2]
 game = SingleRLCEnvironment(program, solve_randomness=False)
 other = SingleRLCEnvironment(program)
 assert game.get_action_count() == 3
@@ -80,13 +84,13 @@ assert [line.split()[0] for line in trace.getvalue().splitlines()] == [
     "begin", "skip", "finish", "end_game"
 ]
 
-# Replay does not need to build either enumeration.
+# Replay does not need to build the policy tables.
 def unexpected_enumeration(*args):
     raise AssertionError("replay enumerated actions")
 
 wrapper.enumerate = wrapper.policy_action_tables = unexpected_enumeration
 replay_program = Program(wrapper)
-replay = replay_program.start(grouped=True)
+replay = replay_program.start()
 for line in trace.getvalue().splitlines():
     replay.step(replay_program.parse_action(line))
 assert replay.is_done()

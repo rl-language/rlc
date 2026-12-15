@@ -53,7 +53,7 @@ def main():
     args = parser.parse_args()
     with load_program_from_args(args) as program:
         exit_on_invalid_env(program, forced_one_player=True, needs_score=False)
-        state = program.start(grouped=True)
+        state = program.start()
 
         out = open(args.output, "w+") if args.output != "" else sys.stdout
         current = 0

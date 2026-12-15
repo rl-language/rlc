@@ -52,7 +52,7 @@ def main():
             program.dump()
             return
 
-        state = program.start(grouped=True)
+        state = program.start()
         if args.load != "":
             state.load(args.load)
 
