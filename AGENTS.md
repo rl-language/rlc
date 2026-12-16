@@ -40,14 +40,63 @@ For this workspace, use `/workspace/rlc-release/tool/rlc/rlc` and put
 these changes. Run `ninja -j2 rlc` and `lit -j2 -sv tool/rlc/test` from the
 release build directory.
 
-Performance work is incomplete. In an optimized object-file spot check, the
-256-group synthetic example went from 1,282 to 1,025 group-related functions,
-but Space Hulk went from 162 to 158. Investigate custom initializers such as
-`BInt.init` and whether ordinary same-type copies can be classified separately
-from switching the active member of an alternative. Preserve lifecycle effects.
-The remaining work includes evaluating lazy generation of unused overloads.
-`InstantiateTemplatesPass.cpp` repeatedly calls both implicit assignment and
-initialization routines. Their costs also appear under template instantiation
-in `--timing`. Compare against `8833708` with identical inputs and flags
-`--compile -O2 --timing`. Earlier benchmark scripts and binaries are local to
-`/workspace/work/perf`.
+## Follow-up after dcfda8c
+
+The compiler now distinguishes assignment into an existing struct from
+activating a new alternative member. Only activation needs to check whether
+initialization has observable effects. A direct literal store to a primitive
+field of self, as in BInt.init, is overwritten by the incoming value.
+Calls and preconditions still require normal activation. For trivial
+alternatives, native member assignment sets the tag and copies the payload.
+Implicit init and assign declaration passes now resolve each concrete subtype
+once per invocation. Init caches the result under the subtype itself.
+
+The release build passed 63 focused lit tests including wrappers, policy
+actions, templates and alternatives. The new trivial_copy_init.rl checks
+initializer effects and the emitted copy functions. Both old and new binaries
+ran the example with three initializer calls. No full suite run for this step.
+
+Median seconds for three rotating runs after warmup on one CPU with
+`--compile -O2 --timing`. Each entry pairs total time with the number of
+group-related symbols in the object.
+
+| Input | 8833708 | dcfda8c | Follow-up |
+| --- | --- | --- | --- |
+| Space Hulk | 2.224 / 162 | 2.337 / 158 | 1.951 / 127 |
+| repeat256 | 1.972 / 1282 | 1.038 / 1025 | 0.640 / 1025 |
+
+For Space Hulk, template instantiation fell from 140 ms to 53 ms and the
+backend from 1843 ms to 1587 ms relative to dcfda8c. The remaining 127
+symbols include 35 initializers and 92 member assignments. Investigate lazy
+generation while preserving wrapper entry points and address-taken functions.
+The local benchmark script is /workspace/work/copy2/timeit_rlc.py and the
+synthetic input is /workspace/work/perf/repeat256.rl. The script uses the
+current release build as the new compiler.
+
+## Trivial member assignment
+
+The compiler now also marks member-to-alternative assignments as trivial
+when the entire alternative can be copied without lifecycle effects.
+LowerToCf replaces direct calls with tag and payload operations. The C
+headers, C++ and Godot, Python, Ruby and C# wrappers copy the source member
+and update the tag locally. Preserve native implementations for nontrivial
+alternatives and address-taken functions. Constructors are unchanged.
+
+The release build passed 63 focused tests. The wrapper regression also
+passed after adding nested alternatives. Separate smoke checks passed for
+Ruby, Python and C# nested copies and both C headers with array members.
+Godot coverage checks generated code only.
+
+Incremental measurements with /workspace/work/member/bench.py used four
+alternating runs after warmup and the same flags as above. The saved
+baseline /workspace/work/member/old includes the preceding optimizations.
+
+| Input | Before | After | Group symbols before and after |
+| --- | --- | --- | --- |
+| Space Hulk | 1.989 s | 1.971 s | 127 to 35 |
+| repeat256 | 0.647 s | 0.272 s | 1025 to 257 |
+
+Only group initializers remain in these objects. The Space Hulk timing
+difference is too small to distinguish reliably from noise. In repeat256
+the backend fell from 542 ms to 196 ms. Compare any future constructor
+optimization against this build separately.

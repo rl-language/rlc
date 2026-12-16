@@ -3,7 +3,7 @@
 # RUN: rlc %s -i %stdlib -O2 -o %t
 # RUN: %t%exeext
 # RUN: rlc %s -i %stdlib --ir -o %t.ll
-# RUN: FileCheck %s --implicit-check-not=rl_m_assign__Point_Point --implicit-check-not=rl_m_assign__Shape_Shape --implicit-check-not=rl_m_assign__Drawing_Drawing < %t.ll
+# RUN: FileCheck %s --implicit-check-not=rl_m_assign__Point_Point --implicit-check-not=rl_m_assign__Shape_Shape --implicit-check-not=rl_m_assign__Shape_Point --implicit-check-not=rl_m_assign__Shape_int64_t --implicit-check-not=rl_m_assign__Drawing_Drawing < %t.ll
 
 cls Point:
   Int x
@@ -24,9 +24,11 @@ cls Owned:
   Counted<Int> counter
 
 # CHECK-DAG: define {{.*}}@rl_m_assign__Owned_Owned
-# CHECK-DAG: define {{.*}}@rl_m_assign__Shape_Point
 # CHECK-DAG: call void @llvm.memmove
 fun<T> copy_into(T dest, T source):
+  dest = source
+
+fun<T> copy_into_shape(T dest, Point source):
   dest = source
 
 fun main() -> Int:
@@ -34,7 +36,7 @@ fun main() -> Int:
   let b : Drawing
   let p : Point
   p.x = 7
-  a.shapes[0] = p
+  copy_into_shape(a.shapes[0], p)
   a.shapes[1] = 9
   copy_into(b, a)
   copy_into(b, b)

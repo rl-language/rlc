@@ -79,10 +79,19 @@ namespace mlir::rlc
 				writer.writenl("def self.", f.getMangledName(), "(dest, src)");
 				{
 					auto _ = writer.indent();
-					writer.write("size = RLC_");
-					writer.writeType(f.getArgumentTypes().front());
+					auto source = f.getArgumentTypes()[1];
+					writer.write("size = ");
+					if (mlir::isa<ClassType, AlternativeType>(source))
+					{
+						writer.write("RLC_");
+						writer.writeType(source);
+					}
+					else
+						writer.writeType(source, 1);
 					writer.writenl(".size");
-					writer.writenl("dest.to_ptr[0, size] = src.to_ptr[0, size]");
+					writer.writenl("dest.to_ptr[0, size] = Fiddle::Pointer[src][0, size]");
+					if (auto index = trivialCopyMemberIndex(f.getFunctionType()))
+						writer.writenl("dest.active_index.content = ", *index);
 				}
 				writer.writenl("end");
 				continue;
@@ -1027,13 +1036,11 @@ namespace mlir::rlc
 		writer.writenl("actionToAnyFunctionType = {}");
 
 		writer.writenl("def rlc_convert_to_Integer(value = 0)");
-		writer.writenl("\tp = Fiddle::Pointer.malloc(Fiddle::SIZEOF_INT)");
-		writer.writenl("\tp[0, Fiddle::SIZEOF_LONG_LONG] = [value].pack(\"q\")");
+		writer.writenl("\t[value].pack(\"q\")");
 		writer.writenl("end");
 
 		writer.writenl("def rlc_convert_to_Float(value = 0)");
-		writer.writenl("\tp = Fiddle::Pointer.malloc(Fiddle::SIZEOF_INT)");
-		writer.writenl("\tp[0, Fiddle::SIZEOF_DOUBLE] = [value].pack(\"d\")");
+		writer.writenl("\t[value].pack(\"d\")");
 		writer.writenl("end");
 
 		writer.writenl("def to_ruby_str str");

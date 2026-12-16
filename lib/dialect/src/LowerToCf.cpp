@@ -590,8 +590,15 @@ static void lowerTrivialCopies(mlir::ModuleOp module, mlir::IRRewriter& rewriter
 			if (!call || call.getCallee() != fun.getResult())
 				continue;
 			rewriter.setInsertionPoint(call);
-			rewriter.replaceOpWithNewOp<MemMove>(
-					call, call.getArgs()[0], call.getArgs()[1]);
+			auto dest = call.getArgs()[0];
+			auto source = call.getArgs()[1];
+			if (auto index = trivialCopyMemberIndex(fun.getFunctionType()))
+			{
+				rewriter.create<SetActiveEntryOp>(call.getLoc(), dest, *index);
+				dest = rewriter.create<ValueUpcastOp>(
+						call.getLoc(), source.getType(), dest);
+			}
+			rewriter.replaceOpWithNewOp<MemMove>(call, dest, source);
 		}
 		if (fun.getResult().use_empty())
 			rewriter.eraseOp(fun);

@@ -458,9 +458,19 @@ namespace mlir::rlc
 			if (isTrivialCopy(op))
 			{
 				auto name = typeToMangled(op.getArgumentTypes().front());
-				writer.writenl(
+				auto source = op.getArgumentTypes()[1];
+				writer.write(
 						"public static void ", op.getMangledName(), "(ref ", name,
-						".Content self, ref ", name, ".Content other) { self = other; }");
+						".Content self, ref ");
+				writer.writeType(source);
+				if (!isCSharpBuiltinType(source))
+					writer.write(".Content");
+				writer.write(" other) { ");
+				if (auto index = trivialCopyMemberIndex(op.getFunctionType()))
+					writer.writenl("self.__alternatives.arg", *index,
+							" = other; self.__active_index = ", *index, "; }");
+				else
+					writer.writenl("self = other; }");
 				return;
 			}
 			declareFunction(

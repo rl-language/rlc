@@ -14,12 +14,15 @@
 # CHECK-DAG: static inline void rl_m_assign__Pair_Pair({{.*}}memcpy
 # CHECK-DAG: static inline void rl_m_assign__Choice_Choice({{.*}}memcpy
 
+# CHECK-DAG: static inline void rl_m_assign__Choice_int64_t({{.*}}memmove{{.*}}active_index = 1
+
 #--- source.rl
 cls Pair:
   Int x
   Int y
 
 using Choice = Pair | Int
+using Outer = Float | Choice
 
 cls Custom:
   Int x
@@ -45,7 +48,12 @@ int main(void) {
   rl_m_assign__Pair_Pair(&b, &b);
   Choice c, d;
   rl_m_init__Choice(&c);
+  int64_t n = 27;
+  rl_m_assign__Choice_int64_t(&c, &n);
+  if (c.active_index != 1 || c.content.field1 != n) return 1;
   rl_m_assign__Choice_Pair(&c, &b);
+  if (c.active_index != 0) return 2;
+  rl_m_assign__Choice_Pair(&c, &c.content.field0);
   rl_m_assign__Choice_Choice(&d, &c);
   return d.content.field0.content.x != 7;
 }
@@ -72,7 +80,10 @@ assert copy.y == 42
 c = w.Choice()
 c.assign(copy)
 d = c.clone()
+outer = w.Outer()
+outer.assign(c)
 c.assign(12)
+assert outer[w.Choice][w.Pair].y == 42
 assert d[w.Pair].y == 42
 d.assign(c)
 assert d[int] == 12

@@ -179,8 +179,18 @@ namespace mlir::rlc
 		}
 
 		if (trivialCopy)
+		{
+			if (builtinCType(type.getInput(1)))
+			{
+				w.write("other = ");
+				w.writeType(type.getInput(1), 1);
+				w.writenl("(other)");
+			}
 			w.writenl("ctypes.memmove(ctypes.byref(self), ctypes.byref(other), "
-								"ctypes.sizeof(self))");
+								"ctypes.sizeof(other))");
+			if (auto index = trivialCopyMemberIndex(type))
+				w.writenl("self.resume_index = ", *index);
+		}
 		else
 		{
 			w.write("lib.", mangledName);

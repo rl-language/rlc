@@ -103,10 +103,11 @@ namespace mlir::rlc
 			types.push_back(op.getClassType());
 		});
 
+		llvm::DenseSet<mlir::Type> visited;
 		for (auto type : types)
 		{
 			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
-				if (isBuiltinType(subtype) or
+				if (!visited.insert(subtype).second or isBuiltinType(subtype) or
 						mlir::isa<mlir::rlc::OwningPtrType>(subtype) or
 						builder.isTemplateType(subtype) or
 						mlir::isa<mlir::rlc::IntegerLiteralType>(subtype) or
@@ -243,8 +244,10 @@ namespace mlir::rlc
 	//     init casted
 	//   casted = upcast Y, arg1
 	//   arg1 = arg2
-	static void emitImplicitAssignAlternatveField(
-			mlir::rlc::ModuleBuilder& builder, mlir::rlc::FunctionOp fun)
+	static void emitImplicitAssignAlternativeField(
+			mlir::rlc::ModuleBuilder& builder,
+			mlir::rlc::FunctionOp fun,
+			bool trivial)
 	{
 		auto resType = fun.getArgumentTypes().front();
 		auto& rewriter = builder.getRewriter();
@@ -257,6 +260,19 @@ namespace mlir::rlc
 				llvm::find(type.getUnderlying(), toAssignType));
 
 		rewriter.setInsertionPointToEnd(block);
+
+		// If switching members has no lifecycle effects, the incoming value
+		// overwrites the entire payload. No temporary or tag check is needed.
+		if (trivial)
+		{
+			fun->setAttr(trivialCopyAttr, rewriter.getUnitAttr());
+			auto dest = block->getArgument(0);
+			rewriter.create<SetActiveEntryOp>(fun.getLoc(), dest, outputResultingIndex);
+			auto payload = rewriter.create<ValueUpcastOp>(
+					fun.getLoc(), toAssignType, dest);
+			rewriter.create<MemMove>(fun.getLoc(), payload, block->getArgument(1));
+			return;
+		}
 
 		auto ifStatement = rewriter.create<mlir::rlc::IfStatement>(fun.getLoc());
 		auto* condition = rewriter.createBlock(&ifStatement.getCondition());
@@ -377,30 +393,60 @@ namespace mlir::rlc
 	{
 		OverloadResolver resolver;
 		llvm::DenseSet<mlir::Type> implicitCopies;
-		llvm::DenseMap<mlir::Type, bool> cache;
+		llvm::DenseMap<mlir::Type, bool> copies;
+		llvm::DenseMap<mlir::Type, bool> activations;
 
-		bool compute(mlir::Type type)
+		// An initializer like BInt.init only writes a default value which
+		// assignment immediately overwrites. Calls and preconditions may
+		// have observable effects, so keep the normal path for those.
+		static bool onlySetsDefaults(FunctionOp init)
+		{
+			if (init.getBody().empty() || !init.getPrecondition().empty())
+				return false;
+			auto self = init.getBody().getArgument(0);
+			return !init.getBody().walk([&](mlir::Operation* op) {
+				if (mlir::isa<ExpressionStatement, Yield, Constant, IntegerLiteralUse,
+											MemberAccess>(op))
+					return mlir::WalkResult::advance();
+				if (mlir::isa<BuiltinAssignOp, ImplicitAssignOp>(op))
+				{
+					auto dest = op->getOperand(0).getDefiningOp<MemberAccess>();
+					auto* value = op->getOperand(1).getDefiningOp();
+					if (dest && dest.getValue() == self && isBuiltinType(dest.getType()) &&
+							mlir::isa_and_nonnull<Constant, IntegerLiteralUse>(value))
+						return mlir::WalkResult::advance();
+				}
+				return mlir::WalkResult::interrupt();
+			}).wasInterrupted();
+		}
+
+		bool compute(mlir::Type type, bool activating)
 		{
 			if (isBuiltinType(type))
 				return true;
 			if (auto array = mlir::dyn_cast<ArrayType>(type))
-				return isTrivial(array.getUnderlying());
+				return isTrivial(array.getUnderlying(), activating);
 			if (!implicitCopies.contains(type))
 				return false;
 
 			auto loc = mlir::UnknownLoc::get(type.getContext());
-			for (auto name : { "init", "drop" })
-				for (auto method : resolver.findOverloads(loc, true, name, { type }))
-					if (!isSynthetic(method.getDefiningOp()))
+			if (!resolver.findOverloads(loc, true, "drop", { type }).empty())
+				return false;
+			if (activating)
+				for (auto method : resolver.findOverloads(loc, true, "init", { type }))
+				{
+					auto init = method.getDefiningOp<FunctionOp>();
+					if (!init || (!isSynthetic(init) && !onlySetsDefaults(init)))
 						return false;
+				}
 
 			if (auto cls = mlir::dyn_cast<ClassType>(type))
 				return llvm::all_of(cls.getMembers(), [&](ClassFieldAttr field) {
-					return isTrivial(field.getType());
+					return isTrivial(field.getType(), activating);
 				});
 			if (auto alt = mlir::dyn_cast<AlternativeType>(type))
 				return llvm::all_of(alt.getUnderlying(), [&](mlir::Type field) {
-					return isTrivial(field);
+					return isTrivial(field, /*activating=*/true);
 				});
 			return false;
 		}
@@ -414,12 +460,15 @@ namespace mlir::rlc
 					implicitCopies.insert(fun.getArgumentTypes().front());
 		}
 
-		bool isTrivial(mlir::Type type)
+		bool isTrivial(mlir::Type type, bool activating = false)
 		{
+			// Copying an existing struct never invokes its initializer.
+			// Replacing the active member of an alternative can invoke it.
+			auto& cache = activating ? activations : copies;
 			auto found = cache.find(type);
 			if (found != cache.end())
 				return found->second;
-			return cache[type] = compute(type);
+			return cache[type] = compute(type, activating);
 		}
 	};
 
@@ -447,7 +496,7 @@ namespace mlir::rlc
 		if (auto type = mlir::dyn_cast<mlir::rlc::AlternativeType>(lhs);
 				type and type != fun.getType().getInput(1))
 		{
-			emitImplicitAssignAlternatveField(builder, fun);
+			emitImplicitAssignAlternativeField(builder, fun, copies.isTrivial(lhs));
 		}
 		else if (copies.isTrivial(lhs))
 		{

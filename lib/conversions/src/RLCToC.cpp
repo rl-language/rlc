@@ -588,12 +588,28 @@ static void printTypeDefinition(
 			});
 }
 
-std::string rlc::trivialCopyDefinition(llvm::StringRef name, mlir::Type type)
+std::string rlc::trivialCopyDefinition(
+		llvm::StringRef name, mlir::FunctionType type)
 {
-	auto t = typeToString(type);
-	return ("static inline void " + name + "(" + t + " *self, " + t +
-					" *other) { if (self != other) memcpy((void *)self, "
-					"(const void *)other, sizeof(*self)); }\n").str();
+	std::string result;
+	llvm::raw_string_ostream os(result);
+	os << "static inline void " << name << "(";
+	printTypeField("*self", type.getInput(0), os);
+	os << ", ";
+	printTypeField(
+			mlir::isa<mlir::rlc::ArrayType>(type.getInput(1)) ? "(*other)" : "*other",
+			type.getInput(1),
+			os);
+	os << ") { ";
+	if (auto index = mlir::rlc::trivialCopyMemberIndex(type))
+		os << "memmove((void *)&self->content, (const void *)other, "
+					"sizeof(self->content.field" << *index << ")); self->active_index = "
+			 << *index << "; ";
+	else
+		os << "if (self != other) memcpy((void *)self, (const void *)other, "
+					"sizeof(*self)); ";
+	os << "}\n";
+	return result;
 }
 
 static void printFunctionSignature(
@@ -624,7 +640,10 @@ static void printFunctionSignature(
 
 	for (size_t index = 0; index < fieldNames.size(); index++)
 	{
-		printTypeField("* " + fieldNames[index].str(), type.getInput(index), OS);
+		auto name = "* " + fieldNames[index].str();
+		if (trivialCopy && mlir::isa<mlir::rlc::ArrayType>(type.getInput(index)))
+			name = "(" + name + ")";
+		printTypeField(name, type.getInput(index), OS);
 
 		if (index + 1 < fieldNames.size())
 			OS << ", ";
@@ -830,7 +849,7 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 	for (auto fun : Module.getOps<mlir::rlc::FunctionOp>())
 		if (!fun.isInternal() && mlir::rlc::isTrivialCopy(fun))
 			OS << trivialCopyDefinition(
-					fun.getMangledName(), fun.getArgumentTypes().front());
+					fun.getMangledName(), fun.getFunctionType());
 
 	OS << "#ifdef __cplusplus\n";
 	OS << "}\n";

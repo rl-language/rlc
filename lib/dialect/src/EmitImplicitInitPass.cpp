@@ -132,7 +132,7 @@ namespace mlir::rlc
 		for (auto type : types)
 		{
 			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
-				if (isBuiltinType(subtype))
+				if (typeToFunction.contains(subtype) || isBuiltinType(subtype))
 					return;
 				if (isTemplateType(subtype).succeeded())
 					return;
@@ -144,7 +144,7 @@ namespace mlir::rlc
 					return;
 
 				auto toCall = declareImplicitInit(rewriter, table, op, subtype);
-				typeToFunction[type] = toCall;
+				typeToFunction[subtype] = toCall;
 			};
 
 			type.walk(emitAllNeedSubtypes);

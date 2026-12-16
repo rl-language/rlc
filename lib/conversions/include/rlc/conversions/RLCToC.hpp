@@ -19,7 +19,7 @@ limitations under the License.
 
 namespace rlc
 {
-	std::string trivialCopyDefinition(llvm::StringRef name, mlir::Type type);
+	std::string trivialCopyDefinition(llvm::StringRef name, mlir::FunctionType type);
 	void rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS);
 	void rlcToGodot(mlir::ModuleOp Module, llvm::raw_ostream& OS);
 }	 // namespace rlc

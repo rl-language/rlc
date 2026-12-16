@@ -94,7 +94,7 @@ namespace mlir::rlc
 				writer.writeType(field.value());
 				printFieldName(
 						(llvm::Twine("field") + llvm::Twine(field.index())).str(),
-						casted,
+						field.value(),
 						writer);
 
 				writer.writenl(";");
@@ -298,7 +298,7 @@ namespace mlir::rlc
 			{
 				w.writenl("#ifdef RLC_GET_FUNCTION_DECLS");
 				w.write(::rlc::trivialCopyDefinition(
-						op.getMangledName(), op.getArgumentTypes().front()));
+						op.getMangledName(), op.getFunctionType()));
 				w.writenl("#endif");
 				return;
 			}
