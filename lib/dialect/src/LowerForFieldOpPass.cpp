@@ -17,6 +17,7 @@ limitations under the License.
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Operations.hpp"
+#include "mlir/IR/IRMapping.h"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
@@ -86,9 +87,12 @@ namespace mlir::rlc
 		llvm::SmallVector<mlir::Value, 2> expressions;
 
 		rewriter.setInsertionPointAfter(op);
+		// Later operations of the condition, such as a call whose result is
+		// iterated, can use earlier ones, which are erased with the loop.
+		mlir::IRMapping mapping;
 		for (auto& op : op.getCondition().getOps())
 		{
-			auto* cloned = rewriter.clone(op);
+			auto* cloned = rewriter.clone(op, mapping);
 			lowerForFields(builder, cloned);
 			if (auto casted = mlir::dyn_cast<mlir::rlc::Yield>(cloned))
 			{

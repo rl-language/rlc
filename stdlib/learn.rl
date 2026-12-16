@@ -26,21 +26,13 @@ fun gen_printer_parser():
         tables.get(0)
 
 # Keep the existing action representation for apply, masks and replay.
-# Each inner alternative enumerates only the choices at one resumption.
-fun<Group, Any> _policy_actions(Group group, Any variant) -> Vector<Any>:
-    let result : Vector<Any>
-    for field of group:
-        using Action = type(field)
-        let action : Action
-        let values = enumerate(action)
-        for value in values:
-            let choice : Any
-            choice = value
-            result.append(choice)
-    return result
-
+# Each inner alternative enumerates only the choices at one resumption group.
 fun<Groups, Any> policy_action_tables(Groups groups, Any variant) -> Vector<Vector<Any>>:
-    let tables : Vector<Vector<Any>>
-    for group of groups:
-        tables.append(_policy_actions(group, variant))
-    return tables
+  let tables : Vector<Vector<Any>>
+  # Size the outer vector up front so growing it never copies full tables.
+  tables.resize(count_action_groups(groups))
+  let i = 0
+  for group of groups:
+    append_group_actions(group, tables.get(i))
+    i = i + 1
+  return tables

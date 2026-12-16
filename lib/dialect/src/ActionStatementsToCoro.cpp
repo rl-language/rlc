@@ -357,9 +357,19 @@ static void cleanupYields(mlir::Operation* root)
 
 		rewriter.setInsertionPoint(yield);
 
+		// A function that returns a reference must return the referred value
+		// itself. A copy lives in the callee's frame, so the returned
+		// reference would dangle.
+		auto function = yield->getParentOfType<mlir::rlc::FlatFunctionOp>();
+		bool returnsReference =
+				function and not function.getResultTypes().empty() and
+				mlir::isa<mlir::rlc::ReferenceType>(function.getResultTypes()[0]);
+
 		size_t i = 0;
 		for (auto arg : yield.getOperands())
 		{
+			if (returnsReference)
+				break;
 			auto copy = rewriter.create<mlir::rlc::CopyOp>(
 					yield.getLoc(), arg.getType(), arg);
 			yield.setOperand(i++, copy);
