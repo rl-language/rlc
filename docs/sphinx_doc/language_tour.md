@@ -276,7 +276,9 @@ using AnyInstallerAction = InstallerSelectLocation | InstallerInstallExperimenta
 
 These classes can be **stored**, **serialized**, **printed**, **copied**, and—most importantly—**applied** using the built-in `apply` function.
 
-`@classes` also generates `ResumptionInstallerAction`, a nested alternative with one group for each point where the installer waits for input. The first group contains only `InstallerSelectLocation` and the second contains only `InstallerInstallExperimentalContent`. Choices in the same `actions` block share a group. Separate waits have distinct groups even when they offer the same choices.
+`@classes` also generates `ResumptionInstallerAction`, a nested alternative with one group for each distinct set of choices the installer can wait on. The first group contains only `InstallerSelectLocation` and the second contains only `InstallerInstallExperimentalContent`. Choices in the same `actions` block share a group. Waits that offer the same choices share a group too, including the waits of sub-actions that are invoked from several places.
+
+`resumption_group(groups, state.resume_index)` returns the position of the group that the state is waiting on, or `-1` when the action has completed.
 
 You can inspect the groups with nested field loops. Each group lists candidate actions. Use `can apply` on a concrete action to check its preconditions against the current state.
 

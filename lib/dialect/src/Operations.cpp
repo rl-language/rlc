@@ -17,6 +17,7 @@ limitations under the License.
 
 #include "ActionResumptions.hpp"
 #include <limits>
+#include <map>
 #include <set>
 
 #include "llvm/ADT/StringExtras.h"
@@ -596,39 +597,261 @@ static mlir::Type declareActionStatementType(
 
 using ActionGroup = llvm::SmallVector<mlir::Type, 2>;
 
-// Fill the slots owned by this frame. Forwarding preserves the action name,
-// but can bind arguments, so always use the outer frame's generated classes.
-static void collectActionGroups(
-		mlir::rlc::ActionFunction function,
-		mlir::rlc::ModuleBuilder &builder,
-		mlir::rlc::ActionResumptions &ranges,
-		const llvm::StringMap<mlir::Type> &actionTypes,
-		llvm::MutableArrayRef<ActionGroup> groups)
+namespace
 {
-	function.walk([&](mlir::rlc::ActionStatement statement) {
-		auto slot = statement.getResumptionPoint() - 1;
-		auto width = ranges.siteWidth(statement);
-		auto &group = groups[slot];
-		if (width > 1)
+	// Nested frames contribute their whole resumption range to every site
+	// that awaits them, so the same choices repeat across many slots. Keep
+	// one group type per distinct member list and describe the slot to group
+	// mapping per frame, so its size follows the sites in the source.
+	class ResumptionGroups
+	{
+		public:
+		struct Site
 		{
-			// All synthetic statements at this site forward the same child.
-			// Expand its local groups just once per call site.
-			if (!group.empty())
-				return;
-			auto receiver = mlir::rlc::ActionResumptions::receiver(statement);
-			auto action = builder.getActionOf(receiver.getType());
-			auto child = action.getDefiningOp<mlir::rlc::ActionFunction>();
-			collectActionGroups(
-					child, builder, ranges, actionTypes, groups.slice(slot, width));
-			return;
+			int64_t point;
+			int64_t width;
+			mlir::rlc::ActionFunction child;
+			int64_t group;
+		};
+
+		ResumptionGroups(
+				mlir::rlc::ModuleBuilder &builder,
+				mlir::rlc::ActionResumptions &ranges,
+				const llvm::StringMap<mlir::Type> &actionTypes)
+				: builder(builder), ranges(ranges), actionTypes(actionTypes)
+		{
 		}
 
-		// A simultaneous wait has one slot containing all forwarded actions.
-		auto type = actionTypes.lookup(statement.getName());
-		assert(type);
-		if (!llvm::is_contained(group, type))
-			group.push_back(type);
-	});
+		void collect(mlir::rlc::ActionFunction root)
+		{
+			visit(root);
+			// Number groups by first appearance in resumption order.
+			llvm::SmallVector<int64_t> renumbered(groups.size(), -1);
+			llvm::SmallVector<ActionGroup> ordered;
+			llvm::DenseSet<mlir::Operation *> seen;
+			number(root, renumbered, ordered, seen);
+			for (auto &entry : frameSites)
+				for (auto &site : entry.second)
+					if (site.width == 1)
+						site.group = renumbered[site.group];
+			groups = std::move(ordered);
+		}
+
+		llvm::ArrayRef<ActionGroup> getGroups() const { return groups; }
+		llvm::ArrayRef<mlir::rlc::ActionFunction> getFrames() const
+		{
+			return frames;
+		}
+		llvm::ArrayRef<Site> sitesOf(mlir::rlc::ActionFunction frame) const
+		{
+			return frameSites.find(frame.getOperation())->second;
+		}
+
+		private:
+		mlir::rlc::ModuleBuilder &builder;
+		mlir::rlc::ActionResumptions &ranges;
+		const llvm::StringMap<mlir::Type> &actionTypes;
+		std::map<std::vector<const void *>, int64_t> interned;
+		llvm::SmallVector<ActionGroup> groups;
+		llvm::SmallVector<mlir::rlc::ActionFunction> frames;
+		llvm::DenseMap<mlir::Operation *, llvm::SmallVector<Site>> frameSites;
+
+		int64_t intern(const ActionGroup &members)
+		{
+			std::vector<const void *> key;
+			for (auto type : members)
+				key.push_back(type.getAsOpaquePointer());
+			llvm::sort(key);
+			auto [iter, inserted] = interned.try_emplace(key, groups.size());
+			if (inserted)
+				groups.push_back(members);
+			return iter->second;
+		}
+
+		// Forwarding preserves the action name, but can bind arguments, so
+		// always use the outer frame's generated classes.
+		void visit(mlir::rlc::ActionFunction function)
+		{
+			if (frameSites.count(function.getOperation()))
+				return;
+			std::map<int64_t, Site> sites;
+			std::map<int64_t, ActionGroup> members;
+			function.walk([&](mlir::rlc::ActionStatement statement) {
+				int64_t point = statement.getResumptionPoint();
+				auto width = ranges.siteWidth(statement);
+				if (width > 1)
+				{
+					// All synthetic statements at this site forward the same child.
+					if (sites.count(point))
+						return;
+					auto receiver = mlir::rlc::ActionResumptions::receiver(statement);
+					auto action = builder.getActionOf(receiver.getType());
+					auto child = action.getDefiningOp<mlir::rlc::ActionFunction>();
+					visit(child);
+					sites[point] = Site{ point, width, child, -1 };
+					return;
+				}
+
+				// A simultaneous wait has one slot containing all forwarded actions.
+				auto type = actionTypes.lookup(statement.getName());
+				assert(type);
+				auto &group = members[point];
+				if (!llvm::is_contained(group, type))
+					group.push_back(type);
+				sites[point] = Site{ point, 1, nullptr, -1 };
+			});
+
+			auto &result = frameSites[function.getOperation()];
+			for (auto &[point, site] : sites)
+			{
+				if (site.width == 1)
+					site.group = intern(members[point]);
+				result.push_back(site);
+			}
+			frames.push_back(function);
+		}
+
+		void number(
+				mlir::rlc::ActionFunction function,
+				llvm::MutableArrayRef<int64_t> renumbered,
+				llvm::SmallVectorImpl<ActionGroup> &ordered,
+				llvm::DenseSet<mlir::Operation *> &seen)
+		{
+			// Every group of a frame was numbered the first time it was seen.
+			if (!seen.insert(function.getOperation()).second)
+				return;
+			for (auto &site : frameSites[function.getOperation()])
+			{
+				if (site.width > 1)
+				{
+					number(site.child, renumbered, ordered, seen);
+					continue;
+				}
+				if (renumbered[site.group] != -1)
+					continue;
+				renumbered[site.group] = ordered.size();
+				ordered.push_back(groups[site.group]);
+			}
+		}
+	};
+}	 // namespace
+
+// Emits the function from a live resumption index of the frame to the index
+// of its group in the squashed alternative, or -1 when nothing is awaited.
+static void defineResumptionGroupFunctions(
+		mlir::rlc::ActionFunction root,
+		mlir::rlc::ModuleBuilder &builder,
+		const ResumptionGroups &groups,
+		mlir::Type resumptionType)
+{
+	auto &rewriter = builder.getRewriter();
+	auto *context = root.getContext();
+	auto loc = root.getLoc();
+	auto intType = mlir::rlc::IntegerType::getInt64(context);
+	auto rootName = root.getClassType().getName();
+
+	llvm::DenseMap<mlir::Operation *, mlir::rlc::FunctionOp> functions;
+	auto declarations = rewriter.saveInsertionPoint();
+	for (auto frame : groups.getFrames())
+	{
+		// Creating a body moves the insertion point into it.
+		rewriter.restoreInsertionPoint(declarations);
+		bool isRoot = frame == root;
+		llvm::SmallVector<mlir::Type, 2> inputs;
+		llvm::SmallVector<llvm::StringRef, 2> names;
+		if (isRoot)
+		{
+			inputs.push_back(resumptionType);
+			names.push_back("groups");
+		}
+		inputs.push_back(intType);
+		names.push_back("resume_index");
+		auto name = isRoot ? std::string("resumption_group")
+											 : ("_resumption_group_" + rootName + "_" +
+													frame.getClassType().getName())
+														 .str();
+		auto type = mlir::FunctionType::get(context, inputs, { intType });
+		auto function = rewriter.create<mlir::rlc::FunctionOp>(
+				loc,
+				name,
+				type,
+				mlir::rlc::FunctionInfoAttr::get(context, names),
+				false);
+		mlir::rlc::markSynthetic(function);
+		llvm::SmallVector<mlir::Location, 2> locs(inputs.size(), loc);
+		rewriter.createBlock(&function.getBody(), {}, inputs, locs);
+		functions[frame.getOperation()] = function;
+	}
+
+	auto emitReturn = [&](auto makeValue) {
+		auto ret = rewriter.create<mlir::rlc::ReturnStatement>(loc, intType);
+		rewriter.createBlock(&ret.getBody());
+		mlir::Value value = makeValue();
+		rewriter.create<mlir::rlc::Yield>(loc, mlir::ValueRange({ value }));
+	};
+
+	for (auto frame : groups.getFrames())
+	{
+		auto function = functions[frame.getOperation()];
+		auto *body = &function.getBody().front();
+		auto index = body->getArguments().back();
+		auto sites = groups.sitesOf(frame);
+		for (size_t i = 0; i < sites.size();)
+		{
+			// Merge adjacent single slots that share a group into one range.
+			auto site = sites[i];
+			auto end = site.point + site.width;
+			size_t next = i + 1;
+			if (site.width == 1)
+				while (next < sites.size() and sites[next].width == 1 and
+							 sites[next].point == end and sites[next].group == site.group)
+				{
+					end++;
+					next++;
+				}
+
+			rewriter.setInsertionPointToEnd(body);
+			auto ifStatement = rewriter.create<mlir::rlc::IfStatement>(loc);
+			rewriter.createBlock(&ifStatement.getCondition());
+			mlir::Value matches;
+			if (end - site.point == 1)
+			{
+				auto point = rewriter.create<mlir::rlc::Constant>(loc, site.point);
+				matches = rewriter.create<mlir::rlc::EqualOp>(loc, index, point);
+			}
+			else
+			{
+				auto begin = rewriter.create<mlir::rlc::Constant>(loc, site.point);
+				auto last = rewriter.create<mlir::rlc::Constant>(loc, end);
+				auto lower =
+						rewriter.create<mlir::rlc::GreaterEqualOp>(loc, index, begin);
+				auto upper = rewriter.create<mlir::rlc::LessOp>(loc, index, last);
+				matches = rewriter.create<mlir::rlc::AndOp>(loc, lower, upper);
+			}
+			rewriter.create<mlir::rlc::Yield>(loc, mlir::ValueRange({ matches }));
+
+			rewriter.createBlock(&ifStatement.getTrueBranch());
+			emitReturn([&]() -> mlir::Value {
+				if (site.width == 1)
+					return rewriter.create<mlir::rlc::Constant>(loc, site.group);
+				// The child numbers its own points from one.
+				auto offset = rewriter.create<mlir::rlc::Constant>(loc, site.point - 1);
+				auto local = rewriter.create<mlir::rlc::SubOp>(loc, index, offset);
+				auto callee = functions[site.child.getOperation()];
+				auto call = rewriter.create<mlir::rlc::CallOp>(
+						loc, callee.getResult(), false, mlir::ValueRange({ local }));
+				return call.getResult(0);
+			});
+			rewriter.createBlock(&ifStatement.getElseBranch());
+			rewriter.create<mlir::rlc::Yield>(loc);
+			i = next;
+		}
+
+		rewriter.setInsertionPointToEnd(body);
+		emitReturn([&]() -> mlir::Value {
+			return rewriter.create<mlir::rlc::Constant>(loc, int64_t(-1));
+		});
+	}
 }
 
 static mlir::rlc::AlternativeType declareActionAlternative(
@@ -645,8 +868,9 @@ static mlir::rlc::AlternativeType declareActionAlternative(
 	return type;
 }
 
-// @classes exposes the flat action set and a second alternative whose
-// member at slot p - 1 is the action group for live resumption point p.
+// @classes exposes the flat action set, a second alternative with one member
+// for each distinct group of choices a frame can wait on, and
+// resumption_group, which maps a live resumption index to that member.
 static mlir::LogicalResult declareActionTypes(
 		mlir::rlc::ActionFunction function, mlir::rlc::ModuleBuilder &builder)
 {
@@ -689,25 +913,21 @@ static mlir::LogicalResult declareActionTypes(
 			function, builder, ("Any" + name + "Action").str(), declaredTypes);
 
 	mlir::rlc::ActionResumptions ranges(builder);
-	auto count = ranges.numResumptionPoints(function);
-	llvm::SmallVector<ActionGroup> groups;
+	ResumptionGroups groups(builder, ranges, actionTypes);
+	groups.collect(function);
 	llvm::SmallVector<mlir::Type> alternatives;
-	if (static_cast<uint64_t>(count) >
-			std::min(groups.max_size(), alternatives.max_size()))
-		return mlir::rlc::logError(function, "too many resumption groups");
-	groups.resize(count);
-	collectActionGroups(function, builder, ranges, actionTypes, groups);
-	alternatives.reserve(count);
-	for (auto [slot, members] : llvm::enumerate(groups))
+	for (auto [index, members] : llvm::enumerate(groups.getGroups()))
 	{
-		// Preserve singleton groups and distinguish sites with identical actions.
 		assert(!members.empty());
-		auto groupName = (name + "ActionGroup" + llvm::Twine(slot)).str();
+		auto groupName = (name + "ActionGroup" + llvm::Twine(index)).str();
 		alternatives.push_back(mlir::rlc::AlternativeType::get(
 				function.getContext(), members, groupName));
 	}
-	declareActionAlternative(
+	auto resumption = declareActionAlternative(
 			function, builder, ("Resumption" + name + "Action").str(), alternatives);
+	builder.getRewriter().setInsertionPoint(function);
+	defineResumptionGroupFunctions(function, builder, groups, resumption);
+	builder.getRewriter().setInsertionPoint(function);
 
 	defineApplyFunctionAlternative(
 			function, builder, alternative, applyFunctions);

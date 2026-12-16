@@ -72,7 +72,9 @@ class State:
 
     @property
     def _active_table(self):
-        return self.program.policy_tables[self.state.resume_index]
+        return self.program.policy_tables[
+            self.program.resumption_group(self.state.resume_index)
+        ]
 
     @property
     def raw_actions(self):
@@ -166,13 +168,20 @@ class Program:
         self._policy_vectors = self.module.policy_action_tables(
             self.module.ResumptionGameAction(), self.module.AnyGameAction()
         )
-        # Live resumption points are one-based. Completed frames have no moves.
+        # One table for each distinct group. Completed frames have no moves.
         tables = {
-            i + 1: _ActionTable(self._policy_vectors.get(i).contents)
+            i: _ActionTable(self._policy_vectors.get(i).contents)
             for i in range(self._policy_vectors.size())
         }
         tables[-1] = _ActionTable(self.module.VectorTAnyGameActionT())
         return tables
+
+    @cached_property
+    def _resumption_groups(self):
+        return self.module.ResumptionGameAction()
+
+    def resumption_group(self, resume_index: int) -> int:
+        return self.module.resumption_group(self._resumption_groups, resume_index)
 
     @cached_property
     def largest_policy_table(self):

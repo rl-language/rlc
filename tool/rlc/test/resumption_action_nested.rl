@@ -26,34 +26,52 @@ fun<T> show_group(T group):
   for name, action of group:
     print(name)
 
+fun<T> group_name(T groups, Int index) -> String:
+  let i = 0
+  let result = "none"s
+  for group of groups:
+    if i == index:
+      for name, action of group:
+        result.append(" ")
+        result.append(name)
+    i = i + 1
+  return result
+
+# Both middle frames offer the same choices, so they share the groups.
 # The bound Int must be absent. Each pick contributes two Bool values.
 # CHECK: 3
 # CHECK-NEXT: MatchPick
 # CHECK-NEXT: MatchSkip
 # CHECK-NEXT: 1
 # CHECK-NEXT: MatchFinish
-# CHECK-NEXT: 3
-# CHECK-NEXT: MatchPick
-# CHECK-NEXT: MatchSkip
-# CHECK-NEXT: 1
-# CHECK-NEXT: MatchFinish
 # CHECK-NEXT: 1
 # CHECK-NEXT: MatchStop
+# CHECK-NEXT: none MatchPick MatchSkip
+# CHECK-NEXT: none MatchFinish
+# CHECK-NEXT: none MatchPick MatchSkip
+# CHECK-NEXT: none MatchFinish
+# CHECK-NEXT: none MatchStop
+# CHECK-NEXT: none
 fun main() -> Int:
   let groups : ResumptionMatchAction
-  let values = enumerate(groups)
-  if values.size() != 9:
+  if enumerate(groups).size() != 5:
     return 1
-  let i = 0
   for group of groups:
     show_group(group)
-    using Group = type(group)
-    if i != 0 and values.get(0) is Group:
-      return 4
-    if !(values.get(i) is Group):
-      return 2
-    i = i + enumerate(group).size()
   let flat : AnyMatchAction
   if enumerate(flat).size() != 5:
     return 3
+
+  let state = play()
+  print(group_name(groups, resumption_group(groups, state.resume_index)))
+  state.pick(true)
+  print(group_name(groups, resumption_group(groups, state.resume_index)))
+  state.finish()
+  print(group_name(groups, resumption_group(groups, state.resume_index)))
+  state.skip()
+  print(group_name(groups, resumption_group(groups, state.resume_index)))
+  state.finish()
+  print(group_name(groups, resumption_group(groups, state.resume_index)))
+  state.stop()
+  print(group_name(groups, resumption_group(groups, state.resume_index)))
   return 0

@@ -179,7 +179,7 @@ In this example, the serialized state is a one-hot representation:
 ```
 ## Action tables
 
-The policy has one output per slot in the largest action table. Each resumption point has its own table, selected by the current game state's `resume_index`. In rock-paper-scissors, both players use slots 0 through 2, so the policy needs three outputs. Slot 1 selects rock for whichever player is moving.
+The policy has one output per slot in the largest action table. Each distinct group of choices has its own table. The table is selected by `resumption_group`, which maps the current game state's `resume_index` to its group, so resumption points that offer the same choices share a table. In rock-paper-scissors, both players use slots 0 through 2, so the policy needs three outputs. Slot 1 selects rock for whichever player is moving.
 
 Call `env.actions()` before stepping to look up the move for a slot. The next step can give the same slot a different meaning. Use `env.get_action_count()` for the fixed policy width.
 
