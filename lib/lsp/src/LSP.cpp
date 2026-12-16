@@ -379,7 +379,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				 module.getOps<mlir::rlc::ConstantGlobalOp>())
 		{
 			if (op.getResult().getType() !=
-					mlir::rlc::IntegerType::getInt64(op.getContext()))
+							mlir::rlc::IntegerType::getInt64(op.getContext()) or
+					not mlir::isa<mlir::IntegerAttr>(op.getValues()))
 				continue;
 			mlir::lsp::CompletionItem toReturn;
 			toReturn.kind = mlir::lsp::CompletionItemKind::TypeParameter;

@@ -2310,9 +2310,24 @@ llvm::Expected<mlir::rlc::ConstantGlobalOp> Parser::globalConstant()
 				builder.getIntegerAttr(builder.getIntegerType(8), lInt64 * mult),
 				name);
 
+	// const NAME = function()
+	// The function is called once when the process starts and its result is
+	// stored in the global. The type is deduced from the callee.
+	if (mult == 1 and accept<Token::Identifier>())
+	{
+		std::string callee = lIdent;
+		EXPECT(Token::LPar);
+		EXPECT(Token::RPar);
+		return builder.create<mlir::rlc::ConstantGlobalOp>(
+				location,
+				mlir::rlc::UnknownType::get(builder.getContext()),
+				mlir::FlatSymbolRefAttr::get(builder.getContext(), callee),
+				name);
+	}
+
 	auto location2 = getCurrentSourcePos();
 	return make_error<RlcError>(
-			"Expected int, float or char",
+			"Expected int, float, char or a call to a function without arguments",
 			RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
 			location2);
 }

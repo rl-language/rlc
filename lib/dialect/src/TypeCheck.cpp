@@ -14,11 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include "llvm/ADT/SetVector.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/Pass/Pass.h"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
+
+#include <functional>
 
 static void f(mlir::ModuleOp op, mlir::Value lhs, mlir::Value rhs)
 {
@@ -640,6 +643,129 @@ static mlir::LogicalResult deduceActionsMainFunctionType(mlir::ModuleOp op)
 	return mlir::success();
 }
 
+// const NAME = function(): the global takes the type returned by the only
+// overload of `function` that takes no arguments.
+static mlir::LogicalResult deduceGlobalTypes(mlir::ModuleOp op)
+{
+	mlir::rlc::ModuleBuilder builder(op);
+	for (auto global : op.getOps<mlir::rlc::ConstantGlobalOp>())
+	{
+		if (not global.isInitializedByCall())
+			continue;
+
+		auto callee =
+				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+		mlir::FunctionType found = nullptr;
+		for (auto candidate : builder.getSymbolTable().get(callee))
+		{
+			if (candidate.getDefiningOp<mlir::rlc::ConstantGlobalOp>())
+				continue;
+			if (auto fun = candidate.getDefiningOp<mlir::rlc::FunctionOp>();
+					fun and (fun.getIsMemberFunction() or fun.isTemplate().succeeded()))
+				continue;
+			auto type = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
+			if (not type or type.getNumInputs() != 0)
+				continue;
+			found = type;
+		}
+
+		if (not found)
+			return mlir::rlc::logError(
+					global,
+					"No function named " + callee.str() +
+							" without arguments to initialize " + global.getName().str());
+
+		if (found.getNumResults() != 1 or
+				mlir::isa<mlir::rlc::VoidType>(found.getResult(0)))
+			return mlir::rlc::logError(
+					global,
+					"Function " + callee.str() + " used to initialize " +
+							global.getName().str() + " does not return a value");
+
+		global.getResult().setType(found.getResult(0));
+	}
+	return mlir::success();
+}
+
+// Collects the globals initialized by a call that are read, directly or
+// through calls, by the given function.
+static void collectReadGlobals(
+		mlir::Operation* function,
+		llvm::SmallPtrSetImpl<mlir::Operation*>& visited,
+		llvm::SetVector<mlir::rlc::ConstantGlobalOp>& out)
+{
+	if (not visited.insert(function).second)
+		return;
+	function->walk([&](mlir::Operation* op) {
+		for (auto operand : op->getOperands())
+		{
+			auto* definition = operand.getDefiningOp();
+			if (not definition or definition == function)
+				continue;
+			if (auto global = mlir::dyn_cast<mlir::rlc::ConstantGlobalOp>(definition))
+			{
+				if (global.isInitializedByCall())
+					out.insert(global);
+			}
+			else if (mlir::isa<mlir::rlc::FunctionOp, mlir::rlc::ActionFunction>(
+									 definition))
+			{
+				collectReadGlobals(definition, visited, out);
+			}
+		}
+	});
+}
+
+// const A = f() is invalid if f reads A, directly or through other globals.
+static mlir::LogicalResult checkGlobalInitializationCycles(mlir::ModuleOp op)
+{
+	mlir::rlc::ModuleBuilder builder(op);
+	llvm::DenseMap<mlir::Operation*, llvm::SetVector<mlir::rlc::ConstantGlobalOp>>
+			reads;
+	llvm::SmallVector<mlir::rlc::ConstantGlobalOp, 4> globals;
+	for (auto global : op.getOps<mlir::rlc::ConstantGlobalOp>())
+	{
+		if (not global.isInitializedByCall())
+			continue;
+		globals.push_back(global);
+		auto callee =
+				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+		llvm::SmallPtrSet<mlir::Operation*, 8> visited;
+		for (auto candidate : builder.getSymbolTable().get(callee))
+		{
+			auto* definition = candidate.getDefiningOp();
+			auto type = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
+			if (definition and type and type.getNumInputs() == 0 and
+					mlir::isa<mlir::rlc::FunctionOp, mlir::rlc::ActionFunction>(
+							definition))
+				collectReadGlobals(definition, visited, reads[global]);
+		}
+	}
+
+	llvm::DenseMap<mlir::Operation*, int> state;	// 1 = in progress, 2 = done
+	std::function<mlir::LogicalResult(mlir::rlc::ConstantGlobalOp)> visit =
+			[&](mlir::rlc::ConstantGlobalOp global) -> mlir::LogicalResult {
+		auto& current = state[global];
+		if (current == 2)
+			return mlir::success();
+		if (current == 1)
+			return mlir::rlc::logError(
+					global,
+					"The initialization of global " + global.getName().str() +
+							" depends on its own value");
+		current = 1;
+		for (auto read : reads[global])
+			if (visit(read).failed())
+				return mlir::failure();
+		state[global] = 2;
+		return mlir::success();
+	};
+	for (auto global : globals)
+		if (visit(global).failed())
+			return mlir::failure();
+	return mlir::success();
+}
+
 static mlir::LogicalResult areArgumentsEqual(
 		mlir::FunctionType lhs, mlir::FunctionType rhs)
 {
@@ -769,6 +895,12 @@ namespace mlir::rlc
 				return;
 			}
 
+			if (deduceGlobalTypes(getOperation()).failed())
+			{
+				signalPassFailure();
+				return;
+			}
+
 			if (typeCheckActions(getOperation()).failed())
 			{
 				signalPassFailure();
@@ -782,6 +914,12 @@ namespace mlir::rlc
 			}
 
 			if (deduceEnumFieldTypes(getOperation()).failed())
+			{
+				signalPassFailure();
+				return;
+			}
+
+			if (checkGlobalInitializationCycles(getOperation()).failed())
 			{
 				signalPassFailure();
 				return;

@@ -18,6 +18,8 @@ limitations under the License.
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 
+#include "llvm/ADT/StringSet.h"
+
 namespace mlir::rlc
 {
 #define GEN_PASS_DEF_WARNUNUSEDPASS
@@ -29,6 +31,16 @@ namespace mlir::rlc
 
 		void runOnOperation() override
 		{
+			// functions used by `const NAME = function()` are called when the
+			// process starts
+			llvm::StringSet<> initializers;
+			for (auto constant :
+					 getOperation().getOps<mlir::rlc::ConstantGlobalOp>())
+				if (constant.isInitializedByCall())
+					initializers.insert(
+							mlir::cast<mlir::FlatSymbolRefAttr>(constant.getValues())
+									.getValue());
+
 			for (auto& global : getOperation().getBodyRegion().front())
 			{
 				if (not llvm::isa<mlir::rlc::FunctionOp>(global))
@@ -50,6 +62,9 @@ namespace mlir::rlc
 						casted.getUnmangledName() == "fuzz" or
 						casted.getUnmangledName() == "get_current_player" or
 						casted.getUnmangledName() == "pretty_print")
+					continue;
+				if (initializers.contains(
+								llvm::cast<mlir::rlc::FunctionOp>(global).getUnmangledName()))
 					continue;
 				if (auto casted =
 								mlir::dyn_cast<mlir::FileLineColLoc>((global.getLoc()));

@@ -1118,9 +1118,17 @@ void mlir::rlc::ConstantGlobalOp::serialize(
 	{
 		OS << casted.getInt();
 	}
+	else if (auto casted = mlir::dyn_cast<mlir::FloatAttr>(getValues()))
+	{
+		OS << casted.getValueAsDouble();
+	}
+	else if (auto casted = mlir::dyn_cast<mlir::FlatSymbolRefAttr>(getValues()))
+	{
+		OS << casted.getValue() << "()";
+	}
 	else
 	{
-		casted.dump();
+		getValues().dump();
 		abort();
 	}
 

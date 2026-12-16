@@ -1735,6 +1735,26 @@ class GlobalArrayRewriter
 	{
 		auto type = getTypeConverter()->convertType(
 				mlir::rlc::ProxyType::get(op.getType()));
+		if (op.isInitializedByCall())
+		{
+			// zero initialized, written when the process starts by the function
+			// registered in llvm.global_ctors
+			auto global = rewriter.create<mlir::LLVM::GlobalOp>(
+					op->getLoc(),
+					type,
+					false,
+					mlir::LLVM::Linkage::Internal,
+					op.getName(),
+					mlir::Attribute());
+			auto* block = rewriter.createBlock(&global.getInitializer());
+			rewriter.setInsertionPoint(block, block->begin());
+			auto zero = rewriter.create<mlir::LLVM::ZeroOp>(op.getLoc(), type);
+			rewriter.create<mlir::LLVM::ReturnOp>(
+					op->getLoc(), mlir::ValueRange({ zero }));
+			rewriter.replaceOp(op, global);
+			return mlir::success();
+		}
+
 		auto global = rewriter.create<mlir::LLVM::GlobalOp>(
 				op->getLoc(),
 				type,
@@ -2411,7 +2431,27 @@ namespace mlir::rlc
 
 			if (failed(
 							applyFullConversion(getOperation(), target, std::move(patterns))))
+			{
 				signalPassFailure();
+				return;
+			}
+
+			// run the initializer of globals of the form `const NAME = function()`
+			// when the process starts
+			auto module = getOperation();
+			if (auto init = module->getAttrOfType<mlir::FlatSymbolRefAttr>(
+							"rlc.globals_initializer"))
+			{
+				module->removeAttr("rlc.globals_initializer");
+				mlir::OpBuilder builder(module.getContext());
+				builder.setInsertionPointToEnd(module.getBody());
+				builder.create<mlir::LLVM::GlobalCtorsOp>(
+						module.getLoc(),
+						builder.getArrayAttr({ init }),
+						builder.getI32ArrayAttr({ 65535 }),
+						builder.getArrayAttr(
+								{ mlir::LLVM::ZeroAttr::get(module.getContext()) }));
+			}
 		}
 	};
 }	 // namespace mlir::rlc

@@ -46,7 +46,8 @@ mlir::rlc::TypeTable mlir::rlc::makeTypeTable(mlir::ModuleOp mod)
 			"StringLiteral", mlir::rlc::StringLiteralType::get(mod.getContext()));
 
 	for (auto constant : mod.getOps<mlir::rlc::ConstantGlobalOp>())
-		if (mlir::isa<mlir::rlc::IntegerType>(constant.getResult().getType()))
+		if (mlir::isa<mlir::rlc::IntegerType>(constant.getResult().getType()) and
+				mlir::isa<mlir::IntegerAttr>(constant.getValues()))
 		{
 			auto integerType = mlir::rlc::IntegerLiteralType::get(
 					constant.getContext(),

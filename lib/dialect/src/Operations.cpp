@@ -3659,6 +3659,10 @@ mlir::LogicalResult mlir::rlc::FunctionOp::isTemplate()
 mlir::OpFoldResult mlir::rlc::ConstantGlobalOp::fold(
 		mlir::rlc::ConstantGlobalOp::FoldAdaptor attr)
 {
+	// ConstantLike requires folding to an attribute. For a global initialized
+	// by a call this is the symbol of the function, so two globals initialized
+	// by the same function may be merged, which is fine since both are
+	// constants holding the same value.
 	return getValuesAttr();
 }
 

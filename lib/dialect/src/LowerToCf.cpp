@@ -14,6 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "llvm/ADT/DepthFirstIterator.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/StringSet.h"
+#include <functional>
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Operations.hpp"
@@ -605,6 +608,143 @@ static void lowerTrivialCopies(mlir::ModuleOp module, mlir::IRRewriter& rewriter
 	}
 }
 
+// const NAME = function(): the flattened function that produces the value.
+static mlir::rlc::FlatFunctionOp findGlobalInitializer(
+		mlir::ModuleOp module, mlir::rlc::ConstantGlobalOp global)
+{
+	auto callee =
+			mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+	for (auto fun : module.getOps<mlir::rlc::FlatFunctionOp>())
+		if (fun.getUnmangledName() == callee and not fun.getIsMemberFunction() and
+				fun.getFunctionType().getNumInputs() == 0 and
+				fun.getFunctionType().getNumResults() == 1 and
+				fun.getFunctionType().getResult(0) == global.getType())
+			return fun;
+
+	auto _ = mlir::rlc::logError(
+			global,
+			"Could not find the function " + callee.str() + " used to initialize " +
+					global.getName().str());
+	return nullptr;
+}
+
+// Collects the initialized globals read, directly or through calls, by the
+// function with the given mangled name.
+static void collectGlobalDependencies(
+		llvm::StringRef function,
+		const llvm::StringMap<mlir::rlc::FlatFunctionOp>& functions,
+		const llvm::StringSet<>& initializedGlobals,
+		llvm::StringSet<>& visited,
+		llvm::SetVector<llvm::StringRef>& out)
+{
+	if (not visited.insert(function).second)
+		return;
+	auto fun = functions.find(function);
+	if (fun == functions.end())
+		return;
+	mlir::rlc::FlatFunctionOp found = fun->second;
+	found.walk([&](mlir::rlc::Reference ref) {
+		auto name = ref.getReferred();
+		if (initializedGlobals.contains(name))
+			out.insert(initializedGlobals.find(name)->first());
+		else
+			collectGlobalDependencies(
+					name, functions, initializedGlobals, visited, out);
+	});
+}
+
+// Emits an internal function that computes every global initialized by a
+// call, ordered so that each global is written before any initializer that
+// reads it, and marks it to be run when the process starts.
+static mlir::LogicalResult emitGlobalsInitializer(
+		mlir::ModuleOp module,
+		llvm::ArrayRef<mlir::rlc::FlatConstantGlobalOp> globals,
+		mlir::IRRewriter& rewriter)
+{
+	if (globals.empty())
+		return mlir::success();
+
+	llvm::StringMap<mlir::rlc::FlatFunctionOp> functions;
+	for (auto fun : module.getOps<mlir::rlc::FlatFunctionOp>())
+		functions[fun.getMangledName()] = fun;
+
+	llvm::StringSet<> initializedNames;
+	for (auto global : globals)
+		initializedNames.insert(global.getName());
+
+	llvm::StringMap<mlir::rlc::FlatConstantGlobalOp> byName;
+	llvm::StringMap<llvm::SetVector<llvm::StringRef>> dependencies;
+	for (auto global : globals)
+	{
+		byName[global.getName()] = global;
+		llvm::StringSet<> visited;
+		collectGlobalDependencies(
+				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue(),
+				functions,
+				initializedNames,
+				visited,
+				dependencies[global.getName()]);
+	}
+
+	// depth first topological sort, reporting cycles
+	llvm::SmallVector<mlir::rlc::FlatConstantGlobalOp, 4> ordered;
+	llvm::StringMap<int> state;	 // 1 = in progress, 2 = done
+	std::function<mlir::LogicalResult(mlir::rlc::FlatConstantGlobalOp)> visit =
+			[&](mlir::rlc::FlatConstantGlobalOp global) -> mlir::LogicalResult {
+		auto& current = state[global.getName()];
+		if (current == 2)
+			return mlir::success();
+		if (current == 1)
+			return mlir::rlc::logError(
+					global,
+					"The initialization of global " + global.getName().str() +
+							" depends on its own value");
+		current = 1;
+		for (auto dependency : dependencies[global.getName()])
+			if (visit(byName[dependency]).failed())
+				return mlir::failure();
+		state[global.getName()] = 2;
+		ordered.push_back(global);
+		return mlir::success();
+	};
+	for (auto global : globals)
+		if (visit(global).failed())
+			return mlir::failure();
+
+	auto* context = module.getContext();
+	auto loc = ordered.front().getLoc();
+	rewriter.setInsertionPointToEnd(module.getBody());
+	auto initType = mlir::FunctionType::get(
+			context, {}, { mlir::rlc::VoidType::get(context) });
+	auto init = rewriter.create<mlir::rlc::FlatFunctionOp>(
+			loc,
+			initType,
+			"_initialize_globals",
+			mlir::rlc::FunctionInfoAttr::get(context, llvm::ArrayRef<llvm::StringRef>()),
+			false);
+	rewriter.createBlock(&init.getBody());
+	for (auto global : ordered)
+	{
+		auto calleeName =
+				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+		auto callee = functions[calleeName];
+		auto ref = rewriter.create<mlir::rlc::Reference>(
+				global.getLoc(), callee.getFunctionType(), calleeName);
+		auto value = rewriter.create<mlir::rlc::CallOp>(global.getLoc(), ref, false);
+		auto destination = rewriter.create<mlir::rlc::Reference>(
+				global.getLoc(), global.getType(), global.getName());
+		// the global takes ownership of the returned value
+		rewriter.create<mlir::rlc::MemMove>(
+				global.getLoc(), destination, value.getResult(0));
+	}
+	rewriter.create<mlir::rlc::Yield>(loc, mlir::ValueRange());
+
+	module->setAttr(
+			"rlc.globals_initializer",
+			mlir::FlatSymbolRefAttr::get(context, init.getMangledName()));
+	return mlir::success();
+}
+
 static mlir::LogicalResult flattenModule(mlir::ModuleOp op)
 {
 	mlir::IRRewriter rewriter(op.getContext());
@@ -660,14 +800,23 @@ static mlir::LogicalResult flattenModule(mlir::ModuleOp op)
 	// rewrite globals to use references
 	llvm::SmallVector<mlir::rlc::ConstantGlobalOp, 2> globals(
 			op.getOps<mlir::rlc::ConstantGlobalOp>());
+	llvm::SmallVector<mlir::rlc::FlatConstantGlobalOp, 2> initializedGlobals;
 	for (auto global : globals)
 	{
 		rewriter.setInsertionPoint(global);
-		rewriter.create<mlir::rlc::FlatConstantGlobalOp>(
-				global.getLoc(),
-				global.getType(),
-				global.getValues(),
-				global.getName());
+		mlir::Attribute values = global.getValues();
+		if (global.isInitializedByCall())
+		{
+			auto callee = findGlobalInitializer(op, global);
+			if (not callee)
+				return mlir::failure();
+			values =
+					mlir::FlatSymbolRefAttr::get(op.getContext(), callee.getMangledName());
+		}
+		auto flat = rewriter.create<mlir::rlc::FlatConstantGlobalOp>(
+				global.getLoc(), global.getType(), values, global.getName());
+		if (flat.isInitializedByCall())
+			initializedGlobals.push_back(flat);
 		llvm::SmallVector<mlir::OpOperand*> operands;
 		for (auto& use : global.getResult().getUses())
 			operands.push_back(&use);
@@ -686,7 +835,7 @@ static mlir::LogicalResult flattenModule(mlir::ModuleOp op)
 		global.erase();
 	}
 
-	return mlir::LogicalResult::success();
+	return emitGlobalsInitializer(op, initializedGlobals, rewriter);
 }
 
 namespace mlir::rlc

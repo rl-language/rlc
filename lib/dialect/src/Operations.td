@@ -378,6 +378,14 @@ def RLC_ConstantGlobalOp : RLC_Dialect<"global", [DeclareOpInterfaceMethods<Type
         OpBuilder<(ins "mlir::Type":$type, "mlir::Attribute":$value, "mlir::StringRef":$name), [{
 			build($_builder, $_state, type, value, name, nullptr);
   }]>];
+
+  let extraClassDeclaration = [{
+	// const NAME = function(): values holds the name of the function, which is
+	// called when the process starts.
+	bool isInitializedByCall() {
+		return mlir::isa<mlir::FlatSymbolRefAttr>(getValues());
+	}
+  }];
 }
 
 def RLC_FlatConstantGlobalOp : RLC_Dialect<"flat_global"> {
@@ -388,6 +396,15 @@ def RLC_FlatConstantGlobalOp : RLC_Dialect<"flat_global"> {
   }];
 
   let arguments = (ins TypeAttrOf<AnyType>:$type, AnyAttr:$values, StrAttr:$name);
+
+  let extraClassDeclaration = [{
+	// the global is zero initialized and written by a function that runs when
+	// the process starts. values holds the mangled name of the function that
+	// produces the value.
+	bool isInitializedByCall() {
+		return mlir::isa<mlir::FlatSymbolRefAttr>(getValues());
+	}
+  }];
 
 }
 
