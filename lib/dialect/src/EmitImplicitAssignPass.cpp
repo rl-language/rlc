@@ -422,7 +422,8 @@ namespace mlir::rlc
 
 		bool compute(mlir::Type type, bool activating)
 		{
-			if (isBuiltinType(type))
+			// string literals point to static data, nothing to own or release
+			if (isBuiltinType(type) or mlir::isa<StringLiteralType>(type))
 				return true;
 			if (auto array = mlir::dyn_cast<ArrayType>(type))
 				return isTrivial(array.getUnderlying(), activating);
@@ -518,8 +519,13 @@ namespace mlir::rlc
 		}
 		else
 		{
-			lhs.dump();
-			assert(false && "unrechable");
+			// any other type without classes inside is copied bitwise
+			assert(
+					not lhs.walk([](mlir::rlc::ClassType) {
+										 return mlir::WalkResult::interrupt();
+									 }).wasInterrupted() and
+					"unexpected type in implicit assignment");
+			emitMemMove(builder.getRewriter(), fun);
 		}
 
 		rewriter.setInsertionPointToEnd(block);
