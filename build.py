@@ -53,7 +53,12 @@ def build_rlc(
     is_windows: bool,
     is_mac: bool,
     sdkroot: str,
+    use_lld: bool = False,
 ):
+    linker_flags = "-fuse-ld=lld" if use_lld else ""
+    exe_linker_flags = linker_flags
+    if build_type == "Release" and not is_windows and not is_mac:
+        exe_linker_flags = (exe_linker_flags + " -static-libgcc -static-libstdc++").strip()
     assert_run_program(
         execution_dir,
         cmake_path,
@@ -83,11 +88,9 @@ def build_rlc(
         "-DPython3_EXECUTABLE:FILEPATH={}".format("./.venv/bin/python" if not is_windows else ".venv/Scripts/python.exe"),
         "-DPython3_ROOT_DIR={}".format("./.venv/"),
         "-DPython_FIND_VIRTUALENV=ONLY",
-        (
-            "-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++"
-            if build_type == "Release" and not is_windows and not is_mac
-            else ""
-        ),
+        f"-DCMAKE_EXE_LINKER_FLAGS={exe_linker_flags}" if exe_linker_flags else "",
+        f"-DCMAKE_SHARED_LINKER_FLAGS={linker_flags}" if linker_flags else "",
+        f"-DCMAKE_MODULE_LINKER_FLAGS={linker_flags}" if linker_flags else "",
     )
 
 
@@ -281,10 +284,13 @@ def main():
 
     llvm_dir = args.llvm_dir
     build_shared = debug_llvm
+    release_llvm_dir = llvm_install_release_dir
     if llvm_dir == "":
         llvm_dir = llvm_install_debug_dir if debug_llvm else llvm_install_release_dir
     else:
         build_shared = args.rlc_shared
+        release_llvm_dir = llvm_dir
+    clang_path = f"{release_llvm_dir}/bin/clang"
 
     # build debug
     if not args.no_debug_rlc:
@@ -296,11 +302,12 @@ def main():
             build_shared=build_shared,
             build_type="Debug",
             llvm_install_dir=llvm_dir,
-            clang_path=f"{llvm_install_release_dir}/bin/clang",
+            clang_path=clang_path,
             python_path=python,
             is_windows=is_windows,
             is_mac=is_mac,
             sdkroot=sdkroot,
+            use_lld=not args.no_use_lld,
         )
         install(execution_dir=rlc_build_dir, ninja_path=ninja, run_tests=True)
 
@@ -311,12 +318,13 @@ def main():
         install_dir="./install",
         build_shared=False,
         build_type="Release",
-        llvm_install_dir=llvm_install_release_dir,
-        clang_path=f"{llvm_install_release_dir}/bin/clang",
+        llvm_install_dir=release_llvm_dir,
+        clang_path=clang_path,
         python_path=python,
         is_windows=is_windows,
         is_mac=is_mac,
         sdkroot=sdkroot,
+        use_lld=not args.no_use_lld,
     )
     install(execution_dir=rlc_release_dir, ninja_path=ninja, run_tests=True)
 
