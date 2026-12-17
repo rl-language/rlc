@@ -460,9 +460,6 @@ static bool isInnerControlFlowTerminated(mlir::Operation* current)
 
 static bool isControlFlowTerminated(mlir::Operation* current)
 {
-	const auto isBlockTerminatedByReturn = [](mlir::Block& block) {
-		return block.empty() or isControlFlowTerminated(&block.front());
-	};
 	while (current != nullptr)
 	{
 		if (llvm::isa<mlir::rlc::ReturnStatement>(current) or
@@ -478,7 +475,6 @@ static bool isControlFlowTerminated(mlir::Operation* current)
 // checks that every path is terminated with a return statement
 static mlir::LogicalResult checkReturnsPath(mlir::rlc::FunctionOp fun)
 {
-	auto* lastOp = &fun.getBody().getBlocks().front().back();
 	if (not isControlFlowTerminated(&fun.getBody().front().front()))
 		return mlir::rlc::logError(
 				fun,

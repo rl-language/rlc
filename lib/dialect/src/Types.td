@@ -55,9 +55,9 @@ def RLC_StringLiteralType : RLC_Type<"StringLiteral", "str_literal", [DeclareTyp
 }
 
 def RLC_VoidType : RLC_Type<"Void", "void"> {
-  let summary = "RLC builtin float type";
+  let summary = "RLC builtin void type";
   let description = [{
-    Implementation agnostic float type.
+    Result type of functions that return no value.
   }];
 
 }
@@ -93,9 +93,9 @@ def RLC_ReferenceType : RLC_Type<"Reference", "ref", [DeclareTypeInterfaceMethod
 }
 
 def RLC_OwningPtrType : RLC_Type<"OwningPtr", "owning_ptr", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
-  let summary = "RLC array type";
+  let summary = "RLC owning pointer type";
   let description = [{
-    Class type.
+    Pointer to a value of the underlying type allocated on the heap.
   }];
 
   let parameters = (ins "Type":$underlying);
@@ -143,7 +143,7 @@ def RLC_ArrayType : RLC_Type<"Array", "array", [DeclareTypeInterfaceMethods<RLC_
 }
 
 def RLC_TypeUse : RLC_Type<"ScalarUse", "type_use"> {
-  let summary = "RLC builtin bool type";
+  let summary = "RLC type written by the user before type checking";
   let description = [{
     type that rappresents a not yet type checked type use.
   }];
@@ -166,17 +166,18 @@ assert(size != nullptr);
 }
 
 def RLC_Unknown : RLC_Type<"Unknown", "unknown"> {
-  let summary = "RLC builtin bool type";
+  let summary = "RLC placeholder for a type not deduced yet";
   let description = [{
-    Implementation agnostic bool type.
+    Type of values whose type is deduced by the type checker, such as
+    globals initialized by a call before the type of the function is known.
   }];
 }
 
 
 def RLC_FunctionTypeUse : RLC_Type<"FunctionUse", "function"> {
-  let summary = "RLC builtin bool type";
+  let summary = "RLC function type written by the user before type checking";
   let description = [{
-    Implementation agnostic bool type.
+    The last sub type is the result, the others are the arguments.
   }];
 	let parameters = (ins ArrayRefParameter<"Type">:$subTypes);
   let assemblyFormat = "`(` $subTypes `)`";
@@ -274,9 +275,10 @@ def RLC_FrameType : RLC_Type<"Frame", "frame", [DeclareTypeInterfaceMethods<RLC_
 
 // this types is here to abuse the type converter when lowering llvm ir
 def RLC_ProxyType : RLC_Type<"Proxy", "proxy"> {
-  let summary = "RLC builtin integer type";
+  let summary = "RLC type used to request the layout of a value when lowering";
   let description = [{
-    Implementation agnostic integer type.
+    While lowering to LLVM every RLC value is converted to a pointer. A proxy
+    of a type converts to the LLVM type of the value itself.
   }];
 
   let parameters = (ins "Type":$underlying);
@@ -289,11 +291,10 @@ def RLC_ProxyType : RLC_Type<"Proxy", "proxy"> {
 }
 
 
-// Here is a simple definition of an "integer" type, with a width parameter.
 def RLC_IntegerLiteralType : RLC_Type<"IntegerLiteral", "int_literal", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
-  let summary = "RLC builtin integer type";
+  let summary = "RLC integer known at compile time";
   let description = [{
-    Implementation agnostic integer type.
+    Used as the size of arrays and as the value of Int template parameters.
   }];
 
   let parameters = (ins "int64_t":$value);
