@@ -45,8 +45,8 @@ class Config:
     vf_coef: float = 0.5
     max_grad_norm: float = 0.5
     target_kl: float = 0.0
-    hidden: int = 256
-    layers: int = 2
+    hidden: int = 0  # 0: GameSpec.default_hidden
+    layers: int = 3
     action_head: str = "group"
     league_ratio: float = 0.0
     random_opponent_ratio: float = 0.1
@@ -58,7 +58,7 @@ class Config:
     save_interval: int = 20
     max_episode_length: int = 0
     seed: int = 0
-    device: str = "cpu"
+    device: str = "auto"
     log_dir: str = ""
     output: str = "network"
     load: str = ""
@@ -147,11 +147,19 @@ def outcome(scores, seat):
     return 0.5 if scores[seat] == best else 0.0
 
 
+def resolve_device(name: str) -> th.device:
+    """'auto' picks CUDA when torch can use it and the CPU otherwise."""
+    if name == "auto":
+        return th.device("cuda" if th.cuda.is_available() else "cpu")
+    return th.device(name)
+
+
 class Trainer:
     def __init__(self, program, config: Config):
         self.program = program
         self.cfg = config
-        self.device = th.device(config.device)
+        self.device = resolve_device(config.device)
+        print(f"training on {self.device}")
         self.rng = np.random.default_rng(config.seed)
         th.manual_seed(config.seed)
 
