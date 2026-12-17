@@ -62,6 +62,11 @@ def TypeCheckPass : Pass<"rlc-type-check", "mlir::ModuleOp"> {
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
+def StripResolvedReferencesPass : Pass<"rlc-strip-resolved-references", "mlir::ModuleOp"> {
+  let summary = "strip resolved reference operations before lowering";
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
 def RemoveUninitConstructsPass : Pass<"rlc-remove-uninit-constructs", "mlir::ModuleOp"> {
   let summary = "Remove unitialized constructs from functions that returned the results of shortcircuiting ands and ors";
   let dependentDialects = ["rlc::RLCDialect"];
@@ -284,6 +289,8 @@ def ParseFilePass : Pass<"rlc-parse-file-pass", "mlir::ModuleOp"> {
            "source manager">,
     Option<"keepComments", "keep comments", "bool", /*default=*/"false",
            "keep comments">,
+    Option<"keepReferences", "keep references", "bool", "false",
+           "keep source ranges of variable references">,
     Option<"dependencyFile", "dependency file", "std::string", /*default=*/"\"\"",
            "dependency file">
   ];

@@ -20,6 +20,7 @@ namespace mlir::rlc
 								inputFile,
 								srcManager,
 								keepComments,
+								keepReferences,
 								emitDependencyFile ? outputFile : "" }));
 		}
 		if (request == Request::printIncludedFiles)
@@ -73,6 +74,7 @@ namespace mlir::rlc
 			manager.addPass(mlir::rlc::createPrintIRPass({ OS, hidePosition }));
 			return;
 		}
+		manager.addPass(mlir::rlc::createStripResolvedReferencesPass());
 		manager.addPass(mlir::createCanonicalizerPass());
 		manager.addPass(mlir::rlc::createLowerForLoopsPass());
 		manager.addPass(mlir::rlc::createLowerInitializerListsPass());

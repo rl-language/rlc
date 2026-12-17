@@ -1387,6 +1387,9 @@ mlir::LogicalResult mlir::rlc::ExpressionStatement::typeCheck(
 
 static bool expressionIsReference(mlir::Value val)
 {
+	if (auto ref = val.getDefiningOp<mlir::rlc::ResolvedReference>())
+		val = ref.getReferred();
+
 	if (val.getDefiningOp<mlir::rlc::MemberAccess>())
 		return true;
 
@@ -1481,7 +1484,7 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 	}
 
 	auto newOne = rewriter.create<mlir::rlc::DeclarationStatement>(
-			getLoc(), deducedType, getSymName());
+			getLoc(), deducedType, getSymName(), getNameLocationAttr());
 	newOne.getBody().takeBody(getBody());
 	rewriter.replaceOp(*this, newOne);
 
@@ -1626,27 +1629,33 @@ mlir::LogicalResult mlir::rlc::UnresolvedReference::typeCheck(
 	if (candidates.empty())
 		return logError(*this, "No known value " + getName());
 
-	if (auto casted =
-					mlir::dyn_cast<mlir::rlc::FrameType>(candidates.front().getType()))
+	mlir::Value resolved = candidates.front();
+	if (auto casted = mlir::dyn_cast<mlir::rlc::FrameType>(resolved.getType()))
 	{
-		auto newValue = builder.getRewriter().create<mlir::rlc::StorageCast>(
-				getLoc(), casted.getUnderlying(), candidates.front());
-		replaceAllUsesWith(newValue.getResult());
+		resolved = builder.getRewriter().create<mlir::rlc::StorageCast>(
+				getLoc(), casted.getUnderlying(), resolved);
 	}
 	else if (
-			auto casted =
-					mlir::dyn_cast<mlir::rlc::ContextType>(candidates.front().getType()))
+			auto casted = mlir::dyn_cast<mlir::rlc::ContextType>(resolved.getType()))
 	{
-		auto newValue = builder.getRewriter().create<mlir::rlc::StorageCast>(
-				getLoc(), casted.getUnderlying(), candidates.front());
-		replaceAllUsesWith(newValue.getResult());
-	}
-	else
-	{
-		replaceAllUsesWith(candidates.front());
+		resolved = builder.getRewriter().create<mlir::rlc::StorageCast>(
+				getLoc(), casted.getUnderlying(), resolved);
 	}
 
+	if (getNameLocationAttr() != nullptr)
+	{
+		resolved = builder.getRewriter().create<mlir::rlc::ResolvedReference>(
+				getLoc(), resolved.getType(), resolved, getNameLocationAttr());
+	}
+
+	replaceAllUsesWith(resolved);
 	builder.getRewriter().eraseOp(*this);
+	return mlir::success();
+}
+
+mlir::LogicalResult mlir::rlc::ResolvedReference::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
 	return mlir::success();
 }
 
@@ -1821,6 +1830,11 @@ static void promoteArgumentOfIsOp(
 	}
 
 	mlir::Value isOperand = isOp.getExpression();
+	if (auto ref = mlir::dyn_cast_or_null<mlir::rlc::ResolvedReference>(
+					isOperand.getDefiningOp()))
+	{
+		isOperand = ref.getReferred();
+	}
 	llvm::StringRef name = table.lookUpValue(isOperand);
 	if (auto casted = mlir::dyn_cast_or_null<mlir::rlc::StorageCast>(
 					isOperand.getDefiningOp()))

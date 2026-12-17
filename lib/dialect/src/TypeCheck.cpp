@@ -18,6 +18,7 @@ limitations under the License.
 #include "mlir/Pass/Pass.h"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 static void f(mlir::ModuleOp op, mlir::Value lhs, mlir::Value rhs)
@@ -785,6 +786,29 @@ namespace mlir::rlc
 			{
 				signalPassFailure();
 				return;
+			}
+		}
+	};
+
+#define GEN_PASS_DEF_STRIPRESOLVEDREFERENCESPASS
+#include "rlc/dialect/Passes.inc"
+
+	struct StripResolvedReferencesPass
+			: impl::StripResolvedReferencesPassBase<StripResolvedReferencesPass>
+	{
+		using impl::StripResolvedReferencesPassBase<
+				StripResolvedReferencesPass>::StripResolvedReferencesPassBase;
+
+		void runOnOperation() override
+		{
+			llvm::SmallVector<mlir::rlc::ResolvedReference, 8> refs;
+			getOperation().walk(
+					[&](mlir::rlc::ResolvedReference ref) { refs.push_back(ref); });
+
+			for (auto ref : refs)
+			{
+				ref.replaceAllUsesWith(ref.getReferred());
+				ref.erase();
 			}
 		}
 	};
