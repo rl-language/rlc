@@ -2306,14 +2306,22 @@ namespace mlir::rlc
 								mlir::LLVM::LLVMVoidType::get(&getContext()),
 								{ mlir::LLVM::LLVMPointerType::get(&getContext()) }));
 
-			auto libcAbort = rewriter.create<mlir::LLVM::LLVMFuncOp>(
-					getOperation().getLoc(),
-					"abort",
-					mlir::LLVM::LLVMFunctionType::get(
-							mlir::LLVM::LLVMVoidType::get(&getContext()), {}));
-			libcAbort.setNoUnwind(true);
-			auto arr = rewriter.getArrayAttr({ rewriter.getStringAttr("noreturn") });
-			libcAbort.setPassthroughAttr(arr);
+			// Failed checks call the abort symbol if there is one, and otherwise
+			// the abort function of libc. Declaring both would declare abort twice
+			// when the abort symbol is named abort.
+			mlir::LLVM::LLVMFuncOp libcAbort = nullptr;
+			if (abort_symbol == "")
+			{
+				libcAbort = rewriter.create<mlir::LLVM::LLVMFuncOp>(
+						getOperation().getLoc(),
+						"abort",
+						mlir::LLVM::LLVMFunctionType::get(
+								mlir::LLVM::LLVMVoidType::get(&getContext()), {}));
+				libcAbort.setNoUnwind(true);
+				auto arr =
+						rewriter.getArrayAttr({ rewriter.getStringAttr("noreturn") });
+				libcAbort.setPassthroughAttr(arr);
+			}
 
 			auto malloc = rewriter.create<mlir::LLVM::LLVMFuncOp>(
 					getOperation().getLoc(),
