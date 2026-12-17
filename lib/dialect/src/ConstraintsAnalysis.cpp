@@ -884,7 +884,7 @@ namespace mlir::rlc
 	void ConstraintsAnalysis::visitRegionBranchControlFlowTransfer(
 			mlir::RegionBranchOpInterface branch,
 			mlir::RegionBranchPoint regionFrom,
-			mlir::RegionBranchPoint regionTo,
+			mlir::RegionSuccessor regionTo,
 			const ConstraintsLattice& before,
 			ConstraintsLattice* after)
 	{

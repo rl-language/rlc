@@ -66,11 +66,15 @@ namespace mlir::rlc
 				underlying.getContext(),
 				llvm::dwarf::DW_TAG_pointer_type,
 				mlir::StringAttr::get(underlying.getContext(), ""),
+				/*file=*/nullptr,
+				/*line=*/0,
+				/*scope=*/nullptr,
 				underlying,
 				64,
 				/*alignInBits=*/0,
 				/*offset=*/0,
 				/*optional<address space>=*/std::nullopt,
+				/*flags=*/mlir::LLVM::DIFlags::Zero,
 				/*extra data=*/nullptr);
 	}
 
@@ -177,11 +181,13 @@ namespace mlir::rlc
 					mlir::LLVM::DIFlags::Zero,
 					/*sizeInBits=*/0,
 					/*alignInBits=*/0,
-					elements,
 					/*dataLocation=*/nullptr,
 					/*rank=*/nullptr,
 					/*allocated=*/nullptr,
-					/*associated=*/nullptr);
+					/*associated=*/nullptr,
+					/*identifier=*/nullptr,
+					/*discriminator=*/nullptr,
+					elements);
 		}
 
 		if (auto originalType = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
@@ -208,11 +214,15 @@ namespace mlir::rlc
 						underlying.getContext(),
 						llvm::dwarf::DW_TAG_member,
 						mlir::StringAttr::get(underlying.getContext(), ""),
+						/*file=*/nullptr,
+						/*line=*/0,
+						/*scope=*/nullptr,
 						underlying,
 						typeSize,
 						/*alignInBits=*/align,
 						/*offset=*/0,
 						/*optional<address space>=*/std::nullopt,
+						/*flags=*/mlir::LLVM::DIFlags::Zero,
 						/*extra data=*/nullptr);
 
 				elements.push_back(member);
@@ -230,21 +240,27 @@ namespace mlir::rlc
 					mlir::LLVM::DIFlags::Zero,
 					/*sizeInBits=*/max_size,
 					/*alignInBits=*/max_align,
-					elements,
 					/*dataLocation=*/nullptr,
 					/*rank=*/nullptr,
 					/*allocated=*/nullptr,
-					/*associated=*/nullptr);
+					/*associated=*/nullptr,
+					/*identifier=*/nullptr,
+					/*discriminator=*/nullptr,
+					elements);
 
 			auto member = mlir::LLVM::DIDerivedTypeAttr::get(
 					diUnion.getContext(),
 					llvm::dwarf::DW_TAG_member,
 					mlir::StringAttr::get(diUnion.getContext(), ""),
+					/*file=*/nullptr,
+					/*line=*/0,
+					/*scope=*/nullptr,
 					diUnion,
 					max_size,
 					/*alignInBits=*/max_align,
 					/*offset=*/0,
 					/*optional<address space>=*/std::nullopt,
+					/*flags=*/mlir::LLVM::DIFlags::Zero,
 					/*extra data=*/nullptr);
 
 			auto activeIndex = genBasicType(
@@ -261,11 +277,15 @@ namespace mlir::rlc
 					diUnion.getContext(),
 					llvm::dwarf::DW_TAG_member,
 					mlir::StringAttr::get(diUnion.getContext(), ""),
+					/*file=*/nullptr,
+					/*line=*/0,
+					/*scope=*/nullptr,
 					activeIndex,
 					max_size,
 					/*alignInBits=*/intAlign,
 					/*offset=*/max_size + padding,
 					/*optional<address space>=*/std::nullopt,
+					/*flags=*/mlir::LLVM::DIFlags::Zero,
 					/*extra data=*/nullptr);
 
 			return mlir::LLVM::DICompositeTypeAttr::get(
@@ -280,11 +300,13 @@ namespace mlir::rlc
 					mlir::LLVM::DIFlags::Zero,
 					/*sizeInBits=*/total_size,
 					/*alignInBits=*/max_align,
-					{ member, activeIndexMember },
 					/*dataLocation=*/nullptr,
 					/*rank=*/nullptr,
 					/*allocated=*/nullptr,
-					/*associated=*/nullptr);
+					/*associated=*/nullptr,
+					/*identifier=*/nullptr,
+					/*discriminator=*/nullptr,
+					{ member, activeIndexMember });
 		}
 
 		if (auto originalType = mlir::dyn_cast<mlir::rlc::ClassType>(type))
@@ -310,11 +332,15 @@ namespace mlir::rlc
 						underlying.getContext(),
 						llvm::dwarf::DW_TAG_member,
 						mlir::StringAttr::get(underlying.getContext(), type.getName()),
+						/*file=*/nullptr,
+						/*line=*/0,
+						/*scope=*/nullptr,
 						underlying,
 						typeSize,
 						/*alignInBits=*/alignment,
 						/*offset=*/offset,
 						/*optional<address space>=*/std::nullopt,
+						/*flags=*/mlir::LLVM::DIFlags::Zero,
 						/*extra data=*/nullptr);
 				offset += typeSize;
 
@@ -333,11 +359,13 @@ namespace mlir::rlc
 					mlir::LLVM::DIFlags::Zero,
 					/*sizeInBits=*/dl->getTypeSizeInBits(converted),
 					/*alignInBits=*/0,
-					elements,
 					/*dataLocation=*/nullptr,
 					/*rank=*/nullptr,
 					/*allocated=*/nullptr,
-					/*associated=*/nullptr);
+					/*associated=*/nullptr,
+					/*identifier=*/nullptr,
+					/*discriminator=*/nullptr,
+					elements);
 		}
 
 		if (auto originalType = mlir::dyn_cast<mlir::rlc::StringLiteralType>(type))

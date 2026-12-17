@@ -437,7 +437,7 @@ namespace llvm
 	{
 		using NodeRef = mlir::rlc::ActionFlowNode*;
 		using ChildIteratorType =
-				mlir::rlc::ActionFlowNode::SuccessorContainer::Iterator;
+				mlir::rlc::ActionFlowNode::SuccessorContainer::iterator;
 
 		static NodeRef getEntryNode(NodeRef N) { return N; }
 		static ChildIteratorType child_begin(NodeRef N) { return (*N).begin(); }
@@ -449,7 +449,7 @@ namespace llvm
 	{
 		using NodeRef = const mlir::rlc::ActionFlowNode*;
 		using ChildIteratorType =
-				mlir::rlc::ActionFlowNode::SuccessorContainer::ConstIterator;
+				mlir::rlc::ActionFlowNode::SuccessorContainer::const_iterator;
 
 		static NodeRef getEntryNode(NodeRef N) { return N; }
 		static ChildIteratorType child_begin(NodeRef N) { return (*N).begin(); }
@@ -466,7 +466,7 @@ namespace llvm
 	{
 		using NodeRef = mlir::rlc::ActionFlowGraph*;
 		using ChildIteratorType =
-				mlir::rlc::ActionFlowGraph::CalleeCacheType::Iterator;
+				mlir::rlc::ActionFlowGraph::CalleeCacheType::iterator;
 
 		static NodeRef getEntryNode(mlir::rlc::ActionFlowGraph* Forest)
 		{

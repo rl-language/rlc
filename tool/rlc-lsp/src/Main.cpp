@@ -17,7 +17,7 @@ limitations under the License.
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
-#include "mlir/Tools/lsp-server-support/Transport.h"
+#include "llvm/Support/LSP/Transport.h"
 #include "rlc/lsp/LSP.hpp"
 #include "rlc/lsp/LSPContext.hpp"
 #include "rlc/lsp/Protocol.hpp"
@@ -60,15 +60,15 @@ namespace mlir::rlc::lsp
 		public:
 		LSPServer(RLCServer &server): server(&server) {}
 		void onInitialize(
-				const mlir::lsp::InitializeParams &params,
-				mlir::lsp::Callback<llvm::json::Value> reply)
+				const llvm::lsp::InitializeParams &params,
+				llvm::lsp::Callback<llvm::json::Value> reply)
 		{
 			// Send a response with the capabilities of this server.
 			llvm::json::Object serverCaps{
 				{ "textDocumentSync",
 					llvm::json::Object{
 							{ "openClose", true },
-							{ "change", (int) mlir::lsp::TextDocumentSyncKind::Full },
+							{ "change", (int) llvm::lsp::TextDocumentSyncKind::Full },
 							{ "save", true },
 					} },
 				{ "completionProvider",
@@ -102,9 +102,9 @@ namespace mlir::rlc::lsp
 			serverCaps["codeActionProvider"] =
 					params.capabilities.codeActionStructure
 							? llvm::json::Object{ { "codeActionKinds",
-																			{ mlir::lsp::CodeAction::kQuickFix,
-																				mlir::lsp::CodeAction::kRefactor,
-																				mlir::lsp::CodeAction::kInfo } } }
+																			{ llvm::lsp::CodeAction::kQuickFix,
+																				llvm::lsp::CodeAction::kRefactor,
+																				llvm::lsp::CodeAction::kInfo } } }
 							: llvm::json::Value(true);
 
 			llvm::json::Object result{
@@ -116,42 +116,42 @@ namespace mlir::rlc::lsp
 			reply(std::move(result));
 		}
 
-		void onInitialized(const mlir::lsp::InitializedParams &) {}
+		void onInitialized(const llvm::lsp::InitializedParams &) {}
 
 		void onGoToDefinition(
-				const mlir::lsp::TextDocumentPositionParams &params,
-				mlir::lsp::Callback<std::vector<mlir::lsp::Location>> reply)
+				const llvm::lsp::TextDocumentPositionParams &params,
+				llvm::lsp::Callback<std::vector<llvm::lsp::Location>> reply)
 		{
-			std::vector<mlir::lsp::Location> locations;
+			std::vector<llvm::lsp::Location> locations;
 			server->getLocationsOf(
 					params.textDocument.uri, params.position, locations);
 			reply(std::move(locations));
 		}
 
 		void onReference(
-				const mlir::lsp::ReferenceParams &params,
-				mlir::lsp::Callback<std::vector<mlir::lsp::Location>> reply)
+				const llvm::lsp::ReferenceParams &params,
+				llvm::lsp::Callback<std::vector<llvm::lsp::Location>> reply)
 		{
-			std::vector<mlir::lsp::Location> locations;
+			std::vector<llvm::lsp::Location> locations;
 			server->findReferencesOf(
 					params.textDocument.uri, params.position, locations);
 			reply(std::move(locations));
 		}
 
 		void onShutdown(
-				const mlir::lsp::NoParams &, mlir::lsp::Callback<std::nullptr_t> reply)
+				const llvm::lsp::NoParams &, llvm::lsp::Callback<std::nullptr_t> reply)
 		{
 			shutdownRequestReceived = true;
 			reply(nullptr);
 		}
 		void onDocumentDidChange(
-				const mlir::lsp::DidChangeTextDocumentParams &params)
+				const llvm::lsp::DidChangeTextDocumentParams &params)
 		{
 			// TODO: We currently only support full document updates, we should
 			// refactor to avoid this.
 			if (params.contentChanges.size() != 1)
 				return;
-			mlir::lsp::PublishDiagnosticsParams diagParams(
+			llvm::lsp::PublishDiagnosticsParams diagParams(
 					params.textDocument.uri, params.textDocument.version);
 			server->addOrUpdateDocument(
 					params.textDocument.uri,
@@ -162,9 +162,9 @@ namespace mlir::rlc::lsp
 			// Publish any recorded diagnostics.
 			publishDiagnostics(diagParams);
 		}
-		void onDocumentDidOpen(const mlir::lsp::DidOpenTextDocumentParams &params)
+		void onDocumentDidOpen(const llvm::lsp::DidOpenTextDocumentParams &params)
 		{
-			mlir::lsp::PublishDiagnosticsParams diagParams(
+			llvm::lsp::PublishDiagnosticsParams diagParams(
 					params.textDocument.uri, params.textDocument.version);
 			std::error_code EC;
 			llvm::raw_fd_ostream OS(
@@ -182,7 +182,7 @@ namespace mlir::rlc::lsp
 			// Publish any recorded diagnostics.
 			publishDiagnostics(diagParams);
 		}
-		void onDocumentDidClose(const mlir::lsp::DidCloseTextDocumentParams &params)
+		void onDocumentDidClose(const llvm::lsp::DidCloseTextDocumentParams &params)
 		{
 			std::optional<int64_t> version =
 					server->removeDocument(params.textDocument.uri);
@@ -192,13 +192,13 @@ namespace mlir::rlc::lsp
 			// Empty out the diagnostics shown for this document. This will clear out
 			// anything currently displayed by the client for this document (e.g. in
 			// the "Problems" pane of VSCode).
-			publishDiagnostics(mlir::lsp::PublishDiagnosticsParams(
+			publishDiagnostics(llvm::lsp::PublishDiagnosticsParams(
 					params.textDocument.uri, *version));
 		}
 
 		void onCompletion(
-				const mlir::lsp::CompletionParams &params,
-				mlir::lsp::Callback<mlir::lsp::CompletionList> reply)
+				const llvm::lsp::CompletionParams &params,
+				llvm::lsp::Callback<llvm::lsp::CompletionList> reply)
 		{
 			reply(
 					server->getCodeCompletion(params.textDocument.uri, params.position));
@@ -206,17 +206,17 @@ namespace mlir::rlc::lsp
 
 		void onRename(
 				const mlir::rlc::lsp::RenameParams &params,
-				mlir::lsp::Callback<llvm::json::Value> reply)
+				llvm::lsp::Callback<llvm::json::Value> reply)
 		{
 			reply(server->rename(
 					params.textDocument.uri, params.newName, params.position));
 		}
 
 		void onCodeAction(
-				const mlir::lsp::CodeActionParams &params,
-				mlir::lsp::Callback<llvm::json::Value> reply)
+				const llvm::lsp::CodeActionParams &params,
+				llvm::lsp::Callback<llvm::json::Value> reply)
 		{
-			mlir::lsp::URIForFile uri = params.textDocument.uri;
+			llvm::lsp::URIForFile uri = params.textDocument.uri;
 
 			// Check whether a particular CodeActionKind is included in the
 			// response.
@@ -230,8 +230,8 @@ namespace mlir::rlc::lsp
 			};
 
 			// We provide a code action for fixes on the specified diagnostics.
-			std::vector<mlir::lsp::CodeAction> actions;
-			if (isKindAllowed(mlir::lsp::CodeAction::kQuickFix))
+			std::vector<llvm::lsp::CodeAction> actions;
+			if (isKindAllowed(llvm::lsp::CodeAction::kQuickFix))
 				server->getCodeActions(
 						uri, params.range.start, params.context, actions);
 			reply(std::move(actions));
@@ -244,20 +244,20 @@ namespace mlir::rlc::lsp
 			return shutdownRequestReceived;
 		}
 		void onDocumentSymbol(
-				const mlir::lsp::DocumentSymbolParams &params,
-				mlir::lsp::Callback<std::vector<mlir::lsp::DocumentSymbol>> reply)
+				const llvm::lsp::DocumentSymbolParams &params,
+				llvm::lsp::Callback<std::vector<llvm::lsp::DocumentSymbol>> reply)
 		{
-			std::vector<mlir::lsp::DocumentSymbol> symbols;
+			std::vector<llvm::lsp::DocumentSymbol> symbols;
 			server->findDocumentSymbols(params.textDocument.uri, symbols);
 			reply(std::move(symbols));
 		}
 		void onHover(
-				const mlir::lsp::TextDocumentPositionParams &params,
-				mlir::lsp::Callback<std::optional<mlir::lsp::Hover>> reply)
+				const llvm::lsp::TextDocumentPositionParams &params,
+				llvm::lsp::Callback<std::optional<llvm::lsp::Hover>> reply)
 		{
 			reply(server->findHover(params.textDocument.uri, params.position));
 		}
-		mlir::lsp::OutgoingNotification<mlir::lsp::PublishDiagnosticsParams> &
+		llvm::lsp::OutgoingNotification<llvm::lsp::PublishDiagnosticsParams> &
 		getPublishDiagnostic()
 		{
 			return publishDiagnostics;
@@ -265,7 +265,7 @@ namespace mlir::rlc::lsp
 
 		private:
 		RLCServer *server;
-		mlir::lsp::OutgoingNotification<mlir::lsp::PublishDiagnosticsParams>
+		llvm::lsp::OutgoingNotification<llvm::lsp::PublishDiagnosticsParams>
 				publishDiagnostics;
 		bool shutdownRequestReceived = false;
 	};
@@ -286,14 +286,14 @@ int main(int argc, char *argv[])
 	for (auto include : IncludeDirs)
 		context.addInclude(include);
 
-	mlir::lsp::JSONTransport transport(
+	llvm::lsp::JSONTransport transport(
 			stdin,
 			llvm::outs(),
-			DelimitedJSONStyle ? mlir::lsp::JSONStreamStyle::Delimited
-												 : mlir::lsp::JSONStreamStyle::Standard,
+			DelimitedJSONStyle ? llvm::lsp::JSONStreamStyle::Delimited
+												 : llvm::lsp::JSONStreamStyle::Standard,
 			PrettyPrint);
 	RLCServer server(context);
-	mlir::lsp::MessageHandler handler(transport);
+	llvm::lsp::MessageHandler handler(transport);
 	LSPServer lsp(server);
 	handler.method("initialize", &lsp, &LSPServer::onInitialize);
 	handler.notification("initialized", &lsp, &LSPServer::onInitialized);
@@ -313,7 +313,7 @@ int main(int argc, char *argv[])
 			"textDocument/didChange", &lsp, &LSPServer::onDocumentDidChange);
 
 	lsp.getPublishDiagnostic() =
-			handler.outgoingNotification<mlir::lsp::PublishDiagnosticsParams>(
+			handler.outgoingNotification<llvm::lsp::PublishDiagnosticsParams>(
 					"textDocument/publishDiagnostics");
 	handler.method("textDocument/completion", &lsp, &LSPServer::onCompletion);
 
@@ -323,7 +323,7 @@ int main(int argc, char *argv[])
 	mlir::LogicalResult result = mlir::success();
 	if (llvm::Error error = transport.run(handler))
 	{
-		mlir::lsp::Logger::error("Transport error: {0}", error);
+		llvm::lsp::Logger::error("Transport error: {0}", error);
 		llvm::consumeError(std::move(error));
 		result = mlir::failure();
 	}

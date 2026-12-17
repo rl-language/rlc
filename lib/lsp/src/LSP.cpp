@@ -27,30 +27,30 @@ limitations under the License.
 
 using namespace mlir::rlc::lsp;
 
-static mlir::lsp::Position locToPos(mlir::Location location)
+static llvm::lsp::Position locToPos(mlir::Location location)
 {
 	auto castedBegin = mlir::cast<mlir::FileLineColLoc>(location);
-	return mlir::lsp::Position(
+	return llvm::lsp::Position(
 			static_cast<int>(castedBegin.getLine()) - 1,
 			static_cast<int>(castedBegin.getColumn()) - 1);
 }
 
-static llvm::Expected<mlir::lsp::Location> locToLoc(mlir::Location location)
+static llvm::Expected<llvm::lsp::Location> locToLoc(mlir::Location location)
 {
 	auto castedBegin = mlir::cast<mlir::FileLineColLoc>(location);
-	auto uri = mlir::lsp::URIForFile::fromFile(castedBegin.getFilename().str());
+	auto uri = llvm::lsp::URIForFile::fromFile(castedBegin.getFilename().str());
 	if (not uri)
 	{
 		llvm::cantFail(uri.takeError());
 	}
 
-	return mlir::lsp::Location(
-			*uri, mlir::lsp::Range(locToPos(location), locToPos(location)));
+	return llvm::lsp::Location(
+			*uri, llvm::lsp::Range(locToPos(location), locToPos(location)));
 }
 
-static mlir::lsp::Range locsToRange(mlir::Location begin, mlir::Location end)
+static llvm::lsp::Range locsToRange(mlir::Location begin, mlir::Location end)
 {
-	auto toReturn = mlir::lsp::Range(locToPos(begin), locToPos(end));
+	auto toReturn = llvm::lsp::Range(locToPos(begin), locToPos(end));
 	// if the range goes backward, say that it is a one character wide range
 	// starting from the known start
 	if (toReturn.end.character < toReturn.start.character)
@@ -58,30 +58,30 @@ static mlir::lsp::Range locsToRange(mlir::Location begin, mlir::Location end)
 	return toReturn;
 }
 
-static mlir::lsp::Diagnostic rlcDiagToLSPDiag(
+static llvm::lsp::Diagnostic rlcDiagToLSPDiag(
 		const mlir::rlc::lsp::Diagnostic &diag)
 {
-	mlir::lsp::Diagnostic toReturn;
+	llvm::lsp::Diagnostic toReturn;
 
 	toReturn.message = diag.text;
 	if (diag.severity == mlir::DiagnosticSeverity::Error)
-		toReturn.severity = mlir::lsp::DiagnosticSeverity::Error;
+		toReturn.severity = llvm::lsp::DiagnosticSeverity::Error;
 	else if (diag.severity == mlir::DiagnosticSeverity::Warning)
-		toReturn.severity = mlir::lsp::DiagnosticSeverity::Warning;
+		toReturn.severity = llvm::lsp::DiagnosticSeverity::Warning;
 	else if (diag.severity == mlir::DiagnosticSeverity::Note)
-		toReturn.severity = mlir::lsp::DiagnosticSeverity::Information;
+		toReturn.severity = llvm::lsp::DiagnosticSeverity::Information;
 	else if (diag.severity == mlir::DiagnosticSeverity::Remark)
-		toReturn.severity = mlir::lsp::DiagnosticSeverity::Hint;
+		toReturn.severity = llvm::lsp::DiagnosticSeverity::Hint;
 
 	auto endPos = locToPos(diag.location);
 	endPos.character = endPos.character + 1;
-	toReturn.range = mlir::lsp::Range(locToPos(diag.location), endPos);
+	toReturn.range = llvm::lsp::Range(locToPos(diag.location), endPos);
 
 	return toReturn;
 }
 
 static mlir::rlc::TypeDeclarer getTypeDeclarer(
-		mlir::ModuleOp module, mlir::lsp::Position pos)
+		mlir::ModuleOp module, llvm::lsp::Position pos)
 {
 	for (auto decl : module.getOps<mlir::rlc::TypeDeclarer>())
 	{
@@ -218,7 +218,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	mlir::ModuleOp getModule() const { return module; }
 
 	// zero based positions
-	mlir::Operation *getOperation(const mlir::lsp::Position &pos)
+	mlir::Operation *getOperation(const llvm::lsp::Position &pos)
 	{
 		for (const auto &pair :
 				 llvm::make_range(declarations.rbegin(), declarations.rend()))
@@ -229,7 +229,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return nullptr;
 	}
 
-	mlir::rlc::UncheckedEnumUse getNearestEnumUse(const mlir::lsp::Position &pos)
+	mlir::rlc::UncheckedEnumUse getNearestEnumUse(const llvm::lsp::Position &pos)
 	{
 		for (const auto &pair :
 				 llvm::make_range(enumUses.rbegin(), enumUses.rend()))
@@ -240,7 +240,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return nullptr;
 	}
 
-	mlir::Operation *getNearestMemberAccess(const mlir::lsp::Position &pos)
+	mlir::Operation *getNearestMemberAccess(const llvm::lsp::Position &pos)
 	{
 		for (const auto &pair :
 				 llvm::make_range(memberAcceses.rbegin(), memberAcceses.rend()))
@@ -258,7 +258,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 							 .getFilename();
 	}
 
-	mlir::Operation *getEnclosingFunction(const mlir::lsp::Position &pos)
+	mlir::Operation *getEnclosingFunction(const llvm::lsp::Position &pos)
 	{
 		for (const auto &pair : llvm::make_range(
 						 functionAndActionFunctions.rbegin(),
@@ -271,7 +271,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	mlir::LogicalResult getCompleteFunction(
-			const mlir::lsp::Position &completePos, mlir::lsp::CompletionList &list)
+			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
 		auto *fun = getEnclosingFunction(completePos);
 		if (fun == nullptr)
@@ -288,10 +288,10 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				return;
 
 			alreadyEmitted.insert(key);
-			mlir::lsp::CompletionItem item;
+			llvm::lsp::CompletionItem item;
 			item.label = name.str();
-			item.kind = mlir::lsp::CompletionItemKind::Variable;
-			item.insertTextFormat = mlir::lsp::InsertTextFormat::PlainText;
+			item.kind = llvm::lsp::CompletionItemKind::Variable;
+			item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
 			if (auto casted = mlir::dyn_cast<mlir::FunctionType>(t);
 					casted and info != nullptr)
 			{
@@ -338,12 +338,12 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return mlir::success();
 	}
 
-	void getTypes(mlir::lsp::CompletionList &list)
+	void getTypes(llvm::lsp::CompletionList &list)
 	{
 		for (auto name : { "Int", "Byte", "Float", "Bool" })
 		{
-			mlir::lsp::CompletionItem toReturn;
-			toReturn.kind = mlir::lsp::CompletionItemKind::TypeParameter;
+			llvm::lsp::CompletionItem toReturn;
+			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = name;
 			list.items.push_back(toReturn);
 		}
@@ -351,8 +351,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		for (mlir::rlc::ClassDeclaration op :
 				 module.getOps<mlir::rlc::ClassDeclaration>())
 		{
-			mlir::lsp::CompletionItem toReturn;
-			toReturn.kind = mlir::lsp::CompletionItemKind::TypeParameter;
+			llvm::lsp::CompletionItem toReturn;
+			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = op.getName().str();
 			toReturn.detail = "<";
 			if (op.getTemplateParameters().size() > 1)
@@ -370,8 +370,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 		for (mlir::rlc::TypeAliasOp op : module.getOps<mlir::rlc::TypeAliasOp>())
 		{
-			mlir::lsp::CompletionItem toReturn;
-			toReturn.kind = mlir::lsp::CompletionItemKind::TypeParameter;
+			llvm::lsp::CompletionItem toReturn;
+			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = op.getName();
 			list.items.push_back(toReturn);
 		}
@@ -382,15 +382,15 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 							mlir::rlc::IntegerType::getInt64(op.getContext()) or
 					not mlir::isa<mlir::IntegerAttr>(op.getValues()))
 				continue;
-			mlir::lsp::CompletionItem toReturn;
-			toReturn.kind = mlir::lsp::CompletionItemKind::TypeParameter;
+			llvm::lsp::CompletionItem toReturn;
+			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = op.getName();
 			toReturn.detail = prettyType(op.getType());
 			list.items.push_back(toReturn);
 		}
 	}
 
-	bool sameLineAsOp(const mlir::lsp::Position &completePos, mlir::Operation *op)
+	bool sameLineAsOp(const llvm::lsp::Position &completePos, mlir::Operation *op)
 	{
 		auto opLoc = mlir::cast<mlir::FileLineColLoc>(op->getLoc());
 		auto moduleLoc = mlir::cast<mlir::FileLineColLoc>(module.getLoc());
@@ -401,7 +401,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return true;
 	}
 
-	llvm::StringRef lineOfPosition(const mlir::lsp::Position &completePos) const
+	llvm::StringRef lineOfPosition(const llvm::lsp::Position &completePos) const
 	{
 		auto line = completePos.line;
 		size_t current_pos = 0;
@@ -421,7 +421,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	mlir::LogicalResult getCompleteType(
-			const mlir::lsp::Position &completePos, mlir::lsp::CompletionList &list)
+			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
 		mlir::Operation *construct = nullptr;
 
@@ -473,7 +473,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	mlir::LogicalResult getCompleteImport(
-			const mlir::lsp::Position &completePos, mlir::lsp::CompletionList &list)
+			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
 		llvm::StringRef strRef(currentFileContent);
 		auto copy = completePos;
@@ -522,8 +522,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			{
 				auto &entry = iterator->path();
 
-				mlir::lsp::CompletionItem toReturn;
-				toReturn.kind = mlir::lsp::CompletionItemKind::Module;
+				llvm::lsp::CompletionItem toReturn;
+				toReturn.kind = llvm::lsp::CompletionItemKind::Module;
 				if (entry.ends_with(".rl"))
 					toReturn.label = llvm::sys::path::filename(entry).drop_back(3);
 				else
@@ -539,7 +539,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	mlir::LogicalResult getCompleteEnum(
-			const mlir::lsp::Position &completePos, mlir::lsp::CompletionList &list)
+			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
 		auto enumUse = getNearestEnumUse(completePos);
 		if (enumUse == nullptr)
@@ -557,10 +557,10 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			for (auto field :
 					 enumDecl.getBody().getOps<mlir::rlc::EnumFieldDeclarationOp>())
 			{
-				mlir::lsp::CompletionItem item;
+				llvm::lsp::CompletionItem item;
 				item.label = field.getName();
-				item.kind = mlir::lsp::CompletionItemKind::Function;
-				item.insertTextFormat = mlir::lsp::InsertTextFormat::PlainText;
+				item.kind = llvm::lsp::CompletionItemKind::Function;
+				item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
 				list.items.push_back(item);
 			}
 		}
@@ -568,7 +568,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	mlir::LogicalResult getCompleteAccessMember(
-			const mlir::lsp::Position &completePos, mlir::lsp::CompletionList &list)
+			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
 		auto *memberAccess = getNearestMemberAccess(completePos);
 		if (memberAccess == nullptr)
@@ -581,10 +581,10 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		{
 			for (auto field : casted.getMembers())
 			{
-				mlir::lsp::CompletionItem item;
+				llvm::lsp::CompletionItem item;
 				item.label = field.getName();
-				item.kind = mlir::lsp::CompletionItemKind::Field;
-				item.insertTextFormat = mlir::lsp::InsertTextFormat::PlainText;
+				item.kind = llvm::lsp::CompletionItemKind::Field;
+				item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
 				item.detail = prettyType(field.getType());
 				list.items.push_back(item);
 			}
@@ -609,10 +609,10 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 							.succeeded() and
 					fun.getIsMemberFunction())
 			{
-				mlir::lsp::CompletionItem item;
+				llvm::lsp::CompletionItem item;
 				item.label = fun.getUnmangledName();
-				item.kind = mlir::lsp::CompletionItemKind::Function;
-				item.insertTextFormat = mlir::lsp::InsertTextFormat::PlainText;
+				item.kind = llvm::lsp::CompletionItemKind::Function;
+				item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
 				item.detail =
 						prettyPrintFunctionTypeWithNameArgs(fun.getType(), fun.getInfo());
 				list.items.push_back(item);
@@ -634,19 +634,19 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 					return;
 
 				alreadyEmitted.insert(key);
-				mlir::lsp::CompletionItem item;
+				llvm::lsp::CompletionItem item;
 				item.label = statemet.getName();
-				item.kind = mlir::lsp::CompletionItemKind::Function;
-				item.insertTextFormat = mlir::lsp::InsertTextFormat::PlainText;
+				item.kind = llvm::lsp::CompletionItemKind::Function;
+				item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
 				item.detail =
 						prettyPrintFunctionTypeWithNameArgs(fType, statemet.getInfo());
 				list.items.push_back(item);
 			});
 
-			mlir::lsp::CompletionItem item;
+			llvm::lsp::CompletionItem item;
 			item.label = "is_done()";
-			item.kind = mlir::lsp::CompletionItemKind::Function;
-			item.insertTextFormat = mlir::lsp::InsertTextFormat::PlainText;
+			item.kind = llvm::lsp::CompletionItemKind::Function;
+			item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
 			item.detail = prettyType(fun.getIsDoneFunctionType());
 			list.items.push_back(item);
 		}
@@ -654,7 +654,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	template<template<class> class trait>
-	mlir::Operation *getNearestOpWithTrait(const mlir::lsp::Position &defPos)
+	mlir::Operation *getNearestOpWithTrait(const llvm::lsp::Position &defPos)
 	{
 		mlir::Operation *nearest = nullptr;
 		int column = 0;
@@ -696,8 +696,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	void getLocationsOf(
-			const mlir::lsp::Position &defPos,
-			std::vector<mlir::lsp::Location> &locations)
+			const llvm::lsp::Position &defPos,
+			std::vector<llvm::lsp::Location> &locations)
 	{
 		auto *nearestDecl =
 				getNearestOpWithTrait<mlir::rlc::DefinitionUser::Trait>(defPos);
@@ -731,8 +731,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	}
 
 	void findReferencesOf(
-			const mlir::lsp::Position &pos,
-			std::vector<mlir::lsp::Location> &references)
+			const llvm::lsp::Position &pos,
+			std::vector<llvm::lsp::Location> &references)
 	{
 		auto *nearestDecl = getOperation(pos);
 		if (nearestDecl == nullptr)
@@ -803,16 +803,16 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	void clearDiagnostics() { diagnostics.clear(); }
 
 	private:
-	llvm::SmallVector<std::pair<mlir::lsp::Range, mlir::Operation *>>
+	llvm::SmallVector<std::pair<llvm::lsp::Range, mlir::Operation *>>
 			declarations;
 
-	llvm::SmallVector<std::pair<mlir::lsp::Range, mlir::Operation *>>
+	llvm::SmallVector<std::pair<llvm::lsp::Range, mlir::Operation *>>
 			memberAcceses;
 
-	llvm::SmallVector<std::pair<mlir::lsp::Range, mlir::Operation *>>
+	llvm::SmallVector<std::pair<llvm::lsp::Range, mlir::Operation *>>
 			functionAndActionFunctions;
 
-	llvm::SmallVector<std::pair<mlir::lsp::Range, mlir::rlc::UncheckedEnumUse>>
+	llvm::SmallVector<std::pair<llvm::lsp::Range, mlir::rlc::UncheckedEnumUse>>
 			enumUses;
 
 	llvm::SmallVector<mlir::rlc::lsp::Diagnostic> diagnostics;
@@ -835,41 +835,41 @@ LSPModuleInfo::LSPModuleInfo(
 }
 
 mlir::LogicalResult LSPModuleInfo::getCompleteFunction(
-		const mlir::lsp::Position &completePos,
-		mlir::lsp::CompletionList &list) const
+		const llvm::lsp::Position &completePos,
+		llvm::lsp::CompletionList &list) const
 {
 	return impl->getCompleteFunction(completePos, list);
 }
 
-void LSPModuleInfo::getTypes(mlir::lsp::CompletionList &list) const
+void LSPModuleInfo::getTypes(llvm::lsp::CompletionList &list) const
 {
 	impl->getTypes(list);
 }
 
 mlir::LogicalResult LSPModuleInfo::getCompleteAccessMember(
-		const mlir::lsp::Position &completePos,
-		mlir::lsp::CompletionList &list) const
+		const llvm::lsp::Position &completePos,
+		llvm::lsp::CompletionList &list) const
 {
 	return impl->getCompleteAccessMember(completePos, list);
 }
 
 mlir::LogicalResult LSPModuleInfo::getCompleteEnum(
-		const mlir::lsp::Position &completePos,
-		mlir::lsp::CompletionList &list) const
+		const llvm::lsp::Position &completePos,
+		llvm::lsp::CompletionList &list) const
 {
 	return impl->getCompleteEnum(completePos, list);
 }
 
 mlir::LogicalResult LSPModuleInfo::getCompleteType(
-		const mlir::lsp::Position &completePos,
-		mlir::lsp::CompletionList &list) const
+		const llvm::lsp::Position &completePos,
+		llvm::lsp::CompletionList &list) const
 {
 	return impl->getCompleteType(completePos, list);
 }
 
 mlir::LogicalResult LSPModuleInfo::getCompleteImport(
-		const mlir::lsp::Position &completePos,
-		mlir::lsp::CompletionList &list) const
+		const llvm::lsp::Position &completePos,
+		llvm::lsp::CompletionList &list) const
 {
 	return impl->getCompleteImport(completePos, list);
 }
@@ -877,15 +877,15 @@ mlir::LogicalResult LSPModuleInfo::getCompleteImport(
 mlir::ModuleOp LSPModuleInfo::getModule() const { return impl->getModule(); }
 
 void LSPModuleInfo::getLocationsOf(
-		const mlir::lsp::Position &defPos,
-		std::vector<mlir::lsp::Location> &locations) const
+		const llvm::lsp::Position &defPos,
+		std::vector<llvm::lsp::Location> &locations) const
 {
 	impl->getLocationsOf(defPos, locations);
 }
 
 void LSPModuleInfo::findReferencesOf(
-		const mlir::lsp::Position &pos,
-		std::vector<mlir::lsp::Location> &references) const
+		const llvm::lsp::Position &pos,
+		std::vector<llvm::lsp::Location> &references) const
 {
 	impl->findReferencesOf(pos, references);
 }
@@ -912,7 +912,7 @@ LSPModuleInfo &LSPModuleInfo::operator=(LSPModuleInfo &&other)
 LSPModuleInfo::~LSPModuleInfo() { delete impl; }
 
 const LSPModuleInfo *RLCServer::getModuleFromUri(
-		const mlir::lsp::URIForFile &uri)
+		const llvm::lsp::URIForFile &uri)
 {
 	if (not fileToModule.contains(uri.uri()))
 	{
@@ -922,7 +922,7 @@ const LSPModuleInfo *RLCServer::getModuleFromUri(
 }
 
 mlir::Operation *LSPModuleInfo::getOperation(
-		const mlir::lsp::Position &pos) const
+		const llvm::lsp::Position &pos) const
 {
 	return impl->getOperation(pos);
 }
@@ -967,13 +967,13 @@ static std::string hoverText(mlir::Operation *op)
 				 op->getName().getIdentifier().str();
 }
 
-std::optional<mlir::lsp::Hover> RLCServer::findHover(
-		const mlir::lsp::URIForFile &uri, const mlir::lsp::Position &hoverPos)
+std::optional<llvm::lsp::Hover> RLCServer::findHover(
+		const llvm::lsp::URIForFile &uri, const llvm::lsp::Position &hoverPos)
 {
 	const auto *maybeInfo = getModuleFromUri(uri);
-	auto toReturn = mlir::lsp::Hover(
-			mlir::lsp::Range(mlir::lsp::Position(0, 0), mlir::lsp::Position(0, 0)));
-	toReturn.contents.kind = mlir::lsp::MarkupKind::PlainText;
+	auto toReturn = llvm::lsp::Hover(
+			llvm::lsp::Range(llvm::lsp::Position(0, 0), llvm::lsp::Position(0, 0)));
+	toReturn.contents.kind = llvm::lsp::MarkupKind::PlainText;
 	if (maybeInfo == nullptr)
 	{
 		toReturn.contents.value = "no file!!!!";
@@ -990,17 +990,17 @@ std::optional<mlir::lsp::Hover> RLCServer::findHover(
 }
 
 void RLCServer::findDocumentSymbols(
-		const mlir::lsp::URIForFile &uri,
-		std::vector<mlir::lsp::DocumentSymbol> &symbols)
+		const llvm::lsp::URIForFile &uri,
+		std::vector<llvm::lsp::DocumentSymbol> &symbols)
 {
 	// ToDo
 }
 
 void RLCServer::addOrUpdateDocument(
-		const mlir::lsp::URIForFile &uri,
+		const llvm::lsp::URIForFile &uri,
 		llvm::StringRef contents,
 		int64_t version,
-		std::vector<mlir::lsp::Diagnostic> &diagnostics)
+		std::vector<llvm::lsp::Diagnostic> &diagnostics)
 {
 	if (fileToModule.contains(uri.uri()))
 		fileToModule.erase(uri.uri());
@@ -1013,11 +1013,11 @@ void RLCServer::addOrUpdateDocument(
 	result.first->second.clearDiagnostics();
 }
 
-mlir::lsp::CompletionList RLCServer::getCodeCompletion(
-		const mlir::lsp::URIForFile &uri, const mlir::lsp::Position &completePos)
+llvm::lsp::CompletionList RLCServer::getCodeCompletion(
+		const llvm::lsp::URIForFile &uri, const llvm::lsp::Position &completePos)
 {
 	const auto *maybeInfo = getModuleFromUri(uri);
-	mlir::lsp::CompletionList list;
+	llvm::lsp::CompletionList list;
 
 	if (maybeInfo == nullptr)
 		return list;
@@ -1056,7 +1056,7 @@ mlir::lsp::CompletionList RLCServer::getCodeCompletion(
 }
 
 std::optional<int64_t> RLCServer::removeDocument(
-		const mlir::lsp::URIForFile &uri)
+		const llvm::lsp::URIForFile &uri)
 {
 	if (fileToModule.contains(uri.uri()))
 	{
@@ -1069,9 +1069,9 @@ std::optional<int64_t> RLCServer::removeDocument(
 }
 
 void RLCServer::getLocationsOf(
-		const mlir::lsp::URIForFile &uri,
-		const mlir::lsp::Position &defPos,
-		std::vector<mlir::lsp::Location> &locations)
+		const llvm::lsp::URIForFile &uri,
+		const llvm::lsp::Position &defPos,
+		std::vector<llvm::lsp::Location> &locations)
 {
 	const auto *maybeInfo = getModuleFromUri(uri);
 	if (maybeInfo == nullptr)
@@ -1081,9 +1081,9 @@ void RLCServer::getLocationsOf(
 }
 
 void RLCServer::findReferencesOf(
-		const mlir::lsp::URIForFile &uri,
-		const mlir::lsp::Position &pos,
-		std::vector<mlir::lsp::Location> &references)
+		const llvm::lsp::URIForFile &uri,
+		const llvm::lsp::Position &pos,
+		std::vector<llvm::lsp::Location> &references)
 {
 	const auto *maybeInfo = getModuleFromUri(uri);
 	if (maybeInfo == nullptr)
@@ -1140,12 +1140,12 @@ static std::string toString(mlir::rlc::RLCSerializable type)
 	return toReturn;
 }
 
-mlir::lsp::WorkspaceEdit RLCServer::rename(
-		const mlir::lsp::URIForFile &uri,
+llvm::lsp::WorkspaceEdit RLCServer::rename(
+		const llvm::lsp::URIForFile &uri,
 		llvm::StringRef newName,
-		mlir::lsp::Position position)
+		llvm::lsp::Position position)
 {
-	mlir::lsp::WorkspaceEdit action;
+	llvm::lsp::WorkspaceEdit action;
 
 	const auto *maybeInfo = getModuleFromUri(uri);
 	if (maybeInfo == nullptr)

@@ -20,7 +20,7 @@ def RLCPtrOrUnkownType : AnyTypeOf<[RLC_OwningPtrType, RLC_Unknown]>;
 
 def AnyFunctionType : AnyTypeOf<[RLC_Unknown, FunctionType]>;
 
-def RLC_ExpressionStatement : RLC_Dialect<"exp", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ExpressionStatement : RLC_Dialect<"exp", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "expression.";
 
   let description = [{
@@ -76,7 +76,7 @@ def RLC_TraitDefinition : RLC_Dialect<"trait", [DeclareOpInterfaceMethods<Serial
   }]>];
 }
 
-def RLC_ShortCircuitingOr : RLC_Dialect<"short_circuiting_or", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ShortCircuitingOr : RLC_Dialect<"short_circuiting_or", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "short circuiting and that makes sure right and is not executed if not necessary";
 
   let results = (outs RLC_BoolType:$result);
@@ -101,7 +101,7 @@ def RLC_ShortCircuitingOr : RLC_Dialect<"short_circuiting_or", [DeclareOpInterfa
     }]>];
 }
 
-def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "short circuiting and that makes sure right and is not executed if not necessary";
 
   let results = (outs RLC_BoolType:$result);
@@ -127,7 +127,7 @@ def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInter
 }
 
 
-def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
   let summary = "if statement.";
 
   let description = [{
@@ -184,7 +184,7 @@ def RLC_ForFieldStatement : RLC_Dialect<"for_field", [DeclareOpInterfaceMethods<
   }];
 }
 
-def RLC_ForLoopStatement : RLC_Dialect<"for", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ForLoopStatement : RLC_Dialect<"for", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "for loop statement.";
 
   let description = [{
@@ -216,7 +216,7 @@ def RLC_ForLoopVarDeclOp : RLC_Dialect<"for_loop_variable", [DeclareOpInterfaceM
   }];
 }
 
-def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds" ]> , DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]> , DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
   let summary = "while.";
 
   let description = [{
@@ -233,7 +233,7 @@ def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<TypeChe
   }];
 }
 
-def RLC_ContinueStatement : RLC_Dialect<"continue", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]> , DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ContinueStatement : RLC_Dialect<"continue", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]> , DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "continue.";
 
   let description = [{
@@ -250,7 +250,7 @@ def RLC_ContinueStatement : RLC_Dialect<"continue", [Terminator, DeclareOpInterf
 
 }
 
-def RLC_BreakStatement : RLC_Dialect<"break", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_BreakStatement : RLC_Dialect<"break", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "break.";
 
   let description = [{
@@ -268,7 +268,7 @@ def RLC_BreakStatement : RLC_Dialect<"break", [Terminator, DeclareOpInterfaceMet
 
 }
 
-def RLC_ReturnStatement : RLC_Dialect<"return", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>,  DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ReturnStatement : RLC_Dialect<"return", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>,  DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "return.";
 
   let description = [{
@@ -302,7 +302,7 @@ def RLC_YieldReference : RLC_Dialect<"yield_reference", [ReturnLike, Terminator,
   }];
 }
 
-def RLC_Yield : RLC_Dialect<"yield", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface, ["getMutableSuccessorOperands", "getSuccessorRegions"]>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<ConstraintsAnalyzable>]> {
+def RLC_Yield : RLC_Dialect<"yield", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface, ["getMutableSuccessorOperands", "getSuccessorRegions"]>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<ConstraintsAnalyzable>]> {
   let summary = "ends statements";
 
   let arguments = (ins Variadic<AnyType>:$arguments);
@@ -445,7 +445,7 @@ def RLC_StringLiteralOp : RLC_Dialect<"string_literal", [DeclareOpInterfaceMetho
     }]>];
 }
 
-def RLC_InitializerListOp : RLC_Dialect<"initializer_list", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>]> {
+def RLC_InitializerListOp : RLC_Dialect<"initializer_list", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "statement list.";
 
   let description = [{
@@ -520,7 +520,7 @@ def RLC_CopyOp : RLC_Dialect<"copy"> {
 }
 
 
-def RLC_StatementList : RLC_Dialect<"list", [SymbolTable, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_StatementList : RLC_Dialect<"list", [SymbolTable, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "statement list.";
 
   let description = [{
@@ -794,7 +794,7 @@ def RLC_SubActionInfo : RLC_Dialect<"subaction_info", [NoTerminator, NoRegionArg
   );
 }
 
-def RLC_SubActionStatement : RLC_Dialect<"subaction", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>]> {
+def RLC_SubActionStatement : RLC_Dialect<"subaction", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "subaction.";
 
   let arguments = (ins DefaultValuedAttr<StrAttr, "\"\"">:$name, BoolAttr:$run_once);
@@ -832,7 +832,7 @@ def RLC_VarNameOp : RLC_Dialect<"var_name"> {
   }];
 }
 
-def RLC_DeclarationStatement : RLC_Dialect<"decl", [DeclareOpInterfaceMethods<TypeCheckable>,DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>]> {
+def RLC_DeclarationStatement : RLC_Dialect<"decl", [DeclareOpInterfaceMethods<TypeCheckable>,DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "statement list.";
 
   let arguments = (ins StrAttr:$sym_name);
@@ -1287,7 +1287,7 @@ def RLC_CallOp : RLC_Dialect<"call",
 }
 
 
-def RLC_ActionStatement : RLC_Dialect<"action", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_ActionStatement : RLC_Dialect<"action", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
   let summary = "statement list.";
 
   let arguments = (ins StrAttr:$name, RLC_FunctionInfoAttr:$info, I64Attr:$id, I64Attr:$resumption_point);
@@ -1433,7 +1433,7 @@ def RLC_ArrayAccess : RLC_Dialect<"array_access", [DeclareOpInterfaceMethods<Typ
   }];
 }
 
-def RLC_ExplicitConstructOp : RLC_Dialect<"explicit_construct", [DeclareOpInterfaceMethods<CallOpInterface>]> {
+def RLC_ExplicitConstructOp : RLC_Dialect<"explicit_construct", [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>, DeclareOpInterfaceMethods<CallOpInterface>]> {
   let summary = "constant.";
 
   let description = [{
@@ -1501,7 +1501,7 @@ def RLC_ConstructOp : RLC_Dialect<"construct", [DeclareOpInterfaceMethods<TypeCh
 
    let builders = [
         OpBuilder<(ins "mlir::Type":$type), [{
-			build($_builder, $_state, type, std::nullopt);
+			build($_builder, $_state, type, nullptr);
     }]>];
 
 }
@@ -2171,7 +2171,7 @@ def RLC_CondBranch : RLC_Dialect<"crb", [Terminator, DeclareOpInterfaceMethods<B
   }];
 }
 
-def RLC_ActionsStatement : RLC_Dialect<"actions_statement", [NoRegionArguments, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>]> {
+def RLC_ActionsStatement : RLC_Dialect<"actions_statement", [NoRegionArguments, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "constant.";
 
   let description = [{

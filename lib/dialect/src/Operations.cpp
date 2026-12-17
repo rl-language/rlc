@@ -3154,6 +3154,62 @@ mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 	return mlir::success();
 }
 
+// Returns the region a branch point leaves, or nullptr when it is the parent.
+static mlir::Region *branchRegion(mlir::RegionBranchPoint point)
+{
+	if (point.isParent())
+		return nullptr;
+	return point.getTerminatorPredecessorOrNull()->getParentRegion();
+}
+
+// Inputs of a successor: the entry block arguments of a region, none when
+// control leaves the operation.
+static mlir::ValueRange regionSuccessorInputs(mlir::RegionSuccessor successor)
+{
+	if (successor.isOperation() or successor.getSuccessor()->empty())
+		return mlir::ValueRange();
+	return successor.getSuccessor()->front().getArguments();
+}
+
+#define RLC_REGION_SUCCESSOR_INPUTS(OpName)                                    \
+	mlir::ValueRange mlir::rlc::OpName::getSuccessorInputs(                      \
+			mlir::RegionSuccessor successor)                                         \
+	{                                                                            \
+		return regionSuccessorInputs(successor);                                   \
+	}
+
+RLC_REGION_SUCCESSOR_INPUTS(ExpressionStatement)
+RLC_REGION_SUCCESSOR_INPUTS(ShortCircuitingOr)
+RLC_REGION_SUCCESSOR_INPUTS(ShortCircuitingAnd)
+RLC_REGION_SUCCESSOR_INPUTS(IfStatement)
+RLC_REGION_SUCCESSOR_INPUTS(ForLoopStatement)
+RLC_REGION_SUCCESSOR_INPUTS(WhileStatement)
+RLC_REGION_SUCCESSOR_INPUTS(ContinueStatement)
+RLC_REGION_SUCCESSOR_INPUTS(BreakStatement)
+RLC_REGION_SUCCESSOR_INPUTS(ReturnStatement)
+RLC_REGION_SUCCESSOR_INPUTS(Yield)
+RLC_REGION_SUCCESSOR_INPUTS(InitializerListOp)
+RLC_REGION_SUCCESSOR_INPUTS(StatementList)
+RLC_REGION_SUCCESSOR_INPUTS(SubActionStatement)
+RLC_REGION_SUCCESSOR_INPUTS(DeclarationStatement)
+#undef RLC_REGION_SUCCESSOR_INPUTS
+
+// The precondition receives no inputs.
+mlir::ValueRange mlir::rlc::ActionStatement::getSuccessorInputs(
+		mlir::RegionSuccessor successor)
+{
+	return mlir::ValueRange();
+}
+
+// Leaving any region yields the results of the operation.
+mlir::ValueRange mlir::rlc::ActionsStatement::getSuccessorInputs(
+		mlir::RegionSuccessor successor)
+{
+	if (successor.isOperation())
+		return getOperation()->getResults();
+	return regionSuccessorInputs(successor);
+}
+
 void mlir::rlc::ActionsStatement::getRegionInvocationBounds(
 		llvm::ArrayRef<mlir::Attribute> operands,
 		llvm::SmallVectorImpl<mlir::InvocationBounds> &invocationBounds)
@@ -3163,7 +3219,7 @@ void mlir::rlc::ActionsStatement::getRegionInvocationBounds(
 }
 
 mlir::MutableOperandRange mlir::rlc::Yield::getMutableSuccessorOperands(
-		mlir::RegionBranchPoint point)
+		mlir::RegionSuccessor point)
 {
 	return getArgumentsMutable().slice(0, 0);
 }
@@ -3175,12 +3231,11 @@ void mlir::rlc::ActionsStatement::getSuccessorRegions(
 	// from the op you can jump to any region
 	if (succ.isParent())
 		for (auto *region : getRegions())
-			regions.push_back(
-					mlir::RegionSuccessor(region, region->front().getArguments()));
+			regions.push_back(mlir::RegionSuccessor(region));
 
 	// from any region you jump out
 	if (not succ.isParent())
-		regions.push_back(mlir::RegionSuccessor(getOperation()->getResults()));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::ActionStatement::getRegionInvocationBounds(
@@ -3198,17 +3253,14 @@ void mlir::rlc::ActionStatement::getSuccessorRegions(
 	if (succ.isParent())
 	{
 		if (not getPrecondition().empty())
-			regions.push_back(
-					mlir::RegionSuccessor(
-							&getPrecondition(),
-							getPrecondition().front().getArguments().slice(0, 0)));
+			regions.push_back(mlir::RegionSuccessor(&getPrecondition()));
 		else
-			regions.push_back(mlir::RegionSuccessor(getResults().slice(0, 0)));
+			regions.push_back(mlir::RegionSuccessor(getOperation()));
 
 		return;
 	}
 
-	regions.push_back(mlir::RegionSuccessor(getResults().slice(0, 0)));
+	regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::DeclarationStatement::getRegionInvocationBounds(
@@ -3224,12 +3276,11 @@ void mlir::rlc::DeclarationStatement::getSuccessorRegions(
 {
 	// When you hit a declaration you jump into the single body block
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	// when you are done with the region, you get out back to the statement
 	if (not succ.isParent())
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::StatementList::getRegionInvocationBounds(
@@ -3245,12 +3296,11 @@ void mlir::rlc::StatementList::getSuccessorRegions(
 {
 	// When you hit a statement you jump into the single body block
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	// when you are done with the region, you get out back to the statement
 	if (not succ.isParent())
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::Yield::getRegionInvocationBounds(
@@ -3270,19 +3320,17 @@ void mlir::rlc::Yield::getSuccessorRegions(
 	{
 		if (not getOnEnd().empty())
 		{
-			regions.push_back(
-					mlir::RegionSuccessor(
-							&getOnEnd(), getOnEnd().front().getArguments()));
+			regions.push_back(mlir::RegionSuccessor(&getOnEnd()));
 		}
 		else
 		{
-			regions.push_back(mlir::RegionSuccessor());
+			regions.push_back(mlir::RegionSuccessor(getOperation()));
 		}
 	}
 
 	// when you are done with the region, you get out back to yield
 	if (not succ.isParent())
-		regions.push_back(mlir::RegionSuccessor());
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::Yield::getSuccessorRegions(
@@ -3290,7 +3338,11 @@ void mlir::rlc::Yield::getSuccessorRegions(
 		llvm::SmallVectorImpl<::mlir::RegionSuccessor> &regions)
 {
 	llvm::cast<::mlir::RegionBranchOpInterface>((*this)->getParentOp())
-			.getSuccessorRegions((*this)->getParentRegion(), regions);
+			.getSuccessorRegions(
+					mlir::RegionBranchPoint(
+							llvm::cast<mlir::RegionBranchTerminatorOpInterface>(
+									getOperation())),
+					regions);
 }
 
 mlir::Type mlir::rlc::TypeAliasOp::getDeclaredType()
@@ -3328,8 +3380,7 @@ void mlir::rlc::ReturnStatement::getSuccessorRegions(
 {
 	// When you hit a return statement you jump into the single body block
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	// when you are done with the region, you don't go anywhere!
 }
@@ -3354,12 +3405,11 @@ void mlir::rlc::InitializerListOp::getSuccessorRegions(
 {
 	// When you hit a initializer list you jump into the single body block
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	// when you are done with the region, you get out back to initializer list
 	if (not succ.isParent())
-		regions.push_back(mlir::RegionSuccessor());
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::ExpressionStatement::getSuccessorRegions(
@@ -3368,13 +3418,12 @@ void mlir::rlc::ExpressionStatement::getSuccessorRegions(
 {
 	// When you hit a expression statement you jump into the single body block
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	// when you are done with the region, you get out back to
 	// ExpressionStatement
 	if (not succ.isParent())
-		regions.push_back(mlir::RegionSuccessor());
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::IfStatement::getRegionInvocationBounds(
@@ -3395,26 +3444,20 @@ void mlir::rlc::IfStatement::getSuccessorRegions(
 {
 	// When you hit a if statement you jump into the precondition
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(
-						&getCondition(), getCondition().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getCondition()));
 
 	// from the condition, you can jump to the then or else branch
-	if (succ.getRegionOrNull() == &getCondition())
+	if (branchRegion(succ) == &getCondition())
 	{
-		regions.push_back(
-				mlir::RegionSuccessor(
-						&getTrueBranch(), getTrueBranch().front().getArguments()));
-		regions.push_back(
-				mlir::RegionSuccessor(
-						&getElseBranch(), getElseBranch().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getTrueBranch()));
+		regions.push_back(mlir::RegionSuccessor(&getElseBranch()));
 	}
 
 	// from the then and else branch you go back out
-	if (succ.getRegionOrNull() == &getTrueBranch() or
-			succ.getRegionOrNull() == &getElseBranch())
+	if (branchRegion(succ) == &getTrueBranch() or
+			branchRegion(succ) == &getElseBranch())
 	{
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3452,12 +3495,11 @@ void mlir::rlc::ContinueStatement::getSuccessorRegions(
 		llvm::SmallVectorImpl<::mlir::RegionSuccessor> &regions)
 {
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getOnEnd(), getOnEnd().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getOnEnd()));
 
-	if (succ.getRegionOrNull() == &getOnEnd())
+	if (branchRegion(succ) == &getOnEnd())
 	{
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3474,12 +3516,11 @@ void mlir::rlc::BreakStatement::getSuccessorRegions(
 		llvm::SmallVectorImpl<::mlir::RegionSuccessor> &regions)
 {
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getOnEnd(), getOnEnd().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getOnEnd()));
 
-	if (succ.getRegionOrNull() == &getOnEnd())
+	if (branchRegion(succ) == &getOnEnd())
 	{
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3500,21 +3541,19 @@ void mlir::rlc::ShortCircuitingOr::getSuccessorRegions(
 {
 	// when you reach the op, you jump in to the right hand
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getLhs(), getLhs().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getLhs()));
 
 	// from the LHS region you can either jump out, or to the lhs region
-	if (succ.getRegionOrNull() == &getLhs())
+	if (branchRegion(succ) == &getLhs())
 	{
-		regions.push_back(
-				mlir::RegionSuccessor(&getRhs(), getRhs().front().getArguments()));
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(&getRhs()));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 
 	// from the RHS region you jump to the exit
-	if (succ.getRegionOrNull() == &getRhs())
+	if (branchRegion(succ) == &getRhs())
 	{
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3524,21 +3563,19 @@ void mlir::rlc::ShortCircuitingAnd::getSuccessorRegions(
 {
 	// when you reach the op, you jump in to the right hand
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getLhs(), getLhs().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getLhs()));
 
 	// from the LHS region you can either jump out, or to the lhs region
-	if (succ.getRegionOrNull() == &getLhs())
+	if (branchRegion(succ) == &getLhs())
 	{
-		regions.push_back(
-				mlir::RegionSuccessor(&getRhs(), getRhs().front().getArguments()));
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(&getRhs()));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 
 	// from the RHS region you jump to the exit
-	if (succ.getRegionOrNull() == &getRhs())
+	if (branchRegion(succ) == &getRhs())
 	{
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3547,12 +3584,11 @@ void mlir::rlc::SubActionStatement::getSuccessorRegions(
 		llvm::SmallVectorImpl<::mlir::RegionSuccessor> &regions)
 {
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	if (not succ.isParent())
 	{
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3570,15 +3606,13 @@ void mlir::rlc::ForLoopStatement::getSuccessorRegions(
 {
 	// When you hit a for statement you jump into the expression
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
 
 	// from the condition, you can jump out or to the body
-	if (succ.getRegionOrNull() == &getBody())
+	if (branchRegion(succ) == &getBody())
 	{
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 }
 
@@ -3599,24 +3633,19 @@ void mlir::rlc::WhileStatement::getSuccessorRegions(
 {
 	// When you hit a for statement you jump into the precondition
 	if (succ.isParent())
-		regions.push_back(
-				mlir::RegionSuccessor(
-						&getCondition(), getCondition().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getCondition()));
 
 	// from the condition, you can jump out or to the body
-	if (succ.getRegionOrNull() == &getCondition())
+	if (branchRegion(succ) == &getCondition())
 	{
-		regions.push_back(
-				mlir::RegionSuccessor(&getBody(), getBody().front().getArguments()));
-		regions.push_back(mlir::RegionSuccessor({}));
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
 
 	// from the body you jump to the condition
-	if (succ.getRegionOrNull() == &getBody())
+	if (branchRegion(succ) == &getBody())
 	{
-		regions.push_back(
-				mlir::RegionSuccessor(
-						&getCondition(), getCondition().front().getArguments()));
+		regions.push_back(mlir::RegionSuccessor(&getCondition()));
 	}
 }
 

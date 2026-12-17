@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #pragma once
-#include "mlir/Tools/lsp-server-support/Protocol.h"
+#include "llvm/Support/LSP/Protocol.h"
 
 namespace mlir::rlc::lsp
 {
@@ -22,10 +22,10 @@ namespace mlir::rlc::lsp
 	struct RenameParams
 	{
 		/// The text document.
-		mlir::lsp::TextDocumentIdentifier textDocument;
+		llvm::lsp::TextDocumentIdentifier textDocument;
 
 		/// The position inside the text document.
-		mlir::lsp::Position position;
+		llvm::lsp::Position position;
 
 		std::string newName;
 	};

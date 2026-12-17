@@ -57,6 +57,14 @@ set(CMAKE_DEBUG_POSTFIX "-d")
 set(CXX_STANDARD 20)
 
 add_subdirectory(benchmark)
+# clang 23 reports __COUNTER__ in benchmark.h as a C2y extension, which the
+# benchmark library turns into an error through -pedantic-errors.
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(-Wno-c2y-extensions RLC_HAS_WNO_C2Y_EXTENSIONS)
+if (RLC_HAS_WNO_C2Y_EXTENSIONS)
+	target_compile_options(benchmark PRIVATE -Wno-c2y-extensions)
+	target_compile_options(benchmark_main PRIVATE -Wno-c2y-extensions)
+endif()
 
 ##############################
 ###        Globals         ###

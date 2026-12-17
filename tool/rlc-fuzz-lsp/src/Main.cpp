@@ -24,7 +24,7 @@ limitations under the License.
 #include "mlir/InitAllDialects.h"
 #include "mlir/InitAllTranslations.h"
 #include "mlir/Target/LLVMIR/Import.h"
-#include "mlir/Tools/lsp-server-support/Transport.h"
+#include "llvm/Support/LSP/Transport.h"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/lsp/LSP.hpp"
 #include "rlc/parser/MultiFileParser.hpp"
@@ -36,9 +36,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *Data, size_t Size)
 	mlir::rlc::lsp::LSPContext context;
 	mlir::rlc::lsp::RLCServer server(context);
 
-	auto uri = llvm::cantFail(mlir::lsp::URIForFile::fromFile("/dev/null"));
+	auto uri = llvm::cantFail(llvm::lsp::URIForFile::fromFile("/dev/null"));
 
-	std::vector<mlir::lsp::Diagnostic> diagnostics;
+	std::vector<llvm::lsp::Diagnostic> diagnostics;
 	server.addOrUpdateDocument(
 			uri, llvm::StringRef((char *) Data, Size), 0, diagnostics);
 
@@ -54,7 +54,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *Data, size_t Size)
 		}
 	}
 
-	mlir::lsp::Position position;
+	llvm::lsp::Position position;
 
 	position.character = 0;
 	position.line = 0;
@@ -69,7 +69,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *Data, size_t Size)
 		}
 		server.getCodeCompletion(uri, position);
 		server.findHover(uri, position);
-		std::vector<mlir::lsp::Location> locs;
+		std::vector<llvm::lsp::Location> locs;
 		server.getLocationsOf(uri, position, locs);
 	}
 	return 0;

@@ -15,7 +15,7 @@ limitations under the License.
 */
 #pragma once
 
-#include "mlir/Tools/lsp-server-support/Transport.h"
+#include "llvm/Support/LSP/Transport.h"
 #include "rlc/lsp/LSPContext.hpp"
 
 namespace mlir::rlc::lsp
@@ -49,37 +49,37 @@ namespace mlir::rlc::lsp
 		LSPModuleInfo &operator=(LSPModuleInfo &&other);
 
 		mlir::ModuleOp getModule() const;
-		mlir::Operation *getOperation(const mlir::lsp::Position &pos) const;
+		mlir::Operation *getOperation(const llvm::lsp::Position &pos) const;
 
 		mlir::LogicalResult getCompleteType(
-				const mlir::lsp::Position &completePos,
-				mlir::lsp::CompletionList &list) const;
+				const llvm::lsp::Position &completePos,
+				llvm::lsp::CompletionList &list) const;
 
 		mlir::LogicalResult getCompleteImport(
-				const mlir::lsp::Position &completePos,
-				mlir::lsp::CompletionList &list) const;
+				const llvm::lsp::Position &completePos,
+				llvm::lsp::CompletionList &list) const;
 
 		mlir::LogicalResult getCompleteAccessMember(
-				const mlir::lsp::Position &completePos,
-				mlir::lsp::CompletionList &list) const;
+				const llvm::lsp::Position &completePos,
+				llvm::lsp::CompletionList &list) const;
 
 		mlir::LogicalResult getCompleteEnum(
-				const mlir::lsp::Position &completePos,
-				mlir::lsp::CompletionList &list) const;
+				const llvm::lsp::Position &completePos,
+				llvm::lsp::CompletionList &list) const;
 
 		mlir::LogicalResult getCompleteFunction(
-				const mlir::lsp::Position &completePos,
-				mlir::lsp::CompletionList &list) const;
+				const llvm::lsp::Position &completePos,
+				llvm::lsp::CompletionList &list) const;
 
-		void getTypes(mlir::lsp::CompletionList &list) const;
+		void getTypes(llvm::lsp::CompletionList &list) const;
 
 		void getLocationsOf(
-				const mlir::lsp::Position &defPos,
-				std::vector<mlir::lsp::Location> &locations) const;
+				const llvm::lsp::Position &defPos,
+				std::vector<llvm::lsp::Location> &locations) const;
 
 		void findReferencesOf(
-				const mlir::lsp::Position &pos,
-				std::vector<mlir::lsp::Location> &references) const;
+				const llvm::lsp::Position &pos,
+				std::vector<llvm::lsp::Location> &references) const;
 
 		[[nodiscard]] int64_t getVersion() const { return version; }
 
@@ -99,58 +99,58 @@ namespace mlir::rlc::lsp
 		/// URI. Any diagnostics emitted for this document should be added to
 		/// `diagnostics`.
 		void addOrUpdateDocument(
-				const mlir::lsp::URIForFile &uri,
+				const llvm::lsp::URIForFile &uri,
 				StringRef contents,
 				int64_t version,
-				std::vector<mlir::lsp::Diagnostic> &diagnostics);
+				std::vector<llvm::lsp::Diagnostic> &diagnostics);
 
 		/// Remove the document with the given uri. Returns the version of the
 		/// removed document, or std::nullopt if the uri did not have a
 		/// corresponding document within the server.
-		std::optional<int64_t> removeDocument(const mlir::lsp::URIForFile &uri);
+		std::optional<int64_t> removeDocument(const llvm::lsp::URIForFile &uri);
 
 		/// Return the locations of the object pointed at by the given position.
 		void getLocationsOf(
-				const mlir::lsp::URIForFile &uri,
-				const mlir::lsp::Position &defPos,
-				std::vector<mlir::lsp::Location> &locations);
+				const llvm::lsp::URIForFile &uri,
+				const llvm::lsp::Position &defPos,
+				std::vector<llvm::lsp::Location> &locations);
 
 		/// Find all references of the object pointed at by the given position.
 		void findReferencesOf(
-				const mlir::lsp::URIForFile &uri,
-				const mlir::lsp::Position &pos,
-				std::vector<mlir::lsp::Location> &references);
+				const llvm::lsp::URIForFile &uri,
+				const llvm::lsp::Position &pos,
+				std::vector<llvm::lsp::Location> &references);
 
 		/// Find all of the document symbols within the given file.
 		void findDocumentSymbols(
-				const mlir::lsp::URIForFile &uri,
-				std::vector<mlir::lsp::DocumentSymbol> &symbols);
+				const llvm::lsp::URIForFile &uri,
+				std::vector<llvm::lsp::DocumentSymbol> &symbols);
 
 		/// Find a hover description for the given hover position, or std::nullopt
 		/// if one couldn't be found.
-		std::optional<mlir::lsp::Hover> findHover(
-				const mlir::lsp::URIForFile &uri, const mlir::lsp::Position &hoverPos);
+		std::optional<llvm::lsp::Hover> findHover(
+				const llvm::lsp::URIForFile &uri, const llvm::lsp::Position &hoverPos);
 
 		/// Get the code completion list for the position within the given file.
-		mlir::lsp::CompletionList getCodeCompletion(
-				const mlir::lsp::URIForFile &uri,
-				const mlir::lsp::Position &completePos);
+		llvm::lsp::CompletionList getCodeCompletion(
+				const llvm::lsp::URIForFile &uri,
+				const llvm::lsp::Position &completePos);
 
 		/// Get the set of code actions within the file.
 		void getCodeActions(
-				const mlir::lsp::URIForFile &uri,
-				const mlir::lsp::Range &pos,
-				const mlir::lsp::CodeActionContext &context,
-				std::vector<mlir::lsp::CodeAction> &actions)
+				const llvm::lsp::URIForFile &uri,
+				const llvm::lsp::Range &pos,
+				const llvm::lsp::CodeActionContext &context,
+				std::vector<llvm::lsp::CodeAction> &actions)
 		{
 		}
 
-		mlir::lsp::WorkspaceEdit rename(
-				const mlir::lsp::URIForFile &uri,
+		llvm::lsp::WorkspaceEdit rename(
+				const llvm::lsp::URIForFile &uri,
 				llvm::StringRef newName,
-				mlir::lsp::Position position);
+				llvm::lsp::Position position);
 
-		const LSPModuleInfo *getModuleFromUri(const mlir::lsp::URIForFile &uri);
+		const LSPModuleInfo *getModuleFromUri(const llvm::lsp::URIForFile &uri);
 
 		private:
 		LSPContext *context;

@@ -178,12 +178,12 @@ namespace mlir::rlc
 			void visitRegionBranchControlFlowTransfer(
 					mlir::RegionBranchOpInterface branch,
 					RegionBranchPoint regionFrom,
-					RegionBranchPoint regionTo,
+					RegionSuccessor regionTo,
 					const ActionValueLivenessLattice& after,
 					ActionValueLivenessLattice* before) override
 			{
 				bool changed = false;
-				if (regionTo.isParent())
+				if (regionTo.isOperation())
 				{
 					if (before->joinAndMark(after, {}, getJustDefined(branch)) ==
 							mlir::ChangeResult::Change)
@@ -197,7 +197,7 @@ namespace mlir::rlc
 						changed = true;
 				}
 
-				if (not regionFrom.isParent() and not regionTo.isParent())
+				if (not regionFrom.isParent() and regionTo.isRegion())
 				{
 					if (before->join(after) == mlir::ChangeResult::Change)
 						changed = true;

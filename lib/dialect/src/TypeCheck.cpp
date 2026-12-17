@@ -434,7 +434,7 @@ static bool isInnerControlFlowTerminated(mlir::Operation* current)
 		{
 			// if we jump to the parent, then we found a path that
 			// is not return terminated
-			if (node.isParent())
+			if (node.isOperation())
 				return false;
 
 			visited.insert(node.getSuccessor());
@@ -444,7 +444,7 @@ static bool isInnerControlFlowTerminated(mlir::Operation* current)
 			if (isControlFlowTerminated(&node.getSuccessor()->front().front()))
 				continue;
 
-			dynCasted.getSuccessorRegions(node, newNexts);
+			dynCasted.getSuccessorRegions(*node.getSuccessor(), newNexts);
 		}
 
 		// erase the paths we already considered

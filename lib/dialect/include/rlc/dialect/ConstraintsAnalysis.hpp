@@ -51,14 +51,6 @@ namespace llvm
 	template<>
 	struct DenseMapInfo<mlir::rlc::CA_Value>
 	{
-		static mlir::rlc::CA_Value getEmptyKey()
-		{
-			return { llvm::DenseMapInfo<mlir::Value>::getEmptyKey(), false };
-		}
-		static mlir::rlc::CA_Value getTombstoneKey()
-		{
-			return { DenseMapInfo<mlir::Value>::getTombstoneKey(), false };
-		}
 		static unsigned getHashValue(const mlir::rlc::CA_Value& Val)
 		{
 			return hash_combine(
@@ -238,7 +230,7 @@ namespace mlir::rlc
 		void visitRegionBranchControlFlowTransfer(
 				mlir::RegionBranchOpInterface branch,
 				mlir::RegionBranchPoint regionFrom,
-				mlir::RegionBranchPoint regionTo,
+				mlir::RegionSuccessor regionTo,
 				const ConstraintsLattice& before,
 				ConstraintsLattice* after) override;
 

@@ -54,8 +54,9 @@ namespace mlir::rlc
 				if (op.getResult().getType() != type)
 					return;
 				builder.setInsertionPoint(op);
-				auto idOp =
-						builder.createConstant(op.getLoc(), ID++, llvm::Twine(ID).str());
+				int64_t currentID = ID++;
+				auto idOp = builder.createConstant(
+						op.getLoc(), currentID, llvm::Twine(currentID).str());
 				auto call = builder.createCallOp(op.getLoc(), extF, false, { idOp });
 				auto result =
 						builder.createAddOp(op.getLoc(), call.getResult(0), op.getLhs());

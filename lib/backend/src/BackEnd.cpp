@@ -19,6 +19,7 @@ limitations under the License.
 #include <string>
 #include <vector>
 
+#include "clang/Basic/Version.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/Tool.h"
@@ -37,7 +38,7 @@ limitations under the License.
 #include "llvm/Pass.h"
 #include "llvm/PassRegistry.h"
 #include "llvm/Passes/PassBuilder.h"
-#include "llvm/Passes/PassPlugin.h"
+#include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
@@ -88,7 +89,7 @@ namespace mlir::rlc
 		initializeTarget(Registry);
 		// For codegen passes, only passes that do IR to IR transformation are
 		// supported.
-		initializeExpandMemCmpLegacyPassPass(Registry);
+		initializeExpandIRInstsLegacyPassPass(Registry);
 		initializeAtomicExpandLegacyPass(Registry);
 		initializeWinEHPreparePass(Registry);
 		initializeSafeStackLegacyPassPass(Registry);
@@ -216,7 +217,7 @@ struct mlir::rlc::TargetInfoImpl
 
         for (size_t i = 0; i != jobs; i++){
 		    auto *Ptr = target->createTargetMachine(
-				this->triple.getTriple(),
+				this->triple,
 				"",
 				"",
 				options,
@@ -346,7 +347,7 @@ static mlir::LogicalResult getLinkerInvocation(
 	auto binDir = llvm::sys::path::parent_path(clangPath);
 	auto installDir = llvm::sys::path::parent_path(binDir);
 	llvm::SmallVector<char, 4> clangResourceDir;
-	llvm::sys::path::append(clangResourceDir, installDir, "lib", "clang", "21");
+	llvm::sys::path::append(clangResourceDir, installDir, "lib", "clang", CLANG_VERSION_MAJOR_STRING);
 	driver.ResourceDir =
 			llvm::StringRef(clangResourceDir.data(), clangResourceDir.size());
 	if (targetMac and not llvm::sys::Process::GetEnv("SDKROOT"))
