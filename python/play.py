@@ -1,47 +1,22 @@
-from command_line import load_program_from_args, make_rlc_argparse
-from rlc import Program
 import sys
 
-from ml.ppg.envs import RLCMultiEnv, exit_on_invalid_env, get_num_players
-
-from tensorboard.program import TensorBoard
-from ml.ppg.train import train, make_model
-import ml.ppg.torch_util as tu
-import ml.ppg.tree_util as tree_util
+from command_line import load_program_from_args, make_rlc_argparse
+from ml.ppo.agents import ModelAgent, observe_batch
+from ml.ppo.env import GameEnv
+from ml.ppo.model import PolicyValueNet
 
 
-def make_action(model, env, rnn_state):
-    game = env.games[0]
-    if game.get_current_player() == -1:
-        action_index = game.random_valid_action_index()
-        action = game.actions()[action_index]
-        game.step_action(action)
-        return action, rnn_state
-
-    lastrew, ob, first = tree_util.tree_map(tu.np2th, env.observe())
-    action_mask = tu.np2th(env.action_mask())
-    act, state_out, _ = model.act(ob, first, rnn_state, action_mask)
-    action_index = act[0, 0]
-    action = game.actions()[action_index]
-    game.step_action(action)
-
-    return action, state_out
-
-
-def play_out(program, env, model, print_scores, iterations, output, print_progress):
-    out = open(output, "w+") if output != "-" else sys.stdout
-    for i in range(iterations):
-        rnn_state = model.initial_state(env.num)
-        if print_progress:
-            print(f"iteration {i}/{iterations}")
-        out.write(f"# game: {i}\n")
-        while not env.games[0].is_done_underling():
-            action, state_out = make_action(model, env, rnn_state)
-            out.write(str(action) + "\n")
-        if print_scores:
-            out.write("# score: ")
-            out.write(str(env.current_score))
-            out.write("\n")
+def play_game(env, agent, out):
+    env.reset()
+    while not env.is_done():
+        if env.is_chance():
+            index = env.random_index()
+        else:
+            player = env.current_player()
+            obs, groups, masks = observe_batch([env], [0], [player])
+            index = int(agent.act(obs, groups, masks)[0][0])
+        out.write(str(env.action(index)) + "\n")
+        env.step(index)
 
 
 def main():
@@ -58,20 +33,27 @@ def main():
     parser.add_argument("--print-scores", action="store_true", default=False)
     parser.add_argument("--iterations", default=1, type=int)
     parser.add_argument("--progress", action="store_true", default=False)
+    parser.add_argument(
+        "--greedy",
+        action="store_true",
+        default=False,
+        help="always pick the most likely action instead of sampling",
+    )
+    parser.add_argument("--seed", default=None, type=int)
 
     args = parser.parse_args()
     with load_program_from_args(args, optimize=True) as program:
-        env = RLCMultiEnv(program, solve_randomess=False)
-        model = make_model(env, path_to_weights=args.checkpoint, arch="shared")
-        play_out(
-            program,
-            env,
-            model,
-            args.print_scores,
-            iterations=args.iterations,
-            output=args.output,
-            print_progress=args.progress,
-        )
+        env = GameEnv(program, seed=args.seed, auto_chance=False)
+        net = PolicyValueNet.load(args.checkpoint, env.spec).eval()
+        agent = ModelAgent(net, greedy=args.greedy)
+        out = open(args.output, "w+") if args.output != "-" else sys.stdout
+        for i in range(args.iterations):
+            if args.progress:
+                print(f"iteration {i}/{args.iterations}")
+            out.write(f"# game: {i}\n")
+            play_game(env, agent, out)
+            if args.print_scores:
+                out.write(f"# score: {[float(x) for x in env.scores()]}\n")
 
 
 if __name__ == "__main__":

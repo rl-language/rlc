@@ -100,3 +100,22 @@ Only group initializers remain in these objects. The Space Hulk timing
 difference is too small to distinguish reliably from noise. In repeat256
 the backend fell from 542 ms to 196 ms. Compare any future constructor
 optimization against this build separately.
+
+## Reinforcement learning trainer
+
+`python/ml/ppo` replaced the PPG port in `python/ml/ppg`. `learn.py`,
+`play.py` and `probs.py` use it. Each seat is its own trajectory: a
+transition runs from one decision of a player to that player's next decision
+or the end of the game, and its reward is the change of that player's score.
+Observations come from `to_observation_tensor(game, player)` plus a one-hot
+of the player. The network takes the resumption group as an input and has
+one output head per group (`--action-head shared` for very large games).
+Checkpoints store the game layout and are not compatible with older ones.
+
+Evaluate strength with `--eval-lookahead` rather than with the win rate
+against random. On connect four the old trainer reached about 0.80 against
+random but lost every game to the lookahead player, even after 3M steps.
+The new trainer reaches about 0.30 against it after 1.5M steps. On
+tic-tac-toe the defaults reach about 0.94 against random and 0.44 against
+lookahead after 300k steps. The old trainer scored 0.36 against random there.
+The unit tests are in `python/test/ppo_test.py`.

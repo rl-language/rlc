@@ -90,7 +90,7 @@ From there, you should see a website that looks like this:
 
 ![tensorboard example](./imgs/tensorboard.png)
 
-In the search bar, write `EpRewMean`.
+In the search bar, write `score_p0`.
 
 You should see a graph that looks similar to the following:
 
