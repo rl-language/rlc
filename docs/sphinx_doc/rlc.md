@@ -249,7 +249,11 @@ directory and written as tensorboard logs.  The most useful ones are
 * `--target-kl <value>` – stop the epochs of an update early when the
   approximate KL divergence grows past this value.  `0` disables it.
 * `--hidden-size <n>`, `--layers <n>` – width and depth of the policy and
-  value networks (defaults `256` and `2`).
+  value networks.  By default the width is the largest of the observation
+  size, the largest policy table and `256`, so the network grows with the
+  game, and each network has `3` hidden layers.  The policy and the value have
+  separate networks, so large games need about twice the memory of a single
+  network of that width.
 * `--action-head group|shared` – `group` (default) uses one output head per
   resumption group.  `shared` uses one set of output slots for all groups,
   which needs less memory when the game has very many actions.

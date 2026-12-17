@@ -18,6 +18,7 @@ import numpy as np
 from ml.env import get_num_players, has_get_current_player, has_score_function
 
 CHANCE_PLAYER = -1
+MIN_HIDDEN = 256
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,17 @@ class GameSpec:
     def feature_size(self) -> int:
         # Keep at least one input so games without observations still build.
         return max(self.obs_size + (self.num_players if self.num_players > 1 else 0), 1)
+
+    @property
+    def default_hidden(self) -> int:
+        """
+        Width of the hidden layers when none is given: no narrower than the
+        observation, so it is never compressed before the network learns
+        what matters, and no narrower than the largest policy table. Small
+        games still get MIN_HIDDEN units: narrower networks learned
+        tic-tac-toe much worse.
+        """
+        return max(self.feature_size, self.max_actions, MIN_HIDDEN)
 
     def to_dict(self) -> dict:
         return {

@@ -115,7 +115,14 @@ Checkpoints store the game layout and are not compatible with older ones.
 Evaluate strength with `--eval-lookahead` rather than with the win rate
 against random. On connect four the old trainer reached about 0.80 against
 random but lost every game to the lookahead player, even after 3M steps.
-The new trainer reaches about 0.30 against it after 1.5M steps. On
-tic-tac-toe the defaults reach about 0.94 against random and 0.44 against
-lookahead after 300k steps. The old trainer scored 0.36 against random there.
+The new trainer reaches about 0.30 against it after 1.5M steps. The old
+trainer scored 0.36 against random on tic-tac-toe after 300k steps.
+
+The default hidden width is the largest of the observation size, the
+largest policy table and 256, with 3 hidden layers. The first two terms are
+the heuristic of the old trainer. Space Hulk gets width 6924, about 300M
+parameters and 4.8 GB of training state, because policy and value have
+separate networks. Connect four gets width 256. Without the floor,
+tic-tac-toe got width 30 and reached only 0.64 against random and 0.18
+against lookahead after 300k steps. With it, it reaches about 0.87 and 0.47.
 The unit tests are in `python/test/ppo_test.py`.

@@ -81,9 +81,10 @@ class GroupHeads(nn.Module):
 
 
 class PolicyValueNet(nn.Module):
-    def __init__(self, spec: GameSpec, hidden=256, layers=2, action_head="group"):
+    def __init__(self, spec: GameSpec, hidden=0, layers=3, action_head="group"):
         super().__init__()
         assert action_head in ("group", "shared"), action_head
+        hidden = hidden or spec.default_hidden
         self.spec = spec
         self.config = {
             "hidden": hidden,

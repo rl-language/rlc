@@ -45,8 +45,8 @@ class Config:
     vf_coef: float = 0.5
     max_grad_norm: float = 0.5
     target_kl: float = 0.0
-    hidden: int = 256
-    layers: int = 2
+    hidden: int = 0  # 0: GameSpec.default_hidden
+    layers: int = 3
     action_head: str = "group"
     league_ratio: float = 0.0
     random_opponent_ratio: float = 0.1
