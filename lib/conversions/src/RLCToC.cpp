@@ -1455,6 +1455,8 @@ public:
 		if (pair.first().starts_with("_") or pair.first() == "main")
 			continue;
 		if (llvm::all_of(pair.second, [](mlir::Value v) {
+					if (v.getDefiningOp<mlir::rlc::ConstantGlobalOp>())
+						return true;
 					auto casted = v.getDefiningOp<mlir::rlc::FunctionOp>();
 					return casted and casted.isDeclaration();
 				}))

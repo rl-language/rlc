@@ -959,7 +959,7 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 	{
 		auto _ = logError(
 				fun,
-				"Actions cannot be called drop, that is a reserved name, use a "
+				"Actions cannot be called assign, that is a reserved name, use a "
 				"different one");
 		return nullptr;
 	}
@@ -3113,7 +3113,7 @@ mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 		auto unchecked = mlir::cast<mlir::rlc::UncheckedTemplateParameterType>(
 				mlir::cast<mlir::TypeAttr>(parameter).getValue());
 
-		auto checkedParameterType = converter.convertType(unchecked);
+		auto checkedParameterType = scopedConverter.convertType(unchecked);
 		if (not checkedParameterType)
 		{
 			return mlir::failure();
