@@ -137,6 +137,8 @@ namespace
 				continue;
 			if (mlir::isa<mlir::rlc::StorageCast>(op))
 				continue;
+			if (mlir::isa<mlir::rlc::ResolvedReference>(op))
+				continue;
 			if (mlir::isa<mlir::rlc::ValueUpcastOp>(op))
 				continue;
 			if (op.hasAttr("synthetic"))
@@ -1237,6 +1239,12 @@ void mlir::rlc::StorageCast::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
 	serializeExpression(getOperand(), OS, ctx);
+}
+
+void mlir::rlc::ResolvedReference::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	serializeExpression(getReferred(), OS, ctx);
 }
 
 void mlir::rlc::ActionStatement::serialize(

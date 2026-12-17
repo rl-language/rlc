@@ -306,8 +306,16 @@ Expected<mlir::Value> Parser::primaryExpression()
 
 	if (accept<Token::Identifier>())
 	{
+		mlir::rlc::SourceRangeAttr nameRange = nullptr;
+		if (keepReferences)
+		{
+			auto nameStart = mlir::cast<mlir::FileLineColLoc>(location);
+			auto nameEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
+			nameRange = mlir::rlc::SourceRangeAttr::get(nameStart, nameEnd);
+		}
 		if (not accept<Token::ColonsColons>())
-			return builder.create<mlir::rlc::UnresolvedReference>(location, lIdent);
+			return builder.create<mlir::rlc::UnresolvedReference>(
+					location, lIdent, nameRange);
 
 		auto enumName = lIdent;
 		std::string enumField = "";
@@ -1639,11 +1647,19 @@ Expected<mlir::rlc::DeclarationStatement> Parser::declarationStatement()
 	else
 		EXPECT(Token::KeywordLet);
 
+	auto nameStart = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+
 	EXPECT(Token::Identifier);
 	auto name = lIdent;
 
-	auto expStatement =
-			builder.create<mlir::rlc::DeclarationStatement>(location, type, name);
+	mlir::rlc::SourceRangeAttr range = nullptr;
+	if (keepReferences)
+	{
+		auto nameEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
+		range = mlir::rlc::SourceRangeAttr::get(nameStart, nameEnd);
+	}
+	auto expStatement = builder.create<mlir::rlc::DeclarationStatement>(
+			location, type, name, range);
 
 	auto pos = builder.saveInsertionPoint();
 	builder.createBlock(&expStatement.getBody());

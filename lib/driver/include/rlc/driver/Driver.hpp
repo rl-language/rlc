@@ -76,6 +76,7 @@ namespace mlir::rlc
 		}
 		void setGraphInlineCalls(bool doIt) { graphInlineCalls = doIt; }
 		void setKeepComments(bool doIt) { keepComments = doIt; }
+		void setKeepReferences(bool doIt) { keepReferences = doIt; }
 		void setGraphKeepOnlyActions(bool doIt) { graphKeepOnlyActions = doIt; }
 		void setWarnUnused(bool doIt) { warnUnused = doIt; }
 		void setGraphRegexFilter(std::string s) { graphRegexFilter = s; }
@@ -110,6 +111,7 @@ namespace mlir::rlc
 		bool skipParsing = false;
 		bool debug = false;
 		bool keepComments = false;
+		bool keepReferences = false;
 		bool mutationInstrumentation = false;
 
 		std::string clangPath = "clang";

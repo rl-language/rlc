@@ -801,7 +801,11 @@ def RLC_VarNameOp : RLC_Dialect<"var_name"> {
 def RLC_DeclarationStatement : RLC_Dialect<"decl", [DeclareOpInterfaceMethods<TypeCheckable>,DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds"]>]> {
   let summary = "statement list.";
 
-  let arguments = (ins StrAttr:$sym_name);
+  let arguments = (ins
+    StrAttr:$sym_name,
+    OptionalAttr<RLC_SourceRangeAttr>:$name_location
+  );
+
   let description = [{
 	expression.
   }];
@@ -809,8 +813,14 @@ def RLC_DeclarationStatement : RLC_Dialect<"decl", [DeclareOpInterfaceMethods<Ty
   let results = (outs AnyType:$result);
 
   let regions = (region
-  AnyRegion:$body
+    AnyRegion:$body
   );
+
+  let builders = [
+    OpBuilder<(ins "mlir::Type":$result, "llvm::StringRef":$sym_name), [{
+      build($_builder, $_state, result, sym_name, nullptr);
+    }]>
+  ];
 
   code extraClassDeclaration = [{
 	bool isReference();
@@ -2205,7 +2215,10 @@ def RLC_StorageCast : RLC_Dialect<"storage_cast", [DeclareOpInterfaceMethods<Typ
 def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceMethods<TypeCheckable>]> {
   let summary = "statement list.";
 
-  let arguments = (ins StrAttr:$name);
+  let arguments = (ins
+    StrAttr:$name,
+    OptionalAttr<RLC_SourceRangeAttr>:$name_location
+  );
   let description = [{
 	expression.
   }];
@@ -2217,8 +2230,31 @@ def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceM
 
   let builders = [
         OpBuilder<(ins "llvm::StringRef":$name), [{
-            build($_builder, $_state, UnknownType::get($_builder.getContext()), name);
+            build($_builder, $_state, UnknownType::get($_builder.getContext()), name, nullptr);
+    }]>,
+        OpBuilder<(ins "mlir::Type":$result, "llvm::StringRef":$name), [{
+            build($_builder, $_state, result, name, nullptr);
+    }]>,
+        OpBuilder<(ins "llvm::StringRef":$name, "mlir::rlc::SourceRangeAttr":$name_location), [{
+            build($_builder, $_state, UnknownType::get($_builder.getContext()), name, name_location);
     }]>];
+}
+
+def RLC_ResolvedReference : RLC_Dialect<"resolved_ref", [AllTypesMatch<["referred", "result"]>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "resolved reference to a value preserving its source range.";
+
+  let arguments = (ins
+    AnyType:$referred,
+    RLC_SourceRangeAttr:$name_location
+  );
+  let description = [{
+	expression.
+  }];
+  let results = (outs AnyType:$result);
+
+  let assemblyFormat = [{
+	$referred `:` type($referred) attr-dict
+  }];
 }
 
 def RLC_UnresolvedMemberAccess : RLC_Dialect<"unresolved_access", [DeclareOpInterfaceMethods<TypeCheckable>]> {
