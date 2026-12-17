@@ -272,7 +272,8 @@ directory and written as tensorboard logs.  The most useful ones are
   A checkpoint is also written when training ends.
 * `--max-episode-length <n>` – cut games after this many moves.  `0`
   disables it.
-* `--seed <n>`, `--device <name>` – random seed and torch device.
+* `--seed <n>`, `--device <name>` – random seed and torch device.  The
+  default `auto` uses CUDA when torch can find a GPU and the CPU otherwise.
 * `--log-dir <dir>` – where metrics are written.  A new temporary directory
   is used by default.
 * `--no-tensorboard` – do not start a TensorBoard server or write

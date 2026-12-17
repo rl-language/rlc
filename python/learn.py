@@ -111,7 +111,12 @@ def main():
         help="cut games longer than this many decisions, 0 disables it",
     )
     parser.add_argument("--seed", default=0, type=int)
-    parser.add_argument("--device", default="cpu", type=str)
+    parser.add_argument(
+        "--device",
+        default="auto",
+        type=str,
+        help="torch device used for training. auto picks cuda when it is available",
+    )
     parser.add_argument(
         "--log-dir",
         default="",
