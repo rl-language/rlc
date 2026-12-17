@@ -130,6 +130,9 @@ def build_llvm(
             if not is_windows
             else ""
         ),
+        # rlc only links the host sanitizer and fuzzer runtimes; the 32 bit
+        # variants need multilib headers that are often not installed.
+        "-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON",
         "-G",
         "Ninja",
         "-DBUILD_SHARED_LIBS={}".format("ON" if build_shared else "OFF"),
