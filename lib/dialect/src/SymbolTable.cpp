@@ -27,6 +27,70 @@ static void makeValueTable(mlir::ModuleOp op, mlir::rlc::ValueTable& table)
 			table.add(fun.getUnmangledName(), fun);
 }
 
+static std::string deferredTypeNames(mlir::rlc::FunctionOp fun)
+{
+	std::string names;
+	auto attr = fun->getAttrOfType<mlir::ArrayAttr>(
+			mlir::rlc::deferredTypeNamesAttr);
+	if (not attr)
+		return names;
+	for (auto name : attr.getAsValueRange<mlir::StringAttr>())
+	{
+		if (not names.empty())
+			names += ", ";
+		names += name.str();
+	}
+	return names;
+}
+
+static mlir::rlc::FunctionOp findDeferredFunction(
+		mlir::ModuleOp module, llvm::StringRef name)
+{
+	for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
+		if (fun.getUnmangledName() == name and not fun.hasResolvedSignature())
+			return fun;
+	return nullptr;
+}
+
+bool mlir::rlc::emitErrorIfDeferred(mlir::Operation* user, llvm::StringRef name)
+{
+	auto module = user->getParentOfType<mlir::ModuleOp>();
+	if (auto fun = findDeferredFunction(module, name))
+	{
+		auto _ = mlir::rlc::logError(
+				user,
+				"Function " + name.str() +
+						" cannot be used inside an action because its signature refers "
+						"to " +
+						deferredTypeNames(fun) +
+						", which is not known while actions are type checked");
+		auto _2 = mlir::rlc::logRemark(fun, "Declared here");
+		return true;
+	}
+
+	for (auto global : module.getOps<mlir::rlc::ConstantGlobalOp>())
+	{
+		if (global.getName() != name or global.hasResolvedType() or
+				not global.isInitializedByCall())
+			continue;
+		auto callee =
+				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+		auto fun = findDeferredFunction(module, callee);
+		if (not fun)
+			continue;
+		auto _ = mlir::rlc::logError(
+				user,
+				"Global " + name.str() +
+						" cannot be used inside an action because it is initialized by " +
+						callee.str() + ", whose signature refers to " +
+						deferredTypeNames(fun) +
+						", which is not known while actions are type checked");
+		auto _2 = mlir::rlc::logRemark(global, "Declared here");
+		return true;
+	}
+	return false;
+}
+
 mlir::rlc::ValueTable mlir::rlc::makeValueTable(mlir::ModuleOp op)
 {
 	mlir::rlc::ValueTable table;

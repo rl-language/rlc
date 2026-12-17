@@ -300,10 +300,17 @@ fun score(Game g, Int player_id) -> Float:
     else:
       return g.board.gsc_score()
 
+# Every possible action, enumerated once when the process starts instead of
+# once per fuzzer input.
+fun make_all_actions() -> Vector<AnyGameAction>:
+    let x : AnyGameAction
+    return enumerate(x)
+
+const ALL_ACTIONS = make_all_actions()
+
 fun fuzz(Vector<Byte> input):
     let state = play()
-    let x : AnyGameAction
-    let enumeration = enumerate(x)
+    ref enumeration = ALL_ACTIONS
     let index = 0
     while index + 8 < input.size():
         let num_action : Int

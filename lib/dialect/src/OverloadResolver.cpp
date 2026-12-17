@@ -291,6 +291,10 @@ mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		if (auto value = findBestMatch(matching, arguments, isTemplate))
 			return value;
 
+	if (errorEmitter and matching.empty() and
+			mlir::rlc::emitErrorIfDeferred(errorEmitter, name))
+		return nullptr;
+
 	if (errorEmitter)
 	{
 		std::string error;

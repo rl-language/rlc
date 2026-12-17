@@ -102,6 +102,16 @@ namespace mlir::rlc
 	using TypeTable = SymbolTable<mlir::Type>;
 
 	ValueTable makeValueTable(mlir::ModuleOp);
+
+	// Name of the attribute that lists, on a function whose signature could not
+	// be resolved before actions were type checked, the unknown type names.
+	inline constexpr llvm::StringLiteral deferredTypeNamesAttr =
+			"rlc.deferred_type_names";
+
+	// If name refers to a function or a global whose type is resolved only
+	// after actions are type checked, reports that it cannot be used by user
+	// and returns true.
+	bool emitErrorIfDeferred(mlir::Operation* user, llvm::StringRef name);
 	TypeTable makeTypeTable(mlir::ModuleOp);
 
 	class RLCTypeConverter

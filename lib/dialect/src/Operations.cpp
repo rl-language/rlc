@@ -1841,7 +1841,11 @@ mlir::LogicalResult mlir::rlc::UnresolvedReference::typeCheck(
 	auto candidates = builder.getSymbolTable().get(getName());
 
 	if (candidates.empty())
+	{
+		if (mlir::rlc::emitErrorIfDeferred(*this, getName()))
+			return mlir::failure();
 		return logError(*this, "No known value " + getName());
+	}
 
 	if (auto casted =
 					mlir::dyn_cast<mlir::rlc::FrameType>(candidates.front().getType()))
