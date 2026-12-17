@@ -122,6 +122,10 @@ def build_llvm(
         ),
         "-DLLVM_USE_LINKER=lld" if use_lld else "",
         "-DLLVM_USE_STATIC_ZSTD=ON",
+        # Only the architectures rlc is expected to compile for. This keeps the
+        # build smaller and avoids XCore, which does not link as a shared
+        # library in LLVM 23.1.
+        "-DLLVM_TARGETS_TO_BUILD=X86;AArch64;ARM;WebAssembly;RISCV",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=True",
         f"-DCMAKE_C_COMPILER={clang}",
         f"-DCMAKE_CXX_COMPILER={clang_plus_plus}",
