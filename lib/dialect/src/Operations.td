@@ -390,6 +390,18 @@ def RLC_ConstantGlobalOp : RLC_Dialect<"global", [DeclareOpInterfaceMethods<Type
 	bool hasResolvedType() {
 		return not mlir::isa<mlir::rlc::UnknownType>(getResult().getType());
 	}
+	// Globals are constants, and the canonicalizer replaces the location of
+	// the constants it moves with an unknown one. The parser also stores the
+	// location of the declaration in this attribute, so that the code that
+	// initializes the global can point to it.
+	static constexpr llvm::StringLiteral declarationLocAttrName =
+			"rlc.declaration_loc";
+	mlir::Location getDeclarationLoc() {
+		if (auto loc = (*this)->getAttrOfType<mlir::LocationAttr>(
+						declarationLocAttrName))
+			return loc;
+		return getLoc();
+	}
   }];
 }
 

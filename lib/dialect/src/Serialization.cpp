@@ -1120,7 +1120,7 @@ void mlir::rlc::ConstantGlobalOp::serialize(
 	}
 	else if (auto casted = mlir::dyn_cast<mlir::FloatAttr>(getValues()))
 	{
-		OS << casted.getValueAsDouble();
+		OS << casted.getValue();
 	}
 	else if (auto casted = mlir::dyn_cast<mlir::FlatSymbolRefAttr>(getValues()))
 	{

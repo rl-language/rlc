@@ -2,14 +2,21 @@
 # RUN: %t%exeext | FileCheck %s
 # RUN: rlc %s -o %t -i %stdlib -O2 --sanitize
 # RUN: %t%exeext | FileCheck %s
+# RUN: rlc %s -o %t -i %stdlib -O2 -g
+# RUN: %t%exeext | FileCheck %s
+# RUN: rlc %s --ir -g -o - -i %stdlib | FileCheck %s --check-prefix=DEBUG
 
 import collections.vector
 import serialization.print
 
 # SUM is declared before TABLE but its initializer reads TABLE, so TABLE
 # must be initialized first.
+# The code that initializes each global points to its declaration.
+# DEBUG-DAG: !DILocation(line: [[@LINE+1]], column: 1, scope:
 const SUM = table_sum()
+# DEBUG-DAG: !DILocation(line: [[@LINE+1]], column: 1, scope:
 const TABLE = make_table()
+# DEBUG-DAG: !DILocation(line: [[@LINE+1]], column: 1, scope:
 const START = play()
 const LIMIT = 3
 

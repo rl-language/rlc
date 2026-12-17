@@ -712,7 +712,17 @@ static mlir::LogicalResult emitGlobalsInitializer(
 			return mlir::failure();
 
 	auto* context = module.getContext();
-	auto loc = ordered.front().getLoc();
+	// The code that initializes a global points to its declaration. Debug
+	// info needs a file and a line, so if the declaration has none the
+	// location of the initializing function is used instead.
+	auto initializerLoc = [&](mlir::rlc::FlatConstantGlobalOp global) {
+		if (mlir::isa<mlir::FileLineColLoc>(global.getLoc()))
+			return global.getLoc();
+		auto calleeName =
+				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+		return functions[calleeName].getLoc();
+	};
+	auto loc = initializerLoc(ordered.front());
 	rewriter.setInsertionPointToEnd(module.getBody());
 	auto initType = mlir::FunctionType::get(
 			context, {}, { mlir::rlc::VoidType::get(context) });
@@ -728,14 +738,15 @@ static mlir::LogicalResult emitGlobalsInitializer(
 		auto calleeName =
 				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
 		auto callee = functions[calleeName];
+		auto callLoc = initializerLoc(global);
 		auto ref = rewriter.create<mlir::rlc::Reference>(
-				global.getLoc(), callee.getFunctionType(), calleeName);
-		auto value = rewriter.create<mlir::rlc::CallOp>(global.getLoc(), ref, false);
+				callLoc, callee.getFunctionType(), calleeName);
+		auto value = rewriter.create<mlir::rlc::CallOp>(callLoc, ref, false);
 		auto destination = rewriter.create<mlir::rlc::Reference>(
-				global.getLoc(), global.getType(), global.getName());
+				callLoc, global.getType(), global.getName());
 		// the global takes ownership of the returned value
 		rewriter.create<mlir::rlc::MemMove>(
-				global.getLoc(), destination, value.getResult(0));
+				callLoc, destination, value.getResult(0));
 	}
 	rewriter.create<mlir::rlc::Yield>(loc, mlir::ValueRange());
 
@@ -814,7 +825,7 @@ static mlir::LogicalResult flattenModule(mlir::ModuleOp op)
 					mlir::FlatSymbolRefAttr::get(op.getContext(), callee.getMangledName());
 		}
 		auto flat = rewriter.create<mlir::rlc::FlatConstantGlobalOp>(
-				global.getLoc(), global.getType(), values, global.getName());
+				global.getDeclarationLoc(), global.getType(), values, global.getName());
 		if (flat.isInitializedByCall())
 			initializedGlobals.push_back(flat);
 		llvm::SmallVector<mlir::OpOperand*> operands;

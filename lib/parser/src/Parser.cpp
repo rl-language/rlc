@@ -2318,11 +2318,14 @@ llvm::Expected<mlir::rlc::ConstantGlobalOp> Parser::globalConstant()
 		std::string callee = lIdent;
 		EXPECT(Token::LPar);
 		EXPECT(Token::RPar);
-		return builder.create<mlir::rlc::ConstantGlobalOp>(
+		auto global = builder.create<mlir::rlc::ConstantGlobalOp>(
 				location,
 				mlir::rlc::UnknownType::get(builder.getContext()),
 				mlir::FlatSymbolRefAttr::get(builder.getContext(), callee),
 				name);
+		global->setAttr(
+				mlir::rlc::ConstantGlobalOp::declarationLocAttrName, location);
+		return global;
 	}
 
 	auto location2 = getCurrentSourcePos();
