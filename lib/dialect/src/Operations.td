@@ -385,6 +385,11 @@ def RLC_ConstantGlobalOp : RLC_Dialect<"global", [DeclareOpInterfaceMethods<Type
 	bool isInitializedByCall() {
 		return mlir::isa<mlir::FlatSymbolRefAttr>(getValues());
 	}
+	// false for globals initialized by a call until the type checker has
+	// found the type returned by the function.
+	bool hasResolvedType() {
+		return not mlir::isa<mlir::rlc::UnknownType>(getResult().getType());
+	}
   }];
 }
 
@@ -1026,6 +1031,9 @@ def RLC_FunctionOp : RLC_FunctionBase<"fun"> {
 		mlir::IRRewriter& rewriter,
 		mlir::rlc::RLCTypeConverter& converter);
     mlir::LogicalResult isTemplate(); 
+	// false until typeCheckFunctionDeclaration has resolved the names of the
+	// types used in the signature.
+	bool hasResolvedSignature();
   }];
 
    let builders = [

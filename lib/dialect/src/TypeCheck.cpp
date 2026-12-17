@@ -357,6 +357,8 @@ static mlir::LogicalResult deduceEntitiesBodies(mlir::ModuleOp op)
 	return mlir::success();
 }
 
+// Resolves the signatures of the functions that are not resolved yet. The
+// converter is created here so that it sees the types declared so far.
 static mlir::LogicalResult deduceFunctionTypes(mlir::ModuleOp op)
 {
 	mlir::rlc::RLCTypeConverter converter(op);
@@ -364,16 +366,12 @@ static mlir::LogicalResult deduceFunctionTypes(mlir::ModuleOp op)
 
 	llvm::SmallVector<mlir::rlc::FunctionOp, 4> funs;
 	for (auto fun : op.getOps<mlir::rlc::FunctionOp>())
-		funs.push_back(fun);
+		if (not fun.hasResolvedSignature())
+			funs.push_back(fun);
 
 	for (auto fun : funs)
-	{
 		if (fun.typeCheckFunctionDeclaration(rewriter, converter).failed())
-		{
-			fun.erase();
 			return mlir::failure();
-		}
-	}
 
 	return mlir::success();
 }
@@ -643,46 +641,61 @@ static mlir::LogicalResult deduceActionsMainFunctionType(mlir::ModuleOp op)
 	return mlir::success();
 }
 
-// const NAME = function(): the global takes the type returned by the only
-// overload of `function` that takes no arguments.
+// const NAME = function(): returns the function or action named `function`
+// that takes no arguments and is neither a member function nor a template,
+// or nullptr if there is none.
+static mlir::Value findGlobalInitializer(
+		mlir::rlc::ModuleBuilder& builder, mlir::rlc::ConstantGlobalOp global)
+{
+	auto callee =
+			mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
+	mlir::Value found = nullptr;
+	for (auto candidate : builder.getSymbolTable().get(callee))
+	{
+		auto* definition = candidate.getDefiningOp();
+		if (not mlir::isa_and_nonnull<
+						mlir::rlc::FunctionOp,
+						mlir::rlc::ActionFunction>(definition))
+			continue;
+		if (auto fun = mlir::dyn_cast<mlir::rlc::FunctionOp>(definition);
+				fun and (fun.getIsMemberFunction() or fun.isTemplate().succeeded()))
+			continue;
+		auto type = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
+		if (not type or type.getNumInputs() != 0)
+			continue;
+		found = candidate;
+	}
+	return found;
+}
+
+// const NAME = function(): the global takes the type returned by the function.
+// Globals whose type is already known are skipped.
 static mlir::LogicalResult deduceGlobalTypes(mlir::ModuleOp op)
 {
 	mlir::rlc::ModuleBuilder builder(op);
 	for (auto global : op.getOps<mlir::rlc::ConstantGlobalOp>())
 	{
-		if (not global.isInitializedByCall())
+		if (not global.isInitializedByCall() or global.hasResolvedType())
 			continue;
 
 		auto callee =
 				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
-		mlir::FunctionType found = nullptr;
-		for (auto candidate : builder.getSymbolTable().get(callee))
-		{
-			if (candidate.getDefiningOp<mlir::rlc::ConstantGlobalOp>())
-				continue;
-			if (auto fun = candidate.getDefiningOp<mlir::rlc::FunctionOp>();
-					fun and (fun.getIsMemberFunction() or fun.isTemplate().succeeded()))
-				continue;
-			auto type = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
-			if (not type or type.getNumInputs() != 0)
-				continue;
-			found = type;
-		}
-
-		if (not found)
+		auto initializer = findGlobalInitializer(builder, global);
+		if (not initializer)
 			return mlir::rlc::logError(
 					global,
 					"No function named " + callee.str() +
 							" without arguments to initialize " + global.getName().str());
 
-		if (found.getNumResults() != 1 or
-				mlir::isa<mlir::rlc::VoidType>(found.getResult(0)))
+		auto type = mlir::cast<mlir::FunctionType>(initializer.getType());
+		if (type.getNumResults() != 1 or
+				mlir::isa<mlir::rlc::VoidType>(type.getResult(0)))
 			return mlir::rlc::logError(
 					global,
 					"Function " + callee.str() + " used to initialize " +
 							global.getName().str() + " does not return a value");
 
-		global.getResult().setType(found.getResult(0));
+		global.getResult().setType(type.getResult(0));
 	}
 	return mlir::success();
 }
@@ -728,18 +741,9 @@ static mlir::LogicalResult checkGlobalInitializationCycles(mlir::ModuleOp op)
 		if (not global.isInitializedByCall())
 			continue;
 		globals.push_back(global);
-		auto callee =
-				mlir::cast<mlir::FlatSymbolRefAttr>(global.getValues()).getValue();
 		llvm::SmallPtrSet<mlir::Operation*, 8> visited;
-		for (auto candidate : builder.getSymbolTable().get(callee))
-		{
-			auto* definition = candidate.getDefiningOp();
-			auto type = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
-			if (definition and type and type.getNumInputs() == 0 and
-					mlir::isa<mlir::rlc::FunctionOp, mlir::rlc::ActionFunction>(
-							definition))
-				collectReadGlobals(definition, visited, reads[global]);
-		}
+		if (auto initializer = findGlobalInitializer(builder, global))
+			collectReadGlobals(initializer.getDefiningOp(), visited, reads[global]);
 	}
 
 	llvm::DenseMap<mlir::Operation*, int> state;	// 1 = in progress, 2 = done
@@ -849,28 +853,20 @@ namespace mlir::rlc
 				TypeCheckEntitiesPass>::TypeCheckEntitiesPassBase;
 		void runOnOperation() override
 		{
-			if (declareEntities(getOperation()).failed())
+			using Stage = mlir::LogicalResult (*)(mlir::ModuleOp);
+			const Stage stages[] = {
+				declareEntities,
+				declareActionEntities,
+				deduceEntitiesBodies,
+				deduceTraitTypes,
+			};
+			for (auto stage : stages)
 			{
-				signalPassFailure();
-				return;
-			}
-
-			if (declareActionEntities(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (deduceEntitiesBodies(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (deduceTraitTypes(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
+				if (stage(getOperation()).failed())
+				{
+					signalPassFailure();
+					return;
+				}
 			}
 		}
 	};
@@ -883,46 +879,25 @@ namespace mlir::rlc
 		using impl::TypeCheckPassBase<TypeCheckPass>::TypeCheckPassBase;
 		void runOnOperation() override
 		{
-			if (deduceFunctionTypes(getOperation()).failed())
+			using Stage = mlir::LogicalResult (*)(mlir::ModuleOp);
+			// function bodies and action bodies may refer to any signature and to
+			// any global, so those are resolved first.
+			const Stage stages[] = {
+				deduceFunctionTypes,
+				deduceActionsMainFunctionType,
+				deduceGlobalTypes,
+				typeCheckActions,
+				deduceOperationTypes,
+				deduceEnumFieldTypes,
+				checkGlobalInitializationCycles,
+			};
+			for (auto stage : stages)
 			{
-				signalPassFailure();
-				return;
-			}
-
-			if (deduceActionsMainFunctionType(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (deduceGlobalTypes(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (typeCheckActions(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (deduceOperationTypes(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (deduceEnumFieldTypes(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
-			}
-
-			if (checkGlobalInitializationCycles(getOperation()).failed())
-			{
-				signalPassFailure();
-				return;
+				if (stage(getOperation()).failed())
+				{
+					signalPassFailure();
+					return;
+				}
 			}
 		}
 	};

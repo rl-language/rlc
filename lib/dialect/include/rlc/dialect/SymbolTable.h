@@ -134,11 +134,21 @@ namespace mlir::rlc
 
 		void setErrorLocation(mlir::Location newLoc) { loc = newLoc; }
 
+		// While set, a conversion that fails because a type name is unknown
+		// appends the name to unknownNames instead of emitting an error. Other
+		// failures are still reported. Converters of inner scopes created
+		// afterwards inherit the setting.
+		void setUnknownNamesSink(llvm::SmallVectorImpl<std::string>* unknownNames)
+		{
+			this->unknownNames = unknownNames;
+		}
+
 		private:
 		TypeTable types;
 		mlir::TypeConverter converter;
 		mlir::TypeConverter shugarizedConverter;
 		mlir::Location loc;
+		llvm::SmallVectorImpl<std::string>* unknownNames = nullptr;
 	};
 
 	class ModuleBuilder

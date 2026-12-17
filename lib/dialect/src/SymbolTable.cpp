@@ -21,8 +21,10 @@ limitations under the License.
 
 static void makeValueTable(mlir::ModuleOp op, mlir::rlc::ValueTable& table)
 {
+	// a function can be referred to only once its signature is known.
 	for (auto fun : op.getOps<mlir::rlc::FunctionOp>())
-		table.add(fun.getUnmangledName(), fun);
+		if (fun.hasResolvedSignature())
+			table.add(fun.getUnmangledName(), fun);
 }
 
 mlir::rlc::ValueTable mlir::rlc::makeValueTable(mlir::ModuleOp op)
@@ -156,6 +158,7 @@ static void registerConversions(
 		mlir::TypeConverter& converter,
 		mlir::rlc::TypeTable& types,
 		mlir::Location& errorPoint,
+		llvm::SmallVectorImpl<std::string>*& unknownNames,
 		bool deshugarizeAliases = true)
 {
 	converter.addConversion(
@@ -198,8 +201,11 @@ static void registerConversions(
 				auto maybeType = types.getOne(use.getReadType());
 				if (maybeType == nullptr)
 				{
-					mlir::emitError(
-							errorPoint, "No known type named " + use.getReadType());
+					if (unknownNames != nullptr)
+						unknownNames->push_back(use.getReadType().str());
+					else
+						mlir::emitError(
+								errorPoint, "No known type named " + use.getReadType());
 					return std::nullopt;
 				}
 				if (auto casted = mlir::dyn_cast<mlir::rlc::AliasType>(maybeType))
@@ -353,16 +359,18 @@ static void registerConversions(
 mlir::rlc::RLCTypeConverter::RLCTypeConverter(mlir::ModuleOp op)
 		: types(makeTypeTable(op)), loc(op.getLoc())
 {
-	registerConversions(converter, types, loc);
-	registerConversions(shugarizedConverter, types, loc, false);
+	registerConversions(converter, types, loc, unknownNames);
+	registerConversions(shugarizedConverter, types, loc, unknownNames, false);
 }
 
 mlir::rlc::RLCTypeConverter::RLCTypeConverter(
 		mlir::rlc::RLCTypeConverter* parentScopeConverter)
-		: types(&parentScopeConverter->types), loc(parentScopeConverter->loc)
+		: types(&parentScopeConverter->types),
+			loc(parentScopeConverter->loc),
+			unknownNames(parentScopeConverter->unknownNames)
 {
-	registerConversions(converter, types, loc);
-	registerConversions(shugarizedConverter, types, loc, false);
+	registerConversions(converter, types, loc, unknownNames);
+	registerConversions(shugarizedConverter, types, loc, unknownNames, false);
 }
 
 static llvm::SmallVector<std::pair<int, mlir::rlc::ActionStatement>, 4>
@@ -505,9 +513,8 @@ mlir::rlc::ModuleBuilder::ModuleBuilder(
 	}
 
 	for (auto global : op.getOps<mlir::rlc::ConstantGlobalOp>())
-	{
-		getSymbolTable().add(global.getName(), global);
-	}
+		if (global.hasResolvedType())
+			getSymbolTable().add(global.getName(), global);
 
 	for (auto fun : getSymbolTable().get(
 					 mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>()))

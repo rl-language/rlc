@@ -3087,6 +3087,16 @@ mlir::LogicalResult mlir::rlc::typeCheck(
 	return mlir::LogicalResult::success();
 }
 
+bool mlir::rlc::FunctionOp::hasResolvedSignature()
+{
+	if (mlir::rlc::isUnresolvedType(getFunctionType()))
+		return false;
+	return llvm::none_of(getTemplateParameters(), [](mlir::Attribute parameter) {
+		return mlir::rlc::isUnresolvedType(
+				mlir::cast<mlir::TypeAttr>(parameter).getValue());
+	});
+}
+
 mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 		mlir::IRRewriter &rewriter, mlir::rlc::RLCTypeConverter &converter)
 {

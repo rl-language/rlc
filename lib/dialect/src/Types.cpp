@@ -790,6 +790,33 @@ mlir::LogicalResult mlir::rlc::TraitMetaType::typeRespectsTrait(
 	return mlir::success();
 }
 
+bool mlir::rlc::isUnresolvedType(mlir::Type type)
+{
+	if (mlir::isa<
+					mlir::rlc::ScalarUseType,
+					mlir::rlc::FunctionUseType,
+					mlir::rlc::UncheckedTemplateParameterType,
+					mlir::rlc::UnknownType>(type))
+		return true;
+	if (auto casted = mlir::dyn_cast<mlir::FunctionType>(type))
+		return llvm::any_of(casted.getInputs(), isUnresolvedType) or
+					 llvm::any_of(casted.getResults(), isUnresolvedType);
+	if (auto casted = mlir::dyn_cast<mlir::rlc::ReferenceType>(type))
+		return isUnresolvedType(casted.getUnderlying());
+	if (auto casted = mlir::dyn_cast<mlir::rlc::FrameType>(type))
+		return isUnresolvedType(casted.getUnderlying());
+	if (auto casted = mlir::dyn_cast<mlir::rlc::ContextType>(type))
+		return isUnresolvedType(casted.getUnderlying());
+	if (auto casted = mlir::dyn_cast<mlir::rlc::OwningPtrType>(type))
+		return isUnresolvedType(casted.getUnderlying());
+	if (auto casted = mlir::dyn_cast<mlir::rlc::ArrayType>(type))
+		return isUnresolvedType(casted.getUnderlying()) or
+					 isUnresolvedType(casted.getSize());
+	if (auto casted = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
+		return llvm::any_of(casted.getUnderlying(), isUnresolvedType);
+	return false;
+}
+
 mlir::LogicalResult mlir::rlc::isTemplateType(mlir::Type type)
 {
 	mlir::DenseMap<mlir::Type, bool> table;

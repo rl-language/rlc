@@ -150,6 +150,10 @@ namespace mlir::rlc
 
 	mlir::Type decayCtxFrmType(mlir::Type);
 
+	// true if the type still contains parts written by the user that the type
+	// checker has not resolved yet, such as names of types.
+	bool isUnresolvedType(mlir::Type type);
+
 	mlir::FunctionType replaceTemplateParameter(
 			mlir::FunctionType original,
 			mlir::rlc::TemplateParameterType toReplace,
