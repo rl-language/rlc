@@ -1,96 +1,79 @@
-from command_line import load_program_from_args, make_rlc_argparse
-from rlc import Program
 import os
-import sys
 
-from ml.ppg.envs import RLCMultiEnv, exit_on_invalid_env, get_num_players
-
-from tensorboard.program import TensorBoard
-from ml.ppg.train import train, make_model
-import ml.ppg.torch_util as tu
-import ml.ppg.tree_util as tree_util
 import torch
 
+from command_line import load_program_from_args, make_rlc_argparse
+from ml.env import exit_on_invalid_env
+from ml.ppo.agents import observe_batch
+from ml.ppo.env import GameEnv
+from ml.ppo.model import PolicyValueNet
 
-def print_probs(program, model, env):
-    print("--------- probs --------------")
-    rnn_state = model.initial_state(env.num)
-    lastrew, ob, first = tree_util.tree_map(tu.np2th, env.observe())
-    action_mask = tu.np2th(env.action_mask())
-    logp = model.act_logp(ob, first, rnn_state, action_mask)
-    sorted, indicies = torch.sort(logp.probs[0, 0, 0, :], descending=True)
-    current = 0
-    for prob, index in zip(sorted, indicies):
+
+def distribution(net, env):
+    player = env.current_player()
+    obs, groups, masks = observe_batch([env], [0], [player])
+    with torch.no_grad():
+        dist, value = net(
+            torch.as_tensor(obs), torch.as_tensor(groups), torch.as_tensor(masks)
+        )
+    return dist.probs[0], value[0].item()
+
+
+def print_probs(net, env):
+    probs, value = distribution(net, env)
+    print(f"--------- probs (value {value:.3f}) --------------")
+    ordered, indices = torch.sort(probs, descending=True)
+    shown = []
+    for prob, index in zip(ordered, indices):
         if prob == 0:
             break
-        action = env.games[0].actions()[index.item()]
-        print(f"{current}: {action} {prob.item()*100}%")
-        current = current + 1
-
+        print(f"{len(shown)}: {env.action(index.item())} {prob.item()*100:.2f}%")
+        shown.append(index.item())
     print("------------------------------")
-    return indicies[:current]
-
-
-def select_action(program, model, env):
-    rnn_state = model.initial_state(env.num)
-    lastrew, ob, first = tree_util.tree_map(tu.np2th, env.observe())
-    action_mask = tu.np2th(env.action_mask())
-    act, state_out, _ = model.act(ob, first, rnn_state, action_mask)
-    action_index = act[0]
-    return action_index
+    return shown, probs
 
 
 def main():
     parser = make_rlc_argparse(
         "probs", description="print the probability of executing each action"
     )
-    parser.add_argument("checkpoint", type=str, nargs="?", default=None)
+    parser.add_argument("checkpoint", type=str)
     parser.add_argument("--pretty-print", "-pp", action="store_true", default=False)
-    parser.add_argument("--state", "-s", default="")
     parser.add_argument("--iterations", default=1, type=int)
+    parser.add_argument("--seed", default=None, type=int)
 
     args = parser.parse_args()
     with load_program_from_args(args, optimize=True) as program:
         exit_on_invalid_env(program)
-        env = RLCMultiEnv(program)
-        model = make_model(env, path_to_weights=args.checkpoint, arch="shared")
-
-        os.system("cls||clear")
+        env = GameEnv(program, seed=args.seed)
+        net = PolicyValueNet.load(args.checkpoint, env.spec).eval()
+        if args.pretty_print:
+            os.system("cls||clear")
         for iteration in range(args.iterations):
+            env.reset()
             i = 0
-            while True:
+            while not env.is_done():
                 if args.pretty_print:
                     os.system("cls||clear")
-                print(f"---------- {i} : p{env.current_player_one(0)} ------------")
+                print(f"---------- {i} : p{env.current_player()} ------------")
                 if args.pretty_print:
-                    env.pretty_print(0)
+                    env.pretty_print()
                 else:
-                    env.print(0)
-                if env.games[0].is_done_underling():
-                    # Only final rewards remain. There is no active action table.
-                    env.step_one(0, [0])
-                    if env.first_for_all_players(0):
-                        break
-                    continue
-                actions = print_probs(program, model, env)
+                    env.print()
+                shown, probs = print_probs(net, env)
 
-                action = None
+                index = None
                 if args.pretty_print:
                     user_input = input()
-                    if user_input.isnumeric() and int(user_input) < len(actions):
-                        action = actions[int(user_input) : int(user_input) + 1]
-                    else:
-                        action = select_action(program, model, env)
-                else:
-                    action = select_action(program, model, env)
-                print(env.games[0].actions()[action])
-
-                env.step_one(0, action)
+                    if user_input.isnumeric() and int(user_input) < len(shown):
+                        index = shown[int(user_input)]
+                if index is None:
+                    index = int(torch.multinomial(probs, 1).item())
+                print(env.action(index))
+                env.step(index)
                 i = i + 1
-                if env.first_move[0]:
-                    break
 
-            print("final rewards:", env.rew)
+            print("final scores:", [float(x) for x in env.scores()])
 
 
 if __name__ == "__main__":

@@ -189,72 +189,94 @@ rlc-learn uses an off-the-shelf implementation of PPO to maximize some metric in
 The command accepts a number of options controlling how the program is
 compiled and how the training loop behaves.  All options from
 `make_rlc_argparse` are available together with a set of flags specific to
-reinforcement learning.  The following list explains each option in depth:
+reinforcement learning.
+
+### How training works
+
+Every seat of a game is trained as its own trajectory.  A transition starts
+when a player has to decide and ends at the next decision of the same player,
+or when the game ends.  Its reward is the change of that player's `score`
+in between, so the moves of opponents and of the random player (`-1`) are
+part of the environment as that player sees it.  Observations are written
+with `to_observation_tensor(game, player, ...)` from the point of view of the
+player who acts, and a one-hot of that player is appended, so one network can
+play every seat.  The trained network plays all seats against itself.
+
+Actions are indexes into the policy table of the active resumption group.
+The network receives the group as an input and, by default, has a separate
+output head for each group, so the same index in two groups never shares a
+logit.
+
+Every `--eval-interval` updates the network plays `--eval-games` games against
+a random player, and against the oldest kept snapshot when league play is
+enabled, and optionally against a short lookahead player.  For single player
+games the score of a random policy is reported for comparison.  Metrics are printed, appended to `metrics.jsonl` in the log
+directory and written as tensorboard logs.  The most useful ones are
+`eval/vs_random_win_rate`, `eval/vs_random_learner_score` and
+`episode/score_p<N>`.
+
+### Options
 
 * `--include`/`-i <dir>` – add `<dir>` to the search path for additional
-  `.rl` files when compiling the environment.  Use this when your Rulebook
-  program imports modules stored in other directories.  The flag may appear
-  multiple times and each directory is forwarded to the compiler.
+  `.rl` files when compiling the environment.
 * `--stdlib <dir>` – path to an alternative Rulebook standard library.
-  By default the version bundled with the installed package is used.  Specify
-  this option if you maintain a custom copy of the standard library or if you
-  are experimenting with modifications.
 * `--pyrlc <path>` – location of the Python wrapper runtime library.
-  The wrapper produced by `rlc --python` depends on this support library.
-  Normally it is found automatically but installations in unusual locations may
-  require setting this path explicitly.
-* `--rlc`/`-c <path>` – path to the `rlc` compiler executable.  If the compiler
-  is not available in your `PATH`, for instance when using a development build,
-  point this flag to the desired executable so `rlc-learn` can invoke it.
-* `--runtime`/`-rt <path>` – path to a custom Rulebook runtime library to link
-  against.  Use this to train with an instrumented runtime or an experimental
-  build instead of the one shipped with the package.
-* `--extra-rlc-args <args>` – additional command line arguments forwarded
-  verbatim to `rlc`.  Any string placed here is appended to the compilation
-  command.  Typical uses include enabling optimizations (`-O2`) or runtime
-  sanitizers without modifying the learning script.
-* `--output`/`-o <file>` – file where the trained network is written.  After
-  training completes the model parameters are saved in PyTorch format at this
-  location.  The resulting file can be passed to `rlc-play` or `rlc-probs` and
-  defaults to `network` when omitted.
-* `--no-tensorboard` – do not launch the TensorBoard server.  By default
-  `rlc-learn` starts TensorBoard on port `6006` and logs reward and loss curves
-  for real‑time monitoring.  Disable it in headless or resource constrained
-  setups.
-* `--total-steps <n>` – total number of environment interactions collected
-  before training ends.  Increasing this budget allows the algorithm to gather
-  more experience and usually yields a stronger policy, albeit at the cost of
-  longer training time.
-* `--lr <value>` – learning rate used by the optimizer.  This controls the
-  step size of gradient updates and heavily influences training stability.
-  Values are typically between `1e-3` and `1e-5` depending on the environment.
-* `--entropy-coeff <value>` – weight of the entropy bonus encouraging
-  exploration.  A larger coefficient drives the agent to sample actions more
-  uniformly, helping exploration but delaying convergence if set too high.
-* `--clip-param <value>` – PPO clipping threshold.  This bounds the change in
-  action probabilities between successive updates.  Small values lead to very
-  conservative updates while larger ones allow faster but less stable learning.
-* `--league-play` – periodically save networks and pit the agent against older
-  versions to prevent forgetting.  This self-play mechanism exposes the model to
-  past behaviors so new strategies do not overwrite previously learned skills.
-* `--load <file>` – start training from the checkpoint in `<file>` rather than
-  from scratch.  Use this option to continue a previous run or fine tune an
-  existing model on a new task.
-* `--steps-per-env <n>` – number of steps collected in each environment before
-  a gradient update (default `100`).  Larger values increase the batch size used
-  for optimization and can improve stability, but they also raise memory
-  requirements.
-* `--hypersearch` – run a predefined hyperparameter search over learning rate,
-  entropy coefficient, clip parameter and the number of steps per environment.
-  Results for each configuration are stored in separate directories to simplify
-  comparison.
-* `--model-save-frequency <n>` – write a checkpoint every `<n>` iterations
-  (default `20`).  Frequent checkpoints let you inspect intermediate policies
-  or resume training after unexpected interruptions.
-* `--envs <n>` – number of parallel environments used to gather experience.
-  Each environment runs in its own process and contributes samples
-  simultaneously.  Higher values speed up data collection but demand more CPU
-  time and memory.
+* `--rlc`/`-c <path>` – path to the `rlc` compiler executable.
+* `--runtime`/`-rt <path>` – path to a custom Rulebook runtime library.
+* `--extra-rlc-args <args>` – additional arguments forwarded to `rlc`.
+* `--output`/`-o <file>` – file where the trained network is written
+  (default `network`).  The file stores the network together with the layout
+  of the game it was trained on and can be passed to `rlc-play` and
+  `rlc-probs`.
+* `--load <file>` – start from a checkpoint written by `rlc-learn`.  The game
+  must have the same observation size and policy tables.
+* `--total-steps <n>` – number of decisions taken by the trained network
+  before training stops.
+* `--envs <n>` – games played in parallel (default `8`).
+* `--steps-per-env <n>` – decisions collected from each game between updates
+  (default `128`).  The batch of an update is about `envs * steps-per-env`
+  transitions.
+* `--epochs <n>`, `--minibatches <n>` – passes over each batch and the
+  number of minibatches each pass is split into (defaults `4` and `4`).
+* `--lr <value>` – Adam learning rate (default `2.5e-4`).  It decays
+  linearly to zero over `--total-steps` unless `--no-anneal-lr` is given.
+* `--gamma <value>`, `--gae-lambda <value>` – discount and GAE parameter
+  (defaults `0.99` and `0.95`).
+* `--clip-param <value>` – PPO clipping threshold (default `0.2`).
+* `--entropy-coeff <value>` – weight of the entropy bonus (default `0.02`).
+* `--vf-coeff <value>` – weight of the value loss (default `0.5`).
+* `--max-grad-norm <value>` – gradient norm clipping (default `0.5`).
+* `--target-kl <value>` – stop the epochs of an update early when the
+  approximate KL divergence grows past this value.  `0` disables it.
+* `--hidden-size <n>`, `--layers <n>` – width and depth of the policy and
+  value networks (defaults `256` and `2`).
+* `--action-head group|shared` – `group` (default) uses one output head per
+  resumption group.  `shared` uses one set of output slots for all groups,
+  which needs less memory when the game has very many actions.
+* `--league-play` – play part of the games against frozen earlier networks.
+  `--league-ratio` sets that fraction (default `0.5`), `--snapshot-interval`
+  the number of updates between snapshots (default `10`) and `--pool-size`
+  the number of snapshots kept (default `10`).
+* `--random-opponent-ratio <value>` – fraction of games in which every seat
+  but one plays uniformly at random (default `0.1`, ignored for single
+  player games).  Pure self-play tends to settle on a few lines of play and
+  can lose to moves it never saw.  A small fraction keeps unusual positions
+  in the training data.
+* `--eval-interval <n>`, `--eval-games <n>` – updates between evaluations
+  (`0` disables them) and games per evaluation.
+* `--eval-lookahead` – also evaluate against a player that takes any move
+  that wins on the spot, avoids moves that let an opponent win with one
+  reply and otherwise plays at random.  It copies the game state for every
+  candidate move, so it is only practical for games with few actions.
+* `--model-save-frequency <n>` – updates between checkpoints (default `20`).
+  A checkpoint is also written when training ends.
+* `--max-episode-length <n>` – cut games after this many moves.  `0`
+  disables it.
+* `--seed <n>`, `--device <name>` – random seed and torch device.
+* `--log-dir <dir>` – where metrics are written.  A new temporary directory
+  is used by default.
+* `--no-tensorboard` – do not start a TensorBoard server or write
+  tensorboard logs.
 
 This program is only available in a pip installation.
 
