@@ -2432,6 +2432,31 @@ mlir::LogicalResult mlir::rlc::ForLoopStatement::typeCheck(
 		if (mlir::rlc::typeCheck(*op, builder).failed())
 			return mlir::failure();
 
+	// compile time functions iterate over the lists returned by reflection
+	// builtins, the body is evaluated once for each element
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+	{
+		auto range = mlir::cast<mlir::rlc::Yield>(
+										 getRangeExpression().front().getTerminator())
+										 .getArguments()[0];
+		if (mlir::rlc::isCompileTimeTypeValue(range))
+			return logError(
+					*this,
+					"compile time functions can only iterate over lists, but this is "
+					"a type, iterate over field_types or alternative_types instead");
+		if (not mlir::rlc::isCompileTimeList(range.getType()))
+			return logError(
+					*this,
+					"compile time functions can only iterate over lists, such as "
+					"field_types(T), but this is " +
+							mlir::rlc::withArticle(prettyType(range.getType())));
+		auto _ = builder.addSymbolTable();
+		for (auto *op : ops(getBody()))
+			if (mlir::rlc::typeCheck(*op, builder).failed())
+				return mlir::failure();
+		return mlir::success();
+	}
+
 	auto &rewriter = builder.getRewriter();
 
 	mlir::rlc::OverloadResolver resolver(builder.getSymbolTable(), nullptr);
@@ -2487,6 +2512,23 @@ mlir::LogicalResult mlir::rlc::ForLoopVarDeclOp::typeCheck(
 	auto yield = mlir::cast<mlir::rlc::Yield>(
 			parent.getRangeExpression().front().getTerminator());
 	auto inductionVarType = yield.getArguments()[0].getType();
+
+	// in compile time functions the variable holds an element of a list.
+	// Like locals, variables holding a type can be used in type positions
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+	{
+		auto element =
+				mlir::cast<mlir::rlc::ArrayType>(inductionVarType).getUnderlying();
+		if (mlir::isa<mlir::rlc::TypeType>(element))
+		{
+			element = mlir::rlc::TemplateParameterType::get(
+					getContext(), getName(), nullptr, false);
+			builder.getConverter().registerType(getName(), element);
+		}
+		getResult().setType(element);
+		builder.getSymbolTable().add(getName(), getResult());
+		return mlir::success();
+	}
 
 	auto maybeGetFunction = resolver.instantiateOverload(
 			builder.getRewriter(),
@@ -4112,6 +4154,11 @@ llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
 mlir::rlc::TypeExpressionOp::getShugarizedTypes()
 {
 	return { getShugarizedType() };
+}
+
+bool mlir::rlc::detail::isInsideCompileTimeFunction(mlir::Operation *op)
+{
+	return op->getParentOfType<mlir::rlc::CompileTimeFunctionOp>() != nullptr;
 }
 
 bool mlir::rlc::isCompileTimeTypeValue(mlir::Value value)

@@ -298,9 +298,9 @@ fun main() -> Int:
     return 0
 ```
 
-The body of a compile time function can contain `let` declarations, assignments, `if` statements, `while` loops, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`) and calls to compile time functions. It cannot call ordinary functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
+The body of a compile time function can contain `let` declarations, assignments, `if` statements, `while` loops, `for` loops over lists, `break`, `continue`, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`) and calls to compile time functions. It cannot call ordinary functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
 
-A variable can hold a type, as in `let F = T` or `let F = Int`. Like a `type` parameter, it can be used where a type is expected, as in `return F[3]`, and an `Int` variable can be used as an array size. Variables are copied when assigned, so compile time functions cannot declare references with `ref`. A loop stops with an error after a million iterations.
+A variable can hold a type, as in `let F = T` or `let F = Int`. Like a `type` parameter, it can be used where a type is expected, as in `return F[3]`, and an `Int` variable can be used as an array size. Variables are copied when assigned, so compile time functions cannot declare references with `ref`. A `while` loop stops with an error after a million iterations. Inside compile time functions `==` and `!=` also compare `StringLiteral` values, such as field names.
 
 ```
 fun triangle(type T, Int n) -> Int:
@@ -335,7 +335,7 @@ These builtin compile time functions describe a type:
 
 The functions that describe a class, an alternative or an array fail at compile time when `T` is a different kind of type, so test the kind first. In an expression, an array type must be written after `type`, as in `array_size(type Int[4])`, because `Int[4]` there indexes `Int`. `element_type(T)` returns a type, so outside compile time functions it can only be used where a type is expected, as in `let x : element_type(Point[4])`.
 
-`type_name`, `field_count`, `alternative_count`, `array_size` and the `is_` functions can be used anywhere. The lists exist only while the program is compiled: they can be used in compile time functions and `static_print`, and are read with an index, as in `field_names(T)[i]`. An element of `field_types` is a type, which can be stored in a variable and returned, passed to a compile time function or tested with `is`. A function of the program with the same name hides the builtin.
+`type_name`, `field_count`, `alternative_count`, `array_size` and the `is_` functions can be used anywhere. The lists exist only while the program is compiled: they can be used in compile time functions and `static_print`, and are read with an index, as in `field_names(T)[i]`, or with a `for` loop, as in `for F in field_types(T)`. An element of `field_types` is a type, which can be stored in a variable and returned, passed to a compile time function or tested with `is`. A function of the program with the same name hides the builtin.
 
 ```
 cls Point:
@@ -349,17 +349,25 @@ fun field_type(type T, Int i) -> type:
 
 fun count_ints(type T) -> Int:
     let count = 0
-    let i = 0
-    while i < field_count(T):
-        if field_types(T)[i] is Int:
+    for F in field_types(T):
+        if F is Int:
             count = count + 1
-        i = i + 1
     return count
+
+# the position of the field called name, or field_count(T)
+fun index_of(type T, StringLiteral name) -> Int:
+    let i = 0
+    for field in field_names(T):
+        if field == name:
+            break
+        i = i + 1
+    return i
 
 fun main() -> Int:
     static_print(field_names(Point))      # ["x", "y"]
     static_print(field_types(Point))      # [Int, Float]
     static_print(count_ints(Point))       # 1
+    static_print(index_of(Point, "y"))    # 1
     let y : field_type(Point, 1)          # Float
     let name = type_name(Point)           # "Point"
     return field_count(Point) - 2
@@ -377,21 +385,20 @@ fun ints(type T) -> Int:
     if is_array(T):
         return array_size(T) * ints(element_type(T))
     let total = 0
-    let i = 0
     if is_alternative(T):
-        while i < alternative_count(T):
-            total = total + ints(alternative_types(T)[i])
-            i = i + 1
+        for A in alternative_types(T):
+            total = total + ints(A)
     if is_class(T):
-        while i < field_count(T):
-            total = total + ints(field_types(T)[i])
-            i = i + 1
+        for F in field_types(T):
+            total = total + ints(F)
     return total
 
 fun main() -> Int:
     static_print(ints(Shape))     # 3
     return 0
 ```
+
+A `for` loop in a compile time function iterates over a list, and its body is evaluated once for each element. It is different from `for name, value of object`, which iterates over the fields of a value of the program and cannot be used in compile time functions. A loop over the names and types of the fields together uses an index, as in `field_names(T)[i]` and `field_types(T)[i]`.
 
 In an expression, `X[i]` always indexes `X`. To build an array type, write it where a type is expected, for example in the result of a compile time function such as `fun row(type T, Int n) -> type: return T[n]`.
 

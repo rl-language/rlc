@@ -77,6 +77,23 @@ namespace mlir::rlc
 		void setYielded(mlir::ValueRange values);
 		void setReturned(mlir::Attribute result) { returned = result; }
 		bool hasReturned() const { return returned.has_value(); }
+
+		// a break or continue statement that was evaluated and has not yet
+		// reached its loop
+		enum class Jump
+		{
+			none,
+			breakLoop,
+			continueLoop
+		};
+		void setJump(Jump value) { jump = value; }
+		// returns the pending jump and clears it
+		Jump takeJump()
+		{
+			auto value = jump;
+			jump = Jump::none;
+			return value;
+		}
 		// Computes value, evaluating first the operations it depends on. Used
 		// to evaluate expressions outside of compile time functions.
 		mlir::FailureOr<mlir::Attribute> evaluateExpression(mlir::Value value);
@@ -101,6 +118,7 @@ namespace mlir::rlc
 		llvm::DenseMap<mlir::Value, mlir::Attribute> values;
 		llvm::SmallVector<mlir::Value, 1> yielded;
 		std::optional<mlir::Attribute> returned;
+		Jump jump = Jump::none;
 		// the operation being evaluated, errors about its operands point to it
 		mlir::Operation* current = nullptr;
 		std::unique_ptr<mlir::rlc::ModuleBuilder> builder;
@@ -154,6 +172,10 @@ namespace mlir::rlc
 	// local of a compile time function holding a type, or an element of a list
 	// of types.
 	bool isCompileTimeTypeValue(mlir::Value value);
+
+	// whether type is the type of the lists returned by reflection builtins,
+	// such as field_types
+	bool isCompileTimeList(mlir::Type type);
 
 	// Returns true if call calls a compile time function by name.
 	bool isCallToCompileTimeFunction(CallOp call);

@@ -169,7 +169,7 @@ mlir::LogicalResult CompileTimeEvaluator::runRegion(mlir::Region& region)
 		return mlir::success();
 	for (auto& op : region.front())
 	{
-		if (returned.has_value())
+		if (returned.has_value() or jump != Jump::none)
 			return mlir::success();
 		auto evaluable = mlir::dyn_cast<CompileTimeEvaluable>(op);
 		if (not evaluable)
@@ -437,10 +437,59 @@ mlir::LogicalResult WhileStatement::evaluate(CompileTimeEvaluator& evaluator)
 			return mlir::failure();
 		if (evaluator.hasReturned())
 			return mlir::success();
+		if (evaluator.takeJump() == CompileTimeEvaluator::Jump::breakLoop)
+			return mlir::success();
 	}
 	return mlir::emitError(getLoc())
 				 << "loop did not terminate after " << maxLoopIterations
 				 << " iterations during compile time evaluation";
+}
+
+// iterates over a list returned by a reflection builtin, such as
+// for F in field_types(T)
+mlir::LogicalResult ForLoopStatement::evaluate(CompileTimeEvaluator& evaluator)
+{
+	auto range = evaluator.runExpression(getRangeExpression());
+	if (mlir::failed(range))
+		return mlir::failure();
+	auto list = evaluator.getAttribute(*range);
+	if (mlir::failed(list))
+		return mlir::failure();
+	auto elements = mlir::dyn_cast<mlir::ArrayAttr>(*list);
+	if (not elements)
+		return unsupported(getOperation());
+
+	auto variable = getBody().front().getOps<ForLoopVarDeclOp>();
+	assert(not variable.empty());
+	for (auto element : elements)
+	{
+		evaluator.setValue((*variable.begin()).getResult(), element);
+		if (mlir::failed(evaluator.runRegion(getBody())))
+			return mlir::failure();
+		if (evaluator.hasReturned())
+			return mlir::success();
+		if (evaluator.takeJump() == CompileTimeEvaluator::Jump::breakLoop)
+			return mlir::success();
+	}
+	return mlir::success();
+}
+
+// the value of the variable is set by its loop
+mlir::LogicalResult ForLoopVarDeclOp::evaluate(CompileTimeEvaluator&)
+{
+	return mlir::success();
+}
+
+mlir::LogicalResult BreakStatement::evaluate(CompileTimeEvaluator& evaluator)
+{
+	evaluator.setJump(CompileTimeEvaluator::Jump::breakLoop);
+	return mlir::success();
+}
+
+mlir::LogicalResult ContinueStatement::evaluate(CompileTimeEvaluator& evaluator)
+{
+	evaluator.setJump(CompileTimeEvaluator::Jump::continueLoop);
+	return mlir::success();
 }
 
 // indexes a list returned by a reflection builtin, such as field_types(T)[i]
@@ -922,6 +971,15 @@ CompileTimeFunctionOp mlir::rlc::lookUpCompileTimeFunction(
 		if (fun.getUnmangledName() == name)
 			return fun;
 	return nullptr;
+}
+
+bool mlir::rlc::isCompileTimeList(mlir::Type type)
+{
+	auto array = mlir::dyn_cast<ArrayType>(type);
+	if (not array)
+		return false;
+	auto size = mlir::dyn_cast<TemplateParameterType>(array.getSize());
+	return size and size.getIsIntLiteral() and size.getName() == "size";
 }
 
 bool mlir::rlc::isCompileTimeKind(mlir::Type kind)

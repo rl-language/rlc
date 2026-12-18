@@ -18,6 +18,7 @@ limitations under the License.
 #include "mlir/IR/PatternMatch.h"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
@@ -36,8 +37,9 @@ namespace mlir::rlc
 			mlir::rlc::ModuleBuilder builder(getOperation());
 
 			llvm::SmallVector<mlir::rlc::ForLoopStatement, 4> loops;
-			getOperation().walk(
-					[&](mlir::rlc::ForLoopStatement loop) { loops.push_back(loop); });
+			for (auto* op : mlir::rlc::nonCompileTimeOperations(getOperation()))
+				op->walk(
+						[&](mlir::rlc::ForLoopStatement loop) { loops.push_back(loop); });
 
 			mlir::rlc::IRBuilder rewriter(&getContext());
 			for (auto loop : loops)

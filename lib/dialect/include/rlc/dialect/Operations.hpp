@@ -69,6 +69,9 @@ namespace mlir::rlc::detail
 			mlir::TypeRange accetableTypes,
 			mlir::Type res = nullptr);
 
+	// whether op is in the body of a compile time function
+	bool isInsideCompileTimeFunction(mlir::Operation* op);
+
 }	 // namespace mlir::rlc::detail
 
 namespace mlir::rlc

@@ -1015,9 +1015,10 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 		return mlir::rlc::logRemark(
 				fun,
 				"compile time functions can only contain variables, assignments, "
-				"if statements, while loops, return statements, static_print, "
-				"literals, arithmetic, comparisons, boolean operators, is "
-				"expressions and calls to compile time functions");
+				"if statements, while loops, for loops over lists, break, continue, "
+				"return statements, static_print, literals, arithmetic, "
+				"comparisons, boolean operators, is expressions and calls to "
+				"compile time functions");
 	}
 
 	if (not isControlFlowTerminated(&body.front()))

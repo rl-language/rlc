@@ -9,17 +9,19 @@
 # RUN: FileCheck %s < %t/log
 # RUN: %t/exec%exeext
 
-# CHECK-DAG: expected.rl:74:3: remark: Point
-# CHECK-DAG: expected.rl:75:3: remark: 16
-# CHECK-DAG: expected.rl:79:3: remark: Int[3][2]
-# CHECK-DAG: expected.rl:80:3: remark: Int[2]
-# CHECK-DAG: expected.rl:81:3: remark: 88
-# CHECK-DAG: expected.rl:82:3: remark: ["points", "shape", "cells"]
-# CHECK-DAG: expected.rl:83:3: remark: shape
-# CHECK-DAG: expected.rl:84:3: remark: Vector<Int>
-# CHECK-DAG: expected.rl:85:3: remark: true
-# CHECK-DAG: expected.rl:86:3: remark: true
-# CHECK-DAG: expected.rl:87:3: remark: 4
+# CHECK-DAG: expected.rl:91:3: remark: Point
+# CHECK-DAG: expected.rl:92:3: remark: 16
+# CHECK-DAG: expected.rl:96:3: remark: Int[3][2]
+# CHECK-DAG: expected.rl:97:3: remark: Int[2]
+# CHECK-DAG: expected.rl:98:3: remark: 88
+# CHECK-DAG: expected.rl:99:3: remark: ["points", "shape", "cells"]
+# CHECK-DAG: expected.rl:100:3: remark: shape
+# CHECK-DAG: expected.rl:101:3: remark: Vector<Int>
+# CHECK-DAG: expected.rl:102:3: remark: true
+# CHECK-DAG: expected.rl:103:3: remark: true
+# CHECK-DAG: expected.rl:104:3: remark: 4
+# CHECK-DAG: expected.rl:105:3: remark: 2
+# CHECK-DAG: expected.rl:106:3: remark: 2
 
 #--- input.rl
 import collections.vector
@@ -75,10 +77,8 @@ fun size_of(type T) -> Int:
     return largest + 8
   else if is_class(T):
     let total = 0
-    let i = 0
-    while i<field_count(T):
-      total = total + size_of(field_types(T)[i]) # each field
-      i = i + 1
+    for   F   in field_types( T ):  # each field
+      total = total + size_of(F)
     return total
   return 0
 
@@ -88,6 +88,22 @@ fun first_field(type T) -> type:
 
 fun field_name(type T, Int i) -> StringLiteral:
   return field_names(T)[i]
+
+fun index_of(type T,StringLiteral wanted)->Int:
+  let i = 0
+  for name in field_names(T):
+    if name==wanted:
+      break
+    i = i+1
+  return i
+
+fun non_bool_count(type T) -> Int:
+  let n = 0
+  for F in field_types(T):
+    if F is Bool:
+      continue # skip it
+    n = n + 1
+  return n
 
 fun describe(type T) -> StringLiteral:
   let name = type_name(T)
@@ -108,6 +124,8 @@ fun main() -> Int:
   static_print(is_shaped(Point))
   static_print(is_shape(Shape))
   static_print(array_size(type Int[4]))
+  static_print(index_of(Board, "cells"))
+  static_print(non_bool_count(Point))
   let g : grid(Int, 2, 3)
   g[1][2] = 5
   let p : first_field(Board)
@@ -169,10 +187,9 @@ fun size_of(type T) -> Int:
     return largest + 8
   else if is_class(T):
     let total = 0
-    let i = 0
-    while i < field_count(T):
-      total = total + size_of(field_types(T)[i]) # each field
-      i = i + 1
+    for F in field_types(T): # each field
+      total = total + size_of(F)
+
     return total
 
   return 0
@@ -183,6 +200,24 @@ fun first_field(type T) -> type:
 
 fun field_name(type T, Int i) -> StringLiteral:
   return field_names(T)[i]
+
+fun index_of(type T, StringLiteral wanted) -> Int:
+  let i = 0
+  for name in field_names(T):
+    if name == wanted:
+      break
+    i = i + 1
+
+  return i
+
+fun non_bool_count(type T) -> Int:
+  let n = 0
+  for F in field_types(T):
+    if F is Bool:
+      continue # skip it
+    n = n + 1
+
+  return n
 
 fun describe(type T) -> StringLiteral:
   let name = type_name(T)
@@ -203,6 +238,8 @@ fun main() -> Int:
   static_print(is_shaped(Point))
   static_print(is_shape(Shape))
   static_print(array_size(type Int[4]))
+  static_print(index_of(Board, "cells"))
+  static_print(non_bool_count(Point))
   let g : grid(Int, 2, 3)
   g[1][2] = 5
   let p : first_field(Board)
