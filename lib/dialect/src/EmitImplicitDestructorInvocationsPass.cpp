@@ -16,6 +16,7 @@ limitations under the License.
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/Dominance.h"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/ReachingDefinitions.hpp"
@@ -420,7 +421,8 @@ namespace mlir::rlc
 		{
 			llvm::DenseMap<mlir::Type, bool> requireDestructor;
 			mlir::rlc::ModuleBuilder builder(getOperation());
-			lowerDestructors(requireDestructor, builder, getOperation());
+			for (auto* op : mlir::rlc::nonCompileTimeOperations(getOperation()))
+				lowerDestructors(requireDestructor, builder, op);
 		}
 	};
 

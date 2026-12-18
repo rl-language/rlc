@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
@@ -68,7 +69,8 @@ namespace mlir::rlc
 		void runOnOperation() override
 		{
 			mlir::rlc::ModuleBuilder builder(getOperation());
-			lowerConstructOps(builder, getOperation());
+			for (auto* op : mlir::rlc::nonCompileTimeOperations(getOperation()))
+				lowerConstructOps(builder, op);
 		}
 	};
 }	 // namespace mlir::rlc

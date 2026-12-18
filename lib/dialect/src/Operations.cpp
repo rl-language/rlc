@@ -1661,6 +1661,11 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 	rewriter.setInsertionPoint(getOperation());
 	auto deducedType = getBody().front().getTerminator()->getOperand(0).getType();
 
+	if (mlir::isa<mlir::rlc::ReferenceType>(getType()) and
+			getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		return mlir::rlc::logError(
+				getOperation(),
+				"compile time functions cannot declare references, use let");
 	if (mlir::isa<mlir::rlc::ReferenceType>(getType()))
 	{
 		if (not isReference())
@@ -1673,7 +1678,9 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 	}
 	else
 	{
-		if (isReference())
+		// compile time functions copy values when they are evaluated
+		if (isReference() and
+				not getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 		{
 			auto yield =
 					mlir::dyn_cast<mlir::rlc::Yield>(getBody().front().getTerminator());
@@ -1696,6 +1703,25 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 			}
 			deducedType = mlir::rlc::FrameType::get(deducedType);
 		}
+	}
+
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+	{
+		// like the parameters of compile time functions, locals holding a type
+		// or an Int can be used in type positions, as in return F or T[n]
+		if (mlir::rlc::isCompileTimeTypeValue(
+						getBody().front().getTerminator()->getOperand(0)))
+		{
+			deducedType = mlir::rlc::TemplateParameterType::get(
+					getContext(), getSymName(), nullptr, false);
+			builder.getConverter().registerType(getSymName(), deducedType);
+		}
+		else if (auto integer = mlir::dyn_cast<mlir::rlc::IntegerType>(deducedType);
+						 integer and integer.getSize() == 64)
+			builder.getConverter().registerType(
+					getSymName(),
+					mlir::rlc::TemplateParameterType::get(
+							getContext(), getSymName(), nullptr, true));
 	}
 
 	auto newOne = rewriter.create<mlir::rlc::DeclarationStatement>(
@@ -2241,6 +2267,15 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 			rewriter.eraseOp(unresolvedCallee);
 		return call.typeCheck(builder);
 	}
+	// ordinary functions are type checked after compile time functions, and
+	// cannot be evaluated by the compiler
+	if (unresolvedCallee and
+			getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		return logError(
+				*this,
+				unresolvedCallee.getName() +
+						" is not a compile time function, compile time functions can "
+						"only call compile time functions");
 	if (unresolvedCallee)
 	{
 		rewriter.setInsertionPoint(getOperation());
@@ -3018,6 +3053,21 @@ mlir::LogicalResult mlir::rlc::AssignOp::typeCheck(
 	{
 		return logError(
 				*this, "Assigns cannot have operands that are function types");
+	}
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+	{
+		bool lhsIsType = isCompileTimeTypeValue(getLhs());
+		bool rhsIsType = isCompileTimeTypeValue(getRhs());
+		if (lhsIsType != rhsIsType or
+				(not lhsIsType and getLhs().getType() != getRhs().getType()))
+			return logError(
+					*this,
+					"cannot assign " +
+							(rhsIsType ? std::string("a type")
+												 : withArticle(prettyType(getRhs().getType()))) +
+							" to a variable holding " +
+							(lhsIsType ? std::string("a type")
+												 : withArticle(prettyType(getLhs().getType()))));
 	}
 	builder.getRewriter().replaceOpWithNewOp<mlir::rlc::ImplicitAssignOp>(
 			*this, getLhs(), getRhs());
@@ -3984,7 +4034,7 @@ bool mlir::rlc::isCallToCompileTimeFunction(mlir::rlc::CallOp call)
 		return false;
 	auto module = call->getParentOfType<mlir::ModuleOp>();
 	return module and
-				 mlir::rlc::lookUpCompileTimeFunction(module, callee.getName());
+				 mlir::rlc::lookUpCompileTimeSignature(module, callee.getName());
 }
 
 mlir::rlc::TypeExpressionOp mlir::rlc::resolveCompileTimeTypeArgument(
@@ -3996,7 +4046,9 @@ mlir::rlc::TypeExpressionOp mlir::rlc::resolveCompileTimeTypeArgument(
 				return call and use.get() != call.getCallee() and
 							 isCallToCompileTimeFunction(call);
 			});
-	if (not isArgument)
+	// compile time functions can store types in variables, as in let F = Int
+	if (not isArgument and
+			not reference->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 		return nullptr;
 
 	auto start = mlir::dyn_cast<mlir::FileLineColLoc>(reference.getLoc());
@@ -4040,6 +4092,9 @@ mlir::LogicalResult mlir::rlc::TypeExpressionOp::typeCheck(
 	setShugarizedTypeAttr(getShugarizedType().replaceType(shugarizedType));
 	getResult().setType(deducedType);
 
+	// compile time functions can store types in variables
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		return mlir::success();
 	for (auto *user : getResult().getUsers())
 	{
 		auto call = mlir::dyn_cast<mlir::rlc::CallOp>(user);
@@ -4059,31 +4114,38 @@ mlir::rlc::TypeExpressionOp::getShugarizedTypes()
 	return { getShugarizedType() };
 }
 
+bool mlir::rlc::isCompileTimeTypeValue(mlir::Value value)
+{
+	if (value.getDefiningOp<mlir::rlc::TypeExpressionOp>())
+		return true;
+	// an element of a list of types
+	if (mlir::isa<mlir::rlc::TypeType>(value.getType()))
+		return true;
+	// a type parameter of a compile time function, or a local holding a type
+	auto parameter =
+			mlir::dyn_cast<mlir::rlc::TemplateParameterType>(value.getType());
+	if (not parameter or parameter.getIsIntLiteral())
+		return false;
+	auto *region = value.getParentRegion();
+	return region != nullptr and
+				 region->getParentOfType<mlir::rlc::CompileTimeFunctionOp>() !=
+						 nullptr;
+}
+
 static bool isTypeArgument(mlir::Value argument)
 {
-	if (argument.getDefiningOp<mlir::rlc::TypeExpressionOp>())
-		return true;
-	auto blockArgument = mlir::dyn_cast<mlir::BlockArgument>(argument);
-	if (not blockArgument)
-		return false;
-	auto fun = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(
-			blockArgument.getOwner()->getParentOp());
-	if (not fun)
-		return false;
-	return mlir::isa<mlir::rlc::TypeType>(
-			fun.getFunctionType().getInput(blockArgument.getArgNumber()));
+	return mlir::rlc::isCompileTimeTypeValue(argument);
 }
 
 mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
 	auto module = getOperation()->getParentOfType<mlir::ModuleOp>();
-	auto fun = mlir::rlc::lookUpCompileTimeFunction(module, getCalleeName());
-	if (fun == nullptr)
+	auto fType = mlir::rlc::lookUpCompileTimeSignature(module, getCalleeName());
+	if (fType == nullptr)
 		return logError(
 				*this, "No known compile time function named " + getCalleeName());
 
-	auto fType = fun.getFunctionType();
 	if (fType.getNumInputs() != getArgs().size())
 		return logError(
 				*this,
@@ -4125,6 +4187,15 @@ mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 	// is evaluated.
 	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 		return mlir::success();
+
+	// lists exist only during compilation
+	if (mlir::isa<mlir::rlc::ArrayType>(resultKind) and
+			not getOperation()->getParentOfType<mlir::rlc::StaticPrintOp>())
+		return logError(
+				*this,
+				getCalleeName() +
+						" returns a list, which can only be used in compile time "
+						"functions and static_print");
 
 	// evaluated when the template is instantiated
 	if (mlir::rlc::dependsOnTemplateParameters(getOperation()))

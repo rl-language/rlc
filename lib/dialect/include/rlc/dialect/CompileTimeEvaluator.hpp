@@ -62,13 +62,21 @@ namespace mlir::rlc
 		mlir::FailureOr<std::string> print(
 				mlir::Value value, mlir::Location location);
 
+		// Stores the value computed for value. When value is a local variable
+		// that can be used in type positions, as a type or as an array size,
+		// also makes those uses see result.
 		void setValue(mlir::Value value, mlir::Attribute result);
+		// Returns the type a value of kind type stands for: a type argument, a
+		// type parameter, a local variable holding a type or an element of a
+		// list of types.
+		mlir::FailureOr<mlir::Type> getType(mlir::Value value);
 		mlir::FailureOr<bool> getBool(mlir::Value value);
 		// Returns the value computed for value, after emitting an error if it
 		// is not known at compile time.
 		mlir::FailureOr<mlir::Attribute> getAttribute(mlir::Value value);
 		void setYielded(mlir::ValueRange values);
 		void setReturned(mlir::Attribute result) { returned = result; }
+		bool hasReturned() const { return returned.has_value(); }
 		// Computes value, evaluating first the operations it depends on. Used
 		// to evaluate expressions outside of compile time functions.
 		mlir::FailureOr<mlir::Attribute> evaluateExpression(mlir::Value value);
@@ -81,6 +89,8 @@ namespace mlir::rlc
 
 		private:
 		mlir::LogicalResult unknownValue(mlir::Value value);
+		// the location of the operation being evaluated, or of the call
+		mlir::Location currentLocation();
 		mlir::FailureOr<mlir::Type> evaluateCalls(
 				mlir::Type type, mlir::Location location);
 
@@ -96,8 +106,28 @@ namespace mlir::rlc
 		std::unique_ptr<mlir::rlc::ModuleBuilder> builder;
 	};
 
+	// Returns the operations of module except the compile time functions.
+	// Passes that lower statements run on these only: the bodies of compile
+	// time functions are evaluated, unchanged, when templates are instantiated.
+	llvm::SmallVector<mlir::Operation*, 4> nonCompileTimeOperations(
+			mlir::ModuleOp module);
+
 	// Returns the compile time function of module named name, or nullptr.
 	CompileTimeFunctionOp lookUpCompileTimeFunction(
+			mlir::ModuleOp module, llvm::StringRef name);
+
+	// Returns the signature of the builtin compile time function name, such as
+	// field_types, or nullptr if there is none.
+	mlir::FunctionType compileTimeBuiltinSignature(
+			mlir::MLIRContext* context, llvm::StringRef name);
+
+	// Returns true if name refers to a builtin compile time function in
+	// module, which no function of the program hides.
+	bool isCompileTimeBuiltin(mlir::ModuleOp module, llvm::StringRef name);
+
+	// Returns the signature of the compile time function or builtin of module
+	// named name, or nullptr.
+	mlir::FunctionType lookUpCompileTimeSignature(
 			mlir::ModuleOp module, llvm::StringRef name);
 
 	// Evaluates the call name(arguments) of the compile time function of module
@@ -118,6 +148,12 @@ namespace mlir::rlc
 			llvm::StringRef name,
 			llvm::ArrayRef<mlir::Type> arguments,
 			mlir::Location callLocation);
+
+	// Returns true if value stands for a type that is only known at compile
+	// time: a type argument, a type parameter of a compile time function, a
+	// local of a compile time function holding a type, or an element of a list
+	// of types.
+	bool isCompileTimeTypeValue(mlir::Value value);
 
 	// Returns true if call calls a compile time function by name.
 	bool isCallToCompileTimeFunction(CallOp call);

@@ -298,7 +298,67 @@ fun main() -> Int:
     return 0
 ```
 
-The body of a compile time function can contain `if` statements, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`) and calls to compile time functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
+The body of a compile time function can contain `let` declarations, assignments, `if` statements, `while` loops, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`) and calls to compile time functions. It cannot call ordinary functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
+
+A variable can hold a type, as in `let F = T` or `let F = Int`. Like a `type` parameter, it can be used where a type is expected, as in `return F[3]`, and an `Int` variable can be used as an array size. Variables are copied when assigned, so compile time functions cannot declare references with `ref`. A loop stops with an error after a million iterations.
+
+```
+fun triangle(type T, Int n) -> Int:
+    let total = 0
+    let i = 0
+    while i < n:
+        i = i + 1
+        total = total + i
+    return total
+
+fun row(type T, Int n) -> type:
+    let size = n * 2
+    let Element = T
+    return Element[size]
+```
+
+##### Reflection
+
+These builtin compile time functions describe a type:
+
+| Call | Result |
+| --- | --- |
+| `type_name(T)` | the name of `T` as a `StringLiteral`, such as `"Vector<Int>"` |
+| `field_count(T)` | the number of fields of the class `T` |
+| `field_names(T)` | the list of the names of the fields of the class `T` |
+| `field_types(T)` | the list of the types of the fields of the class `T` |
+
+`type_name` and `field_count` can be used anywhere. The lists exist only while the program is compiled: they can be used in compile time functions and `static_print`, and are read with an index, as in `field_names(T)[i]`. An element of `field_types` is a type, which can be stored in a variable and returned, passed to a compile time function or tested with `is`. A function of the program with the same name hides the builtin.
+
+```
+cls Point:
+    Int x
+    Float y
+
+# the type of field i of T
+fun field_type(type T, Int i) -> type:
+    let F = field_types(T)[i]
+    return F
+
+fun count_ints(type T) -> Int:
+    let count = 0
+    let i = 0
+    while i < field_count(T):
+        if field_types(T)[i] is Int:
+            count = count + 1
+        i = i + 1
+    return count
+
+fun main() -> Int:
+    static_print(field_names(Point))      # ["x", "y"]
+    static_print(field_types(Point))      # [Int, Float]
+    static_print(count_ints(Point))       # 1
+    let y : field_type(Point, 1)          # Float
+    let name = type_name(Point)           # "Point"
+    return field_count(Point) - 2
+```
+
+In an expression, `X[i]` always indexes `X`. To build an array type, write it where a type is expected, for example in the result of a compile time function such as `fun row(type T, Int n) -> type: return T[n]`.
 
 In the body of a template function, the arguments of calls can depend on the template parameters. These calls, and the types written as calls such as `let values : storage(T)`, are evaluated separately for each instantiation of the template.
 

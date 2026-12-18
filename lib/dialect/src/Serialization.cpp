@@ -657,7 +657,7 @@ void mlir::rlc::DeclarationStatement::serialize(
 
 	// if the var decl immediatelly retruns a construct, it was in the form let
 	// var : Type
-	auto construct = mlir::dyn_cast<mlir::rlc::ConstructOp>(
+	auto construct = mlir::dyn_cast_or_null<mlir::rlc::ConstructOp>(
 			terminator.getArguments()[0].getDefiningOp());
 	// if the construct is used in a implict assign, the right hand of the assign
 	// is the real guy to serialize
@@ -672,7 +672,10 @@ void mlir::rlc::DeclarationStatement::serialize(
 	{
 		OS << "frm ";
 	}
-	else if (isReference())
+	// compile time functions only have value declarations
+	else if (
+			isReference() and
+			not getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 	{
 		OS << "ref ";
 	}

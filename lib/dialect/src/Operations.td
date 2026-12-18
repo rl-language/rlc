@@ -20,7 +20,7 @@ def RLCPtrOrUnkownType : AnyTypeOf<[RLC_OwningPtrType, RLC_Unknown]>;
 
 def AnyFunctionType : AnyTypeOf<[RLC_Unknown, FunctionType]>;
 
-def RLC_ExpressionStatement : RLC_Dialect<"exp", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ExpressionStatement : RLC_Dialect<"exp", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "expression.";
 
   let description = [{
@@ -216,7 +216,7 @@ def RLC_ForLoopVarDeclOp : RLC_Dialect<"for_loop_variable", [DeclareOpInterfaceM
   }];
 }
 
-def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]> , DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]> , DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
   let summary = "while.";
 
   let description = [{
@@ -936,7 +936,7 @@ def RLC_VarNameOp : RLC_Dialect<"var_name"> {
   }];
 }
 
-def RLC_DeclarationStatement : RLC_Dialect<"decl", [DeclareOpInterfaceMethods<TypeCheckable>,DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
+def RLC_DeclarationStatement : RLC_Dialect<"decl", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>,DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "statement list.";
 
   let arguments = (ins StrAttr:$sym_name);
@@ -1507,7 +1507,7 @@ def RLC_MemberAccess : RLC_Dialect<"member_access", [DeclareOpInterfaceMethods<T
   }];
 }
 
-def RLC_ArrayAccess : RLC_Dialect<"array_access", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ArrayAccess : RLC_Dialect<"array_access", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "constant.";
 
   let description = [{
@@ -1589,7 +1589,7 @@ def RLC_InplaceInitializeOp : RLC_Dialect<"inplace_initialize", [DeclareOpInterf
   }];
 }
 
-def RLC_ConstructOp : RLC_Dialect<"construct", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<TypeUser>]> {
+def RLC_ConstructOp : RLC_Dialect<"construct", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<TypeUser>]> {
   let summary = "constant.";
 
   let description = [{
@@ -1942,7 +1942,7 @@ def RLC_InitOp : RLC_Dialect<"init", [DeclareOpInterfaceMethods<TypeCheckable>]>
 
 }
 
-def RLC_ImplicitAssignOp : RLC_Dialect<"implicit_assign", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ImplicitAssignOp : RLC_Dialect<"implicit_assign", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "constant.";
 
   let description = [{

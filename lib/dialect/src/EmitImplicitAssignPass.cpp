@@ -91,7 +91,10 @@ namespace mlir::rlc
 	{
 		llvm::SmallVector<mlir::rlc::ImplicitAssignOp, 2> ops;
 		llvm::SmallVector<mlir::Type, 2> types;
+		// compile time functions assign values when they are evaluated
 		op.walk([&](mlir::rlc::ImplicitAssignOp op) {
+			if (op->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+				return;
 			ops.push_back(op);
 			types.push_back(op.getLhs().getType());
 		});
