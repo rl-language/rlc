@@ -33,6 +33,17 @@ limitations under the License.
 namespace mlir::rlc
 {
 
+	static mlir::Type withoutFrame(mlir::Type type)
+	{
+		if (auto casted = mlir::dyn_cast<mlir::rlc::FrameType>(type))
+			return casted.getUnderlying();
+		if (auto casted = mlir::dyn_cast<mlir::rlc::ContextType>(type))
+			return casted.getUnderlying();
+		return type;
+	}
+
+	// prints the name and the dimensions of a declarator. Int[2][3] is three
+	// arrays of two integers, that is int64_t name[3][2] in C.
 	static void printFieldName(
 			llvm::StringRef fieldName,
 			mlir::Type type,
@@ -44,14 +55,25 @@ namespace mlir::rlc
 		writer.write(" " + fieldName);
 		if (isRef)
 			writer.write(")");
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ArrayType>(type))
+		type = withoutFrame(type);
+		while (auto casted = mlir::dyn_cast<mlir::rlc::ArrayType>(type))
 		{
 			writer.write("[");
 			writer.write(
 					mlir::cast<mlir::rlc::IntegerLiteralType>(casted.getSize())
 							.getValue());
 			writer.write("]");
+			type = withoutFrame(casted.getUnderlying());
 		}
+	}
+
+	// the name of a parameter that points to a value of the given type. A
+	// pointer to an array needs parentheses: int64_t (*name)[3].
+	static std::string pointerName(llvm::StringRef name, mlir::Type type)
+	{
+		if (mlir::isa<mlir::rlc::ArrayType>(withoutFrame(type)))
+			return ("(* " + name + ")").str();
+		return ("* " + name).str();
 	}
 
 	static void printTypeDefinition(mlir::Type type, StreamWriter& writer)
@@ -220,7 +242,7 @@ namespace mlir::rlc
 		if (not mlir::isa<mlir::rlc::VoidType>(resultType))
 		{
 			writer.writeType(resultType);
-			printFieldName(" * __result", resultType, writer);
+			printFieldName(pointerName("__result", resultType), resultType, writer);
 			if (types.size() != 0)
 				writer.write(", ");
 		}
@@ -228,7 +250,8 @@ namespace mlir::rlc
 		for (size_t index = 0; index != argsNames.size(); index++)
 		{
 			writer.writeType(types[index]);
-			printFieldName("* " + argsNames[index].str(), types[index], writer);
+			printFieldName(
+					pointerName(argsNames[index], types[index]), types[index], writer);
 			if (index + 1 < argsNames.size())
 				writer.write(", ");
 		}

@@ -58,6 +58,43 @@ static std::string nonArrayTypeToString(
 	return O;
 }
 
+static mlir::Type withoutFrame(mlir::Type type)
+{
+	if (auto casted = mlir::dyn_cast<mlir::rlc::FrameType>(type))
+		return casted.getUnderlying();
+	if (auto casted = mlir::dyn_cast<mlir::rlc::ContextType>(type))
+		return casted.getUnderlying();
+	return type;
+}
+
+// returns the innermost element type and the C dimensions of an array, from
+// the outermost one. Int[2][3] is three arrays of two integers, that is
+// int64_t name[3][2] in C.
+static std::pair<mlir::Type, std::string> splitArray(mlir::rlc::ArrayType array)
+{
+	std::string dimensions;
+	mlir::Type type = array;
+	while (auto casted = mlir::dyn_cast<mlir::rlc::ArrayType>(type))
+	{
+		dimensions += "[" +
+									std::to_string(mlir::cast<mlir::rlc::IntegerLiteralType>(
+																		 casted.getSize())
+																		 .getValue()) +
+									"]";
+		type = withoutFrame(casted.getUnderlying());
+	}
+	return { type, dimensions };
+}
+
+// the name of a parameter that points to a value of the given type. A
+// pointer to an array needs parentheses: int64_t (*name)[3].
+static std::string pointerName(llvm::StringRef name, mlir::Type type)
+{
+	if (mlir::isa<mlir::rlc::ArrayType>(withoutFrame(type)))
+		return ("(* " + name + ")").str();
+	return ("* " + name).str();
+}
+
 static std::string typeToString(
 		mlir::Type type, bool unionClassQualified = true)
 {
@@ -70,11 +107,8 @@ static std::string typeToString(
 	llvm::raw_string_ostream OS(O);
 	llvm::TypeSwitch<mlir::Type>(type)
 			.Case<mlir::rlc::ArrayType>([&](mlir::rlc::ArrayType array) {
-				OS << typeToString(array.getUnderlying(), unionClassQualified);
-				OS << "["
-					 << mlir::cast<mlir::rlc::IntegerLiteralType>(array.getSize())
-									.getValue()
-					 << "]";
+				auto [element, dimensions] = splitArray(array);
+				OS << typeToString(element, unionClassQualified) << dimensions;
 			})
 			.Case<mlir::rlc::OwningPtrType>([&](mlir::rlc::OwningPtrType ptr) {
 				OS << typeToString(ptr.getUnderlying(), unionClassQualified);
@@ -104,11 +138,9 @@ static void printTypeField(
 
 	llvm::TypeSwitch<mlir::Type>(type)
 			.Case<mlir::rlc::ArrayType>([&](mlir::rlc::ArrayType array) {
-				printTypeField(fieldName, array.getUnderlying(), OS, isRef);
-				OS << "["
-					 << mlir::cast<mlir::rlc::IntegerLiteralType>(array.getSize())
-									.getValue()
-					 << "]";
+				auto [element, dimensions] = splitArray(array);
+				printTypeField(fieldName, element, OS, isRef);
+				OS << dimensions;
 			})
 			.Case<mlir::rlc::OwningPtrType>([&](mlir::rlc::OwningPtrType ptr) {
 				OS << typeToString(ptr.getUnderlying());
@@ -596,12 +628,10 @@ std::string rlc::trivialCopyDefinition(
 	std::string result;
 	llvm::raw_string_ostream os(result);
 	os << "static inline void " << name << "(";
-	printTypeField("*self", type.getInput(0), os);
+	printTypeField(pointerName("self", type.getInput(0)), type.getInput(0), os);
 	os << ", ";
 	printTypeField(
-			mlir::isa<mlir::rlc::ArrayType>(type.getInput(1)) ? "(*other)" : "*other",
-			type.getInput(1),
-			os);
+			pointerName("other", type.getInput(1)), type.getInput(1), os);
 	os << ") { ";
 	if (auto index = mlir::rlc::trivialCopyMemberIndex(type))
 		os << "memmove((void *)&self->content, (const void *)other, "
@@ -634,7 +664,10 @@ static void printFunctionSignature(
 	if (not type.getResults().empty() and
 			not mlir::isa<mlir::rlc::VoidType>(type.getResults()[0]))
 	{
-		printTypeField("* __result", type.getResults().front(), OS);
+		printTypeField(
+				pointerName("__result", type.getResults().front()),
+				type.getResults().front(),
+				OS);
 
 		if (fieldNames.size() != 0)
 			OS << ", ";
@@ -642,10 +675,10 @@ static void printFunctionSignature(
 
 	for (size_t index = 0; index < fieldNames.size(); index++)
 	{
-		auto name = "* " + fieldNames[index].str();
-		if (trivialCopy && mlir::isa<mlir::rlc::ArrayType>(type.getInput(index)))
-			name = "(" + name + ")";
-		printTypeField(name, type.getInput(index), OS);
+		printTypeField(
+				pointerName(fieldNames[index], type.getInput(index)),
+				type.getInput(index),
+				OS);
 
 		if (index + 1 < fieldNames.size())
 			OS << ", ";
@@ -662,8 +695,7 @@ static void printFunctionSignature(
 	for (auto [type, name] : llvm::zip(type.getInputs(), fieldNames))
 	{
 		I++;
-		printTypeField("*", type, OS);
-		OS << " " << name;
+		printTypeField(pointerName(name, type), type, OS);
 		if (I != fieldNames.size())
 			OS << ", ";
 	}

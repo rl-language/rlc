@@ -66,7 +66,7 @@ int main() {
   int64_t total;
   // the header declares array parameters as arrays of pointers, the library
   // expects the address of the array
-  rl_sum__int64_t_3_r_int64_t(&total, (int64_t **)&values);
+  rl_sum__int64_t_3_r_int64_t(&total, &values);
   if (total != 17)
     return 2;
 
