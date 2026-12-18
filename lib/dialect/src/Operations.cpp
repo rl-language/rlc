@@ -4175,6 +4175,16 @@ mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 	}
 
 	auto resultKind = fType.getResult(0);
+	// compile time functions can store the type in a variable, as in
+	// let E = element_type(T)
+	bool insideCompileTimeFunction =
+			getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>() !=
+			nullptr;
+	if (mlir::isa<mlir::rlc::TypeType>(resultKind) and insideCompileTimeFunction)
+	{
+		getResult().setType(resultKind);
+		return mlir::success();
+	}
 	if (mlir::isa<mlir::rlc::TypeType>(resultKind))
 		return logError(
 				*this,

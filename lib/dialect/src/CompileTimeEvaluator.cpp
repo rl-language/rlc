@@ -943,14 +943,20 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 				TemplateParameterType::get(context, "size", nullptr, true));
 	};
 	mlir::Type result;
-	if (name == "field_types")
+	if (name == "field_types" or name == "alternative_types")
 		result = list(type);
 	else if (name == "field_names")
 		result = list(StringLiteralType::get(context));
-	else if (name == "field_count")
+	else if (
+			name == "field_count" or name == "array_size" or
+			name == "alternative_count")
 		result = IntegerType::getInt64(context);
 	else if (name == "type_name")
 		result = StringLiteralType::get(context);
+	else if (name == "is_class" or name == "is_alternative" or name == "is_array")
+		result = BoolType::get(context);
+	else if (name == "element_type")
+		result = type;
 	else
 		return nullptr;
 	return mlir::FunctionType::get(context, { type }, { result });
@@ -998,15 +1004,49 @@ static mlir::Attribute evaluateBuiltin(
 	auto type = typeAttr.getValue();
 	if (name == "type_name")
 		return mlir::StringAttr::get(context, prettyType(type));
+	if (name == "is_class")
+		return mlir::BoolAttr::get(context, mlir::isa<ClassType>(type));
+	if (name == "is_alternative")
+		return mlir::BoolAttr::get(context, mlir::isa<AlternativeType>(type));
+	if (name == "is_array")
+		return mlir::BoolAttr::get(context, mlir::isa<ArrayType>(type));
+
+	auto wrongKind = [&](llvm::StringRef kind) -> mlir::Attribute {
+		mlir::emitError(callLocation)
+				<< name << " requires " << withArticle(kind) << ", but "
+				<< prettyType(type) << " is not " << withArticle(kind);
+		return nullptr;
+	};
+
+	if (name == "array_size" or name == "element_type")
+	{
+		auto array = mlir::dyn_cast<ArrayType>(type);
+		if (array == nullptr)
+			return wrongKind("array");
+		if (name == "element_type")
+			return mlir::TypeAttr::get(array.getUnderlying());
+		return mlir::IntegerAttr::get(
+				mlir::IntegerType::get(context, 64), array.getArraySize());
+	}
+
+	if (name == "alternative_types" or name == "alternative_count")
+	{
+		auto alternative = mlir::dyn_cast<AlternativeType>(type);
+		if (alternative == nullptr)
+			return wrongKind("alternative");
+		if (name == "alternative_count")
+			return mlir::IntegerAttr::get(
+					mlir::IntegerType::get(context, 64),
+					alternative.getUnderlying().size());
+		llvm::SmallVector<mlir::Attribute, 4> elements;
+		for (auto member : alternative.getUnderlying())
+			elements.push_back(mlir::TypeAttr::get(member));
+		return mlir::ArrayAttr::get(context, elements);
+	}
 
 	auto cls = mlir::dyn_cast<ClassType>(type);
 	if (cls == nullptr)
-	{
-		mlir::emitError(callLocation)
-				<< name << " requires a class, but " << prettyType(type)
-				<< " is not a class";
-		return nullptr;
-	}
+		return wrongKind("class");
 
 	auto members = cls.getMembers();
 	if (name == "field_count")

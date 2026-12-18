@@ -327,8 +327,15 @@ These builtin compile time functions describe a type:
 | `field_count(T)` | the number of fields of the class `T` |
 | `field_names(T)` | the list of the names of the fields of the class `T` |
 | `field_types(T)` | the list of the types of the fields of the class `T` |
+| `is_class(T)`, `is_alternative(T)`, `is_array(T)` | whether `T` is a class, an alternative or an array, as a `Bool` |
+| `alternative_count(T)` | the number of types of the alternative `T` |
+| `alternative_types(T)` | the list of the types of the alternative `T` |
+| `array_size(T)` | the number of elements of the array `T` |
+| `element_type(T)` | the type of the elements of the array `T` |
 
-`type_name` and `field_count` can be used anywhere. The lists exist only while the program is compiled: they can be used in compile time functions and `static_print`, and are read with an index, as in `field_names(T)[i]`. An element of `field_types` is a type, which can be stored in a variable and returned, passed to a compile time function or tested with `is`. A function of the program with the same name hides the builtin.
+The functions that describe a class, an alternative or an array fail at compile time when `T` is a different kind of type, so test the kind first. In an expression, an array type must be written after `type`, as in `array_size(type Int[4])`, because `Int[4]` there indexes `Int`. `element_type(T)` returns a type, so outside compile time functions it can only be used where a type is expected, as in `let x : element_type(Point[4])`.
+
+`type_name`, `field_count`, `alternative_count`, `array_size` and the `is_` functions can be used anywhere. The lists exist only while the program is compiled: they can be used in compile time functions and `static_print`, and are read with an index, as in `field_names(T)[i]`. An element of `field_types` is a type, which can be stored in a variable and returned, passed to a compile time function or tested with `is`. A function of the program with the same name hides the builtin.
 
 ```
 cls Point:
@@ -356,6 +363,34 @@ fun main() -> Int:
     let y : field_type(Point, 1)          # Float
     let name = type_name(Point)           # "Point"
     return field_count(Point) - 2
+```
+
+A compile time function can walk a type recursively:
+
+```
+using Shape = Point | Int[2]
+
+# the number of Int values stored in a T
+fun ints(type T) -> Int:
+    if T is Int:
+        return 1
+    if is_array(T):
+        return array_size(T) * ints(element_type(T))
+    let total = 0
+    let i = 0
+    if is_alternative(T):
+        while i < alternative_count(T):
+            total = total + ints(alternative_types(T)[i])
+            i = i + 1
+    if is_class(T):
+        while i < field_count(T):
+            total = total + ints(field_types(T)[i])
+            i = i + 1
+    return total
+
+fun main() -> Int:
+    static_print(ints(Shape))     # 3
+    return 0
 ```
 
 In an expression, `X[i]` always indexes `X`. To build an array type, write it where a type is expected, for example in the result of a compile time function such as `fun row(type T, Int n) -> type: return T[n]`.
