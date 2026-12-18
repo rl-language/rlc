@@ -14,6 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SetVector.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
@@ -38,7 +40,7 @@ namespace mlir::rlc
 
 	static void registerFunctionTypes(
 			mlir::FunctionType t,
-			llvm::StringMap<llvm::DenseSet<mlir::rlc::ClassType>>& out)
+			llvm::MapVector<llvm::StringRef, llvm::SetVector<mlir::rlc::ClassType>>& out)
 	{
 		for (auto t : t.getInputs())
 			if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(t))
@@ -53,7 +55,7 @@ namespace mlir::rlc
 
 	static void collectAllTypesOnFunctionAndActions(
 			mlir::ModuleOp op,
-			llvm::StringMap<llvm::DenseSet<mlir::rlc::ClassType>>& out)
+			llvm::MapVector<llvm::StringRef, llvm::SetVector<mlir::rlc::ClassType>>& out)
 	{
 		for (auto op : op.getOps<mlir::rlc::FunctionOp>())
 			registerFunctionTypes(op.getType(), out);
@@ -88,7 +90,7 @@ namespace mlir::rlc
 			llvm::DenseSet<mlir::Type>& alreadyDeclared,
 			mlir::ModuleOp op)
 	{
-		llvm::StringMap<llvm::DenseSet<mlir::rlc::ClassType>>
+		llvm::MapVector<llvm::StringRef, llvm::SetVector<mlir::rlc::ClassType>>
 				outwardExposedTemplateTypes;
 
 		collectAllTypesOnFunctionAndActions(op, outwardExposedTemplateTypes);
