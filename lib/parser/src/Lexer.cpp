@@ -85,6 +85,8 @@ llvm::StringRef rlc::tokenToString(Token t)
 			return "KeywordSystem";
 		case Token::KeywordAssert:
 			return "KeywordAssert";
+		case Token::KeywordStaticPrint:
+			return "KeywordStaticPrint";
 		case Token::KeywordMangledName:
 			return "KeywordMangledName";
 		case Token::KeywordAsPtr:
@@ -523,6 +525,9 @@ Token Lexer::eatIdent()
 
 	if (name == "assert")
 		return Token::KeywordAssert;
+
+	if (name == "static_print")
+		return Token::KeywordStaticPrint;
 
 	if (name == "break")
 		return Token::KeywordBreak;

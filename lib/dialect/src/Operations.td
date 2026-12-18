@@ -303,6 +303,26 @@ def RLC_ReturnTypeStatement : RLC_Dialect<"return_type", [DeclareOpInterfaceMeth
   }];
 }
 
+def RLC_StaticPrintOp : RLC_Dialect<"static_print", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "prints a type or a value while the program is compiled.";
+
+  let description = [{
+	`static_print(type T)` prints a type and `static_print(expression)` prints
+	the value of an expression known at compile time. When it appears in a
+	compile time function it prints every time a call is evaluated, otherwise
+	it prints once when the enclosing function is type checked. It is removed
+	after type checking. When printed_type is missing the body yields the
+	expression to print.
+  }];
+
+  let arguments = (ins OptionalAttr<TypeAttr>:$printed_type, OptionalAttr<RLC_ShugarizedTypeAttr>:$shugarized_type);
+  let regions = (region AnyRegion:$body);
+
+  let assemblyFormat = [{
+	($printed_type^)? ($shugarized_type^)? $body attr-dict
+  }];
+}
+
 def RLC_CompileTimeFunctionOp : RLC_Dialect<"compile_time_fun", [DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "function evaluated by the compiler during type checking.";
 

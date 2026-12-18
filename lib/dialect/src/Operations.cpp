@@ -15,16 +15,17 @@ limitations under the License.
 */
 #include "rlc/dialect/Operations.hpp"
 
-#include "ActionResumptions.hpp"
 #include <limits>
 #include <map>
 #include <set>
 
+#include "ActionResumptions.hpp"
 #include "llvm/ADT/StringExtras.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/OpDefinition.h"
 #include "rlc/dialect/ActionLiveness.hpp"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Interfaces.hpp"
 #include "rlc/utils/IRange.hpp"
@@ -3893,4 +3894,60 @@ mlir::rlc::CompileTimeFunctionOp::getShugarizedTypes()
 		if (parameter.getShugarizedType() != nullptr)
 			toReturn.push_back(parameter.getShugarizedType());
 	return toReturn;
+}
+
+mlir::LogicalResult mlir::rlc::StaticPrintOp::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
+	if (getPrintedType().has_value())
+	{
+		builder.getConverter().setErrorLocation(getLoc());
+		auto deducedType = builder.getConverter().convertType(*getPrintedType());
+		auto shugarizedType =
+				builder.getConverter().shugarizedConvertType(*getPrintedType());
+		if (deducedType == nullptr or shugarizedType == nullptr)
+			return mlir::rlc::logRemark(*this, "In static_print");
+		setPrintedTypeAttr(mlir::TypeAttr::get(deducedType));
+		setShugarizedTypeAttr(getShugarizedTypeAttr().replaceType(shugarizedType));
+	}
+	else
+	{
+		auto _ = builder.addSymbolTable();
+		for (auto *op : ops(getBody()))
+			if (mlir::rlc::typeCheck(*op, builder).failed())
+				return mlir::failure();
+	}
+
+	// inside compile time functions the arguments are known only when a call
+	// is evaluated.
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		return mlir::success();
+
+	mlir::Operation *nonEvaluable = nullptr;
+	getBody().walk([&](mlir::Operation *op) {
+		auto evaluable = mlir::dyn_cast<mlir::rlc::CompileTimeEvaluable>(op);
+		if (evaluable and evaluable.isCompileTimeEvaluable())
+			return mlir::WalkResult::advance();
+		nonEvaluable = op;
+		return mlir::WalkResult::interrupt();
+	});
+	if (nonEvaluable != nullptr)
+	{
+		mlir::emitError(nonEvaluable->getLoc())
+				<< "static_print can only print types and values known at compile "
+					 "time";
+		return mlir::failure();
+	}
+
+	mlir::rlc::CompileTimeEvaluator evaluator(
+			getOperation()->getParentOfType<mlir::ModuleOp>(), getLoc());
+	return evaluate(evaluator);
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::StaticPrintOp::getShugarizedTypes()
+{
+	if (getShugarizedType().has_value())
+		return { *getShugarizedType() };
+	return {};
 }

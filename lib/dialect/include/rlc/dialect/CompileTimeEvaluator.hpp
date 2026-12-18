@@ -17,6 +17,7 @@ limitations under the License.
 
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -42,14 +43,24 @@ namespace mlir::rlc
 				llvm::ArrayRef<mlir::Type> arguments,
 				mlir::Location callLocation);
 
+		// Evaluates expressions outside of compile time functions, where
+		// there is no parameter to replace.
+		CompileTimeEvaluator(mlir::ModuleOp module, mlir::Location location);
+
 		// Returns the type returned by the function, or nullptr after emitting
 		// an error.
 		mlir::Type run();
 
 		// Runs the operations of region until one of them returns a type.
 		mlir::LogicalResult runRegion(mlir::Region& region);
+		// Runs region and returns the value it yields.
+		mlir::FailureOr<mlir::Value> runExpression(mlir::Region& region);
 		// Runs region and returns the boolean it yields.
 		mlir::FailureOr<bool> runCondition(mlir::Region& region);
+		// Returns value as written in source code, if it is known at compile
+		// time. A parameter of the function is printed as its argument.
+		mlir::FailureOr<std::string> print(
+				mlir::Value value, mlir::Location location);
 
 		void setValue(mlir::Value value, mlir::Attribute result);
 		mlir::FailureOr<bool> getBool(mlir::Value value);

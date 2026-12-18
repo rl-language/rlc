@@ -98,6 +98,7 @@ namespace rlc
 				llvm::StringRef varName);
 		llvm::Expected<mlir::Operation*> forFieldStatement();
 		llvm::Expected<mlir::Operation*> returnStatement();
+		llvm::Expected<mlir::Operation*> staticPrintStatement();
 		llvm::Expected<mlir::rlc::BreakStatement> breakStatement();
 		llvm::Expected<mlir::rlc::ContinueStatement> continueStatement();
 		llvm::Expected<mlir::rlc::SubActionStatement> subActionStatement();

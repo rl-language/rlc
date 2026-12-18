@@ -278,6 +278,28 @@ The body of a compile time function can only contain `if` statements, `is` expre
 
 Compile time functions cannot be member functions, cannot have template parameters and cannot be overloaded. For now their calls can be written in the signatures and bodies of functions and in other compile time functions, but not in class fields or global `using` aliases, and outside of compile time functions their arguments cannot depend on template parameters. Compile time functions do not exist in the compiled program.
 
+#### Static Print
+
+`static_print(type T)` prints a type and `static_print(expression)` prints a value that is known at compile time, while the program is compiled. Each print is reported as a remark at the line of the statement.
+
+```
+fun storage(type T) -> type:
+    static_print(type T)      # prints the argument of every call
+    static_print(T is Int)    # true or false
+    if T is Int:
+        return Float
+    return Vector<T>
+
+fun main() -> Int:
+    static_print(type storage(Bool))   # Vector<Bool>
+    static_print(true and !false)      # true
+    let x = 4
+    static_print(x is Int)             # true
+    return 0
+```
+
+Inside a compile time function it prints each time a call is evaluated, elsewhere it prints once when the enclosing function is type checked. Values are known at compile time when they are literals or `is` checks, or when they combine them with `!`, `and` and `or`. `static_print(x)` on a variable is an error.
+
 ### Action Functions
 
 Action functions are the most important language feature of the `Rulebook` language. Action functions look like regular functions, except that:

@@ -1558,3 +1558,25 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 	auto _ = ctx.increaseIndent();
 	serializeBlock(getBody().front(), OS, ctx, true);
 }
+
+void mlir::rlc::StaticPrintOp::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	ctx.indent(OS);
+	OS << "static_print(";
+	if (getShugarizedType().has_value())
+	{
+		OS << "type ";
+		serializeType(getShugarizedType()->getType(), OS, ctx);
+	}
+	else
+	{
+		serializeExpression(
+				mlir::cast<mlir::rlc::Yield>(getBody().front().getTerminator())
+						.getArguments()[0],
+				OS,
+				ctx);
+	}
+	OS << ")";
+	serializeCommentOrNewLine(getOperation(), OS);
+}

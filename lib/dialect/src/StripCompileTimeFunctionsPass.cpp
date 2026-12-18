@@ -23,7 +23,8 @@ namespace mlir::rlc
 
 	// Compile time functions have been evaluated during type checking, and
 	// every type written as a call to them has been replaced by its result.
-	// Nothing after type checking refers to them anymore.
+	// Nothing after type checking refers to them anymore, and static_print
+	// has already printed.
 	struct StripCompileTimeFunctionsPass
 			: impl::StripCompileTimeFunctionsPassBase<StripCompileTimeFunctionsPass>
 	{
@@ -36,6 +37,12 @@ namespace mlir::rlc
 					getOperation().getOps<mlir::rlc::CompileTimeFunctionOp>());
 			for (auto fun : toErase)
 				fun.erase();
+
+			llvm::SmallVector<mlir::rlc::StaticPrintOp, 4> prints;
+			getOperation().walk(
+					[&](mlir::rlc::StaticPrintOp print) { prints.push_back(print); });
+			for (auto print : prints)
+				print.erase();
 		}
 	};
 }	 // namespace mlir::rlc

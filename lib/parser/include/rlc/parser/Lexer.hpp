@@ -40,6 +40,7 @@ namespace rlc
 		KeywordEnum,
 		KeywordMalloc,
 		KeywordAssert,
+		KeywordStaticPrint,
 		KeywordDestroy,
 		KeywordContstruct,
 		KeywordConst,

@@ -1540,6 +1540,36 @@ Expected<mlir::Operation*> Parser::returnStatement()
 }
 
 /**
+ * staticPrintStatement : `static_print` `(` (`type` type_use | expression) `)`
+ */
+Expected<mlir::Operation*> Parser::staticPrintStatement()
+{
+	auto location = getCurrentSourcePos();
+	EXPECT(Token::KeywordStaticPrint);
+	EXPECT(Token::LPar);
+	auto statement =
+			builder.create<mlir::rlc::StaticPrintOp>(location, nullptr, nullptr);
+	if (accept<Token::KeywordType>())
+	{
+		TRY(printed, singleTypeUse());
+		statement.setPrintedTypeAttr(mlir::TypeAttr::get(printed->getType()));
+		statement.setShugarizedTypeAttr(*printed);
+	}
+	else
+	{
+		auto pos = builder.saveInsertionPoint();
+		builder.createBlock(&statement.getBody());
+		TRY(exp, expression(), builder.restoreInsertionPoint(pos));
+		builder.create<mlir::rlc::Yield>(location, mlir::ValueRange({ *exp }));
+		builder.restoreInsertionPoint(pos);
+	}
+	EXPECT(Token::RPar);
+	TRY(comment, endOfLine());
+	mlir::rlc::setInlineComment(statement, *comment);
+	return statement.getOperation();
+}
+
+/**
  * assertStatements : assert`(` expression `,` strlit`)`'\n'
  */
 Expected<mlir::rlc::AssertOp> Parser::assertStatement()
@@ -1565,6 +1595,9 @@ Expected<mlir::Operation*> Parser::statement()
 
 	if (current == Token::KeywordReturn)
 		return returnStatement();
+
+	if (current == Token::KeywordStaticPrint)
+		return staticPrintStatement();
 
 	if (current == Token::KeywordBreak)
 		return breakStatement();

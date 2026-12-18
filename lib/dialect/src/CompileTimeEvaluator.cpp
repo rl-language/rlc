@@ -71,8 +71,15 @@ CompileTimeEvaluator::CompileTimeEvaluator(
 		substitutions[parameter.getType()] = argument;
 }
 
+CompileTimeEvaluator::CompileTimeEvaluator(
+		mlir::ModuleOp module, mlir::Location location)
+		: module(module), fun(nullptr), callLocation(location)
+{
+}
+
 mlir::Type CompileTimeEvaluator::run()
 {
+	assert(fun != nullptr);
 	if (mlir::failed(runRegion(fun.getBody())))
 		return nullptr;
 	if (not returned.has_value())
@@ -103,14 +110,55 @@ mlir::LogicalResult CompileTimeEvaluator::runRegion(mlir::Region& region)
 	return mlir::success();
 }
 
-mlir::FailureOr<bool> CompileTimeEvaluator::runCondition(mlir::Region& region)
+mlir::FailureOr<mlir::Value> CompileTimeEvaluator::runExpression(
+		mlir::Region& region)
 {
 	yielded.clear();
 	if (mlir::failed(runRegion(region)))
 		return mlir::failure();
 	if (yielded.size() != 1)
 		return unsupported(region.getParentOp());
-	return getBool(yielded.front());
+	return yielded.front();
+}
+
+mlir::FailureOr<bool> CompileTimeEvaluator::runCondition(mlir::Region& region)
+{
+	auto value = runExpression(region);
+	if (mlir::failed(value))
+		return mlir::failure();
+	return getBool(*value);
+}
+
+mlir::FailureOr<std::string> CompileTimeEvaluator::print(
+		mlir::Value value, mlir::Location location)
+{
+	if (auto found = values.find(value); found != values.end())
+	{
+		if (auto attr = mlir::dyn_cast<mlir::BoolAttr>(found->second))
+			return std::string(attr.getValue() ? "true" : "false");
+		if (auto attr = mlir::dyn_cast<mlir::IntegerAttr>(found->second))
+			return std::to_string(attr.getInt());
+		if (auto attr = mlir::dyn_cast<mlir::FloatAttr>(found->second))
+		{
+			llvm::SmallString<16> text;
+			attr.getValue().toString(text);
+			return text.str().str();
+		}
+	}
+
+	auto argument = mlir::dyn_cast<mlir::BlockArgument>(value);
+	if (fun != nullptr and argument != nullptr and
+			argument.getOwner() == &fun.getBody().front())
+	{
+		auto type = instantiate(argument.getType(), location);
+		if (mlir::failed(type))
+			return mlir::failure();
+		return prettyType(*type);
+	}
+
+	return mlir::emitError(location)
+				 << "static_print can only print types and values known at compile "
+						"time";
 }
 
 void CompileTimeEvaluator::setValue(mlir::Value value, mlir::Attribute result)
@@ -244,9 +292,34 @@ mlir::LogicalResult TemplateInstantiationOp::evaluate(CompileTimeEvaluator&)
 	return mlir::success();
 }
 
+mlir::LogicalResult StaticPrintOp::evaluate(CompileTimeEvaluator& evaluator)
+{
+	std::string text;
+	if (getPrintedType().has_value())
+	{
+		auto type = evaluator.instantiate(*getPrintedType(), getLoc());
+		if (mlir::failed(type))
+			return mlir::failure();
+		text = prettyType(*type);
+	}
+	else
+	{
+		auto value = evaluator.runExpression(getBody());
+		if (mlir::failed(value))
+			return mlir::failure();
+		auto printed = evaluator.print(*value, getLoc());
+		if (mlir::failed(printed))
+			return mlir::failure();
+		text = *printed;
+	}
+	mlir::emitRemark(getLoc()) << text;
+	return mlir::success();
+}
+
 bool Constant::isCompileTimeEvaluable()
 {
-	return mlir::isa<mlir::BoolAttr>(getValue());
+	return mlir::isa<mlir::BoolAttr, mlir::IntegerAttr, mlir::FloatAttr>(
+			getValue());
 }
 
 mlir::LogicalResult Constant::evaluate(CompileTimeEvaluator& evaluator)
