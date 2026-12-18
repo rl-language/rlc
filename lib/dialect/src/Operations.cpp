@@ -1843,6 +1843,14 @@ mlir::LogicalResult mlir::rlc::UnresolvedReference::typeCheck(
 
 	if (candidates.empty())
 	{
+		// a type name passed to a compile time function, as in is_number(Int)
+		if (auto typeArgument =
+						mlir::rlc::resolveCompileTimeTypeArgument(*this, builder))
+		{
+			replaceAllUsesWith(typeArgument.getResult());
+			builder.getRewriter().eraseOp(*this);
+			return typeArgument.typeCheck(builder);
+		}
 		if (mlir::rlc::emitErrorIfDeferred(*this, getName()))
 			return mlir::failure();
 		return logError(*this, "No known value " + getName());
@@ -2219,6 +2227,20 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 	mlir::Operation *newCall = nullptr;
 	auto unresolvedCallee =
 			getCallee().getDefiningOp<mlir::rlc::UnresolvedReference>();
+	if (isCallToCompileTimeFunction(*this))
+	{
+		rewriter.setInsertionPoint(getOperation());
+		auto call = rewriter.create<mlir::rlc::CompileTimeCallOp>(
+				getLoc(),
+				mlir::rlc::UnknownType::get(getContext()),
+				unresolvedCallee.getName(),
+				getArgs(),
+				nullptr);
+		rewriter.replaceOp(getOperation(), call.getResult());
+		if (unresolvedCallee.getResult().use_empty())
+			rewriter.eraseOp(unresolvedCallee);
+		return call.typeCheck(builder);
+	}
 	if (unresolvedCallee)
 	{
 		rewriter.setInsertionPoint(getOperation());
@@ -3919,8 +3941,9 @@ mlir::LogicalResult mlir::rlc::StaticPrintOp::typeCheck(
 	}
 
 	// inside compile time functions the arguments are known only when a call
-	// is evaluated.
-	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+	// is evaluated, in templates when they are instantiated.
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>() or
+			mlir::rlc::dependsOnTemplateParameters(getOperation()))
 		return mlir::success();
 
 	mlir::Operation *nonEvaluable = nullptr;
@@ -3934,8 +3957,7 @@ mlir::LogicalResult mlir::rlc::StaticPrintOp::typeCheck(
 	if (nonEvaluable != nullptr)
 	{
 		mlir::emitError(nonEvaluable->getLoc())
-				<< "static_print can only print types and values known at compile "
-					 "time";
+				<< "this value is not known at compile time";
 		return mlir::failure();
 	}
 
@@ -3950,4 +3972,187 @@ mlir::rlc::StaticPrintOp::getShugarizedTypes()
 	if (getShugarizedType().has_value())
 		return { *getShugarizedType() };
 	return {};
+}
+
+bool mlir::rlc::isCallToCompileTimeFunction(mlir::rlc::CallOp call)
+{
+	if (call.getIsMemberCall())
+		return false;
+	auto callee =
+			call.getCallee().getDefiningOp<mlir::rlc::UnresolvedReference>();
+	if (not callee)
+		return false;
+	auto module = call->getParentOfType<mlir::ModuleOp>();
+	return module and
+				 mlir::rlc::lookUpCompileTimeFunction(module, callee.getName());
+}
+
+mlir::rlc::TypeExpressionOp mlir::rlc::resolveCompileTimeTypeArgument(
+		mlir::rlc::UnresolvedReference reference, mlir::rlc::ModuleBuilder &builder)
+{
+	bool isArgument =
+			llvm::any_of(reference.getResult().getUses(), [](mlir::OpOperand &use) {
+				auto call = mlir::dyn_cast<mlir::rlc::CallOp>(use.getOwner());
+				return call and use.get() != call.getCallee() and
+							 isCallToCompileTimeFunction(call);
+			});
+	if (not isArgument)
+		return nullptr;
+
+	auto start = mlir::dyn_cast<mlir::FileLineColLoc>(reference.getLoc());
+	if (not start)
+		return nullptr;
+	auto end = mlir::FileLineColLoc::get(
+			start.getFilename(),
+			start.getLine(),
+			start.getColumn() + reference.getName().size());
+
+	auto *context = reference.getContext();
+	auto written =
+			mlir::rlc::ScalarUseType::get(context, reference.getName(), 0, {});
+	{
+		// not a type either, the caller reports the missing value
+		mlir::ScopedDiagnosticHandler silence(
+				context, [](mlir::Diagnostic &) { return mlir::success(); });
+		if (builder.getConverter().convertType(written) == nullptr)
+			return nullptr;
+	}
+
+	builder.getRewriter().setInsertionPoint(reference);
+	return builder.getRewriter().create<mlir::rlc::TypeExpressionOp>(
+			reference.getLoc(),
+			mlir::rlc::UnknownType::get(context),
+			mlir::rlc::ShugarizedTypeAttr::get(
+					context, mlir::rlc::SourceRangeAttr::get(start, end), written),
+			false);
+}
+
+mlir::LogicalResult mlir::rlc::TypeExpressionOp::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
+	builder.getConverter().setErrorLocation(getLoc());
+	auto written = getShugarizedType().getType();
+	auto deducedType = builder.getConverter().convertType(written);
+	auto shugarizedType = builder.getConverter().shugarizedConvertType(written);
+	if (deducedType == nullptr or shugarizedType == nullptr)
+		return mlir::rlc::logRemark(*this, "In type argument");
+
+	setShugarizedTypeAttr(getShugarizedType().replaceType(shugarizedType));
+	getResult().setType(deducedType);
+
+	for (auto *user : getResult().getUsers())
+	{
+		auto call = mlir::dyn_cast<mlir::rlc::CallOp>(user);
+		if (mlir::isa<mlir::rlc::CompileTimeCallOp>(user) or
+				(call and isCallToCompileTimeFunction(call)))
+			continue;
+		return mlir::rlc::logError(
+				*this,
+				"types can only be passed as arguments to compile time functions");
+	}
+	return mlir::success();
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::TypeExpressionOp::getShugarizedTypes()
+{
+	return { getShugarizedType() };
+}
+
+static bool isTypeArgument(mlir::Value argument)
+{
+	if (argument.getDefiningOp<mlir::rlc::TypeExpressionOp>())
+		return true;
+	auto blockArgument = mlir::dyn_cast<mlir::BlockArgument>(argument);
+	if (not blockArgument)
+		return false;
+	auto fun = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(
+			blockArgument.getOwner()->getParentOp());
+	if (not fun)
+		return false;
+	return mlir::isa<mlir::rlc::TypeType>(
+			fun.getFunctionType().getInput(blockArgument.getArgNumber()));
+}
+
+mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
+	auto module = getOperation()->getParentOfType<mlir::ModuleOp>();
+	auto fun = mlir::rlc::lookUpCompileTimeFunction(module, getCalleeName());
+	if (fun == nullptr)
+		return logError(
+				*this, "No known compile time function named " + getCalleeName());
+
+	auto fType = fun.getFunctionType();
+	if (fType.getNumInputs() != getArgs().size())
+		return logError(
+				*this,
+				"compile time function " + getCalleeName() + " expects " +
+						llvm::Twine(fType.getNumInputs()) + " arguments, but " +
+						llvm::Twine(getArgs().size()) + " were provided");
+
+	for (auto [index, argument, kind] :
+			 llvm::enumerate(getArgs(), fType.getInputs()))
+	{
+		bool isType = isTypeArgument(argument);
+		if (mlir::isa<mlir::rlc::TypeType>(kind))
+		{
+			if (isType)
+				continue;
+			return logError(
+					*this,
+					"argument " + llvm::Twine(index + 1) + " of compile time function " +
+							getCalleeName() + " must be a type, write it as type X");
+		}
+		if (isType or argument.getType() != kind)
+			return logError(
+					*this,
+					"argument " + llvm::Twine(index + 1) + " of compile time function " +
+							getCalleeName() + " must be " +
+							mlir::rlc::withArticle(prettyType(kind)));
+	}
+
+	auto resultKind = fType.getResult(0);
+	if (mlir::isa<mlir::rlc::TypeType>(resultKind))
+		return logError(
+				*this,
+				"compile time function " + getCalleeName() +
+						" returns a type, it can only be called where a type is "
+						"expected");
+	getResult().setType(resultKind);
+
+	// inside compile time functions the arguments are known only when a call
+	// is evaluated.
+	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		return mlir::success();
+
+	// evaluated when the template is instantiated
+	if (mlir::rlc::dependsOnTemplateParameters(getOperation()))
+		return mlir::success();
+
+	mlir::rlc::CompileTimeEvaluator evaluator(module, getLoc());
+	auto value = evaluator.evaluateExpression(getResult());
+	if (mlir::failed(value))
+		return mlir::failure();
+	setValueAttr(*value);
+	return mlir::success();
+}
+
+bool mlir::rlc::dependsOnTemplateParameters(mlir::Operation *op)
+{
+	auto fun = op->getParentOfType<mlir::rlc::FunctionOp>();
+	if (not fun or fun.isTemplate().failed())
+		return false;
+	auto isDependent = [](mlir::Type type) {
+		return mlir::rlc::isTemplateType(type).succeeded();
+	};
+	bool dependent = false;
+	op->walk([&](mlir::Operation *nested) {
+		dependent |= llvm::any_of(nested->getOperandTypes(), isDependent) or
+								 llvm::any_of(nested->getResultTypes(), isDependent);
+		for (auto attr : nested->getAttrs())
+			if (auto typeAttr = mlir::dyn_cast<mlir::TypeAttr>(attr.getValue()))
+				dependent |= isDependent(typeAttr.getValue());
+	});
+	return dependent;
 }

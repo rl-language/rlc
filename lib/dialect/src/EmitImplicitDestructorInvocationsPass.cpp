@@ -39,7 +39,10 @@ namespace mlir::rlc
 			return mlir::failure();
 		}
 
-		if (mlir::isa<mlir::rlc::TemplateParameterType>(toConsider))
+		// a call to a compile time function that depends on template parameters
+		// is resolved when the template is instantiated, like the parameters
+		if (mlir::isa<mlir::rlc::TemplateParameterType, mlir::rlc::TypeCallType>(
+						toConsider))
 		{
 			requireDestructor[toConsider] = true;
 			return mlir::success();

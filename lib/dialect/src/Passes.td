@@ -63,8 +63,12 @@ def TypeCheckPass : Pass<"rlc-type-check", "mlir::ModuleOp"> {
 }
 
 def StripCompileTimeFunctionsPass : Pass<"rlc-strip-compile-time-functions", "mlir::ModuleOp"> {
-  let summary = "erases the compile time functions, which are only needed during type checking";
+  let summary = "replaces evaluated compile time calls with constants and erases what only type checking needs";
   let dependentDialects = ["rlc::RLCDialect"];
+  let options = [
+    Option<"after_templates", "after-templates", "bool", /*default=*/"false",
+           "templates have been instantiated, so the compile time functions are not needed anymore">,
+  ];
 }
 
 def RemoveUninitConstructsPass : Pass<"rlc-remove-uninit-constructs", "mlir::ModuleOp"> {

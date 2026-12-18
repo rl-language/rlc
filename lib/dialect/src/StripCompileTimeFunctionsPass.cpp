@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 
@@ -21,28 +22,62 @@ namespace mlir::rlc
 #define GEN_PASS_DEF_STRIPCOMPILETIMEFUNCTIONSPASS
 #include "rlc/dialect/Passes.inc"
 
-	// Compile time functions have been evaluated during type checking, and
-	// every type written as a call to them has been replaced by its result.
-	// Nothing after type checking refers to them anymore, and static_print
-	// has already printed.
+	// Runs twice. After type checking it replaces the evaluated compile time
+	// calls with constants and erases static prints and type arguments, except
+	// in template functions, where they depend on the template parameters and
+	// are evaluated when templates are instantiated. Once templates have been
+	// instantiated it erases the compile time functions too.
 	struct StripCompileTimeFunctionsPass
 			: impl::StripCompileTimeFunctionsPassBase<StripCompileTimeFunctionsPass>
 	{
 		using impl::StripCompileTimeFunctionsPassBase<
 				StripCompileTimeFunctionsPass>::StripCompileTimeFunctionsPassBase;
 
+		bool mustKeep(mlir::Operation* op)
+		{
+			if (after_templates)
+				return false;
+			auto fun = op->getParentOfType<mlir::rlc::FunctionOp>();
+			return fun and fun.isTemplate().succeeded();
+		}
+
+		template<typename Op>
+		llvm::SmallVector<Op, 4> collect()
+		{
+			llvm::SmallVector<Op, 4> found;
+			getOperation().walk([&](Op op) {
+				if (not mustKeep(op) and
+						not op->template getParentOfType<CompileTimeFunctionOp>())
+					found.push_back(op);
+			});
+			return found;
+		}
+
 		void runOnOperation() override
 		{
+			for (auto print : collect<mlir::rlc::StaticPrintOp>())
+				print.erase();
+
+			for (auto call : collect<mlir::rlc::CompileTimeCallOp>())
+			{
+				if (not call.getValueAttr())
+				{
+					call.emitError("compile time call was not evaluated");
+					return signalPassFailure();
+				}
+				mlir::rlc::replaceWithConstant(call);
+			}
+
+			for (auto expression : collect<mlir::rlc::TypeExpressionOp>())
+				expression.erase();
+
+			if (not after_templates)
+				return;
+
 			llvm::SmallVector<mlir::rlc::CompileTimeFunctionOp, 4> toErase(
 					getOperation().getOps<mlir::rlc::CompileTimeFunctionOp>());
 			for (auto fun : toErase)
 				fun.erase();
-
-			llvm::SmallVector<mlir::rlc::StaticPrintOp, 4> prints;
-			getOperation().walk(
-					[&](mlir::rlc::StaticPrintOp print) { prints.push_back(print); });
-			for (auto print : prints)
-				print.erase();
 		}
 	};
 }	 // namespace mlir::rlc

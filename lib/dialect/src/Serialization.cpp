@@ -1531,10 +1531,8 @@ static void serializeCompileTimeKind(mlir::Type kind, llvm::raw_ostream& OS)
 {
 	if (mlir::isa<mlir::rlc::TypeType>(kind))
 		OS << "type";
-	else if (mlir::isa<mlir::rlc::StringLiteralType>(kind))
-		OS << "StringLiteral";
 	else
-		abort();
+		OS << mlir::rlc::prettyType(kind);
 }
 
 void mlir::rlc::CompileTimeFunctionOp::serialize(
@@ -1579,4 +1577,25 @@ void mlir::rlc::StaticPrintOp::serialize(
 	}
 	OS << ")";
 	serializeCommentOrNewLine(getOperation(), OS);
+}
+
+void mlir::rlc::TypeExpressionOp::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	if (getWrittenWithKeyword())
+		OS << "type ";
+	serializeType(getShugarizedType().getType(), OS, ctx);
+}
+
+void mlir::rlc::CompileTimeCallOp::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	OS << getCalleeName() << "(";
+	for (auto [index, argument] : llvm::enumerate(getArgs()))
+	{
+		if (index != 0)
+			OS << ", ";
+		serializeExpression(argument, OS, ctx);
+	}
+	OS << ")";
 }

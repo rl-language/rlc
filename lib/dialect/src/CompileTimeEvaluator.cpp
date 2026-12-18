@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 
+#include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/Diagnostics.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/SymbolTable.h"
@@ -36,24 +37,66 @@ namespace
 					 << op->getName().getStringRef();
 	}
 
-	CompileTimeFunctionOp lookUp(mlir::ModuleOp module, llvm::StringRef name)
+	std::string prettyAttribute(mlir::Attribute attr)
 	{
-		for (auto fun : module.getOps<CompileTimeFunctionOp>())
-			if (fun.getUnmangledName() == name)
-				return fun;
-		return nullptr;
+		if (auto type = mlir::dyn_cast<mlir::TypeAttr>(attr))
+			return prettyType(type.getValue());
+		if (auto boolean = mlir::dyn_cast<mlir::BoolAttr>(attr))
+			return boolean.getValue() ? "true" : "false";
+		if (auto integer = mlir::dyn_cast<mlir::IntegerAttr>(attr))
+			return std::to_string(integer.getInt());
+		if (auto real = mlir::dyn_cast<mlir::FloatAttr>(attr))
+		{
+			llvm::SmallString<16> text;
+			real.getValue().toString(text);
+			// keep floats distinguishable from integers
+			if (llvm::StringRef(text).find_first_of(".eEni") == llvm::StringRef::npos)
+				text.append(".0");
+			return text.str().str();
+		}
+		if (auto string = mlir::dyn_cast<mlir::StringAttr>(attr))
+			return string.getValue().str();
+		return "<unknown>";
 	}
 
-	std::string prettyCall(llvm::StringRef name, llvm::ArrayRef<mlir::Type> args)
+	std::string prettyCall(
+			llvm::StringRef name, llvm::ArrayRef<mlir::Attribute> args)
 	{
 		std::string text = name.str() + "(";
 		for (auto [index, argument] : llvm::enumerate(args))
 		{
 			if (index != 0)
 				text += ", ";
-			text += prettyType(argument);
+			if (mlir::isa<mlir::StringAttr>(argument))
+				text += "\"" + prettyAttribute(argument) + "\"";
+			else
+				text += prettyAttribute(argument);
 		}
 		return text + ")";
+	}
+
+	// The name of the kind of the values that match kind, for errors.
+	std::string kindName(mlir::Type kind)
+	{
+		if (mlir::isa<TypeType>(kind))
+			return "a type";
+		return withArticle(prettyType(kind));
+	}
+
+	bool matchesKind(mlir::Attribute argument, mlir::Type kind)
+	{
+		if (mlir::isa<TypeType>(kind))
+			return mlir::isa<mlir::TypeAttr>(argument);
+		if (mlir::isa<BoolType>(kind))
+			return mlir::isa<mlir::BoolAttr>(argument);
+		if (mlir::isa<IntegerType>(kind))
+			return mlir::isa<mlir::IntegerAttr>(argument) and
+						 not mlir::isa<mlir::BoolAttr>(argument);
+		if (mlir::isa<FloatType>(kind))
+			return mlir::isa<mlir::FloatAttr>(argument);
+		if (mlir::isa<StringLiteralType>(kind))
+			return mlir::isa<mlir::StringAttr>(argument);
+		return false;
 	}
 }	 // namespace
 
@@ -62,13 +105,26 @@ namespace
 CompileTimeEvaluator::CompileTimeEvaluator(
 		mlir::ModuleOp module,
 		CompileTimeFunctionOp fun,
-		llvm::ArrayRef<mlir::Type> arguments,
+		llvm::ArrayRef<mlir::Attribute> arguments,
 		mlir::Location callLocation)
 		: module(module), fun(fun), callLocation(callLocation)
 {
-	for (auto [parameter, argument] :
-			 llvm::zip(fun.getBody().front().getArguments(), arguments))
-		substitutions[parameter.getType()] = argument;
+	auto* context = module.getContext();
+	for (auto [parameter, name, argument] : llvm::zip(
+					 fun.getBody().front().getArguments(), fun.getArgNames(), arguments))
+	{
+		if (auto type = mlir::dyn_cast<mlir::TypeAttr>(argument))
+		{
+			substitutions[parameter.getType()] = type.getValue();
+			continue;
+		}
+		values[parameter] = argument;
+		// Int parameters can also be used where a type is expected, as in T[n]
+		if (auto integer = mlir::dyn_cast<mlir::IntegerAttr>(argument);
+				integer and not mlir::isa<mlir::BoolAttr>(argument))
+			substitutions[TemplateParameterType::get(context, name, nullptr, true)] =
+					IntegerLiteralType::get(context, integer.getInt());
+	}
 }
 
 CompileTimeEvaluator::CompileTimeEvaluator(
@@ -77,7 +133,7 @@ CompileTimeEvaluator::CompileTimeEvaluator(
 {
 }
 
-mlir::Type CompileTimeEvaluator::run()
+mlir::Attribute CompileTimeEvaluator::run()
 {
 	assert(fun != nullptr);
 	if (mlir::failed(runRegion(fun.getBody())))
@@ -87,7 +143,7 @@ mlir::Type CompileTimeEvaluator::run()
 		mlir::emitError(
 				callLocation,
 				"compile time function " + fun.getUnmangledName() +
-						" reached its end without returning a type");
+						" reached its end without returning");
 		return nullptr;
 	}
 	return *returned;
@@ -104,6 +160,7 @@ mlir::LogicalResult CompileTimeEvaluator::runRegion(mlir::Region& region)
 		auto evaluable = mlir::dyn_cast<CompileTimeEvaluable>(op);
 		if (not evaluable)
 			return unsupported(&op);
+		current = &op;
 		if (mlir::failed(evaluable.evaluate(*this)))
 			return mlir::failure();
 	}
@@ -133,18 +190,7 @@ mlir::FailureOr<std::string> CompileTimeEvaluator::print(
 		mlir::Value value, mlir::Location location)
 {
 	if (auto found = values.find(value); found != values.end())
-	{
-		if (auto attr = mlir::dyn_cast<mlir::BoolAttr>(found->second))
-			return std::string(attr.getValue() ? "true" : "false");
-		if (auto attr = mlir::dyn_cast<mlir::IntegerAttr>(found->second))
-			return std::to_string(attr.getInt());
-		if (auto attr = mlir::dyn_cast<mlir::FloatAttr>(found->second))
-		{
-			llvm::SmallString<16> text;
-			attr.getValue().toString(text);
-			return text.str().str();
-		}
-	}
+		return prettyAttribute(found->second);
 
 	auto argument = mlir::dyn_cast<mlir::BlockArgument>(value);
 	if (fun != nullptr and argument != nullptr and
@@ -156,9 +202,7 @@ mlir::FailureOr<std::string> CompileTimeEvaluator::print(
 		return prettyType(*type);
 	}
 
-	return mlir::emitError(location)
-				 << "static_print can only print types and values known at compile "
-						"time";
+	return mlir::emitError(location) << "this value is not known at compile time";
 }
 
 void CompileTimeEvaluator::setValue(mlir::Value value, mlir::Attribute result)
@@ -169,11 +213,30 @@ void CompileTimeEvaluator::setValue(mlir::Value value, mlir::Attribute result)
 mlir::FailureOr<bool> CompileTimeEvaluator::getBool(mlir::Value value)
 {
 	auto found = values.find(value);
-	if (found != values.end())
-		if (auto attr = mlir::dyn_cast<mlir::BoolAttr>(found->second))
-			return attr.getValue();
+	if (found == values.end())
+		return unknownValue(value);
+	if (auto attr = mlir::dyn_cast<mlir::BoolAttr>(found->second))
+		return attr.getValue();
 	auto* op = value.getDefiningOp();
 	return unsupported(op != nullptr ? op : fun.getOperation());
+}
+
+mlir::FailureOr<mlir::Attribute> CompileTimeEvaluator::getAttribute(
+		mlir::Value value)
+{
+	if (auto found = values.find(value); found != values.end())
+		return found->second;
+	return unknownValue(value);
+}
+
+mlir::LogicalResult CompileTimeEvaluator::unknownValue(mlir::Value value)
+{
+	mlir::Location location = callLocation;
+	if (current != nullptr)
+		location = current->getLoc();
+	else if (auto* op = value.getDefiningOp())
+		location = op->getLoc();
+	return mlir::emitError(location) << "this value is not known at compile time";
 }
 
 void CompileTimeEvaluator::setYielded(mlir::ValueRange values)
@@ -227,8 +290,8 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 			arguments.push_back(*evaluated);
 		}
 
-		auto evaluated =
-				evaluateCompileTimeCall(module, call.getName(), arguments, location);
+		auto evaluated = evaluateCompileTimeTypeCall(
+				module, call.getName(), arguments, location);
 		failed = evaluated == nullptr;
 		return std::pair{ failed ? sub : evaluated, mlir::WalkResult::skip() };
 	});
@@ -265,7 +328,73 @@ mlir::LogicalResult ReturnTypeStatement::evaluate(
 	auto result = evaluator.instantiate(getReturned(), getLoc());
 	if (mlir::failed(result))
 		return mlir::failure();
+	evaluator.setReturned(mlir::TypeAttr::get(*result));
+	return mlir::success();
+}
+
+mlir::LogicalResult ReturnStatement::evaluate(CompileTimeEvaluator& evaluator)
+{
+	auto value = evaluator.runExpression(getBody());
+	if (mlir::failed(value))
+		return mlir::failure();
+	auto result = evaluator.getAttribute(*value);
+	if (mlir::failed(result))
+		return mlir::failure();
 	evaluator.setReturned(*result);
+	return mlir::success();
+}
+
+mlir::LogicalResult StringLiteralOp::evaluate(CompileTimeEvaluator& evaluator)
+{
+	evaluator.setValue(getResult(), getValueAttr());
+	return mlir::success();
+}
+
+mlir::LogicalResult TypeExpressionOp::evaluate(CompileTimeEvaluator&)
+{
+	return mlir::success();
+}
+
+mlir::LogicalResult CompileTimeCallOp::evaluate(CompileTimeEvaluator& evaluator)
+{
+	if (auto value = getValueAttr())
+	{
+		evaluator.setValue(getResult(), value);
+		return mlir::success();
+	}
+
+	auto fun = lookUpCompileTimeFunction(
+			getOperation()->getParentOfType<mlir::ModuleOp>(), getCalleeName());
+	if (fun == nullptr)
+		return mlir::emitError(getLoc())
+					 << "No known compile time function named " << getCalleeName();
+
+	llvm::SmallVector<mlir::Attribute, 2> arguments;
+	for (auto [argument, kind] :
+			 llvm::zip(getArgs(), fun.getFunctionType().getInputs()))
+	{
+		if (mlir::isa<TypeType>(kind))
+		{
+			auto type = evaluator.instantiate(argument.getType(), getLoc());
+			if (mlir::failed(type))
+				return mlir::failure();
+			arguments.push_back(mlir::TypeAttr::get(*type));
+			continue;
+		}
+		auto value = evaluator.getAttribute(argument);
+		if (mlir::failed(value))
+			return mlir::failure();
+		arguments.push_back(*value);
+	}
+
+	auto result = evaluateCompileTimeCall(
+			getOperation()->getParentOfType<mlir::ModuleOp>(),
+			getCalleeName(),
+			arguments,
+			getLoc());
+	if (result == nullptr)
+		return mlir::failure();
+	evaluator.setValue(getResult(), result);
 	return mlir::success();
 }
 
@@ -399,6 +528,205 @@ mlir::LogicalResult OrOp::evaluate(CompileTimeEvaluator& evaluator)
 	return evaluateBinary(getOperation(), evaluator, false);
 }
 
+namespace
+{
+	enum class Arithmetic
+	{
+		add,
+		sub,
+		mul,
+		div,
+		reminder,
+		less,
+		lessEqual,
+		greater,
+		greaterEqual,
+		equal,
+		notEqual
+	};
+
+	bool isComparison(Arithmetic kind) { return kind >= Arithmetic::less; }
+
+	mlir::FailureOr<mlir::Attribute> computeIntegers(
+			mlir::Operation* op,
+			Arithmetic kind,
+			mlir::IntegerAttr lhsAttr,
+			mlir::IntegerAttr rhsAttr)
+	{
+		auto* context = op->getContext();
+		const auto& lhs = lhsAttr.getValue();
+		const auto& rhs = rhsAttr.getValue();
+		auto result = [&](const llvm::APInt& value) -> mlir::Attribute {
+			return mlir::IntegerAttr::get(lhsAttr.getType(), value);
+		};
+		auto boolean = [&](bool value) -> mlir::Attribute {
+			return mlir::BoolAttr::get(context, value);
+		};
+		if ((kind == Arithmetic::div or kind == Arithmetic::reminder) and
+				rhs.isZero())
+			return mlir::emitError(op->getLoc())
+						 << "division by zero during compile time evaluation";
+
+		switch (kind)
+		{
+			case Arithmetic::add:
+				return result(lhs + rhs);
+			case Arithmetic::sub:
+				return result(lhs - rhs);
+			case Arithmetic::mul:
+				return result(lhs * rhs);
+			case Arithmetic::div:
+				return result(lhs.sdiv(rhs));
+			case Arithmetic::reminder:
+				return result(lhs.srem(rhs));
+			case Arithmetic::less:
+				return boolean(lhs.slt(rhs));
+			case Arithmetic::lessEqual:
+				return boolean(lhs.sle(rhs));
+			case Arithmetic::greater:
+				return boolean(lhs.sgt(rhs));
+			case Arithmetic::greaterEqual:
+				return boolean(lhs.sge(rhs));
+			case Arithmetic::equal:
+				return boolean(lhs == rhs);
+			case Arithmetic::notEqual:
+				return boolean(lhs != rhs);
+		}
+		llvm_unreachable("unhandled arithmetic operation");
+	}
+
+	mlir::FailureOr<mlir::Attribute> computeFloats(
+			mlir::Operation* op,
+			Arithmetic kind,
+			mlir::FloatAttr lhsAttr,
+			mlir::FloatAttr rhsAttr)
+	{
+		auto lhs = lhsAttr.getValue();
+		const auto& rhs = rhsAttr.getValue();
+		auto mode = llvm::APFloat::rmNearestTiesToEven;
+		auto order = lhs.compare(rhs);
+		auto boolean = [&](bool value) -> mlir::Attribute {
+			return mlir::BoolAttr::get(op->getContext(), value);
+		};
+		switch (kind)
+		{
+			case Arithmetic::add:
+				lhs.add(rhs, mode);
+				break;
+			case Arithmetic::sub:
+				lhs.subtract(rhs, mode);
+				break;
+			case Arithmetic::mul:
+				lhs.multiply(rhs, mode);
+				break;
+			case Arithmetic::div:
+				lhs.divide(rhs, mode);
+				break;
+			case Arithmetic::reminder:
+				lhs.mod(rhs);
+				break;
+			case Arithmetic::less:
+				return boolean(order == llvm::APFloat::cmpLessThan);
+			case Arithmetic::lessEqual:
+				return boolean(
+						order == llvm::APFloat::cmpLessThan or
+						order == llvm::APFloat::cmpEqual);
+			case Arithmetic::greater:
+				return boolean(order == llvm::APFloat::cmpGreaterThan);
+			case Arithmetic::greaterEqual:
+				return boolean(
+						order == llvm::APFloat::cmpGreaterThan or
+						order == llvm::APFloat::cmpEqual);
+			case Arithmetic::equal:
+				return boolean(order == llvm::APFloat::cmpEqual);
+			case Arithmetic::notEqual:
+				return boolean(order != llvm::APFloat::cmpEqual);
+		}
+		return mlir::Attribute(mlir::FloatAttr::get(lhsAttr.getType(), lhs));
+	}
+
+	mlir::LogicalResult evaluateArithmetic(
+			mlir::Operation* op, CompileTimeEvaluator& evaluator, Arithmetic kind)
+	{
+		auto lhs = evaluator.getAttribute(op->getOperand(0));
+		if (mlir::failed(lhs))
+			return mlir::failure();
+		auto rhs = evaluator.getAttribute(op->getOperand(1));
+		if (mlir::failed(rhs))
+			return mlir::failure();
+
+		mlir::FailureOr<mlir::Attribute> result = mlir::failure();
+		auto lhsBool = mlir::dyn_cast<mlir::BoolAttr>(*lhs);
+		auto rhsBool = mlir::dyn_cast<mlir::BoolAttr>(*rhs);
+		auto lhsInt = mlir::dyn_cast<mlir::IntegerAttr>(*lhs);
+		auto rhsInt = mlir::dyn_cast<mlir::IntegerAttr>(*rhs);
+		auto lhsFloat = mlir::dyn_cast<mlir::FloatAttr>(*lhs);
+		auto rhsFloat = mlir::dyn_cast<mlir::FloatAttr>(*rhs);
+		auto lhsString = mlir::dyn_cast<mlir::StringAttr>(*lhs);
+		auto rhsString = mlir::dyn_cast<mlir::StringAttr>(*rhs);
+		if (lhsBool and rhsBool and
+				(kind == Arithmetic::equal or kind == Arithmetic::notEqual))
+			result = mlir::Attribute(mlir::BoolAttr::get(
+					op->getContext(),
+					(lhsBool == rhsBool) == (kind == Arithmetic::equal)));
+		else if (
+				lhsString and rhsString and
+				(kind == Arithmetic::equal or kind == Arithmetic::notEqual))
+			result = mlir::Attribute(mlir::BoolAttr::get(
+					op->getContext(),
+					(lhsString == rhsString) == (kind == Arithmetic::equal)));
+		else if (
+				not lhsBool and not rhsBool and lhsInt and rhsInt and
+				lhsInt.getType() == rhsInt.getType())
+			result = computeIntegers(op, kind, lhsInt, rhsInt);
+		else if (lhsFloat and rhsFloat)
+			result = computeFloats(op, kind, lhsFloat, rhsFloat);
+		else
+			return unsupported(op);
+
+		if (mlir::failed(result))
+			return mlir::failure();
+		evaluator.setValue(op->getResult(0), *result);
+		return mlir::success();
+	}
+}	 // namespace
+
+#define RLC_EVALUATE_ARITHMETIC(Op, kind)                                      \
+	mlir::LogicalResult Op::evaluate(CompileTimeEvaluator& evaluator)            \
+	{                                                                            \
+		return evaluateArithmetic(getOperation(), evaluator, Arithmetic::kind);    \
+	}
+
+RLC_EVALUATE_ARITHMETIC(AddOp, add)
+RLC_EVALUATE_ARITHMETIC(SubOp, sub)
+RLC_EVALUATE_ARITHMETIC(MultOp, mul)
+RLC_EVALUATE_ARITHMETIC(DivOp, div)
+RLC_EVALUATE_ARITHMETIC(ReminderOp, reminder)
+RLC_EVALUATE_ARITHMETIC(LessOp, less)
+RLC_EVALUATE_ARITHMETIC(LessEqualOp, lessEqual)
+RLC_EVALUATE_ARITHMETIC(GreaterOp, greater)
+RLC_EVALUATE_ARITHMETIC(GreaterEqualOp, greaterEqual)
+RLC_EVALUATE_ARITHMETIC(EqualOp, equal)
+RLC_EVALUATE_ARITHMETIC(NotEqualOp, notEqual)
+#undef RLC_EVALUATE_ARITHMETIC
+
+mlir::LogicalResult MinusOp::evaluate(CompileTimeEvaluator& evaluator)
+{
+	auto operand = evaluator.getAttribute(getLhs());
+	if (mlir::failed(operand))
+		return mlir::failure();
+	mlir::Attribute attr;
+	if (auto integer = mlir::dyn_cast<mlir::IntegerAttr>(*operand);
+			integer and not mlir::isa<mlir::BoolAttr>(*operand))
+		attr = mlir::IntegerAttr::get(integer.getType(), -integer.getValue());
+	else if (auto real = mlir::dyn_cast<mlir::FloatAttr>(*operand))
+		attr = mlir::FloatAttr::get(real.getType(), -real.getValue());
+	else
+		return unsupported(getOperation());
+	evaluator.setValue(getResult(), attr);
+	return mlir::success();
+}
+
 // the right hand side is evaluated only if the left one does not decide the
 // result already.
 static mlir::LogicalResult evaluateShortCircuiting(
@@ -433,13 +761,29 @@ mlir::LogicalResult ShortCircuitingOr::evaluate(CompileTimeEvaluator& evaluator)
 
 // entry points
 
-mlir::Type mlir::rlc::evaluateCompileTimeCall(
+CompileTimeFunctionOp mlir::rlc::lookUpCompileTimeFunction(
+		mlir::ModuleOp module, llvm::StringRef name)
+{
+	for (auto fun : module.getOps<CompileTimeFunctionOp>())
+		if (fun.getUnmangledName() == name)
+			return fun;
+	return nullptr;
+}
+
+bool mlir::rlc::isCompileTimeKind(mlir::Type kind)
+{
+	if (auto integer = mlir::dyn_cast<IntegerType>(kind))
+		return integer.getSize() == 64;
+	return mlir::isa<TypeType, BoolType, FloatType, StringLiteralType>(kind);
+}
+
+mlir::Attribute mlir::rlc::evaluateCompileTimeCall(
 		mlir::ModuleOp module,
 		llvm::StringRef name,
-		llvm::ArrayRef<mlir::Type> arguments,
+		llvm::ArrayRef<mlir::Attribute> arguments,
 		mlir::Location callLocation)
 {
-	auto fun = lookUp(module, name);
+	auto fun = lookUpCompileTimeFunction(module, name);
 	if (fun == nullptr)
 	{
 		mlir::emitError(
@@ -468,6 +812,17 @@ mlir::Type mlir::rlc::evaluateCompileTimeCall(
 		return nullptr;
 	}
 
+	for (auto [index, argument, kind] :
+			 llvm::enumerate(arguments, parameterKinds))
+	{
+		if (matchesKind(argument, kind))
+			continue;
+		mlir::emitError(callLocation)
+				<< "argument " << index + 1 << " of compile time function " << name
+				<< " must be " << kindName(kind);
+		return nullptr;
+	}
+
 	if (evaluationDepth >= maxEvaluationDepth)
 	{
 		mlir::emitError(callLocation)
@@ -488,6 +843,66 @@ mlir::Type mlir::rlc::evaluateCompileTimeCall(
 		mlir::emitRemark(callLocation)
 				<< "while evaluating " << prettyCall(name, arguments);
 	return result;
+}
+
+mlir::Type mlir::rlc::evaluateCompileTimeTypeCall(
+		mlir::ModuleOp module,
+		llvm::StringRef name,
+		llvm::ArrayRef<mlir::Type> arguments,
+		mlir::Location callLocation)
+{
+	auto fun = lookUpCompileTimeFunction(module, name);
+	llvm::SmallVector<mlir::Attribute, 2> attributes;
+	for (auto [index, argument] : llvm::enumerate(arguments))
+	{
+		// integer literals written in a type, as in grid(Int, 3), are passed to
+		// Int parameters as values.
+		auto literal = mlir::dyn_cast<IntegerLiteralType>(argument);
+		bool toInteger =
+				literal and fun != nullptr and
+				index < fun.getFunctionType().getNumInputs() and
+				mlir::isa<IntegerType>(fun.getFunctionType().getInput(index));
+		if (toInteger)
+			attributes.push_back(mlir::IntegerAttr::get(
+					mlir::IntegerType::get(module.getContext(), 64), literal.getValue()));
+		else
+			attributes.push_back(mlir::TypeAttr::get(argument));
+	}
+
+	auto result = evaluateCompileTimeCall(module, name, attributes, callLocation);
+	if (result == nullptr)
+		return nullptr;
+	if (auto type = mlir::dyn_cast<mlir::TypeAttr>(result))
+		return type.getValue();
+	mlir::emitError(callLocation)
+			<< "compile time function " << name
+			<< " returns a value, it cannot be used where a type is expected";
+	return nullptr;
+}
+
+mlir::FailureOr<mlir::Attribute> CompileTimeEvaluator::evaluateExpression(
+		mlir::Value value)
+{
+	if (auto found = values.find(value); found != values.end())
+		return found->second;
+	auto* op = value.getDefiningOp();
+	if (op == nullptr)
+		return getAttribute(value);
+	auto evaluable = mlir::dyn_cast<CompileTimeEvaluable>(op);
+	if (not evaluable or not evaluable.isCompileTimeEvaluable())
+		return unknownValue(value);
+	for (auto operand : op->getOperands())
+	{
+		current = op;
+		if (mlir::failed(evaluateExpression(operand)))
+			return mlir::failure();
+	}
+	current = op;
+	if (mlir::failed(evaluable.evaluate(*this)))
+		return mlir::failure();
+	if (mlir::isa<TypeExpressionOp>(op))
+		return mlir::Attribute(mlir::TypeAttr::get(value.getType()));
+	return getAttribute(value);
 }
 
 mlir::Type mlir::rlc::removeCompileTimeShugar(mlir::Type type)
@@ -515,4 +930,88 @@ mlir::Operation* mlir::rlc::findNonEvaluableOperation(CompileTimeFunctionOp fun)
 		return mlir::WalkResult::interrupt();
 	});
 	return found;
+}
+
+std::string mlir::rlc::withArticle(llvm::StringRef name)
+{
+	bool vowel =
+			not name.empty() and llvm::StringRef("aeiouAEIOU").contains(name.front());
+	return (vowel ? "an " : "a ") + name.str();
+}
+
+void mlir::rlc::replaceWithConstant(CompileTimeCallOp call)
+{
+	mlir::OpBuilder builder(call);
+	mlir::Value replacement;
+	auto value = call.getValueAttr();
+	if (auto boolean = mlir::dyn_cast<mlir::BoolAttr>(value))
+		replacement = builder.create<Constant>(call.getLoc(), boolean.getValue());
+	else if (auto integer = mlir::dyn_cast<mlir::IntegerAttr>(value))
+		replacement = builder.create<Constant>(
+				call.getLoc(), static_cast<std::int64_t>(integer.getInt()));
+	else if (auto real = mlir::dyn_cast<mlir::FloatAttr>(value))
+		replacement =
+				builder.create<Constant>(call.getLoc(), real.getValueAsDouble());
+	else
+		replacement = builder.create<StringLiteralOp>(
+				call.getLoc(), mlir::cast<mlir::StringAttr>(value).getValue());
+	call.getResult().replaceAllUsesWith(replacement);
+	call.erase();
+}
+
+mlir::LogicalResult mlir::rlc::evaluateCompileTimeConstructs(
+		mlir::Operation* root)
+{
+	auto module = root->getParentOfType<mlir::ModuleOp>();
+	bool failed = false;
+
+	mlir::AttrTypeReplacer replacer;
+	replacer.addReplacement([&](TypeCallType call) -> std::optional<mlir::Type> {
+		if (failed or call.getResult() != nullptr)
+			return std::nullopt;
+		CompileTimeEvaluator evaluator(module, root->getLoc());
+		auto result = evaluator.instantiate(call, root->getLoc());
+		if (mlir::failed(result))
+		{
+			failed = true;
+			return std::nullopt;
+		}
+		return *result;
+	});
+	replacer.recursivelyReplaceElementsIn(root, true, true, true);
+	if (failed)
+		return mlir::failure();
+
+	llvm::SmallVector<StaticPrintOp, 2> prints;
+	root->walk([&](StaticPrintOp print) { prints.push_back(print); });
+	for (auto print : prints)
+	{
+		CompileTimeEvaluator evaluator(module, print.getLoc());
+		if (mlir::failed(print.evaluate(evaluator)))
+			return mlir::failure();
+		print.erase();
+	}
+
+	llvm::SmallVector<CompileTimeCallOp, 2> calls;
+	root->walk([&](CompileTimeCallOp call) { calls.push_back(call); });
+	for (auto call : calls)
+	{
+		if (call.getValueAttr())
+			continue;
+		CompileTimeEvaluator evaluator(module, call.getLoc());
+		auto value = evaluator.evaluateExpression(call.getResult());
+		if (mlir::failed(value))
+			return mlir::failure();
+		call.setValueAttr(*value);
+	}
+	for (auto call : calls)
+		replaceWithConstant(call);
+
+	llvm::SmallVector<TypeExpressionOp, 2> typeExpressions;
+	root->walk([&](TypeExpressionOp expression) {
+		typeExpressions.push_back(expression);
+	});
+	for (auto expression : typeExpressions)
+		expression.erase();
+	return mlir::success();
 }

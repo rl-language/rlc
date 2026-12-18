@@ -261,20 +261,13 @@ static void registerConversions(
 				});
 				auto key = mlir::rlc::TypeCallType::get(
 						call.getContext(), call.getName(), plainArguments, nullptr);
-				auto [cached, notEvaluatedYet] = evaluatedCalls.try_emplace(key);
+				// evaluated when the template is instantiated
 				if (dependent)
-				{
-					if (notEvaluatedYet)
-						mlir::emitError(
-								errorPoint,
-								"calls to compile time functions whose arguments depend on "
-								"template parameters are only supported inside compile time "
-								"functions");
-					return std::nullopt;
-				}
+					return deshugarizeAliases ? mlir::Type(key) : unevaluated;
+				auto [cached, notEvaluatedYet] = evaluatedCalls.try_emplace(key);
 
 				if (notEvaluatedYet)
-					cached->second = mlir::rlc::evaluateCompileTimeCall(
+					cached->second = mlir::rlc::evaluateCompileTimeTypeCall(
 							module, call.getName(), plainArguments, errorPoint);
 				auto result = cached->second;
 				if (result == nullptr)

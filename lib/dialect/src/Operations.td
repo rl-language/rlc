@@ -268,7 +268,7 @@ def RLC_BreakStatement : RLC_Dialect<"break", [Terminator, DeclareOpInterfaceMet
 
 }
 
-def RLC_ReturnStatement : RLC_Dialect<"return", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>,  DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ReturnStatement : RLC_Dialect<"return", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, Terminator, DeclareOpInterfaceMethods<TypeCheckable>,  DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "return.";
 
   let description = [{
@@ -320,6 +320,40 @@ def RLC_StaticPrintOp : RLC_Dialect<"static_print", [DeclareOpInterfaceMethods<C
 
   let assemblyFormat = [{
 	($printed_type^)? ($shugarized_type^)? $body attr-dict
+  }];
+}
+
+def RLC_TypeExpressionOp : RLC_Dialect<"type_expression", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "a type passed as argument to a compile time function.";
+
+  let description = [{
+	Written either as `type Vector<Int>` or as a bare type name. Its result has
+	the written type, the compile time function receives that type. It is
+	removed after type checking.
+  }];
+
+  let arguments = (ins RLC_ShugarizedTypeAttr:$shugarized_type, UnitAttr:$written_with_keyword);
+  let results = (outs AnyType:$result);
+
+  let assemblyFormat = [{
+	$shugarized_type `:` type($result) attr-dict
+  }];
+}
+
+def RLC_CompileTimeCallOp : RLC_Dialect<"compile_time_call", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "call to a compile time function that returns a value.";
+
+  let description = [{
+	Outside of compile time functions the call is evaluated during type
+	checking and its result is stored in value. After type checking it is
+	replaced by a constant holding that value.
+  }];
+
+  let arguments = (ins StrAttr:$callee_name, Variadic<AnyType>:$args, OptionalAttr<AnyAttr>:$value);
+  let results = (outs AnyType:$result);
+
+  let assemblyFormat = [{
+	$callee_name `(` $args `)` attr-dict `:` functional-type($args, $result)
   }];
 }
 
@@ -495,7 +529,7 @@ def RLC_FlatConstantGlobalOp : RLC_Dialect<"flat_global"> {
 
 }
 
-def RLC_StringLiteralOp : RLC_Dialect<"string_literal", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_StringLiteralOp : RLC_Dialect<"string_literal", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "constant global array";
 
   let description = [{
@@ -1654,7 +1688,7 @@ def RLC_BitNotOp : RLC_Dialect<"bit_not", [TypeCheckable, DeclareOpInterfaceMeth
     }];
 }
 
-class RLC_InternalOp<string mnemonic, list<OpInterface> CA_Interface=[]> : RLC_Dialect<mnemonic, [TypeCheckable, DeclareOpInterfaceMethods<Serializable>]#CA_Interface> {
+class RLC_InternalOp<string mnemonic, list<OpInterface> CA_Interface=[]> : RLC_Dialect<mnemonic, [TypeCheckable, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<CompileTimeEvaluable>]#CA_Interface> {
 
     let extraClassDeclaration = [{
 
@@ -1675,7 +1709,7 @@ class RLC_InternalOp<string mnemonic, list<OpInterface> CA_Interface=[]> : RLC_D
 	}];
 }
 
-class RLC_RelationalOp<string mnemonic> : RLC_Dialect<mnemonic, [TypeCheckable, DeclareOpInterfaceMethods<Serializable>]> {
+class RLC_RelationalOp<string mnemonic> : RLC_Dialect<mnemonic, [TypeCheckable, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<CompileTimeEvaluable>]> {
 
     let extraClassDeclaration = [{
 

@@ -16,6 +16,7 @@ limitations under the License.
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
@@ -155,6 +156,8 @@ namespace mlir::rlc
 			return newInstantiation;
 		}
 
+		bool compileTimeEvaluationFailed = false;
+
 		mlir::Value instantiate(
 				mlir::rlc::ModuleBuilder& builder,
 				mlir::IRRewriter& rewriter,
@@ -200,6 +203,11 @@ namespace mlir::rlc
 				});
 				replacer.recursivelyReplaceElementsIn(clone, true, true, true);
 			}
+
+			// calls to compile time functions that depended on the template
+			// parameters can be evaluated now
+			if (mlir::rlc::evaluateCompileTimeConstructs(clone).failed())
+				compileTimeEvaluationFailed = true;
 
 			auto resolvedFunction =
 					mlir::cast<mlir::rlc::FunctionOp>(clone).getResult();
@@ -254,12 +262,17 @@ namespace mlir::rlc
 				emitImplicitInits(getOperation(), builder);
 				replacedAtLeastOne = false;
 				llvm::SmallVector<mlir::rlc::TemplateInstantiationOp, 4> ops;
-				getOperation().walk([&](mlir::rlc::TemplateInstantiationOp op) {
-					if (isFullyDeterminedInstantiation(op))
-					{
-						ops.push_back(op);
-					}
-				});
+				// compile time functions are only evaluated, never instantiated
+				getOperation().walk<mlir::WalkOrder::PreOrder>(
+						[&](mlir::Operation* current) {
+							if (mlir::isa<mlir::rlc::CompileTimeFunctionOp>(current))
+								return mlir::WalkResult::skip();
+							auto op =
+									mlir::dyn_cast<mlir::rlc::TemplateInstantiationOp>(current);
+							if (op and isFullyDeterminedInstantiation(op))
+								ops.push_back(op);
+							return mlir::WalkResult::advance();
+						});
 
 				for (auto op : ops)
 				{
@@ -294,6 +307,9 @@ namespace mlir::rlc
 				}
 			}
 
+			if (compileTimeEvaluationFailed)
+				return signalPassFailure();
+
 			llvm::SmallVector<mlir::rlc::FunctionOp> templates;
 			for (auto op : getOperation().getOps<mlir::rlc::FunctionOp>())
 			{
@@ -316,11 +332,17 @@ namespace mlir::rlc
 			for (auto& originalDecl : templateDecl)
 				originalDecl.erase();
 
-			getOperation().walk([&](mlir::rlc::TemplateInstantiationOp op) {
-				op->getParentOfType<mlir::rlc::FunctionOp>().dump();
-				assert(
-						false && "found a template instantiation op surviving the template "
-										 "instantiaion pass");
+			getOperation().walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* op) {
+				if (mlir::isa<mlir::rlc::CompileTimeFunctionOp>(op))
+					return mlir::WalkResult::skip();
+				if (mlir::isa<mlir::rlc::TemplateInstantiationOp>(op))
+				{
+					op->getParentOfType<mlir::rlc::FunctionOp>().dump();
+					assert(
+							false && "found a template instantiation op surviving the "
+											 "template instantiaion pass");
+				}
+				return mlir::WalkResult::advance();
 			});
 		}
 	};

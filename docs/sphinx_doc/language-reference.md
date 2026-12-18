@@ -253,9 +253,11 @@ Functions whose names start with `_`, such as `_add`, are not visible from outsi
 
 ToDo.
 
-#### Compile Time Type Functions
+#### Compile Time Functions
 
-A function whose parameters are declared with `type` and that returns `type` is evaluated by the compiler while it type checks the program. A call to it can be written wherever a type is expected, and it is replaced by the type the function returns.
+A function with at least one parameter declared with `type`, or that returns `type`, is a compile time function: the compiler evaluates it while it type checks the program, and it does not exist in the compiled program.
+
+A compile time function that returns `type` can be called wherever a type is expected, and the call is replaced by the type it returns.
 
 ```
 import collections.vector
@@ -274,9 +276,41 @@ fun main() -> Int:
     return 0
 ```
 
-The body of a compile time function can only contain `if` statements, `is` expressions (against types, traits and `Alternative`), the boolean operators `and`, `or` and `!`, and `return` statements that return a type. A returned type can depend on the parameters and can itself be a call to another compile time function, such as `return storage(storage(T))`.
+Besides types, compile time functions can take and return `Int`, `Bool`, `Float` and `StringLiteral` values. A function that returns a value is called like any other function, and the call is replaced by a constant. A type is passed to it by name, or with `type` before it when it is not a plain name. An `Int` parameter can also be used as an array size, and receives integer literals in calls written where a type is expected.
 
-Compile time functions cannot be member functions, cannot have template parameters and cannot be overloaded. For now their calls can be written in the signatures and bodies of functions and in other compile time functions, but not in class fields or global `using` aliases, and outside of compile time functions their arguments cannot depend on template parameters. Compile time functions do not exist in the compiled program.
+```
+fun is_number(type T) -> Bool:
+    return T is Int or T is Float
+
+fun label(type T) -> StringLiteral:
+    if is_number(T):
+        return "number"
+    return "other"
+
+fun grid(type T, Int n) -> type:
+    return T[n]
+
+fun main() -> Int:
+    let a = is_number(Int)                  # true
+    let b = is_number(type Vector<Int>)     # false
+    let c = label(Bool)                     # "other"
+    let g : grid(Int, 4)                    # Int[4]
+    return 0
+```
+
+The body of a compile time function can contain `if` statements, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`) and calls to compile time functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
+
+In the body of a template function, the arguments of calls can depend on the template parameters. These calls, and the types written as calls such as `let values : storage(T)`, are evaluated separately for each instantiation of the template.
+
+```
+fun<T> describe(T value) -> Int:
+    let kept : storage(T)       # Float for describe(3), Vector<Bool> for describe(true)
+    if is_number(T):
+        return 1
+    return 0
+```
+
+Compile time functions cannot be member functions, cannot have template parameters and cannot be overloaded. For now their calls cannot be written in class fields or global `using` aliases, and calls whose arguments depend on template parameters cannot be written in function signatures. Evaluation stops with an error after 128 nested calls.
 
 #### Static Print
 
@@ -298,7 +332,7 @@ fun main() -> Int:
     return 0
 ```
 
-Inside a compile time function it prints each time a call is evaluated, elsewhere it prints once when the enclosing function is type checked. Values are known at compile time when they are literals or `is` checks, or when they combine them with `!`, `and` and `or`. `static_print(x)` on a variable is an error.
+Inside a compile time function it prints each time a call is evaluated, in a template function whose argument depends on the template parameters it prints once for each instantiation, elsewhere it prints once when the enclosing function is type checked. It can print the values that compile time function calls accept as arguments. `static_print(x)` on a variable is an error.
 
 ### Action Functions
 

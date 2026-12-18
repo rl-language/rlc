@@ -2,6 +2,6 @@
 
 fun main() -> Int:
   let x = 4
-  # CHECK: 6:18: error: static_print can only print types and values known at compile time
+  # CHECK: 6:18: error: this value is not known at compile time
   static_print(x + 1)
   return 0

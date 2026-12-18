@@ -391,6 +391,15 @@ Expected<SmallVector<mlir::Value, 3>> Parser::argumentExpressionList()
 
 	do
 	{
+		// a type passed to a compile time function, as in f(type Vector<Int>)
+		auto location = getCurrentSourcePos();
+		if (accept<Token::KeywordType>())
+		{
+			TRY(type, singleTypeUse());
+			exps.emplace_back(builder.create<mlir::rlc::TypeExpressionOp>(
+					location, unkType(), *type, true));
+			continue;
+		}
 		TRY(exp, expression());
 		exps.emplace_back(std::move(*exp));
 	} while (accept<Token::Comma>());
@@ -1791,6 +1800,12 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 		{
 			do
 			{
+				// Int parameters receive integer literals, as in grid(Int, 3)
+				if (accept<Token::Int64>())
+				{
+					arguments.push_back(mlir::rlc::IntegerLiteralType::get(ctx, lInt64));
+					continue;
+				}
 				TRY(argument, singleTypeUse());
 				arguments.push_back(argument->getType());
 			} while (accept<Token::Comma>());

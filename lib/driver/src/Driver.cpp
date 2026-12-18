@@ -92,6 +92,8 @@ namespace mlir::rlc
 			return;
 		}
 		manager.addPass(mlir::rlc::createInstantiateTemplatesPass());
+		manager.addPass(mlir::rlc::createStripCompileTimeFunctionsPass(
+				{ /*after_templates=*/true }));
 
 		manager.addPass(mlir::rlc::createLowerConstructOpPass());
 		manager.addPass(mlir::rlc::createLowerAssignPass());
