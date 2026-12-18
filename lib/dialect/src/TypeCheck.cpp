@@ -14,15 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include <functional>
+
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/Pass/Pass.h"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
-
-#include <functional>
 
 static void f(mlir::ModuleOp op, mlir::Value lhs, mlir::Value rhs)
 {
@@ -91,6 +92,12 @@ static void collectClassUsedTyepNames(
 	}
 	if (auto casted = mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(type))
 	{
+		return;
+	}
+	if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(type))
+	{
+		for (auto argument : casted.getArguments())
+			collectClassUsedTyepNames(argument, out);
 		return;
 	}
 	llvm_unreachable("unrechable");
@@ -462,7 +469,8 @@ static bool isControlFlowTerminated(mlir::Operation* current)
 {
 	while (current != nullptr)
 	{
-		if (llvm::isa<mlir::rlc::ReturnStatement>(current) or
+		if (llvm::isa<mlir::rlc::ReturnStatement, mlir::rlc::ReturnTypeStatement>(
+						current) or
 				isInnerControlFlowTerminated(current))
 			return true;
 
@@ -895,6 +903,142 @@ static mlir::LogicalResult typeCheckActions(mlir::ModuleOp op)
 	return mlir::success();
 }
 
+// Type checks the body of a compile time function, treating each of its type
+// parameters as a template parameter. Calls to compile time functions written
+// in its body are not evaluated, they are evaluated when the function is.
+static mlir::LogicalResult typeCheckCompileTimeFunction(
+		mlir::rlc::ModuleBuilder& builder, mlir::rlc::CompileTimeFunctionOp fun)
+{
+	if (fun.getTypeChecked())
+		return mlir::success();
+
+	auto fType = fun.getFunctionType();
+	if (fType.getNumResults() != 1 or
+			not mlir::isa<mlir::rlc::TypeType>(fType.getResult(0)))
+		return mlir::rlc::logError(
+				fun,
+				"compile time functions must return a type, returning other kinds of "
+				"values is not supported yet");
+
+	for (auto kind : fType.getInputs())
+		if (not mlir::isa<mlir::rlc::TypeType>(kind))
+			return mlir::rlc::logError(
+					fun,
+					"every parameter of a compile time function must be a type, other "
+					"kinds of parameters are not supported yet");
+
+	llvm::StringSet<> seenNames;
+	for (auto name : fun.getArgNames())
+		if (not seenNames.insert(name).second)
+			return mlir::rlc::logError(
+					fun, "parameter " + name + " is declared more than once");
+
+	auto _ = builder.addSymbolTable();
+	builder.getConverter().setDeferCompileTimeCalls(true);
+	auto& body = fun.getBody().front();
+	for (auto [argument, name] :
+			 llvm::zip(body.getArguments(), fun.getArgNames()))
+	{
+		auto parameter = mlir::rlc::TemplateParameterType::get(
+				fun.getContext(), name, nullptr, false);
+		argument.setType(parameter);
+		builder.getConverter().registerType(name, parameter);
+		builder.getSymbolTable().add(name, argument);
+	}
+
+	llvm::SmallVector<mlir::Operation*, 4> ops;
+	for (auto& op : body.getOperations())
+		ops.push_back(&op);
+	for (auto* op : ops)
+		if (mlir::rlc::typeCheck(*op, builder).failed())
+			return mlir::failure();
+
+	if (auto* op = mlir::rlc::findNonEvaluableOperation(fun))
+	{
+		auto _ = mlir::rlc::logError(
+				op, "this cannot be used in a compile time function");
+		return mlir::rlc::logRemark(
+				fun,
+				"compile time functions can only contain if statements, is "
+				"expressions, boolean operators and return statements");
+	}
+
+	if (not isControlFlowTerminated(&body.front()))
+		return mlir::rlc::logError(
+				fun, "compile time function must return a type on every path");
+
+	fun.setTypeChecked(true);
+	return mlir::success();
+}
+
+static mlir::LogicalResult typeCheckCompileTimeFunctions(mlir::ModuleOp op)
+{
+	llvm::StringMap<mlir::rlc::CompileTimeFunctionOp> seen;
+	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
+	{
+		auto [iter, inserted] = seen.try_emplace(fun.getUnmangledName(), fun);
+		if (inserted)
+			continue;
+		auto _ = mlir::rlc::logError(
+				fun,
+				"Multiple definitions of compile time function " +
+						fun.getUnmangledName());
+		return mlir::rlc::logRemark(iter->second, "Previous definition here.");
+	}
+
+	mlir::rlc::ModuleBuilder builder(op);
+	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
+		if (typeCheckCompileTimeFunction(builder, fun).failed())
+			return mlir::failure();
+	return mlir::success();
+}
+
+static bool containsUnevaluatedCall(mlir::Type type)
+{
+	bool found = false;
+	type.walk([&](mlir::rlc::TypeCallType call) {
+		if (call.getResult() == nullptr)
+			found = true;
+	});
+	return found;
+}
+
+// Calls to compile time functions whose arguments depend on template
+// parameters can only be evaluated inside compile time functions.
+static mlir::LogicalResult checkNoUnevaluatedCompileTimeCalls(mlir::ModuleOp op)
+{
+	mlir::Operation* offender = nullptr;
+	op->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* current) {
+		if (mlir::isa<mlir::rlc::CompileTimeFunctionOp>(current))
+			return mlir::WalkResult::skip();
+
+		auto isOffending = [](mlir::Type type) {
+			return containsUnevaluatedCall(type);
+		};
+		bool offends = llvm::any_of(current->getResultTypes(), isOffending) or
+									 llvm::any_of(current->getOperandTypes(), isOffending);
+		for (auto& region : current->getRegions())
+			for (auto& block : region)
+				offends |= llvm::any_of(block.getArgumentTypes(), isOffending);
+		for (auto attr : current->getAttrs())
+			if (auto typeAttr = mlir::dyn_cast<mlir::TypeAttr>(attr.getValue()))
+				offends |= isOffending(typeAttr.getValue());
+
+		if (not offends)
+			return mlir::WalkResult::advance();
+		offender = current;
+		return mlir::WalkResult::interrupt();
+	});
+
+	if (offender == nullptr)
+		return mlir::success();
+
+	return mlir::rlc::logError(
+			offender,
+			"calls to compile time functions whose arguments depend on template "
+			"parameters are only supported inside compile time functions");
+}
+
 namespace mlir::rlc
 {
 #define GEN_PASS_DEF_TYPECHECKENTITIESPASS
@@ -909,10 +1053,8 @@ namespace mlir::rlc
 		{
 			using Stage = mlir::LogicalResult (*)(mlir::ModuleOp);
 			const Stage stages[] = {
-				declareEntities,
-				declareActionEntities,
-				deduceEntitiesBodies,
-				deduceTraitTypes,
+				declareEntities,	declareActionEntities,				 deduceEntitiesBodies,
+				deduceTraitTypes, typeCheckCompileTimeFunctions,
 			};
 			for (auto stage : stages)
 			{
@@ -947,6 +1089,7 @@ namespace mlir::rlc
 				deduceOperationTypes,
 				deduceEnumFieldTypes,
 				checkGlobalInitializationCycles,
+				checkNoUnevaluatedCompileTimeCalls,
 			};
 			for (auto stage : stages)
 			{

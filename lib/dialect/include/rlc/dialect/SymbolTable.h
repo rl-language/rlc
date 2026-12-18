@@ -1,5 +1,8 @@
 #pragma once
 
+#include <memory>
+
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringMap.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -153,12 +156,25 @@ namespace mlir::rlc
 			this->unknownNames = unknownNames;
 		}
 
+		// While set, calls to compile time functions written in type positions
+		// are not evaluated, they are kept as unevaluated TypeCallType. Used while
+		// type checking the body of a compile time function, whose calls are
+		// evaluated when the function itself is evaluated. Converters of inner
+		// scopes created afterwards inherit the setting.
+		void setDeferCompileTimeCalls(bool defer) { deferCompileTimeCalls = defer; }
+
 		private:
 		TypeTable types;
 		mlir::TypeConverter converter;
 		mlir::TypeConverter shugarizedConverter;
 		mlir::Location loc;
 		llvm::SmallVectorImpl<std::string>* unknownNames = nullptr;
+		mlir::ModuleOp module;
+		bool deferCompileTimeCalls = false;
+		// results of the compile time calls evaluated by this converter and by
+		// the converters of its inner scopes, null when the evaluation failed. It
+		// makes each call evaluated, and its errors reported, only once.
+		std::shared_ptr<llvm::DenseMap<mlir::Type, mlir::Type>> evaluatedCalls;
 	};
 
 	class ModuleBuilder

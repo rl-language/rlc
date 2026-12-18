@@ -258,6 +258,26 @@ Syntactical shugar type that is kept around to allow for LSP renames, better err
   ];
 }
 
+def RLC_TypeCallType : RLC_Type<"TypeCall", "type_call", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
+  let summary = "a call to a compile time function written in a type position";
+  let description = [{
+	Created by the parser when a type is written as name(arguments). Before
+	the call is evaluated, result is null. Once evaluated, the type converter
+	that removes syntactic shugar returns the result, while the shugarized one
+	keeps this type around so that the formatter and the LSP can see the call.
+	A call whose arguments depend on parameters of an enclosing compile time
+	function stays unevaluated until that function is evaluated.
+  }];
+
+  let parameters = (ins StringRefParameter<>:$name, OptionalArrayRefParameter<"Type">:$arguments, OptionalParameter<"Type">:$result);
+  let assemblyFormat = "`<` $name (`(` $arguments^ `)`)? (`->` $result^)? `>`";
+  let builders = [
+	  TypeBuilder<(ins "llvm::StringRef":$name, "llvm::ArrayRef<mlir::Type>":$arguments), [{
+		return mlir::rlc::TypeCallType::get($_ctxt, name, arguments, nullptr);
+	  }]>,
+  ];
+}
+
 def RLC_FrameType : RLC_Type<"Frame", "frame", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
   let summary = "Marks a type as being allocated in the frame of a action.";
   let description = [{

@@ -118,6 +118,27 @@ def TypeCheckable : RLC_Interface<"TypeCheckable"> {
 ];
 }
 
+def CompileTimeEvaluable : RLC_Interface<"CompileTimeEvaluable"> {
+    let description = [{
+        An operation that the compiler can execute while it evaluates a call to
+        a compile time function. Operations that produce a value store it in the
+        evaluator, statements drive the evaluation of their regions through it.
+    }];
+
+    let methods = [
+        InterfaceMethod<
+            "executes the operation during compile time evaluation, emits an error and returns failure if it cannot",
+            "mlir::LogicalResult", "evaluate",
+            (ins "mlir::rlc::CompileTimeEvaluator&":$evaluator)
+        >,
+        InterfaceMethod<
+            "returns true if this particular operation can be evaluated, checked once when the compile time function is type checked",
+            "bool", "isCompileTimeEvaluable",
+            (ins), "", [{ return true; }]
+        >,
+    ];
+}
+
 def Serializable : RLC_Interface<"Serializable"> {
     let description = [{
         interface that allows to serialize back into source code

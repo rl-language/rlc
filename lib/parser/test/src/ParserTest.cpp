@@ -257,8 +257,9 @@ TEST(ParserTest, functionDefinition)
 	if (!s)
 		FAIL();
 
-	EXPECT_EQ(s->getUnmangledName(), "a");
-	EXPECT_EQ(s->getArgNames().size(), 0);
+	auto fun = mlir::cast<mlir::rlc::FunctionOp>(*s);
+	EXPECT_EQ(fun.getUnmangledName(), "a");
+	EXPECT_EQ(fun.getArgNames().size(), 0);
 }
 
 TEST(ParserTest, zeroDefinition)
@@ -289,5 +290,6 @@ TEST(ParserTest, voidDeclaration)
 	if (!s)
 		FAIL();
 
-	EXPECT_EQ(s->getUnmangledName(), "function");
+	EXPECT_EQ(
+			mlir::cast<mlir::rlc::FunctionOp>(*s).getUnmangledName(), "function");
 }

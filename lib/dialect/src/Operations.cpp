@@ -3855,3 +3855,42 @@ mlir::Block *mlir::rlc::SelectBranch::getSuccessorFromIndex(int64_t index)
 		return nullptr;
 	return getSuccessor(std::distance(getIndexes().begin(), iter));
 }
+
+mlir::LogicalResult mlir::rlc::ReturnTypeStatement::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
+	if (not getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		return mlir::rlc::logError(
+				*this, "a type can only be returned by a compile time function");
+
+	builder.getConverter().setErrorLocation(getLoc());
+	auto deducedType = builder.getConverter().convertType(getReturned());
+	auto shugarizedType =
+			builder.getConverter().shugarizedConvertType(getReturned());
+	if (deducedType == nullptr or shugarizedType == nullptr)
+		return mlir::rlc::logRemark(*this, "In return statement");
+
+	setReturned(deducedType);
+	setShugarizedTypeAttr(getShugarizedType().replaceType(shugarizedType));
+	return mlir::success();
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::ReturnTypeStatement::getShugarizedTypes()
+{
+	return { getShugarizedType() };
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::CompileTimeFunctionOp::getShugarizedTypes()
+{
+	llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2> toReturn;
+
+	if (getInfo().getShugarizedReturnType() != nullptr)
+		toReturn.push_back(getInfo().getShugarizedReturnType());
+
+	for (auto parameter : getInfo().getArguments())
+		if (parameter.getShugarizedType() != nullptr)
+			toReturn.push_back(parameter.getShugarizedType());
+	return toReturn;
+}

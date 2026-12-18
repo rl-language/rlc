@@ -75,6 +75,18 @@ namespace
 		abort();
 	}
 
+	// The type as the user wrote it, when it is known and type checked, so that
+	// aliases and calls to compile time functions are preserved.
+	mlir::Type writtenType(
+			mlir::rlc::ShugarizedTypeAttr shugarized, mlir::Type checked)
+	{
+		if (shugarized == nullptr or
+				mlir::rlc::isUnresolvedType(shugarized.getType()) or
+				not mlir::isa<mlir::rlc::RLCSerializable>(shugarized.getType()))
+			return checked;
+		return shugarized.getType();
+	}
+
 	void serializeCommentOrNewLine(mlir::Operation* op, llvm::raw_ostream& OS)
 	{
 		if (auto comment = mlir::rlc::getComment(op); !comment.empty())
@@ -190,6 +202,9 @@ namespace
 			if (auto casted = mlir::dyn_cast<mlir::rlc::FunctionOp>(op))
 				OS << casted.getInfo().getArguments()[argIndex].getName();
 			else if (auto casted = mlir::dyn_cast<mlir::rlc::ActionFunction>(op))
+				OS << casted.getInfo().getArguments()[argIndex].getName();
+			else if (
+					auto casted = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(op))
 				OS << casted.getInfo().getArguments()[argIndex].getName();
 			else if (auto casted = mlir::dyn_cast<mlir::rlc::ForFieldStatement>(op))
 				OS << mlir::dyn_cast<mlir::StringAttr>(casted.getNames()[argIndex])
@@ -1174,15 +1189,15 @@ void mlir::rlc::FunctionOp::serialize(
 	}
 	OS << " " << getUnmangledName() << "(";
 	size_t current = 0;
-	for (const auto& [name, type] :
-			 llvm::zip(getArgNames(), getType().getInputs()))
+	for (const auto& [argument, type] :
+			 llvm::zip(getInfo().getArguments(), getType().getInputs()))
 	{
 		auto iteration = current++;
 		if (iteration == 0 and getIsMemberFunction())
 			continue;
 
-		serializeType(type, OS, ctx);
-		OS << " " << name;
+		serializeType(writtenType(argument.getShugarizedType(), type), OS, ctx);
+		OS << " " << argument.getName();
 		if (iteration + 1 != getArgNames().size())
 		{
 			OS << ", ";
@@ -1193,7 +1208,11 @@ void mlir::rlc::FunctionOp::serialize(
 	{
 		OS << " -> ";
 
-		serializeType(getType().getResult(0), OS, ctx);
+		serializeType(
+				writtenType(
+						getInfo().getShugarizedReturnType(), getType().getResult(0)),
+				OS,
+				ctx);
 	}
 	if (not getPrecondition().empty())
 	{
@@ -1498,3 +1517,44 @@ llvm::StringRef mlir::rlc::MultOp::getInfixSyntax() { return " * "; }
 llvm::StringRef mlir::rlc::ReminderOp::getInfixSyntax() { return " % "; }
 
 llvm::StringRef mlir::rlc::EqualOp::getInfixSyntax() { return " == "; }
+
+void mlir::rlc::ReturnTypeStatement::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	ctx.indent(OS);
+	OS << "return ";
+	serializeType(getShugarizedType().getType(), OS, ctx);
+	serializeCommentOrNewLine(getOperation(), OS);
+}
+
+static void serializeCompileTimeKind(mlir::Type kind, llvm::raw_ostream& OS)
+{
+	if (mlir::isa<mlir::rlc::TypeType>(kind))
+		OS << "type";
+	else if (mlir::isa<mlir::rlc::StringLiteralType>(kind))
+		OS << "StringLiteral";
+	else
+		abort();
+}
+
+void mlir::rlc::CompileTimeFunctionOp::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	ctx.indent(OS);
+	OS << "fun " << getUnmangledName() << "(";
+	for (const auto& [index, name, kind] :
+			 llvm::enumerate(getArgNames(), getFunctionType().getInputs()))
+	{
+		if (index != 0)
+			OS << ", ";
+		serializeCompileTimeKind(kind, OS);
+		OS << " " << name;
+	}
+	OS << ") -> ";
+	serializeCompileTimeKind(getFunctionType().getResult(0), OS);
+	OS << ":";
+	serializeCommentOrNewLine(getOperation(), OS);
+
+	auto _ = ctx.increaseIndent();
+	serializeBlock(getBody().front(), OS, ctx, true);
+}

@@ -30,6 +30,7 @@ namespace mlir::rlc
 	class ConstraintsLattice;
 	class SourceRangeAttr;
 	class ConstraintsAnalysis;
+	class CompileTimeEvaluator;
 }	 // namespace mlir::rlc
 
 #include "rlc/dialect/Interfaces.inc"

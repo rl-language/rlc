@@ -17,6 +17,7 @@ limitations under the License.
 
 #include <set>
 
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 
 static void makeValueTable(mlir::ModuleOp op, mlir::rlc::ValueTable& table)
@@ -223,8 +224,67 @@ static void registerConversions(
 		mlir::rlc::TypeTable& types,
 		mlir::Location& errorPoint,
 		llvm::SmallVectorImpl<std::string>*& unknownNames,
+		mlir::ModuleOp& module,
+		bool& deferCompileTimeCalls,
+		llvm::DenseMap<mlir::Type, mlir::Type>& evaluatedCalls,
 		bool deshugarizeAliases = true)
 {
+	converter.addConversion(
+			[&, deshugarizeAliases](
+					mlir::rlc::TypeCallType call) -> std::optional<mlir::Type> {
+				if (call.getResult() != nullptr)
+				{
+					if (deshugarizeAliases)
+						return converter.convertType(call.getResult());
+					return call;
+				}
+
+				llvm::SmallVector<mlir::Type, 2> arguments;
+				for (auto argument : call.getArguments())
+				{
+					auto converted = converter.convertType(argument);
+					if (not converted)
+						return std::nullopt;
+					arguments.push_back(converted);
+				}
+
+				auto unevaluated = mlir::rlc::TypeCallType::get(
+						call.getContext(), call.getName(), arguments, nullptr);
+				llvm::SmallVector<mlir::Type, 2> plainArguments;
+				for (auto argument : arguments)
+					plainArguments.push_back(
+							mlir::rlc::removeCompileTimeShugar(argument));
+				if (deferCompileTimeCalls)
+					return unevaluated;
+				bool dependent = llvm::any_of(plainArguments, [](mlir::Type argument) {
+					return mlir::rlc::isTemplateType(argument).succeeded();
+				});
+				auto key = mlir::rlc::TypeCallType::get(
+						call.getContext(), call.getName(), plainArguments, nullptr);
+				auto [cached, notEvaluatedYet] = evaluatedCalls.try_emplace(key);
+				if (dependent)
+				{
+					if (notEvaluatedYet)
+						mlir::emitError(
+								errorPoint,
+								"calls to compile time functions whose arguments depend on "
+								"template parameters are only supported inside compile time "
+								"functions");
+					return std::nullopt;
+				}
+
+				if (notEvaluatedYet)
+					cached->second = mlir::rlc::evaluateCompileTimeCall(
+							module, call.getName(), plainArguments, errorPoint);
+				auto result = cached->second;
+				if (result == nullptr)
+					return std::nullopt;
+				if (deshugarizeAliases)
+					return result;
+				return mlir::rlc::TypeCallType::get(
+						call.getContext(), call.getName(), arguments, result);
+			});
+	converter.addConversion([](mlir::rlc::TemplateParameterType t) { return t; });
 	converter.addConversion(
 			[&, deshugarizeAliases](
 					mlir::rlc::ScalarUseType use) -> std::optional<mlir::Type> {
@@ -433,20 +493,56 @@ static void registerConversions(
 }
 
 mlir::rlc::RLCTypeConverter::RLCTypeConverter(mlir::ModuleOp op)
-		: types(makeTypeTable(op)), loc(op.getLoc())
+		: types(makeTypeTable(op)),
+			loc(op.getLoc()),
+			module(op),
+			evaluatedCalls(std::make_shared<llvm::DenseMap<mlir::Type, mlir::Type>>())
 {
-	registerConversions(converter, types, loc, unknownNames);
-	registerConversions(shugarizedConverter, types, loc, unknownNames, false);
+	registerConversions(
+			converter,
+			types,
+			loc,
+			unknownNames,
+			module,
+			deferCompileTimeCalls,
+			*evaluatedCalls);
+	registerConversions(
+			shugarizedConverter,
+			types,
+			loc,
+			unknownNames,
+			module,
+			deferCompileTimeCalls,
+			*evaluatedCalls,
+			false);
 }
 
 mlir::rlc::RLCTypeConverter::RLCTypeConverter(
 		mlir::rlc::RLCTypeConverter* parentScopeConverter)
 		: types(&parentScopeConverter->types),
 			loc(parentScopeConverter->loc),
-			unknownNames(parentScopeConverter->unknownNames)
+			unknownNames(parentScopeConverter->unknownNames),
+			module(parentScopeConverter->module),
+			deferCompileTimeCalls(parentScopeConverter->deferCompileTimeCalls),
+			evaluatedCalls(parentScopeConverter->evaluatedCalls)
 {
-	registerConversions(converter, types, loc, unknownNames);
-	registerConversions(shugarizedConverter, types, loc, unknownNames, false);
+	registerConversions(
+			converter,
+			types,
+			loc,
+			unknownNames,
+			module,
+			deferCompileTimeCalls,
+			*evaluatedCalls);
+	registerConversions(
+			shugarizedConverter,
+			types,
+			loc,
+			unknownNames,
+			module,
+			deferCompileTimeCalls,
+			*evaluatedCalls,
+			false);
 }
 
 static llvm::SmallVector<std::pair<int, mlir::rlc::ActionStatement>, 4>

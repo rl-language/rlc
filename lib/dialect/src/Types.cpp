@@ -334,6 +334,23 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 		OS << "Unkown";
 		return;
 	}
+	if (auto maybeType = mlir::dyn_cast<mlir::rlc::TypeCallType>(t))
+	{
+		OS << maybeType.getName() << "(";
+		for (auto [index, argument] : llvm::enumerate(maybeType.getArguments()))
+		{
+			if (index != 0)
+				OS << ", ";
+			typeToPretty(OS, argument);
+		}
+		OS << ")";
+		return;
+	}
+	if (mlir::isa<mlir::rlc::TypeType>(t))
+	{
+		OS << "type";
+		return;
+	}
 	if (auto maybeType = mlir::dyn_cast<mlir::rlc::AliasType>(t))
 	{
 		OS << maybeType.getName();
@@ -814,6 +831,8 @@ bool mlir::rlc::isUnresolvedType(mlir::Type type)
 					 isUnresolvedType(casted.getSize());
 	if (auto casted = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
 		return llvm::any_of(casted.getUnderlying(), isUnresolvedType);
+	if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(type))
+		return llvm::any_of(casted.getArguments(), isUnresolvedType);
 	return false;
 }
 
@@ -862,6 +881,25 @@ mlir::LogicalResult mlir::rlc::isTemplateType(
 	if (auto casted = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
 	{
 		for (auto child : casted.getUnderlying())
+			if (isTemplateType(child, table).succeeded())
+			{
+				table[type] = true;
+				return mlir::success();
+			}
+
+		table[type] = false;
+		return mlir::failure();
+	}
+
+	if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(type))
+	{
+		if (casted.getResult() != nullptr)
+		{
+			auto success = isTemplateType(casted.getResult(), table);
+			table[type] = success.succeeded();
+			return success;
+		}
+		for (auto child : casted.getArguments())
 			if (isTemplateType(child, table).succeeded())
 			{
 				table[type] = true;
@@ -1192,4 +1230,17 @@ void mlir::rlc::ClassType::rlc_serialize(
 				.rlc_serialize(OS, ctx2);
 		OS << ">";
 	}
+}
+
+void mlir::rlc::TypeCallType::rlc_serialize(
+		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
+{
+	OS << getName() << "(";
+	for (auto [index, argument] : llvm::enumerate(getArguments()))
+	{
+		if (index != 0)
+			OS << ", ";
+		mlir::cast<mlir::rlc::RLCSerializable>(argument).rlc_serialize(OS, ctx);
+	}
+	OS << ")";
 }

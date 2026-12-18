@@ -62,6 +62,11 @@ def TypeCheckPass : Pass<"rlc-type-check", "mlir::ModuleOp"> {
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
+def StripCompileTimeFunctionsPass : Pass<"rlc-strip-compile-time-functions", "mlir::ModuleOp"> {
+  let summary = "erases the compile time functions, which are only needed during type checking";
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
 def RemoveUninitConstructsPass : Pass<"rlc-remove-uninit-constructs", "mlir::ModuleOp"> {
   let summary = "Remove unitialized constructs from functions that returned the results of shortcircuiting ands and ors";
   let dependentDialects = ["rlc::RLCDialect"];

@@ -149,6 +149,21 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			// it belongs to the function
 			functionAndActionFunctions.back().first.end.line++;
 		});
+		module.walk([this](mlir::rlc::CompileTimeFunctionOp decl) {
+			auto &body = decl.getBody();
+			if (body.empty() or body.front().empty())
+				return;
+			auto firstInstructionLoc =
+					mlir::cast<mlir::FileLineColLoc>(body.front().front().getLoc());
+			auto loc = mlir::cast<mlir::FileLineColLoc>(decl.getLoc());
+			declarations.emplace_back(
+					locsToRange(loc, firstInstructionLoc), decl.getOperation());
+			auto lastLoc =
+					mlir::cast<mlir::FileLineColLoc>(body.front().back().getLoc());
+			functionAndActionFunctions.emplace_back(
+					locsToRange(loc, lastLoc), decl.getOperation());
+			functionAndActionFunctions.back().first.end.line++;
+		});
 		module.walk([this](mlir::rlc::ActionFunction decl) {
 			if (decl.getBody().empty())
 				return;
@@ -311,6 +326,13 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			}
 		}
 
+		if (auto casted = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(fun))
+		{
+			for (auto arg : llvm::zip(
+							 casted.getArgNames(), casted.getFunctionType().getInputs()))
+				registerArgument(std::get<0>(arg), std::get<1>(arg), nullptr);
+		}
+
 		if (auto casted = mlir::dyn_cast<mlir::rlc::ActionFunction>(fun);
 				casted and not casted.getBody().empty())
 		{
@@ -373,6 +395,14 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = op.getName();
+			list.items.push_back(toReturn);
+		}
+		for (auto op : module.getOps<mlir::rlc::CompileTimeFunctionOp>())
+		{
+			llvm::lsp::CompletionItem toReturn;
+			toReturn.kind = llvm::lsp::CompletionItemKind::Function;
+			toReturn.label = op.getUnmangledName().str();
+			toReturn.detail = prettyType(op.getFunctionType());
 			list.items.push_back(toReturn);
 		}
 		for (mlir::rlc::ConstantGlobalOp op :
@@ -456,6 +486,20 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				}
 
 			if (auto op = llvm::dyn_cast<mlir::rlc::TypeAliasOp>(current))
+				if (sameLineAsOp(completePos, op))
+				{
+					construct = op;
+					return mlir::WalkResult::interrupt();
+				}
+
+			if (auto op = llvm::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(current))
+				if (sameLineAsOp(completePos, op))
+				{
+					construct = op;
+					return mlir::WalkResult::interrupt();
+				}
+
+			if (auto op = llvm::dyn_cast<mlir::rlc::ReturnTypeStatement>(current))
 				if (sameLineAsOp(completePos, op))
 				{
 					construct = op;
@@ -927,12 +971,36 @@ mlir::Operation *LSPModuleInfo::getOperation(
 	return impl->getOperation(pos);
 }
 
+static bool containsCompileTimeCall(mlir::Type type)
+{
+	bool found = false;
+	type.walk([&](mlir::rlc::TypeCallType) { found = true; });
+	return found;
+}
+
 static std::string hoverText(mlir::Operation *op)
 {
 	if (auto casted = llvm::dyn_cast<mlir::rlc::DeclarationStatement>(op))
 	{
-		return (casted.getSymName() + ": " +
-						mlir::rlc::prettyType(casted.getType()))
+		auto text =
+				(casted.getSymName() + ": " + mlir::rlc::prettyType(casted.getType()))
+						.str();
+		// show the call the user wrote, the type above is its result
+		auto yield =
+				mlir::cast<mlir::rlc::Yield>(casted.getBody().front().getTerminator());
+		if (auto construct =
+						yield.getArguments()[0].getDefiningOp<mlir::rlc::ConstructOp>())
+			if (auto shugarized = construct.getShugarizedType();
+					shugarized and containsCompileTimeCall(shugarized->getType()))
+				text += " (written as " + mlir::rlc::prettyType(shugarized->getType()) +
+								")";
+		return text;
+	}
+
+	if (auto casted = llvm::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(op))
+	{
+		return ("compile time function " + casted.getUnmangledName() + ": " +
+						mlir::rlc::prettyType(casted.getFunctionType()))
 				.str();
 	}
 
@@ -1106,6 +1174,24 @@ static mlir::rlc::RLCSerializable rewrittenType(
 			-> std::optional<std::pair<mlir::Type, mlir::WalkResult>> {
 		if (typeEditedByUser == current)
 			return std::pair{ newTypeToBeWritten, mlir::WalkResult::skip() };
+
+		// only the arguments are written by the user, the result is not
+		if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(current))
+		{
+			llvm::SmallVector<mlir::Type, 2> arguments;
+			for (auto arg : casted.getArguments())
+			{
+				mlir::Type rewritten =
+						rewrittenType(arg, typeEditedByUser, newTypeToBeWritten);
+				arguments.push_back(rewritten ? rewritten : arg);
+			}
+			return std::pair{ mlir::rlc::TypeCallType::get(
+														casted.getContext(),
+														casted.getName(),
+														arguments,
+														casted.getResult()),
+												mlir::WalkResult::skip() };
+		}
 
 		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(current))
 		{

@@ -253,6 +253,31 @@ Functions whose names start with `_`, such as `_add`, are not visible from outsi
 
 ToDo.
 
+#### Compile Time Type Functions
+
+A function whose parameters are declared with `type` and that returns `type` is evaluated by the compiler while it type checks the program. A call to it can be written wherever a type is expected, and it is replaced by the type the function returns.
+
+```
+import collections.vector
+
+fun storage(type T) -> type:
+    if T is Int:
+        return Float
+    return Vector<T>
+
+fun average(storage(Int) values) -> storage(Int):
+    return values / 2.0
+
+fun main() -> Int:
+    let x : storage(Int)   # Float
+    let y : storage(Bool)  # Vector<Bool>
+    return 0
+```
+
+The body of a compile time function can only contain `if` statements, `is` expressions (against types, traits and `Alternative`), the boolean operators `and`, `or` and `!`, and `return` statements that return a type. A returned type can depend on the parameters and can itself be a call to another compile time function, such as `return storage(storage(T))`.
+
+Compile time functions cannot be member functions, cannot have template parameters and cannot be overloaded. For now their calls can be written in the signatures and bodies of functions and in other compile time functions, but not in class fields or global `using` aliases, and outside of compile time functions their arguments cannot depend on template parameters. Compile time functions do not exist in the compiled program.
+
 ### Action Functions
 
 Action functions are the most important language feature of the `Rulebook` language. Action functions look like regular functions, except that:

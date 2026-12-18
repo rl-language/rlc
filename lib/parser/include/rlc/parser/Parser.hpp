@@ -97,7 +97,7 @@ namespace rlc
 		llvm::Expected<mlir::rlc::ForLoopStatement> forLoopStatement(
 				llvm::StringRef varName);
 		llvm::Expected<mlir::Operation*> forFieldStatement();
-		llvm::Expected<mlir::rlc::ReturnStatement> returnStatement();
+		llvm::Expected<mlir::Operation*> returnStatement();
 		llvm::Expected<mlir::rlc::BreakStatement> breakStatement();
 		llvm::Expected<mlir::rlc::ContinueStatement> continueStatement();
 		llvm::Expected<mlir::rlc::SubActionStatement> subActionStatement();
@@ -109,7 +109,7 @@ namespace rlc
 		llvm::Expected<mlir::rlc::ShugarizedTypeAttr> singleTypeUse();
 		llvm::Expected<mlir::rlc::ScalarUseType> singleNonArrayTypeUse();
 		llvm::Expected<mlir::rlc::FunctionUseType> functionTypeUse();
-		llvm::Expected<mlir::rlc::FunctionOp> functionDefinition(
+		llvm::Expected<mlir::Operation*> functionDefinition(
 				bool isMemberFunction = false);
 		llvm::Expected<
 				llvm::SmallVector<mlir::rlc::UncheckedTemplateParameterType, 2>>
@@ -160,6 +160,9 @@ namespace rlc
 		std::string lIdent;
 		std::string lString;
 		bool attachComments{ false };
+		// true while parsing the body of a compile time function returning a
+		// type, whose return statements return types instead of expressions.
+		bool parsingTypeReturningFunction{ false };
 
 		llvm::SmallVector<std::string, 4> importedFiles;
 	};

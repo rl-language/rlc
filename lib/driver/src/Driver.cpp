@@ -60,6 +60,7 @@ namespace mlir::rlc
 							{ OS, llvm::StringRef(inputFile.front()) }));
 			return;
 		}
+		manager.addPass(mlir::rlc::createStripCompileTimeFunctionsPass());
 
 		if (mutationInstrumentation)
 		{

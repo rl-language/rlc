@@ -76,7 +76,7 @@ def RLC_TraitDefinition : RLC_Dialect<"trait", [DeclareOpInterfaceMethods<Serial
   }]>];
 }
 
-def RLC_ShortCircuitingOr : RLC_Dialect<"short_circuiting_or", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ShortCircuitingOr : RLC_Dialect<"short_circuiting_or", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "short circuiting and that makes sure right and is not executed if not necessary";
 
   let results = (outs RLC_BoolType:$result);
@@ -101,7 +101,7 @@ def RLC_ShortCircuitingOr : RLC_Dialect<"short_circuiting_or", [DeclareOpInterfa
     }]>];
 }
 
-def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "short circuiting and that makes sure right and is not executed if not necessary";
 
   let results = (outs RLC_BoolType:$result);
@@ -127,7 +127,7 @@ def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInter
 }
 
 
-def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
   let summary = "if statement.";
 
   let description = [{
@@ -287,6 +287,56 @@ def RLC_ReturnStatement : RLC_Dialect<"return", [Terminator, DeclareOpInterfaceM
 
 }
 
+def RLC_ReturnTypeStatement : RLC_Dialect<"return_type", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "returns a type from a compile time function.";
+
+  let description = [{
+	Terminates a compile time function that returns a type. The returned type
+	may depend on the parameters of the function, they are replaced by the
+	arguments of the call when the function is evaluated.
+  }];
+
+  let arguments = (ins TypeAttrOf<AnyType>:$returned, RLC_ShugarizedTypeAttr:$shugarized_type);
+
+  let assemblyFormat = [{
+	$returned $shugarized_type attr-dict
+  }];
+}
+
+def RLC_CompileTimeFunctionOp : RLC_Dialect<"compile_time_fun", [DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "function evaluated by the compiler during type checking.";
+
+  let description = [{
+	A function whose parameters or result are types. The parser creates it in
+	place of a regular function when the signature mentions `type`. Its body is
+	type checked once, with every type parameter treated as a template
+	parameter, and is then evaluated by the compiler every time a type is
+	written as a call to it. It never reaches code generation: it is erased
+	once type checking and formatting are done.
+
+	function_type holds the kinds of the parameters and of the result, where
+	rlc.type stands for a type. type_checked is set once the body has been
+	type checked.
+  }];
+
+  let arguments = (ins StrAttr:$unmangled_name, RLC_FunctionInfoAttr:$info, TypeAttrOf<FunctionType>:$function_type, UnitAttr:$type_checked);
+
+  let regions = (region AnyRegion:$body);
+
+  let assemblyFormat = [{
+	$unmangled_name $function_type $info $body attr-dict
+  }];
+
+  let extraClassDeclaration = [{
+	llvm::SmallVector<llvm::StringRef, 4> getArgNames() {
+		llvm::SmallVector<llvm::StringRef, 4> names;
+		for (auto arg : getInfo().getArguments())
+			names.push_back(arg.getName());
+		return names;
+	}
+  }];
+}
+
 def RLC_YieldReference : RLC_Dialect<"yield_reference", [ReturnLike, Terminator, DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface>]> {
   let summary = "ends statements";
 
@@ -302,7 +352,7 @@ def RLC_YieldReference : RLC_Dialect<"yield_reference", [ReturnLike, Terminator,
   }];
 }
 
-def RLC_Yield : RLC_Dialect<"yield", [Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface, ["getMutableSuccessorOperands", "getSuccessorRegions"]>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<ConstraintsAnalyzable>]> {
+def RLC_Yield : RLC_Dialect<"yield", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, Terminator, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface, ["getMutableSuccessorOperands", "getSuccessorRegions"]>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<ConstraintsAnalyzable>]> {
   let summary = "ends statements";
 
   let arguments = (ins Variadic<AnyType>:$arguments);
@@ -520,7 +570,7 @@ def RLC_CopyOp : RLC_Dialect<"copy"> {
 }
 
 
-def RLC_StatementList : RLC_Dialect<"list", [SymbolTable, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_StatementList : RLC_Dialect<"list", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, SymbolTable, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "statement list.";
 
   let description = [{
@@ -664,7 +714,7 @@ def RLC_EnumUse : RLC_Dialect<"enum_use", [DeclareOpInterfaceMethods<TypeCheckab
 }
 
 
-def RLC_IsAlternativeTypeOp : RLC_Dialect<"is_alternative_type", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_IsAlternativeTypeOp : RLC_Dialect<"is_alternative_type", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "is alternative type";
 
   let description = [{
@@ -737,7 +787,7 @@ def RLC_UncheckedIsOp : RLC_Dialect<"UncheckedIsOp", [DeclareOpInterfaceMethods<
     }]>];
 }
 
-def RLC_IsOp : RLC_Dialect<"IsOp", [DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_IsOp : RLC_Dialect<"IsOp", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "implement is operator";
 
   let description = [{
@@ -1329,7 +1379,7 @@ def RLC_Import : RLC_Dialect<"import", [DeclareOpInterfaceMethods<TypeCheckable>
   }];
 }
 
-def RLC_Comment : RLC_Dialect<"comment", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_Comment : RLC_Dialect<"comment", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
 
   let arguments = (ins StrAttr:$text);
 
@@ -1348,7 +1398,7 @@ def RLC_IntegerLiteralUse : RLC_Dialect<"integer_literal_use", [DeclareOpInterfa
   }];
 }
 
-def RLC_Constant : RLC_Dialect<"constant", [DeclareOpInterfaceMethods<TypeCheckable>, ConstantLike, Pure, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_Constant : RLC_Dialect<"constant", [DeclareOpInterfaceMethods<CompileTimeEvaluable, ["isCompileTimeEvaluable"]>, DeclareOpInterfaceMethods<TypeCheckable>, ConstantLike, Pure, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "constant.";
 
   let description = [{
@@ -1633,7 +1683,7 @@ class RLC_RelationalOp<string mnemonic> : RLC_Dialect<mnemonic, [TypeCheckable, 
 	}];
 }
 
-class RLC_BoolExp<string mnemonic> : RLC_Dialect<mnemonic, [TypeCheckable, DeclareOpInterfaceMethods<Serializable>]> {
+class RLC_BoolExp<string mnemonic> : RLC_Dialect<mnemonic, [TypeCheckable, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<CompileTimeEvaluable>]> {
 
     let extraClassDeclaration = [{
 	llvm::StringRef getInfixSyntax();
@@ -2411,7 +2461,7 @@ def RLC_MemSetZero : RLC_Dialect<"mem_set_zero"> {
   }];
 }
 
-def RLC_TemplateInstantiationOp : RLC_Dialect<"template_instantiation", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_TemplateInstantiationOp : RLC_Dialect<"template_instantiation", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
 
   let arguments = (ins FunctionType:$inputTemplate);
 
@@ -2431,7 +2481,7 @@ def RLC_NullOp : RLC_Dialect<"null"> {
   }];
 }
 
-def RLC_BracketsOp : RLC_Dialect<"brackes", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_BracketsOp : RLC_Dialect<"brackes", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
 
   let arguments = (ins AnyType:$input);
 
@@ -2442,7 +2492,7 @@ def RLC_BracketsOp : RLC_Dialect<"brackes", [DeclareOpInterfaceMethods<TypeCheck
   }];
 }
 
-def RLC_ValueUpcastOp : RLC_Dialect<"value_upcast", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+def RLC_ValueUpcastOp : RLC_Dialect<"value_upcast", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
 
   let arguments = (ins AnyType:$input);
 

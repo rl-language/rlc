@@ -17,6 +17,7 @@ limitations under the License.
 
 #include <system_error>
 
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/Error.h"
 #include "rlc/parser/Lexer.hpp"
 #include "rlc/utils/Error.hpp"
@@ -1497,9 +1498,19 @@ Expected<mlir::rlc::ContinueStatement> Parser::continueStatement()
 /**
  * returnStatement : return [expression] '\n'
  */
-Expected<mlir::rlc::ReturnStatement> Parser::returnStatement()
+Expected<mlir::Operation*> Parser::returnStatement()
 {
 	auto location = getCurrentSourcePos();
+	if (parsingTypeReturningFunction)
+	{
+		EXPECT(Token::KeywordReturn);
+		TRY(returned, singleTypeUse());
+		auto statement = builder.create<mlir::rlc::ReturnTypeStatement>(
+				location, returned->getType(), *returned);
+		TRY(comment, endOfLine());
+		mlir::rlc::setInlineComment(statement, *comment);
+		return statement.getOperation();
+	}
 	auto expStatement =
 			builder.create<mlir::rlc::ReturnStatement>(location, unkType());
 
@@ -1517,7 +1528,7 @@ Expected<mlir::rlc::ReturnStatement> Parser::returnStatement()
 	if (acceptEndOfLine())
 	{
 		onExit(nullptr);
-		return expStatement;
+		return expStatement.getOperation();
 	}
 
 	TRY(exp, expression(), onExit(nullptr));
@@ -1525,7 +1536,7 @@ Expected<mlir::rlc::ReturnStatement> Parser::returnStatement()
 	TRY(comment, endOfLine(), onExit(*exp));
 	mlir::rlc::setInlineComment(expStatement, *comment);
 	onExit(*exp);
-	return expStatement;
+	return expStatement.getOperation();
 }
 
 /**
@@ -1740,6 +1751,21 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 
 	EXPECT(Token::Identifier);
 	auto nm = lIdent;
+	if (accept<Token::LPar>())
+	{
+		llvm::SmallVector<mlir::Type, 2> arguments;
+		if (current != Token::RPar)
+		{
+			do
+			{
+				TRY(argument, singleTypeUse());
+				arguments.push_back(argument->getType());
+			} while (accept<Token::Comma>());
+		}
+		EXPECT(Token::RPar);
+		return mlir::rlc::ScalarUseType::get(
+				ctx, mlir::rlc::TypeCallType::get(ctx, nm, arguments));
+	}
 	mlir::Type arraySize = mlir::rlc::IntegerLiteralType::get(ctx, 0);
 	llvm::SmallVector<mlir::Type, 2> templateParametersTypes;
 	if (accept<Token::LAng>())
@@ -1812,6 +1838,24 @@ Expected<mlir::rlc::ShugarizedTypeAttr> Parser::singleTypeUse()
 
 Expected<mlir::rlc::FunctionArgumentAttr> Parser::argDeclaration()
 {
+	if (current == Token::KeywordType)
+	{
+		auto typeBegin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+		next();
+		auto typeEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
+		auto nameStart = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+		EXPECT(Token::Identifier);
+		auto nameEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
+		return mlir::rlc::FunctionArgumentAttr::get(
+				builder.getContext(),
+				lIdent,
+				mlir::rlc::SourceRangeAttr::get(nameStart, nameEnd),
+				mlir::rlc::ShugarizedTypeAttr::get(
+						builder.getContext(),
+						mlir::rlc::SourceRangeAttr::get(typeBegin, typeEnd),
+						mlir::rlc::TypeType::get(ctx)));
+	}
+
 	auto isFrame = accept<Token::KeywordFrame>();
 	bool isCtx = not isFrame && accept<Token::KeywordCtx>();
 
@@ -1949,6 +1993,15 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
 
 	if (accept<Token::Arrow>())
 	{
+		if (current == Token::KeywordType)
+		{
+			auto typeBegin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+			next();
+			auto typeEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
+			retType = mlir::rlc::TypeType::get(ctx);
+			retTypeRange = mlir::rlc::SourceRangeAttr::get(typeBegin, typeEnd);
+			return onExit();
+		}
 		bool isRef = accept<Token::KeywordRef>();
 		TRY(actualRetType, singleTypeUse(), onExit());
 		retType = (*actualRetType).getType();
@@ -1963,10 +2016,41 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
 /**
  * functionDefinition : functionDeclaration ":\n" statementList
  */
-Expected<mlir::rlc::FunctionOp> Parser::functionDefinition(
-		bool isMemberFunction)
+static bool isCompileTimeSignature(mlir::FunctionType type)
 {
+	auto isKind = [](mlir::Type t) { return mlir::isa<mlir::rlc::TypeType>(t); };
+	return llvm::any_of(type.getInputs(), isKind) or
+				 llvm::any_of(type.getResults(), isKind);
+}
+
+Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
+{
+	auto declarationLocation = getCurrentSourcePos();
 	TRY(fun, functionDeclaration(true, isMemberFunction));
+	bool isCompileTime = isCompileTimeSignature(fun->getFunctionType());
+	if (isCompileTime)
+	{
+		auto error = [&](llvm::StringRef message) {
+			fun->erase();
+			return make_error<RlcError>(
+					message.str(),
+					RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+					declarationLocation);
+		};
+		if (isMemberFunction)
+			return error("compile time functions cannot be member functions");
+		if (not fun->getTemplateParameters().empty())
+			return error(
+					"compile time functions cannot have template parameters, their "
+					"type parameters already are compile time values");
+	}
+	bool returnsType = isCompileTime and mlir::isa<mlir::rlc::TypeType>(
+																					 fun->getFunctionType().getResult(0));
+	auto previousParsingTypeReturningFunction = parsingTypeReturningFunction;
+	parsingTypeReturningFunction = returnsType;
+	auto restoreReturnKind = llvm::make_scope_exit([&]() {
+		parsingTypeReturningFunction = previousParsingTypeReturningFunction;
+	});
 	auto location = getCurrentSourcePos();
 	auto pos = builder.saveInsertionPoint();
 	llvm::SmallVector<mlir::Location, 2> argLocs;
@@ -1999,7 +2083,32 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDefinition(
 	TRY(body, statementList(), onExit());
 	onExit();
 
-	return fun;
+	if (not isCompileTime)
+		return fun->getOperation();
+
+	if (not fun->getPrecondition().empty())
+	{
+		fun->erase();
+		return make_error<RlcError>(
+				"compile time functions cannot have preconditions",
+				RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+				declarationLocation);
+	}
+
+	auto ip = builder.saveInsertionPoint();
+	builder.setInsertionPoint(*fun);
+	auto compileTimeFun = builder.create<mlir::rlc::CompileTimeFunctionOp>(
+			fun->getLoc(),
+			fun->getUnmangledName(),
+			fun->getInfo(),
+			fun->getFunctionType(),
+			false);
+	compileTimeFun.getBody().takeBody(fun->getBody());
+	if (auto comment = fun->getOperation()->getAttr("comment"))
+		compileTimeFun->setAttr("comment", comment);
+	builder.restoreInsertionPoint(ip);
+	fun->erase();
+	return compileTimeFun.getOperation();
 }
 
 /**
