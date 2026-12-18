@@ -113,17 +113,30 @@ def build_llvm(
         "-DLLVM_INSTALL_UTILS=True",
         "-DCMAKE_BUILD_TYPE={}".format(build_type),
         "-DCMAKE_INSTALL_PREFIX={}".format(install_dir),
-        "-DLLVM_ENABLE_PROJECTS=clang;clang-tools-extra;mlir;compiler-rt;lld;",
+        # compiler-rt as a project clashes with the runtimes build, which
+        # defines check-builtins too, so it is a runtime where runtimes are used.
+        (
+            "-DLLVM_ENABLE_PROJECTS=clang;clang-tools-extra;mlir;lld;"
+            if not is_windows
+            else "-DLLVM_ENABLE_PROJECTS=clang;clang-tools-extra;mlir;compiler-rt;lld;"
+        ),
         "-DLLVM_USE_LINKER=lld" if use_lld else "",
         "-DLLVM_USE_STATIC_ZSTD=ON",
+        # Only the architectures rlc is expected to compile for. This keeps the
+        # build smaller and avoids XCore, which does not link as a shared
+        # library in LLVM 23.1.
+        "-DLLVM_TARGETS_TO_BUILD=X86;AArch64;ARM;WebAssembly;RISCV",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=True",
         f"-DCMAKE_C_COMPILER={clang}",
         f"-DCMAKE_CXX_COMPILER={clang_plus_plus}",
         (
-            "-DLLVM_ENABLE_RUNTIMES=libcxx" + ";libcxxabi;libunwind"
+            "-DLLVM_ENABLE_RUNTIMES=compiler-rt;libcxx;libcxxabi;libunwind"
             if not is_windows
             else ""
         ),
+        # rlc only links the host sanitizer and fuzzer runtimes; the 32 bit
+        # variants need multilib headers that are often not installed.
+        "-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON",
         "-G",
         "Ninja",
         "-DBUILD_SHARED_LIBS={}".format("ON" if build_shared else "OFF"),
