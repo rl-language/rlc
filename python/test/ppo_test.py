@@ -104,3 +104,60 @@ def test_checkpoint_round_trip(tmp_path):
     other = GameSpec(obs_size=3, num_players=2, group_sizes=(5,))
     with pytest.raises(ValueError):
         PolicyValueNet.load(path, other)
+
+
+def test_value_normalization_tracks_targets():
+    spec = GameSpec(obs_size=3, num_players=1, group_sizes=(2,))
+    net = PolicyValueNet(spec, hidden=8, layers=1)
+    a = th.tensor([10.0, 12.0, 14.0])
+    b = th.tensor([20.0, 22.0])
+    net.update_value_stats(a)
+    net.update_value_stats(b)
+    both = th.cat([a, b]).double()
+    assert float(net.value_mean) == pytest.approx(both.mean().item())
+    assert float(net.value_var) == pytest.approx(both.var(unbiased=False).item())
+    x = th.tensor([13.0, 21.0])
+    assert th.allclose(net.denormalize(net.normalize(x)), x)
+    obs = th.zeros(1, spec.feature_size)
+    group = th.zeros(1, dtype=th.long)
+    assert net.value(obs, group).item() == pytest.approx(
+        net.normalized_value(obs, group).item() * float(net.value_std())
+        + float(net.value_mean),
+        rel=1e-5,
+    )
+
+
+def test_checkpoints_without_value_statistics_still_load(tmp_path):
+    spec = GameSpec(obs_size=3, num_players=2, group_sizes=(4,))
+    net = PolicyValueNet(spec, hidden=8, layers=1)
+    data = net.checkpoint()
+    for key in ("value_mean", "value_var", "value_count"):
+        del data["state_dict"][key]
+    path = tmp_path / "old.pt"
+    th.save(data, path)
+    loaded = PolicyValueNet.load(path, spec)
+    assert float(loaded.value_mean) == 0.0 and float(loaded.value_var) == 1.0
+
+
+def test_temperature_zero_is_greedy():
+    spec = GameSpec(obs_size=2, num_players=1, group_sizes=(3,))
+    net = PolicyValueNet(spec, hidden=4, layers=1)
+    with th.no_grad():
+        net.pi_head.weight.zero_()
+        net.pi_head.bias.copy_(th.tensor([0.0, 1.0, 0.5]))
+    obs = th.zeros(64, spec.feature_size)
+    group = th.zeros(64, dtype=th.long)
+    mask = th.ones(64, 3, dtype=th.bool)
+    action, _, _ = net.act(obs, group, mask, temperature=0)
+    assert th.all(action == 1)
+    sharp, _, _ = net.act(obs, group, mask, temperature=0.05)
+    assert th.all(sharp == 1)
+
+
+def test_pfsp_prefers_opponents_the_learner_loses_to():
+    from ml.ppo.train import pfsp_weights
+
+    weights = pfsp_weights([0.9, 0.5, 0.1])
+    assert weights.sum() == pytest.approx(1.0)
+    assert weights[2] > weights[1] > weights[0]
+    assert np.allclose(pfsp_weights([1.0, 1.0]), [0.5, 0.5])

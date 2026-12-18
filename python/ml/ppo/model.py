@@ -99,6 +99,12 @@ class PolicyValueNet(nn.Module):
         else:
             self.pi_head = _layer(hidden, max(spec.max_actions, 1), gain=0.01)
         self.v_head = _layer(hidden, 1, gain=1.0)
+        # Running statistics of the value targets. The value head predicts
+        # normalized values, so its scale does not depend on the game's scores.
+        # Mean 0 and variance 1 leave values unchanged.
+        self.register_buffer("value_mean", th.zeros((), dtype=th.float64))
+        self.register_buffer("value_var", th.ones((), dtype=th.float64))
+        self.register_buffer("value_count", th.zeros((), dtype=th.float64))
 
     def logits(self, obs, group, mask):
         x = self.pi_trunk(obs, group)
@@ -108,16 +114,53 @@ class PolicyValueNet(nn.Module):
             logits = self.pi_head(x)
         return logits.masked_fill(~mask, MASKED_LOGIT)
 
-    def value(self, obs, group):
+    def normalized_value(self, obs, group):
         return self.v_head(self.v_trunk(obs, group)).squeeze(-1)
+
+    def value_std(self):
+        return self.value_var.clamp(min=1e-4).sqrt()
+
+    def denormalize(self, value):
+        return (value * self.value_std() + self.value_mean).to(value.dtype)
+
+    def normalize(self, value):
+        return ((value - self.value_mean) / self.value_std()).to(value.dtype)
+
+    @th.no_grad()
+    def update_value_stats(self, targets):
+        """Merge a batch of value targets into the running statistics."""
+        targets = targets.detach().to(th.float64)
+        n = targets.numel()
+        if n == 0:
+            return
+        mean = targets.mean()
+        var = targets.var(unbiased=False)
+        total = self.value_count + n
+        delta = mean - self.value_mean
+        m2 = self.value_var * self.value_count + var * n
+        m2 = m2 + delta**2 * self.value_count * n / total
+        self.value_mean.add_(delta * n / total)
+        self.value_var.copy_(m2 / total)
+        self.value_count.copy_(total)
+
+    def value(self, obs, group):
+        return self.denormalize(self.normalized_value(obs, group))
 
     def forward(self, obs, group, mask):
         return Categorical(logits=self.logits(obs, group, mask)), self.value(obs, group)
 
     @th.no_grad()
-    def act(self, obs, group, mask, greedy=False):
-        dist, value = self(obs, group, mask)
-        action = dist.probs.argmax(-1) if greedy else dist.sample()
+    def act(self, obs, group, mask, greedy=False, temperature=1.0):
+        """Sample an action. Temperature below 1 sharpens the policy and 0
+        always picks the most likely action."""
+        logits = self.logits(obs, group, mask)
+        value = self.value(obs, group)
+        if greedy or temperature == 0:
+            action = logits.argmax(-1)
+            dist = Categorical(logits=logits)
+        else:
+            dist = Categorical(logits=logits / temperature)
+            action = dist.sample()
         return action, dist.log_prob(action), value
 
     # ---- checkpoints -------------------------------------------------------
@@ -147,5 +190,13 @@ class PolicyValueNet(nn.Module):
                 f"action layout: {saved_spec} != {spec}"
             )
         net = PolicyValueNet(saved_spec, **data["config"])
-        net.load_state_dict(data["state_dict"])
+        missing, unexpected = net.load_state_dict(data["state_dict"], strict=False)
+        # Checkpoints from before value normalization lack its statistics.
+        # The defaults leave the value unchanged, so they load as they were.
+        stats = {"value_mean", "value_var", "value_count"}
+        if unexpected or set(missing) - stats:
+            raise ValueError(
+                f"{path} does not match the network: missing {missing}, "
+                f"unexpected {unexpected}"
+            )
         return net.to(device)

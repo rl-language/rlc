@@ -39,13 +39,19 @@ def main():
         default=False,
         help="always pick the most likely action instead of sampling",
     )
+    parser.add_argument(
+        "--temperature",
+        default=1.0,
+        type=float,
+        help="sampling temperature, below 1 plays the likely moves more often",
+    )
     parser.add_argument("--seed", default=None, type=int)
 
     args = parser.parse_args()
     with load_program_from_args(args, optimize=True) as program:
         env = GameEnv(program, seed=args.seed, auto_chance=False)
         net = PolicyValueNet.load(args.checkpoint, env.spec).eval()
-        agent = ModelAgent(net, greedy=args.greedy)
+        agent = ModelAgent(net, greedy=args.greedy, temperature=args.temperature)
         out = open(args.output, "w+") if args.output != "-" else sys.stdout
         for i in range(args.iterations):
             if args.progress:

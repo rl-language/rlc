@@ -7,9 +7,12 @@ end of the game. Its reward is the change of p's score in between, so moves
 of opponents and chance are part of the environment from p's point of view.
 Values are always predicted from the point of view of the seat that acts.
 
-Optionally, part of the games are played against frozen copies of earlier
-networks (league play), and the network is periodically evaluated against a
-random player and against the oldest kept snapshot.
+Part of the games can be played against a random player, against a player
+that looks one move ahead, or against frozen copies of earlier networks
+(league play). League opponents are chosen by prioritized fictitious
+self-play: networks the learner loses to are picked more often. The network
+is periodically evaluated against a random player, the oldest kept snapshot
+and optionally the lookahead player.
 """
 
 import copy
@@ -23,6 +26,7 @@ from dataclasses import dataclass, field, asdict
 import numpy as np
 import torch as th
 from torch import nn
+from torch.distributions import Categorical
 
 from .agents import LookaheadAgent, ModelAgent, RandomAgent, advance, observe_batch
 from .env import GameEnv, GameSpec
@@ -32,29 +36,34 @@ from .model import PolicyValueNet
 @dataclass
 class Config:
     total_steps: int = 1_000_000
-    envs: int = 8
+    envs: int = 32
     steps_per_env: int = 128
     lr: float = 2.5e-4
     anneal_lr: bool = True
     gamma: float = 0.99
     gae_lambda: float = 0.95
     clip: float = 0.2
-    epochs: int = 4
-    minibatches: int = 4
+    epochs: int = 10
+    minibatches: int = 8
     ent_coef: float = 0.02
+    final_ent_coef: float = -1.0  # below 0: keep ent_coef for the whole run
     vf_coef: float = 0.5
     max_grad_norm: float = 0.5
     target_kl: float = 0.0
     hidden: int = 0  # 0: GameSpec.default_hidden
     layers: int = 3
     action_head: str = "group"
+    value_norm: bool = False
     league_ratio: float = 0.0
+    league_sampling: str = "pfsp"
     random_opponent_ratio: float = 0.1
+    lookahead_opponent_ratio: float = 0.0
     snapshot_interval: int = 10
     pool_size: int = 10
     eval_interval: int = 10
     eval_games: int = 64
     eval_lookahead: bool = False
+    eval_temperature: float = 1.0
     save_interval: int = 20
     max_episode_length: int = 0
     seed: int = 0
@@ -78,7 +87,29 @@ class Pending:
     score: float
 
 
-RANDOM_OPPONENT = -2
+@dataclass(eq=False)
+class Snapshot:
+    """A frozen earlier network and how the learner fares against it."""
+
+    updates: int
+    agent: ModelAgent
+    games: int = 0
+    learner_points: float = 0.0  # 1 per learner win, 0.5 per draw
+
+    def learner_win_rate(self) -> float:
+        # One win and one loss as a prior, so new snapshots start at 0.5.
+        return (self.learner_points + 1.0) / (self.games + 2.0)
+
+
+def pfsp_weights(win_rates, power=2.0):
+    """
+    Prioritized fictitious self-play weights from AlphaStar: an opponent the
+    learner beats with probability x is picked with weight (1 - x)^power.
+    """
+    weights = np.power(1.0 - np.asarray(win_rates, dtype=np.float64), power)
+    if weights.sum() <= 0:
+        return np.full(len(weights), 1.0 / len(weights))
+    return weights / weights.sum()
 
 
 @dataclass
@@ -86,7 +117,15 @@ class Assignment:
     """Who controls each seat of one game."""
 
     learner_seat: int = -1  # -1: the learner controls every seat
-    opponent: int = -1  # index in the snapshot pool, RANDOM_OPPONENT for random play
+    opponent: object = None  # "random", "lookahead" or a Snapshot
+
+    @property
+    def kind(self) -> str:
+        if self.opponent is None:
+            return "self_play"
+        if isinstance(self.opponent, Snapshot):
+            return "league"
+        return self.opponent
 
 
 class Logger:
@@ -115,7 +154,7 @@ class Logger:
         shown = " ".join(
             f"{k.split('/')[-1] if k.startswith('train') else k}={v:.4g}"
             for k, v in metrics.items()
-            if k.startswith(("train/", "eval/", "episode/"))
+            if k.startswith(("train/", "eval/", "episode/", "league/"))
         )
         print(f"[{step}] {shown}", flush=True)
 
@@ -173,6 +212,7 @@ class Trainer:
         self.opt = th.optim.Adam(self.net.parameters(), lr=config.lr, eps=1e-5)
         self.learner = ModelAgent(self.net, self.device, name="learner")
         self.random_agent = RandomAgent(config.seed + 1)
+        self.lookahead_agent = LookaheadAgent(config.seed + 5)
 
         self.envs = [GameEnv(program, seed=config.seed + 100 + i) for i in range(config.envs)]
         num_players = self.spec.num_players
@@ -188,30 +228,43 @@ class Trainer:
     # ---- seats ---------------------------------------------------------------
 
     def _new_assignment(self) -> Assignment:
+        cfg = self.cfg
         if self.spec.num_players < 2:
             return Assignment()
         seat = int(self.rng.integers(self.spec.num_players))
         roll = self.rng.random()
-        if roll < self.cfg.random_opponent_ratio:
-            return Assignment(learner_seat=seat, opponent=RANDOM_OPPONENT)
-        roll -= self.cfg.random_opponent_ratio
-        if self.pool and roll < self.cfg.league_ratio:
-            return Assignment(learner_seat=seat, opponent=int(self.rng.integers(len(self.pool))))
+        for ratio, opponent in (
+            (cfg.random_opponent_ratio, "random"),
+            (cfg.lookahead_opponent_ratio, "lookahead"),
+        ):
+            if roll < ratio:
+                return Assignment(learner_seat=seat, opponent=opponent)
+            roll -= ratio
+        if self.pool and roll < cfg.league_ratio:
+            return Assignment(learner_seat=seat, opponent=self._pick_snapshot())
         return Assignment()
+
+    def _pick_snapshot(self) -> Snapshot:
+        if self.cfg.league_sampling == "uniform":
+            return self.pool[int(self.rng.integers(len(self.pool)))]
+        weights = pfsp_weights([s.learner_win_rate() for s in self.pool])
+        return self.pool[int(self.rng.choice(len(self.pool), p=weights))]
 
     def _agent_for(self, e, p):
         a = self.assignments[e]
         if a.learner_seat == -1 or a.learner_seat == p:
             return self.learner
-        if a.opponent == RANDOM_OPPONENT:
+        if a.opponent == "random":
             return self.random_agent
-        return self.pool[a.opponent][1]
+        if a.opponent == "lookahead":
+            return self.lookahead_agent
+        return a.opponent.agent
 
     def _snapshot(self):
         net = copy.deepcopy(self.net).eval()
         for param in net.parameters():
             param.requires_grad_(False)
-        self.pool.append((self.updates, ModelAgent(net, self.device, name="snapshot")))
+        self.pool.append(Snapshot(self.updates, ModelAgent(net, self.device, name="snapshot")))
 
     # ---- experience ----------------------------------------------------------
 
@@ -242,12 +295,15 @@ class Trainer:
             next_value = t.value if truncated else 0.0
             self._finish(e, p, scores[p] - t.score, not truncated, True, next_value)
         a = self.assignments[e]
+        if isinstance(a.opponent, Snapshot):
+            a.opponent.games += 1
+            a.opponent.learner_points += outcome(scores, a.learner_seat)
         self.episodes.append(
             {
                 "length": env.length,
                 "scores": scores,
                 "learner_seat": a.learner_seat,
-                "opponent": a.opponent,
+                "kind": a.kind,
                 "truncated": truncated,
             }
         )
@@ -306,11 +362,22 @@ class Trainer:
 
     # ---- optimization --------------------------------------------------------
 
+    def entropy_coef(self) -> float:
+        cfg = self.cfg
+        if cfg.final_ent_coef < 0:
+            return cfg.ent_coef
+        frac = min(self.steps / cfg.total_steps, 1.0)
+        return cfg.ent_coef + (cfg.final_ent_coef - cfg.ent_coef) * frac
+
     def update(self, batch):
         cfg = self.cfg
         if cfg.anneal_lr:
             frac = max(1.0 - self.steps / cfg.total_steps, 0.0)
             self.opt.param_groups[0]["lr"] = cfg.lr * frac
+        ent_coef = self.entropy_coef()
+        if cfg.value_norm:
+            self.net.update_value_stats(batch["ret"])
+        targets = self.net.normalize(batch["ret"])
 
         n = len(batch["action"])
         mb_size = max(n // cfg.minibatches, 1)
@@ -320,7 +387,9 @@ class Trainer:
             stop = False
             for start in range(0, n, mb_size):
                 idx = perm[start : start + mb_size]
-                dist, value = self.net(batch["obs"][idx], batch["group"][idx], batch["mask"][idx])
+                obs, group = batch["obs"][idx], batch["group"][idx]
+                dist = Categorical(logits=self.net.logits(obs, group, batch["mask"][idx]))
+                value = self.net.normalized_value(obs, group)
                 logp = dist.log_prob(batch["action"][idx])
                 logratio = logp - batch["logp"][idx]
                 ratio = logratio.exp()
@@ -331,9 +400,9 @@ class Trainer:
                 pg_loss = th.max(
                     -adv * ratio, -adv * ratio.clamp(1 - cfg.clip, 1 + cfg.clip)
                 ).mean()
-                v_loss = 0.5 * ((value - batch["ret"][idx]) ** 2).mean()
+                v_loss = 0.5 * ((value - targets[idx]) ** 2).mean()
                 entropy = dist.entropy().mean()
-                loss = pg_loss - cfg.ent_coef * entropy + cfg.vf_coef * v_loss
+                loss = pg_loss - ent_coef * entropy + cfg.vf_coef * v_loss
 
                 self.opt.zero_grad()
                 loss.backward()
@@ -359,6 +428,9 @@ class Trainer:
         out = {f"train/{k}": float(np.mean(v)) for k, v in stats.items()}
         out["train/explained_variance"] = explained
         out["train/lr"] = self.opt.param_groups[0]["lr"]
+        out["train/entropy_coef"] = ent_coef
+        out["train/value_mean"] = float(self.net.value_mean)
+        out["train/value_std"] = float(self.net.value_std())
         out["train/batch_size"] = n
         out["train/adv_mean"] = batch["adv"].mean().item()
         return out
@@ -376,15 +448,21 @@ class Trainer:
         }
         for p in range(self.spec.num_players):
             out[f"episode/score_p{p}"] = float(np.mean([e["scores"][p] for e in eps]))
-        for name, games in (
-            ("league", [e for e in eps if e["opponent"] >= 0]),
-            ("vs_random", [e for e in eps if e["opponent"] == RANDOM_OPPONENT]),
+        for kind, name in (
+            ("league", "league"),
+            ("random", "vs_random"),
+            ("lookahead", "vs_lookahead"),
         ):
+            games = [e for e in eps if e["kind"] == kind]
             if games:
                 out[f"episode/{name}_games"] = len(games)
                 out[f"episode/{name}_learner_score"] = float(
                     np.mean([e["scores"][e["learner_seat"]] for e in games])
                 )
+        if self.pool:
+            rates = [s.learner_win_rate() for s in self.pool]
+            out["league/mean_learner_win_rate"] = float(np.mean(rates))
+            out["league/min_learner_win_rate"] = float(np.min(rates))
         return out
 
     def evaluate(self, opponent, games):
@@ -392,7 +470,9 @@ class Trainer:
         the others. The learner seat rotates. Returns mean scores and the
         learner's win rate."""
         num_players = self.spec.num_players
-        learner = ModelAgent(self.net, self.device, name="eval")
+        learner = ModelAgent(
+            self.net, self.device, name="eval", temperature=self.cfg.eval_temperature
+        )
         envs = [
             GameEnv(self.program, seed=int(self.rng.integers(1 << 31)))
             for _ in range(min(games, 16))
@@ -436,17 +516,17 @@ class Trainer:
         for k, v in self.evaluate(self.random_agent, cfg.eval_games).items():
             metrics[f"eval/vs_random_{k}"] = v
         if cfg.eval_lookahead and self.spec.num_players > 1:
-            lookahead = LookaheadAgent(cfg.seed + 4)
-            for k, v in self.evaluate(lookahead, cfg.eval_games).items():
+            evaluator = LookaheadAgent(cfg.seed + 4)
+            for k, v in self.evaluate(evaluator, cfg.eval_games).items():
                 metrics[f"eval/vs_lookahead_{k}"] = v
         if self.spec.num_players == 1:
             baseline = self._random_baseline(cfg.eval_games)
             metrics["eval/random_policy_score"] = baseline
         elif self.pool:
-            updates, agent = self.pool[0]
-            for k, v in self.evaluate(agent, cfg.eval_games).items():
+            oldest = self.pool[0]
+            for k, v in self.evaluate(oldest.agent, cfg.eval_games).items():
                 metrics[f"eval/vs_oldest_snapshot_{k}"] = v
-            metrics["eval/oldest_snapshot_update"] = updates
+            metrics["eval/oldest_snapshot_update"] = oldest.updates
         return metrics
 
     def _random_baseline(self, games):

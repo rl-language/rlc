@@ -80,10 +80,11 @@ class LookaheadAgent:
 
 
 class ModelAgent:
-    def __init__(self, net, device="cpu", greedy=False, name="model"):
+    def __init__(self, net, device="cpu", greedy=False, name="model", temperature=1.0):
         self.net = net
         self.device = device
         self.greedy = greedy
+        self.temperature = temperature
         self.name = name
 
     def act(self, obs, groups, masks):
@@ -92,6 +93,7 @@ class ModelAgent:
             th.as_tensor(groups, device=self.device),
             th.as_tensor(masks, device=self.device),
             greedy=self.greedy,
+            temperature=self.temperature,
         )
         return action.cpu().numpy(), logp.cpu().numpy(), value.cpu().numpy()
 

@@ -47,6 +47,20 @@ def main():
     parser.add_argument("--epochs", default=defaults.epochs, type=int)
     parser.add_argument("--minibatches", default=defaults.minibatches, type=int)
     parser.add_argument("--entropy-coeff", default=defaults.ent_coef, type=float)
+    parser.add_argument(
+        "--final-entropy-coeff",
+        default=-1.0,
+        type=float,
+        help="decay the entropy coefficient linearly to this value over the run. "
+        "A negative value keeps --entropy-coeff constant",
+    )
+    parser.add_argument(
+        "--value-norm",
+        action="store_true",
+        default=False,
+        help="train the value head on returns normalized by their running mean "
+        "and standard deviation",
+    )
     parser.add_argument("--vf-coeff", default=defaults.vf_coef, type=float)
     parser.add_argument("--max-grad-norm", default=defaults.max_grad_norm, type=float)
     parser.add_argument(
@@ -90,6 +104,20 @@ def main():
         type=float,
         help="fraction of games where every other seat plays uniformly at random",
     )
+    parser.add_argument(
+        "--lookahead-opponent-ratio",
+        default=Config().lookahead_opponent_ratio,
+        type=float,
+        help="fraction of games against a player that takes immediate wins and "
+        "blocks immediate losses. It copies the game for every candidate move",
+    )
+    parser.add_argument(
+        "--league-sampling",
+        choices=["pfsp", "uniform"],
+        default=Config().league_sampling,
+        help="pfsp: pick earlier networks the learner loses to more often. "
+        "uniform: pick them uniformly",
+    )
     parser.add_argument("--snapshot-interval", default=defaults.snapshot_interval, type=int)
     parser.add_argument("--pool-size", default=defaults.pool_size, type=int)
     parser.add_argument(
@@ -105,6 +133,12 @@ def main():
         default=False,
         help="also evaluate against a player that takes immediate wins and blocks "
         "immediate losses. It copies the game for every candidate move",
+    )
+    parser.add_argument(
+        "--eval-temperature",
+        default=Config().eval_temperature,
+        type=float,
+        help="sampling temperature of the network during evaluation, 0 is greedy",
     )
     parser.add_argument(
         "--model-save-frequency",
@@ -166,6 +200,8 @@ def main():
         epochs=args.epochs,
         minibatches=args.minibatches,
         ent_coef=args.entropy_coeff,
+        final_ent_coef=args.final_entropy_coeff,
+        value_norm=args.value_norm,
         vf_coef=args.vf_coeff,
         max_grad_norm=args.max_grad_norm,
         target_kl=args.target_kl,
@@ -174,11 +210,14 @@ def main():
         action_head=args.action_head,
         league_ratio=args.league_ratio if args.league_play else 0.0,
         random_opponent_ratio=args.random_opponent_ratio,
+        lookahead_opponent_ratio=args.lookahead_opponent_ratio,
+        league_sampling=args.league_sampling,
         snapshot_interval=args.snapshot_interval,
         pool_size=args.pool_size,
         eval_interval=args.eval_interval,
         eval_games=args.eval_games,
         eval_lookahead=args.eval_lookahead,
+        eval_temperature=args.eval_temperature,
         save_interval=args.model_save_frequency,
         max_episode_length=args.max_episode_length,
         seed=args.seed,

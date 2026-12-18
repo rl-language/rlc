@@ -126,3 +126,29 @@ separate networks. Connect four gets width 256. Without the floor,
 tic-tac-toe got width 30 and reached only 0.64 against random and 0.18
 against lookahead after 300k steps. With it, it reaches about 0.87 and 0.47.
 The unit tests are in `python/test/ppo_test.py`.
+
+`--value-norm`, `--final-entropy-coeff`, `--lookahead-opponent-ratio`,
+PFSP league sampling and `--eval-temperature` were compared on connect four
+over 1M steps with two seeds each, scoring the last 800 evaluation games
+against the lookahead player. Without any of them the network won 0.313.
+Value normalization reached 0.285, value normalization with entropy decay
+to 0.002 reached 0.304 and with a 30% PFSP league 0.307. 10% lookahead
+opponents reached 0.321. These differences are within the variation between
+seeds. Lower evaluation temperatures did not change results either. All of
+them are off by default. PFSP was not compared with uniform league sampling.
+
+The defaults are now 32 parallel games, 10 epochs and 8 minibatches, from a
+connect four sweep scored against the lookahead player and with round robins
+between the final networks. A diagnosis against exact tic-tac-toe minimax
+found no bookkeeping bug, only too few gradient steps per batch: with 10
+epochs the greedy policy stopped being exploitable after about 1M steps
+instead of 1.8M. On connect four, 32 games doubles throughput through
+batched inference and the extra epochs roughly halve it again, so the speed
+matches the old defaults. After 3M steps with one seed, the old defaults
+won 0.36 against lookahead and 0.61 in the round robin, the new ones 0.35
+and 0.64. Adding `--lookahead-opponent-ratio 0.2` gave 0.55 and 0.58, while
+0.4 gave 0.58 but only 0.34 in the round robin, because the network learns
+to exploit that player. Learning rate, entropy, GAE lambda, width, value
+coefficient and clipping changes were within seed noise. Two layers,
+gamma 1 and removing random opponents were worse. Self play without
+lookahead opponents plateaus near 0.35 against lookahead.

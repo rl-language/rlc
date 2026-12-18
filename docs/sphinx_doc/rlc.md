@@ -232,19 +232,27 @@ directory and written as tensorboard logs.  The most useful ones are
   must have the same observation size and policy tables.
 * `--total-steps <n>` – number of decisions taken by the trained network
   before training stops.
-* `--envs <n>` – games played in parallel (default `8`).
+* `--envs <n>` – games played in parallel (default `32`).
 * `--steps-per-env <n>` – decisions collected from each game between updates
   (default `128`).  The batch of an update is about `envs * steps-per-env`
   transitions.
 * `--epochs <n>`, `--minibatches <n>` – passes over each batch and the
-  number of minibatches each pass is split into (defaults `4` and `4`).
+  number of minibatches each pass is split into (defaults `10` and `8`).
 * `--lr <value>` – Adam learning rate (default `2.5e-4`).  It decays
   linearly to zero over `--total-steps` unless `--no-anneal-lr` is given.
 * `--gamma <value>`, `--gae-lambda <value>` – discount and GAE parameter
   (defaults `0.99` and `0.95`).
 * `--clip-param <value>` – PPO clipping threshold (default `0.2`).
 * `--entropy-coeff <value>` – weight of the entropy bonus (default `0.02`).
+* `--final-entropy-coeff <value>` – decay the entropy weight linearly from
+  `--entropy-coeff` to this value over the run.  A negative value, the
+  default, keeps it constant.
 * `--vf-coeff <value>` – weight of the value loss (default `0.5`).
+* `--value-norm` – train the value head on returns normalized by their
+  running mean and standard deviation, so the value loss does not depend on
+  the range of the game's scores.  The statistics are stored in the
+  checkpoint.  It is off by default: on connect four, whose scores are
+  already between -1 and 1, it did not help.
 * `--max-grad-norm <value>` – gradient norm clipping (default `0.5`).
 * `--target-kl <value>` – stop the epochs of an update early when the
   approximate KL divergence grows past this value.  `0` disables it.
@@ -261,17 +269,29 @@ directory and written as tensorboard logs.  The most useful ones are
   `--league-ratio` sets that fraction (default `0.5`), `--snapshot-interval`
   the number of updates between snapshots (default `10`) and `--pool-size`
   the number of snapshots kept (default `10`).
+* `--league-sampling pfsp|uniform` – how earlier networks are picked.
+  `pfsp` (default), prioritized fictitious self-play as in AlphaStar, picks
+  a network the learner beats with probability `x` with weight `(1 - x)^2`,
+  so training focuses on opponents it still loses to.  `uniform` picks them
+  uniformly.
 * `--random-opponent-ratio <value>` – fraction of games in which every seat
   but one plays uniformly at random (default `0.1`, ignored for single
   player games).  Pure self-play tends to settle on a few lines of play and
   can lose to moves it never saw.  A small fraction keeps unusual positions
   in the training data.
+* `--lookahead-opponent-ratio <value>` – fraction of games in which every
+  seat but one is played by the lookahead player described under
+  `--eval-lookahead` (default `0`).  It copies the game state for every
+  candidate move, so it is only practical for games with few actions.
 * `--eval-interval <n>`, `--eval-games <n>` – updates between evaluations
   (`0` disables them) and games per evaluation.
 * `--eval-lookahead` – also evaluate against a player that takes any move
   that wins on the spot, avoids moves that let an opponent win with one
   reply and otherwise plays at random.  It copies the game state for every
   candidate move, so it is only practical for games with few actions.
+* `--eval-temperature <value>` – sampling temperature of the network during
+  evaluation (default `1`).  Lower values play the likely moves more often
+  and `0` always plays the most likely one.
 * `--model-save-frequency <n>` – updates between checkpoints (default `20`).
   A checkpoint is also written when training ends.
 * `--max-episode-length <n>` – cut games after this many moves.  `0`
