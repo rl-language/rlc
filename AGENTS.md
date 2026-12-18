@@ -158,4 +158,7 @@ random hyperparameter searches over `Config` fields. Each run trains in a
 spawned process that loads the parent's compiled wrapper, is scored by the
 mean of its evaluations over the last 20% of training, and is appended to
 `results.jsonl` so searches resume. `--round-robin` plays the final
-networks against each other.
+networks against each other. Each run writes TensorBoard logs in its own
+directory and its parameters and score in an `hparams` subdirectory, which
+is rewritten after the round robin. The CLI starts TensorBoard on the
+output directory unless `--no-tensorboard` is given.

@@ -331,6 +331,7 @@ Options:
 * `--eval-games <n>`, `--evals-per-run <n>` – games per evaluation (default `200`) and evaluations spread over each run (default `20`).
 * `--round-robin <games>` – games per pair of final networks; `0` disables it.
 * `--device <name>` – device of every run (default `cpu`).
+* `--no-tensorboard` – do not start TensorBoard or write its logs.  Otherwise a TensorBoard server is started on the output directory: every run appears with its training curves, and the HParams tab lists the parameters of each run with its score, speed and round robin result.
 * `--output-dir <dir>` – where runs, `results.jsonl` and `summary.json` are written.
 
 ## rlc-play

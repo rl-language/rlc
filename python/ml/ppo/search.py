@@ -232,10 +232,12 @@ class Result:
 
 def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
                threads=1, metric="auto", tail=0.2, evals_per_run=20,
-               round_robin_games=0, search_seed=0, print_fn=print):
+               round_robin_games=0, search_seed=0, tensorboard=True, print_fn=print):
     """Train every configuration of `space` on top of the Config `base` and
     return the Results sorted by mean score across seeds. Runs already
-    listed in `output_dir/results.jsonl` are not repeated."""
+    listed in `output_dir/results.jsonl` are not repeated. With
+    `tensorboard`, every run writes TensorBoard logs in its own directory and
+    its parameters and score go to the HParams tab."""
     from .env import GameEnv
 
     if not getattr(program, "module_path", None):
@@ -264,7 +266,7 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
             cfg.seed = seed
             cfg.log_dir = run_dir
             cfg.output = os.path.join(run_dir, "network")
-            cfg.tensorboard = False
+            cfg.tensorboard = tensorboard
             cfg.load = ""
             if "vs_lookahead" in key:
                 cfg.eval_lookahead = True
@@ -300,11 +302,43 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
                 results.append(result)
                 out.write(json.dumps(asdict(result)) + "\n")
                 out.flush()
+                if tensorboard:
+                    write_hparams(result, key)
                 print_fn(f"{name} seed {seed}: {score:.3f} ({result.steps_per_second:.0f} steps/s)")
 
     if round_robin_games > 0 and spec.num_players > 1 and len(results) > 1:
         round_robin(program, results, round_robin_games, print_fn)
+        if tensorboard:
+            for result in results:
+                write_hparams(result, key)
     return results
+
+
+def write_hparams(result, key):
+    """Record the parameters and score of a run for TensorBoard's HParams
+    tab, in the `hparams` directory next to the run's own logs. The
+    directory is rewritten, so a later round robin replaces the entry."""
+    import shutil
+
+    try:
+        from torch.utils.tensorboard import SummaryWriter
+    except ImportError:
+        return
+    run_dir = os.path.dirname(result.network)
+    hparams_dir = os.path.join(run_dir, "hparams")
+    shutil.rmtree(hparams_dir, ignore_errors=True)
+    params = {
+        k: v if isinstance(v, (int, float, str, bool)) else str(v)
+        for k, v in result.params.items()
+    }
+    params["seed"] = result.seed
+    params["trial"] = result.name
+    metrics = {"search/score": result.score, "search/steps_per_second": result.steps_per_second}
+    if not math.isnan(result.round_robin):
+        metrics["search/round_robin"] = result.round_robin
+    with SummaryWriter(hparams_dir) as writer:
+        writer.add_hparams(params, metrics, run_name=".")
+        writer.add_text("search/metric", key)
 
 
 def round_robin(program, results, games, print_fn=print):

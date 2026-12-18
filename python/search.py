@@ -87,6 +87,12 @@ def main():
     )
     parser.add_argument("--device", default="cpu", help="device of every run")
     parser.add_argument(
+        "--no-tensorboard",
+        action="store_true",
+        default=False,
+        help="do not start a tensorboard server or write tensorboard logs",
+    )
+    parser.add_argument(
         "--output-dir",
         default="",
         help="where runs and results.jsonl are written. Runs already in its "
@@ -119,6 +125,15 @@ def main():
         tempfile.gettempdir(), "rlc-search", datetime.now().strftime("%Y_%m_%d_%H_%M_%S")
     )
     print(f"writing runs to {output_dir}")
+    if not args.no_tensorboard:
+        try:
+            from tensorboard.program import TensorBoard
+
+            tb = TensorBoard()
+            tb.configure(argv=[None, "--logdir", output_dir])
+            print(f"tensorboard at {tb.launch()}")
+        except ImportError:
+            print("tensorboard is not installed, skipping it")
 
     with load_program_from_args(args, optimize=True) as program:
         exit_on_invalid_env(program)
@@ -138,6 +153,7 @@ def main():
             evals_per_run=args.evals_per_run,
             round_robin_games=args.round_robin,
             search_seed=args.search_seed,
+            tensorboard=not args.no_tensorboard,
         )
 
     rows = summarize(results)
@@ -152,6 +168,8 @@ def main():
     print()
     print(f"best: {best['name']} with score {best['score']:.3f}")
     print("rlc-learn options: " + " ".join(flags))
+    if not args.no_tensorboard:
+        print(f"to browse the runs later: tensorboard --logdir {output_dir}")
 
 
 if __name__ == "__main__":
