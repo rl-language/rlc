@@ -305,6 +305,34 @@ directory and written as tensorboard logs.  The most useful ones are
 
 This program is only available in a pip installation.
 
+## rlc-search
+
+rlc-search looks for good training options of rlc-learn on a given Rulebook program. It trains every configuration of a search space, each in its own process, and scores it by the mean of its evaluations over the last part of training. For games with several players the default score is the win rate against the lookahead player; for one player games it is the score of the network.
+
+```
+rlc-search game.rl -p lr=1e-4,2.5e-4,1e-3 -p epochs=4,10 --seeds 2 --workers 4 --total-steps 1000000
+rlc-search game.rl -p lr=log:1e-4:1e-3 -p layers=int:2:4 -p random_opponent_ratio=0:0.3 --trials 20 --workers 4
+```
+
+Parameter names are the fields of `ml.ppo.train.Config`, such as `lr`, `envs`, `steps_per_env`, `epochs`, `minibatches`, `ent_coef`, `gamma`, `gae_lambda`, `clip`, `hidden`, `layers`, `random_opponent_ratio` or `lookahead_opponent_ratio`. A list of choices is searched exhaustively; when a range is given, or `--trials` is set, configurations are sampled at random instead. At the end the configurations are listed from best to worst, and the best one is printed as rlc-learn options. Results are appended to `results.jsonl` in the output directory, and running the same command again with the same `--output-dir` skips the runs that already finished.
+
+A network can learn to exploit the fixed evaluation opponent without getting stronger in general. Training against the lookahead player, for instance, raises the score against it while making the network weaker against other networks. `--round-robin <games>` plays every final network against every other one and reports the mean win rate next to the score.
+
+Options:
+
+* `-p, --param NAME=VALUES` – parameter to search: choices `a,b,c`, a uniform range `low:high`, a log-uniform range `log:low:high` or an integer range `int:low:high`.  Can be repeated.
+* `--set NAME=VALUE` – fixed value of a Config field for every run.  Can be repeated.
+* `--trials <n>` – number of random configurations (default `0`: every combination of choices).
+* `--seeds <n>` – runs per configuration, starting from `--seed` (default `1`).
+* `--total-steps <n>` – training steps of every run (default `1000000`).
+* `--workers <n>` – runs trained at the same time (default `1`), each with `--threads` torch threads (default `1`).
+* `--metric <name>` – `lookahead`, `random` or any key of `metrics.jsonl`.
+* `--score-tail <fraction>` – fraction of training at the end whose evaluations are averaged (default `0.2`).
+* `--eval-games <n>`, `--evals-per-run <n>` – games per evaluation (default `200`) and evaluations spread over each run (default `20`).
+* `--round-robin <games>` – games per pair of final networks; `0` disables it.
+* `--device <name>` – device of every run (default `cpu`).
+* `--output-dir <dir>` – where runs, `results.jsonl` and `summary.json` are written.
+
 ## rlc-play
 
 Given a Rulebook program file.rl, and the network obtained from `rlc-learn file.rl`, rlc-play generates a playout of that environment from start to finish according to the probabilities assigned by the network. A basic tutorial is shown [here](./tutorial.md).

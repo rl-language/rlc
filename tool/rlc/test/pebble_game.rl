@@ -1,6 +1,7 @@
 # RUN: python %pyscript/test.py %s --stdlib %stdlib --rlc rlc
 # RUN: python %pyscript/learn.py %s --stdlib %stdlib --rlc rlc --total-steps 10000 -o %t --model-save-frequency 1
 # RUN: python %pyscript/play.py %s --stdlib %stdlib --rlc rlc %t
+# RUN: rm -rf %t.search && python %pyscript/search.py %s --stdlib %stdlib --rlc rlc --total-steps 2000 --set envs=4 --set steps_per_env=100 -p epochs=1,2 --metric random --workers 2 --round-robin 4 --output-dir %t.search
 
 # implementation of https://en.wikipedia.org/wiki/Pebble_game
 import bounded_arg

@@ -152,3 +152,10 @@ to exploit that player. Learning rate, entropy, GAE lambda, width, value
 coefficient and clipping changes were within seed noise. Two layers,
 gamma 1 and removing random opponents were worse. Self play without
 lookahead opponents plateaus near 0.35 against lookahead.
+
+`rlc-search` (`python/search.py`, `python/ml/ppo/search.py`) runs grid or
+random hyperparameter searches over `Config` fields. Each run trains in a
+spawned process that loads the parent's compiled wrapper, is scored by the
+mean of its evaluations over the last 20% of training, and is appended to
+`results.jsonl` so searches resume. `--round-robin` plays the final
+networks against each other.

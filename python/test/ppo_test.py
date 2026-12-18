@@ -161,3 +161,42 @@ def test_pfsp_prefers_opponents_the_learner_loses_to():
     assert weights.sum() == pytest.approx(1.0)
     assert weights[2] > weights[1] > weights[0]
     assert np.allclose(pfsp_weights([1.0, 1.0]), [0.5, 0.5])
+
+
+def test_search_space_parsing():
+    from ml.ppo.search import Range, parse_param
+
+    assert parse_param("lr=1e-4,1e-3") == ("lr", [1e-4, 1e-3])
+    assert parse_param("epochs=4,10") == ("epochs", [4, 10])
+    assert parse_param("value_norm=true,false") == ("value_norm", [True, False])
+    assert parse_param("lr=log:1e-4:1e-3") == ("lr", Range(1e-4, 1e-3, log=True))
+    assert parse_param("layers=int:2:4") == ("layers", Range(2, 4, integer=True))
+    assert parse_param("layers=2:4") == ("layers", Range(2, 4, integer=True))
+    for bad in ["nope=1", "seed=1,2", "lr", "lr=log:0:1", "lr=2:1", "action_head=a:b"]:
+        with pytest.raises(ValueError):
+            parse_param(bad)
+
+
+def test_search_configurations():
+    from ml.ppo.search import Range, configurations
+
+    grid = configurations({"lr": [1, 2], "epochs": [4, 10, 12]})
+    assert len(grid) == 6 and {"lr": 2, "epochs": 12} in grid
+    with pytest.raises(ValueError):
+        configurations({"lr": Range(1e-4, 1e-3)})
+    space = {"lr": Range(1e-4, 1e-3, log=True), "layers": Range(2, 4, integer=True), "envs": [8, 32]}
+    sampled = configurations(space, trials=20, seed=3)
+    assert sampled == configurations(space, trials=20, seed=3)
+    assert all(1e-4 <= c["lr"] <= 1e-3 and c["layers"] in (2, 3, 4) and c["envs"] in (8, 32) for c in sampled)
+
+
+def test_search_scoring_and_flags():
+    from ml.ppo.search import learn_flags, score_run
+
+    rows = [{"step": s, "x": v} for s, v in [(10, 0.0), (80, 0.5), (90, 1.0), (100, 0.0)]]
+    rows.insert(2, {"step": 85})
+    assert score_run(rows, "x", tail=0.2) == pytest.approx(0.5)
+    assert score_run(rows, "missing") is None
+    flags = learn_flags({"lr": 1e-3, "clip": 0.1, "anneal_lr": False, "value_norm": True, "league_ratio": 0.3})
+    assert flags == ["--lr", "0.001", "--clip-param", "0.1", "--no-anneal-lr", "--value-norm",
+                     "--league-play", "--league-ratio", "0.3"]
