@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "llvm/ADT/MapVector.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 
@@ -39,7 +40,9 @@ namespace mlir::rlc
 				declaredTypeToDeclaration[decl.getResult().getType()] = decl;
 			}
 
-			std::map<
+			// in declaration order, a std::map would order the declarations by
+			// their address
+			llvm::MapVector<
 					mlir::rlc::ClassDeclaration,
 					llvm::SmallVector<mlir::rlc::ClassDeclaration, 2>>
 					dependencies;

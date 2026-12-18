@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include "llvm/ADT/SetVector.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "rlc/dialect/ActionArgumentAnalysis.hpp"
@@ -95,7 +96,7 @@ namespace mlir::rlc
 			return assignFunction.count(t.getAsOpaquePointer()) != 0;
 		}
 
-		llvm::DenseSet<mlir::rlc::FunctionOp> getMemberFunctionsOf(
+		llvm::SetVector<mlir::rlc::FunctionOp> getMemberFunctionsOf(
 				mlir::Type type, bool includeCopy = false)
 		{
 			auto methods = typeToMethods[type.getAsOpaquePointer()];
@@ -105,7 +106,10 @@ namespace mlir::rlc
 		}
 
 		private:
-		std::map<const void*, llvm::DenseSet<mlir::rlc::FunctionOp>> typeToMethods;
+		// methods are kept in program order, so the wrappers do not depend on
+		// the addresses of the functions
+		std::map<const void*, llvm::SetVector<mlir::rlc::FunctionOp>>
+				typeToMethods;
 		std::map<const void*, mlir::rlc::FunctionOp> initFunction;
 		std::map<const void*, mlir::rlc::FunctionOp> dropFunction;
 		std::map<const void*, mlir::rlc::FunctionOp> assignFunction;

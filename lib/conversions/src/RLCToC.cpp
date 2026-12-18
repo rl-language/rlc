@@ -15,6 +15,8 @@ limitations under the License.
 */
 #include "rlc/conversions/RLCToC.hpp"
 
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Format.h"
 #include "rlc/dialect/Operations.hpp"
@@ -241,7 +243,7 @@ static void printMethodOfType(
 static void printMethodsOfType(
 		mlir::Type type,
 		llvm::raw_ostream& OS,
-		llvm::DenseSet<mlir::Value>& methods,
+		llvm::SetVector<mlir::Value>& methods,
 		mlir::rlc::ModuleBuilder& builder,
 		bool isDecl)
 {
@@ -466,7 +468,7 @@ static void printTypeDecl(mlir::Type type, llvm::raw_ostream& OS)
 static void printSpecialFunctions(
 		llvm::StringRef typeName,
 		llvm::raw_ostream& OS,
-		llvm::DenseSet<mlir::Value>& methods)
+		llvm::SetVector<mlir::Value>& methods)
 {
 	if (llvm::count_if(methods, [&](mlir::Value value) -> bool {
 				auto casted = value.getDefiningOp<mlir::rlc::FunctionOp>();
@@ -513,7 +515,7 @@ static void printSpecialFunctions(
 static void printTypeDefinition(
 		mlir::Type type,
 		llvm::raw_ostream& OS,
-		llvm::DenseSet<mlir::Value>& methods,
+		llvm::SetVector<mlir::Value>& methods,
 		mlir::rlc::ModuleBuilder& builder)
 {
 	llvm::TypeSwitch<mlir::Type>(type)
@@ -825,23 +827,25 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 	OS << "#undef RLC_VISIT_FUNCTION\n";
 	OS << "#endif\n";
 
-	std::map<const void*, llvm::DenseSet<mlir::Value>> typeToMethods;
+	// keyed in program order, so the generated header does not depend on
+	// the addresses of the types
+	llvm::MapVector<mlir::Type, llvm::SetVector<mlir::Value>> typeToMethods;
 	for (auto op : Module.getOps<mlir::rlc::FunctionOp>())
 		if (op.getIsMemberFunction() and not op.isInternal() and
 				(mlir::isa<mlir::rlc::ClassType>(op.getArgumentTypes()[0]) or
 				 mlir::isa<mlir::rlc::AlternativeType>(op.getArgumentTypes()[0])))
 		{
-			typeToMethods[op.getArgumentTypes()[0].getAsOpaquePointer()].insert(op);
+			typeToMethods[op.getArgumentTypes()[0]].insert(op);
 		}
 
 	for (auto op : Module.getOps<mlir::rlc::ActionFunction>())
-		typeToMethods[op.getClassType().getAsOpaquePointer()].insert(
+		typeToMethods[op.getClassType()].insert(
 				op.getResult());
 
 	OS << "#ifdef RLC_GET_TYPE_DEFS\n";
 	for (auto type : postOrderTypes(Module))
 		printTypeDefinition(
-				type, OS, typeToMethods[type.getAsOpaquePointer()], builder);
+				type, OS, typeToMethods[type], builder);
 
 	// The declarations above only see forward declarations. sizeof needs
 	// the complete definitions, before the C++ and Godot methods call us.
@@ -858,7 +862,7 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 	OS << "#ifdef __cplusplus\n";
 	for (auto& pair : typeToMethods)
 		printMethodsOfType(
-				mlir::Type::getFromOpaquePointer(pair.first),
+				pair.first,
 				OS,
 				pair.second,
 				builder,

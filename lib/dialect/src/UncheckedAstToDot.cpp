@@ -18,6 +18,7 @@ limitations under the License.
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/DirectedGraph.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Regex.h"
 #include "mlir/Analysis/DataFlow/ConstantPropagationAnalysis.h"
@@ -270,7 +271,7 @@ namespace mlir::rlc
 			{
 				ActionFlowNode &node = *pair;
 
-				llvm::DenseSet<const ActionFlowNode *> successorSuccessors;
+				llvm::SetVector<const ActionFlowNode *> successorSuccessors;
 				for (const ActionFlowNode *successor : node)
 				{
 					if (filter(graph, *successor))
@@ -448,10 +449,30 @@ namespace mlir::rlc
 
 		auto *end = makeNode(action.getBody().front().getTerminator());
 
+		// the analysis keeps the predecessors in a set ordered by address, sort
+		// them by the order of their nodes so the edges are added in a stable
+		// order
+		llvm::DenseMap<const ActionFlowNode *, size_t> nodeIndex;
+		for (auto &node : nodes)
+			nodeIndex.try_emplace(node.get(), nodeIndex.size());
+		const auto sortedPredecessors = [&](mlir::Operation *op) {
+			auto pred = analsyis->getPredecessors(op);
+			const auto index = [&](mlir::Operation *op) -> size_t {
+				auto found = opToMapCache.find(op);
+				if (found == opToMapCache.end())
+					return std::numeric_limits<size_t>::max();
+				return nodeIndex.lookup(found->second);
+			};
+			llvm::stable_sort(pred, [&](mlir::Operation *l, mlir::Operation *r) {
+				return index(l) < index(r);
+			});
+			return pred;
+		};
+
 		for (auto &pair : nodes)
 		{
 			const ActionFlowNode &successor = *pair;
-			auto pred = analsyis->getPredecessors(successor.getOperation());
+			auto pred = sortedPredecessors(successor.getOperation());
 
 			for (auto *predecessor : pred)
 				get(predecessor).addSuccessor(get(successor.getOperation()));
@@ -459,7 +480,7 @@ namespace mlir::rlc
 
 		// connect the predeccessors of return statements to the exit node
 		action.walk([&](mlir::rlc::ReturnStatement op) {
-			for (auto *predecessor : analsyis->getPredecessors(op))
+			for (auto *predecessor : sortedPredecessors(op))
 				get(predecessor).addSuccessor(*end);
 		});
 
@@ -486,32 +507,51 @@ namespace mlir::rlc
 		proxyEntry.erase();
 	}
 
+	// numbers the nodes in the order they are printed, so that the output does
+	// not depend on where the nodes were allocated
+	ActionFlowNode::NodeIds ActionFlowForest::nodeIds() const
+	{
+		ActionFlowNode::NodeIds ids;
+		for (const auto &pair : graphs)
+			for (const auto &node : pair.second)
+				ids.try_emplace(node.get(), ids.size());
+		return ids;
+	}
+
 	void ActionFlowForest::print(llvm::raw_ostream &OS, llvm::StringRef regex)
 	{
 		llvm::Regex r(regex);
+		auto ids = nodeIds();
 		OS << " digraph g {\n";
-		for (auto &pair : map)
+		for (auto &pair : graphs)
 		{
 			if (not r.match(pair.second.actionName()))
 				continue;
 			for (const auto &node : pair.second)
-				node->print(OS);
+				node->print(OS, &ids);
 		}
 
 		OS << " }";
 	}
 
-	void ActionFlowNode::printParsable(llvm::raw_ostream &os) const
+	void ActionFlowNode::printParsable(
+			llvm::raw_ostream &os, const NodeIds *ids) const
 	{
-		os << kindToString() << " " << this << " " << name() << "\n";
+		os << kindToString() << " ";
+		printId(os, this, ids);
+		os << " " << name() << "\n";
 		for (const auto *successor : successors)
 		{
-			os << "s " << successor << "\n";
+			os << "s ";
+			printId(os, successor, ids);
+			os << "\n";
 		}
 
 		for (const auto &callee : callees)
 		{
-			os << "c " << callee.first << "\n";
+			os << "c ";
+			printId(os, callee.first, ids);
+			os << "\n";
 		}
 	}
 
@@ -519,12 +559,13 @@ namespace mlir::rlc
 			llvm::raw_ostream &OS, llvm::StringRef regexFilter)
 	{
 		llvm::Regex r(regexFilter);
-		for (auto &pair : map)
+		auto ids = nodeIds();
+		for (auto &pair : graphs)
 		{
 			if (not r.match(pair.second.actionName()))
 				continue;
 			for (const auto &node : pair.second)
-				node->printParsable(OS);
+				node->printParsable(OS, &ids);
 		}
 	}
 

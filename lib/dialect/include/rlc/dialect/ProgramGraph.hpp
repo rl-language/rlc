@@ -15,6 +15,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include <list>
+
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/GraphTraits.h"
 #include "llvm/ADT/iterator.h"
 #include "mlir/IR/Operation.h"
@@ -36,8 +40,10 @@ namespace mlir::rlc
 			alternative,
 			action
 		};
-		using SuccessorContainer = llvm::DenseSet<const ActionFlowNode*>;
-		using CalleesContainer = llvm::DenseSet<
+		// ordered containers, so that the printed graph does not depend on the
+		// addresses of the nodes
+		using SuccessorContainer = llvm::SetVector<const ActionFlowNode*>;
+		using CalleesContainer = llvm::SetVector<
 				std::pair<const ActionFlowNode*, mlir::rlc::ActionFunction>>;
 		ActionFlowNode(mlir::Operation* current, ActionFlowGraph* parent)
 				: currentOperation(current), kind(kindFromOp(current)), parent(parent)
@@ -83,7 +89,7 @@ namespace mlir::rlc
 
 		void removeSuccessor(const ActionFlowNode& other)
 		{
-			successors.erase(&other);
+			successors.remove(&other);
 		}
 
 		auto begin() { return successors.begin(); }
@@ -109,24 +115,49 @@ namespace mlir::rlc
 
 		void dump() const { print(llvm::errs()); }
 
-		void print(llvm::raw_ostream& os) const
+		// nodes are named by their index in ids, or by their address when they
+		// are not in it
+		using NodeIds = llvm::DenseMap<const ActionFlowNode*, size_t>;
+		static void printId(
+				llvm::raw_ostream& os, const ActionFlowNode* node, const NodeIds* ids)
 		{
-			os << "\"" << this << "\"[shape=" << shape() << ", label=\"" << name()
+			if (ids)
+				if (auto found = ids->find(node); found != ids->end())
+				{
+					os << "n" << found->second;
+					return;
+				}
+			os << node;
+		}
+
+		void print(llvm::raw_ostream& os, const NodeIds* ids = nullptr) const
+		{
+			os << "\"";
+			printId(os, this, ids);
+			os << "\"[shape=" << shape() << ", label=\"" << name()
 				 << "\", style=" << style() << ", style=filled, color=\"" << color()
 				 << "\"]\n";
 			for (const auto* successor : successors)
 			{
-				os << "\"" << this << "\" -> \"" << successor << "\"\n";
+				os << "\"";
+				printId(os, this, ids);
+				os << "\" -> \"";
+				printId(os, successor, ids);
+				os << "\"\n";
 			}
 
 			for (const auto& callee : callees)
 			{
-				os << "\"" << this << "\"" << " -> "
-					 << "\"" << callee.first << "\"[style=\"dashed\"]";
+				os << "\"";
+				printId(os, this, ids);
+				os << "\" -> \"";
+				printId(os, callee.first, ids);
+				os << "\"[style=\"dashed\"]";
 			}
 		}
 
-		void printParsable(llvm::raw_ostream& os) const;
+		void printParsable(
+				llvm::raw_ostream& os, const NodeIds* ids = nullptr) const;
 
 		void setOperation(mlir::Operation* op) { this->currentOperation = op; }
 
@@ -337,21 +368,23 @@ namespace mlir::rlc
 
 		llvm::StringRef actionName() const { return entry.getUnmangledName(); }
 
-		void cacheCallees(std::map<const void*, ActionFlowGraph>& typeToGraphMap)
+		void cacheCallees(
+				llvm::DenseMap<const void*, ActionFlowGraph*>& typeToGraphMap)
 		{
 			for (auto& node : nodes)
 			{
 				for (auto& callSite : node->callees_range())
 				{
-					_cacheCallees.insert(&typeToGraphMap.at(
-							callSite.second.getClassType().getAsOpaquePointer()));
+					mlir::rlc::ActionFunction callee = callSite.second;
+					_cacheCallees.insert(typeToGraphMap.at(
+							callee.getClassType().getAsOpaquePointer()));
 				}
 			}
 		}
 
 		ActionFunction getActionFunction() { return entry; }
 
-		using CalleeCacheType = llvm::DenseSet<ActionFlowGraph*>;
+		using CalleeCacheType = llvm::SetVector<ActionFlowGraph*>;
 
 		const char* color() const { return colorValue; }
 
@@ -379,8 +412,12 @@ namespace mlir::rlc
 			for (auto op : op.getOps<mlir::rlc::ActionFunction>())
 			{
 				const auto* id = op.getClassType().getAsOpaquePointer();
-				map.emplace(id, op);
-				map.at(id).setColor(getColor(i++));
+				auto& graph = graphs.emplace_back(
+						std::piecewise_construct,
+						std::forward_as_tuple(id),
+						std::forward_as_tuple(op));
+				map[id] = &graph.second;
+				graph.second.setColor(getColor(i++));
 			}
 
 			populateCallGraph();
@@ -388,14 +425,14 @@ namespace mlir::rlc
 
 		void populateCallGraph()
 		{
-			for (auto& pair : map)
+			for (auto& pair : graphs)
 			{
 				for (const auto& node : pair.second)
 				{
 					ActionFlowNode& current = *node;
 					for (mlir::Type type : current.getInvokedSubActions())
 					{
-						auto& pair = map.at(decayCtxFrmType(type).getAsOpaquePointer());
+						auto& pair = *map.at(decayCtxFrmType(type).getAsOpaquePointer());
 						const ActionFlowNode& target = pair.getEntryNode();
 
 						current.addCallee(pair.getActionFunction(), target);
@@ -408,15 +445,15 @@ namespace mlir::rlc
 
 		void printParsable(llvm::raw_ostream& OS, llvm::StringRef regexFilter);
 
-		auto begin() { return map.begin(); }
-		auto end() { return map.end(); }
+		auto begin() { return graphs.begin(); }
+		auto end() { return graphs.end(); }
 
-		auto begin() const { return map.begin(); }
-		auto end() const { return map.end(); }
+		auto begin() const { return graphs.begin(); }
+		auto end() const { return graphs.end(); }
 
 		void cacheCallees()
 		{
-			for (auto& node : map)
+			for (auto& node : graphs)
 			{
 				node.second.cacheCallees(map);
 			}
@@ -424,7 +461,12 @@ namespace mlir::rlc
 
 		private:
 		static const char* getColor(size_t index);
-		std::map<const void*, ActionFlowGraph> map;
+		// graphs in the order of the action functions in the module. A list
+		// keeps their addresses stable, the nodes point to their graph.
+		std::list<std::pair<const void*, ActionFlowGraph>> graphs;
+		llvm::DenseMap<const void*, ActionFlowGraph*> map;
+
+		ActionFlowNode::NodeIds nodeIds() const;
 	};
 
 }	 // namespace mlir::rlc
