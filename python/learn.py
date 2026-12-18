@@ -4,7 +4,7 @@ from os import path
 
 from command_line import load_program_from_args, make_rlc_argparse
 from ml.env import exit_on_invalid_env
-from ml.ppo.train import Config, train
+from ml.ppo.train import Config, hide_cuda_for_cpu, train
 
 
 def main():
@@ -172,6 +172,7 @@ def main():
         help="do not start a tensorboard server or write tensorboard logs",
     )
     args = parser.parse_args()
+    hide_cuda_for_cpu(args.device)
 
     log_dir = args.log_dir or path.join(
         tempfile.gettempdir(), "rlc-learn", datetime.now().strftime("%Y_%m_%d_%H_%M_%S")

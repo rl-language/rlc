@@ -162,3 +162,9 @@ networks against each other. Each run writes TensorBoard logs in its own
 directory and its parameters and score in an `hparams` subdirectory, which
 is rewritten after the round robin. The CLI starts TensorBoard on the
 output directory unless `--no-tensorboard` is given.
+
+`Adam.step` asks torch whether an accelerator is available and, when one
+is, queries the current CUDA stream, which creates a CUDA context of a few
+hundred megabytes even when every tensor is on the CPU. `hide_cuda_for_cpu`
+in `ml/ppo/train.py` clears `CUDA_VISIBLE_DEVICES` for `--device cpu` in
+rlc-learn, rlc-search and its workers before CUDA is first used.

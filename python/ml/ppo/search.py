@@ -203,8 +203,9 @@ def _run_trial(wrapper, cfg_dict, threads):
 
     from rlc import Program
 
-    from .train import Trainer
+    from .train import Trainer, hide_cuda_for_cpu
 
+    hide_cuda_for_cpu(cfg_dict["device"])
     torch.set_num_threads(threads)
     cfg = Config(**cfg_dict)
     os.makedirs(cfg.log_dir, exist_ok=True)

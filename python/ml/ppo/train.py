@@ -193,6 +193,18 @@ def resolve_device(name: str) -> th.device:
     return th.device(name)
 
 
+def hide_cuda_for_cpu(device: str):
+    """Keep a process that trains on the CPU from creating a CUDA context.
+
+    Adam.step checks for CUDA graph capture: when torch sees an available
+    accelerator it queries the current CUDA stream, which creates a context
+    of a few hundred megabytes on the GPU even if every tensor is on the CPU.
+    Hiding the GPUs before CUDA is first used prevents it. Child processes
+    inherit the setting."""
+    if device == "cpu" and not th.cuda.is_initialized():
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+
+
 class Trainer:
     def __init__(self, program, config: Config):
         self.program = program

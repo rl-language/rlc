@@ -15,7 +15,7 @@ from ml.ppo.search import (
     run_search,
     summarize,
 )
-from ml.ppo.train import Config
+from ml.ppo.train import Config, hide_cuda_for_cpu
 
 
 def main():
@@ -99,6 +99,7 @@ def main():
         "results.jsonl are skipped, so a search can be resumed.",
     )
     args = parser.parse_args()
+    hide_cuda_for_cpu(args.device)
 
     space = dict(parse_param(p) for p in args.param)
     fixed = {}
