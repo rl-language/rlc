@@ -180,24 +180,10 @@ namespace mlir::rlc
 			OverloadResolver resolver(builder.getSymbolTable());
 			auto* clone = rewriter.clone(*op.getInputTemplate().getDefiningOp());
 
-			llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type> deductions;
-			for (auto [first, second] : llvm::zip(
-							 op.getInputTemplate().getType().getInputs(),
-							 op.getType().getInputs()))
-			{
-				resolver.deduceSubstitutions(op.getLoc(), deductions, first, second)
-						.succeeded();
-			}
-			if (op.getInputTemplate().getType().getNumResults() != 0)
-				resolver
-						.deduceSubstitutions(
-								op.getLoc(),
-								deductions,
-								op.getInputTemplate().getType().getResult(0),
-								op.getType().getResult(0))
-						.succeeded();
-
-			mlir::rlc::TypeSubstitution(deductions).applyTo(clone);
+			resolver
+					.deduceInstantiation(
+							op.getLoc(), op.getInputTemplate().getType(), op.getType())
+					.applyTo(clone);
 
 			// calls to compile time functions that depended on the template
 			// parameters can be evaluated now

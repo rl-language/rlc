@@ -19,6 +19,22 @@ limitations under the License.
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
 
+mlir::rlc::TypeSubstitution mlir::rlc::OverloadResolver::deduceInstantiation(
+		mlir::Location callPoint,
+		mlir::FunctionType generic,
+		mlir::FunctionType concrete)
+{
+	llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type> deductions;
+	for (auto [first, second] :
+			 llvm::zip(generic.getInputs(), concrete.getInputs()))
+		deduceSubstitutions(callPoint, deductions, first, second).succeeded();
+	if (generic.getNumResults() != 0)
+		deduceSubstitutions(
+				callPoint, deductions, generic.getResult(0), concrete.getResult(0))
+				.succeeded();
+	return mlir::rlc::TypeSubstitution(deductions);
+}
+
 mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 		mlir::Location callPoint,
 		llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type>& substitutions,

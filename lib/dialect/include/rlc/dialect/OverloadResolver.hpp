@@ -16,6 +16,7 @@ limitations under the License.
 #pragma once
 
 #include "rlc/dialect/SymbolTable.h"
+#include "rlc/dialect/TypeSubstitution.hpp"
 
 namespace mlir::rlc
 {
@@ -65,6 +66,14 @@ namespace mlir::rlc
 						substitutions,
 				mlir::Type calleeArgument,
 				mlir::Type callSiteArgument);
+
+		// the replacements of the template parameters of generic that turn its
+		// arguments and result into those of concrete, the signature of one of
+		// its instantiations
+		TypeSubstitution deduceInstantiation(
+				mlir::Location callPoint,
+				mlir::FunctionType generic,
+				mlir::FunctionType concrete);
 
 		private:
 		ValueTable* symbolTable;
