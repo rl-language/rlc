@@ -155,6 +155,23 @@ The interpreter reports errors that a compiled program would not detect:
 * integer division by zero,
 * calls nested deeper than 20000 levels.
 
+Each error is followed by the calls that led to it, the innermost first:
+
+```
+division.rl:2:14: error: division by zero
+    return x / y
+             ^
+division.rl:5:12: note: called from main
+    return divide(4, 0)
+           ^
+```
+
+Calls made by the functions the compiler generates, such as implicit `init`
+and `assign` functions, are not shown. Deep recursions show only the ten
+innermost and ten outermost calls. A failed assertion prints its message on
+standard output, as the compiled program does, and reports it with the calls
+on standard error.
+
 Integers wrap around as in the compiled program, a `Byte` holds the values from
 -128 to 127. The functions of the standard library that are implemented in C,
 such as `print_string` and `append_to_string`, are implemented by the

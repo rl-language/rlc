@@ -7,13 +7,34 @@
 # RUN: not rlc --interpret %t/assert.rl -i %stdlib 2>&1 | FileCheck %s --check-prefix=ASSERT
 # RUN: not rlc --interpret %t/array.rl -i %stdlib 2>&1 | FileCheck %s --check-prefix=ARRAY
 # RUN: not rlc --interpret %t/exit.rl -i %stdlib
+# RUN: not rlc --interpret %t/library.rl -i %stdlib 2>&1 | FileCheck %s --check-prefix=LIBRARY
+# RUN: not rlc --interpret %t/generated.rl -i %stdlib 2>&1 | FileCheck %s --check-prefix=GENERATED
 
 # BOUNDS: bounds.rl:3:6: error: index 3 is out of bounds of a memory block of 2 elements
 # FREED: freed.rl:4:6: error: memory accessed after it was freed
 # UNINITIALIZED: uninitialized.rl:3:17: error: this value is used before it is initialized
+# errors show the calls that led to them, the innermost first
 # DIVISION: division.rl:2:14: error: division by zero
+# DIVISION: division.rl:5:12: note: called from main
 # RECURSION: recursion.rl:2:12: error: exceeded the maximum depth of 20000 nested calls
+# RECURSION-COUNT-10: recursion.rl:2:12: note: called from forever
+# RECURSION: note: ... 19979 more calls
+# RECURSION-COUNT-9: recursion.rl:2:12: note: called from forever
+# RECURSION: recursion.rl:5:12: note: called from main
 # ASSERT: assert.rl:2:5 error: the value is negative
+# ASSERT: assert.rl:2:5: error: the value is negative
+# ASSERT: assert.rl:5:5: note: called from main
+# the calls made by the functions the compiler generates are not shown
+# GENERATED: generated.rl:3:19: error: division by zero
+# GENERATED-NOT: note
+# GENERATED: generated.rl:9:17: note: called from main
+# GENERATED-NOT: note
+# LIBRARY: vector.rl:{{.*}}: error: out of bound vector access
+# LIBRARY-NOT: note
+# LIBRARY: library.rl:7:20: note: called from read
+# LIBRARY-NOT: note
+# LIBRARY: library.rl:13:12: note: called from main
+# LIBRARY-NOT: note
 # ARRAY: array.rl:4:18 error: Out of bounds array access.
 
 #--- bounds.rl
@@ -65,3 +86,30 @@ fun main() -> Int:
 #--- exit.rl
 fun main() -> Int:
     return 3
+
+#--- library.rl
+import collections.vector
+
+cls Holder:
+    Vector<Int> values
+
+fun read(Holder h, Int i) -> Int:
+    return h.values.get(i)
+
+fun main() -> Int:
+    let h : Holder
+    h.values.append(1)
+    let copy = h
+    return read(copy, 4)
+
+#--- generated.rl
+cls Inner:
+    fun init():
+        let x = 1 / 0
+
+cls Outer:
+    Inner inner
+
+fun main() -> Int:
+    let outer : Outer
+    return 0

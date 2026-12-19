@@ -175,7 +175,15 @@ namespace mlir::rlc
 		// loops longer than this and calls nested deeper than this fail
 		int64_t maxLoopIterations = 1000000;
 		int64_t maxCallDepth = 128;
-		int64_t callDepth = 0;
+
+		// A function being run by the interpreter and where it was called.
+		struct Frame
+		{
+			mlir::Operation* function;
+			mlir::Location callLocation;
+		};
+		// the calls being run, the outermost first
+		std::vector<Frame> callStack;
 
 		private:
 		Mode mode;
