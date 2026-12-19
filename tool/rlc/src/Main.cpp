@@ -359,6 +359,17 @@ static cl::opt<bool> formatFile(
 			dropComments.setInitialValue(!value);
 		}));
 
+static cl::opt<bool> interpretProgram(
+		"interpret",
+		cl::desc(
+				"run the main function of the program with the interpreter instead "
+				"of compiling it, the exit code is the value main returns"),
+		cl::init(false),
+		cl::cat(astDumperCategory));
+
+// the value returned by main when the program is interpreted
+static int64_t interpretExitCode = 0;
+
 static cl::opt<bool> generateDependecyFile(
 		"MD",
 		cl::desc("creates a dependency file called OUTPUT.dep"),
@@ -448,6 +459,8 @@ static mlir::rlc::Driver::Request getRequest()
 		return Driver::Request::format;
 	if (printIncludedFiles)
 		return Driver::Request::printIncludedFiles;
+	if (interpretProgram)
+		return Driver::Request::interpret;
 	return Driver::Request::executable;
 }
 
@@ -557,6 +570,7 @@ static mlir::rlc::Driver configureDriver(
 	driver.setGraphKeepOnlyActions(graphKeepOnlyActions);
 	driver.setGraphRegexFilter(graphRegexFilter);
 	driver.setMutationInstrumentation(instrumentMutation);
+	driver.setInterpretExitCode(&interpretExitCode);
 
 	return driver;
 }
@@ -631,6 +645,8 @@ static int run(
 		}
 		return -1;
 	}
+	if (driver.getRequest() == mlir::rlc::Driver::Request::interpret)
+		return static_cast<int>(interpretExitCode);
 	return 0;
 }
 

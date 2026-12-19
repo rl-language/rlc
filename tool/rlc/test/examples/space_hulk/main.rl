@@ -1,4 +1,5 @@
 # RUN: python %pyscript/test.py %s --stdlib %stdlib --rlc rlc
+# UNSUPPORTED: interpret
 
 import collections.vector
 import serialization.to_byte_vector

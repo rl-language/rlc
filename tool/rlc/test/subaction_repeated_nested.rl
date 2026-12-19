@@ -2,6 +2,7 @@
 # RUN: %t%exeext
 # RUN: rlc %s -O2 -o %t -i %stdlib
 # RUN: %t%exeext
+# UNSUPPORTED: interpret
 
 act leaf() -> Leaf:
   frm choice = 0

@@ -29,13 +29,15 @@ namespace mlir::rlc
 			dumpMLIR,
 			compile,
 			executable,
-			format
+			format,
+			interpret
 		};
 
 		public:
 		void configurePassManager(mlir::PassManager &manager) const;
 
 		void setRequest(Request newRequest) { request = newRequest; }
+		Request getRequest() const { return request; }
 		void setHidePosition(bool doHide) { hidePosition = doHide; }
 		void setEmitPreconditionChecks(bool doEmit)
 		{
@@ -84,6 +86,9 @@ namespace mlir::rlc
 			mutationInstrumentation = doIt;
 		}
 		void setJobsCount(int jCount) { jobsCount = jCount; }
+		// where the value returned by main is stored when the program is
+		// interpreted
+		void setInterpretExitCode(int64_t *code) { interpretExitCode = code; }
 
 		Driver(
 				llvm::SourceMgr &srcManager,
@@ -107,6 +112,7 @@ namespace mlir::rlc
 		bool emitSanitizer = false;
 		bool emitDependencyFile = false;
 		int jobsCount = 1;
+		int64_t *interpretExitCode = nullptr;
 		bool skipParsing = false;
 		bool debug = false;
 		bool keepComments = false;

@@ -1,5 +1,6 @@
 # RUN: rlc %s -o %t -i %stdlib 
 # RUN: %t%exeext
+# UNSUPPORTED: interpret
 
 # The rulebook language offers a coroutine-based solution for the problem of writing 
 # efficient and readable code that requires lots of user inputs.

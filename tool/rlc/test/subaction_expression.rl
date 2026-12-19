@@ -1,5 +1,6 @@
 # RUN: rlc %s -o %t -i %stdlib 
 # RUN: %t%exeext
+# UNSUPPORTED: interpret
 
 act outer() -> Outer:
   subaction* inner_frame = inner()

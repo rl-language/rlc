@@ -2,6 +2,7 @@
 # RUN: %t%exeext | FileCheck %s
 # RUN: rlc %s -O2 -o %t -i %stdlib
 # RUN: %t%exeext | FileCheck %s
+# UNSUPPORTED: interpret
 
 import action
 

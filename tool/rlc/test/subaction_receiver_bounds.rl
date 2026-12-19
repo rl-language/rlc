@@ -1,5 +1,6 @@
 # RUN: rlc %s -o %t -i %stdlib --emit-bound-checks
 # RUN: not --crash %t%exeext
+# UNSUPPORTED: interpret
 
 act child() -> Child:
   act first()

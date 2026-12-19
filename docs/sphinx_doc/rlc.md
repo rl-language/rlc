@@ -100,6 +100,8 @@ flag.
 * `-o <file>` – path of the output file to generate.
 * `--clang <path>` – path to the `clang` binary used for linking.
 * `--rpath <path>` – add an rpath entry to the produced binary (may be repeated).
+* `--interpret` – run the `main` function of the program with the interpreter
+  instead of compiling it. See [Interpreting programs](#interpreting-programs).
 
 ### Compilation flags
 
@@ -133,6 +135,33 @@ flag.
 * Extra object files or additional `.rl` sources can be passed on the command
   line after the main input file.  Directories specified with `-i` are searched
   for imported files.
+
+## Interpreting programs
+
+`rlc --interpret file.rl` runs `main` without compiling the program. What the
+program prints goes to standard output and the exit code is the value `main`
+returns. The interpreter is the one that evaluates compile time functions. It
+runs the program after templates, implicit functions and preconditions have
+been lowered, so it executes the same operations the compiled program does.
+Bound checks and precondition checks print the same messages as the compiled
+program. The flags `--emit-bound-checks` and `--emit-precondition-checks`
+control them in the same way.
+
+The interpreter reports errors that a compiled program would not detect:
+
+* reading a value that was never initialized, such as memory returned by
+  `__builtin_malloc_do_not_use` before it is constructed,
+* accessing memory outside of an allocation, or after it was freed,
+* integer division by zero,
+* calls nested deeper than 20000 levels.
+
+Integers wrap around as in the compiled program, a `Byte` holds the values from
+-128 to 127. The functions of the standard library that are implemented in C,
+such as `print_string` and `append_to_string`, are implemented by the
+interpreter as well. Other functions without a body cannot be called.
+
+Programs with action functions cannot be interpreted yet, nor programs whose
+`main` is written in another language.
 
 ## rlc-lsp and autocomplete
 

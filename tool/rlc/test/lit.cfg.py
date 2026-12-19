@@ -34,7 +34,7 @@ llvm_config.with_system_environment(
 )
 llvm_config.use_default_substitutions()
 
-config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py"]
+config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py"]
 
 llvm_config.with_environment("PATH", config.rlc_tool_dir, append_path=True)
 llvm_config.with_environment("PATH", config.rlc_opt_tool_dir, append_path=True)
@@ -49,6 +49,16 @@ if shutil.which('mcs') and shutil.which('mono'):
 
 if shutil.which('ruby'):
     config.available_features.add('has_ruby')
+
+# With -Dinterpret=1 the programs built by the tests are run by the
+# interpreter, rlc --interpret, instead of being compiled. Tests that the
+# interpreter does not support yet are marked UNSUPPORTED: interpret.
+if lit_config.params.get("interpret", "0") not in ("0", ""):
+    config.available_features.add("interpret")
+    real_rlc = lit.util.which("rlc", config.rlc_tool_dir)
+    wrapper = os.path.join(os.path.dirname(__file__), "interpret_wrapper.py")
+    config.environment["RLC_INTERPRET_COMPILER"] = real_rlc
+    tools = ["clang", ToolSubst("rlc", command=wrapper), "rlc-opt"]
 
 llvm_config.add_tool_substitutions(tools, tool_dirs)
 

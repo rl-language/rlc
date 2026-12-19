@@ -4,6 +4,7 @@
 # RUN: %t%exeext | FileCheck %s
 # RUN: rlc %s -o %t -i %stdlib -O2 -g
 # RUN: %t%exeext | FileCheck %s
+# UNSUPPORTED: interpret
 
 import action
 import serialization.print

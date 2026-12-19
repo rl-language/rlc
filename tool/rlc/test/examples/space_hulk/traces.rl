@@ -1,4 +1,5 @@
 # RUN: python %pyscript/action.py %S/main.rl --stdlib %stdlib --rlc rlc %s
+# UNSUPPORTED: interpret
 
 # move right
 place_blip {index: 0}

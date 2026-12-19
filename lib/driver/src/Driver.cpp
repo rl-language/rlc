@@ -175,6 +175,13 @@ namespace mlir::rlc
 			manager.addPass(mlir::rlc::createAddPreconditionsCheckPass());
 		}
 
+		if (request == Request::interpret)
+		{
+			manager.addPass(
+					mlir::rlc::createInterpretPass({ OS, interpretExitCode }));
+			return;
+		}
+
 		manager.addPass(mlir::rlc::createLowerAssertsPass());
 
 		manager.addPass(mlir::rlc::createConstantArrayToGlobalPass());

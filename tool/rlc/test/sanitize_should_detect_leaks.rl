@@ -2,6 +2,7 @@
 # RUN: %t%exeext
 # XFAIL: *
 # UNSUPPORTED: system-windows, system-darwin
+# UNSUPPORTED: interpret
 
 fun has_loop():
   let i = 0

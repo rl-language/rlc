@@ -1,4 +1,5 @@
 # RUN: python %pyscript/solve.py %s --stdlib %stdlib --rlc rlc
+# UNSUPPORTED: interpret
 import action
 
 # Entities are just like other languages classes. 

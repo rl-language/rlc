@@ -94,7 +94,12 @@ ctest --verbose # runs all tests
 ctest -R name --verbose # filter tests by name
 lit --verbose tool/rlc/test # run end to end compiler tests
 lit --verbose tool/rlc/test --filter NAME # run end to end compiler tests
+lit --verbose -Dinterpret=1 tool/rlc/test # run the programs of the tests with rlc --interpret
 ```
+
+With `-Dinterpret=1` the tests compile their programs as usual, then run them
+with `rlc --interpret` instead of executing the compiled binary. Tests that
+the interpreter does not support yet are marked with `UNSUPPORTED: interpret`.
 
 ## Running the built rlc
 If you have built rlc from sources there are two ways of doing it. You can first install it, and use it from the install directory

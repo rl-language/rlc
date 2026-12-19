@@ -1,5 +1,6 @@
 # RUN: rlc %s -o %t -i %stdlib 
 # RUN: %t%exeext
+# UNSUPPORTED: interpret
 
 fun<T> wrap(T arg) -> AnyCardMechanic:
   let to_return : AnyCardMechanic

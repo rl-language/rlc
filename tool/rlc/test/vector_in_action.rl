@@ -1,5 +1,6 @@
 # RUN: rlc %s -o %t -i %stdlib --sanitize -g
 # RUN: %t%exeext
+# UNSUPPORTED: interpret
 
 import collections.vector
 

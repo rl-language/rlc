@@ -360,6 +360,17 @@ def AddPreconditionsCheckPass : Pass<"rlc-add-preconditions-check", "mlir::Modul
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
+def InterpretPass : Pass<"rlc-interpret", "mlir::ModuleOp"> {
+  let summary = "runs the main function of the program with the interpreter";
+  let options = [
+    Option<"OS", "output stream", "llvm::raw_ostream*", /*default=*/"nullptr",
+           "where the program prints">,
+    Option<"exit_code", "exit code", "int64_t*", /*default=*/"nullptr",
+           "where the value returned by main is stored">,
+  ];
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
 def RewriteCallSignaturesPass: Pass<"rlc-rewrite-call-signatures", "mlir::ModuleOp"> {
   let summary = "rewrite call signatures";
   let dependentDialects = ["rlc::RLCDialect"];

@@ -1,6 +1,7 @@
 # RUN: split-file %s %t
 # RUN: rlc %t/source.rl -o %t/exec -i %stdlib 
 # RUN: cd %t && %t/exec%exeext
+# UNSUPPORTED: interpret
 
 #--- source.rl
 import string

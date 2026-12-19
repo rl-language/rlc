@@ -19,10 +19,12 @@ limitations under the License.
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/raw_ostream.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Types.h"
@@ -33,66 +35,163 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	struct CtObject;
+	struct CtComposite;
+	struct CtHeapBlock;
 
-	// A value computed at compile time. Booleans, integers, floats, strings,
-	// types and lists are attributes. Instances of classes are objects owned by
-	// the evaluation session, so they are not uniqued in the context and can be
-	// changed in place. A default constructed value has not been assigned yet.
+	// A value computed by the evaluator. Booleans, integers and floats are
+	// stored inline. Strings, types and lists are attributes. Instances of
+	// classes, arrays and alternatives are composites owned by the value that
+	// holds them: copying a value copies its composite, so values never share
+	// storage. Functions and pointers to heap blocks are handles.
 	class CtValue
 	{
 		public:
-		CtValue() = default;
-		CtValue(mlir::Attribute attribute): attribute(attribute) {}
-		CtValue(CtObject* object): object(object) {}
-
-		mlir::Attribute getAttribute() const { return attribute; }
-		CtObject* getObject() const { return object; }
-		bool isAssigned() const
+		enum class Kind : uint8_t
 		{
-			return attribute != nullptr or object != nullptr;
+			// a variable holding a type before it is assigned
+			unassigned,
+			// storage that has been created but not initialized, as in compiled
+			// code before an init function runs
+			uninitialized,
+			boolean,
+			integer,
+			real,
+			attribute,
+			composite,
+			function,
+			pointer
+		};
+
+		CtValue() = default;
+		// decodes booleans, integers and floats into inline values
+		CtValue(mlir::Attribute attribute);
+		CtValue(const CtValue& other);
+		CtValue(CtValue&& other) = default;
+		CtValue& operator=(const CtValue& other);
+		CtValue& operator=(CtValue&& other) = default;
+		~CtValue();
+
+		static CtValue uninitialized();
+		static CtValue boolean(bool value);
+		// value is truncated to width bits and sign extended
+		static CtValue integer(int64_t value, unsigned width);
+		static CtValue real(double value);
+		static CtValue function(mlir::Operation* function);
+		static CtValue pointer(CtHeapBlock* block);
+		static CtValue composite(std::unique_ptr<CtComposite> composite);
+
+		Kind getKind() const { return kind; }
+		bool isAssigned() const { return kind != Kind::unassigned; }
+		bool isInitialized() const
+		{
+			return kind != Kind::unassigned and kind != Kind::uninitialized;
 		}
+		bool getBool() const { return integerValue != 0; }
+		int64_t getInt() const { return integerValue; }
+		unsigned getWidth() const { return width; }
+		double getReal() const { return realValue; }
+		// the attribute of strings, types and lists, nullptr for other kinds
+		mlir::Attribute getAttribute() const
+		{
+			return kind == Kind::attribute ? attribute : nullptr;
+		}
+		CtComposite* getComposite() const { return compositeValue.get(); }
+		mlir::Operation* getFunction() const
+		{
+			return kind == Kind::function ? functionValue : nullptr;
+		}
+		CtHeapBlock* getPointer() const { return pointerValue; }
+
+		// The value as an attribute, for the parts of the compiler that store
+		// it in the IR. Returns nullptr for composites, functions, pointers and
+		// values that are not initialized.
+		mlir::Attribute toAttribute(mlir::MLIRContext* context) const;
 
 		private:
+		Kind kind = Kind::unassigned;
+		unsigned width = 0;
+		int64_t integerValue = 0;
+		double realValue = 0;
 		mlir::Attribute attribute;
-		CtObject* object = nullptr;
+		std::unique_ptr<CtComposite> compositeValue;
+		mlir::Operation* functionValue = nullptr;
+		CtHeapBlock* pointerValue = nullptr;
 	};
 
-	// An instance of a class created at compile time. Each field is a slot that
-	// references can point to. The fields are never resized, so their addresses
-	// stay valid while the session lives.
-	struct CtObject
+	// An instance of a class, an array or an alternative. A class has a field
+	// per member, an array an element per entry and an alternative a field per
+	// member, of which active is the one in use. Fields are never added or
+	// removed, so references to them stay valid while the composite lives.
+	struct CtComposite
 	{
-		ClassType type;
+		mlir::Type type;
+		int64_t active = 0;
 		llvm::SmallVector<CtValue, 4> fields;
 	};
 
-	// Owns the slots and objects created while one top level evaluation runs,
-	// such as one call in a type position or one static_print. Nested calls
-	// share it, so arguments can reference the slots of their caller.
+	// Memory returned by malloc_op. Freeing a block keeps it, marked as freed,
+	// so that later uses are reported instead of reading other memory.
+	struct CtHeapBlock
+	{
+		mlir::Type elementType;
+		// a deque, so that growing a block keeps references to its elements
+		std::deque<CtValue> elements;
+		bool freed = false;
+	};
+
+	// State shared by the evaluations of one top level evaluation, such as
+	// one call in a type position, one static_print or one interpreted
+	// program.
 	class CtSession
 	{
 		public:
-		CtValue* newSlot(CtValue initial = CtValue());
-		CtObject* newObject(ClassType type);
-		// copies objects recursively, other values are immutable
-		CtValue copy(const CtValue& value);
-		// stores a copy of value in slot. An object assigned to an object of the
-		// same class is copied field by field into the existing fields, so
-		// references to them stay valid.
-		void assign(CtValue* slot, const CtValue& value);
+		enum class Mode
+		{
+			// evaluates compile time functions during type checking
+			compileTime,
+			// runs a whole program, after its operations have been lowered
+			interpret
+		};
+
+		explicit CtSession(Mode mode = Mode::compileTime): mode(mode) {}
+
+		Mode getMode() const { return mode; }
+		bool isInterpreting() const { return mode == Mode::interpret; }
+
+		// Stores a copy of value in slot. A composite assigned to a composite of
+		// the same type is copied element by element into the existing fields,
+		// so references to them stay valid.
+		static void assign(CtValue& slot, const CtValue& value);
+
+		CtHeapBlock* allocate(mlir::Type elementType, int64_t count);
+
+		// the slot of a constant global, created on first use
+		CtValue* getGlobal(mlir::Operation* global, bool& created);
+
+		// where print functions write
+		llvm::raw_ostream& getOutput();
+		void setOutput(llvm::raw_ostream* stream) { output = stream; }
+
+		// loops longer than this and calls nested deeper than this fail
+		int64_t maxLoopIterations = 1000000;
+		int64_t maxCallDepth = 128;
+		int64_t callDepth = 0;
 
 		private:
-		std::deque<CtValue> slots;
-		std::deque<CtObject> objects;
+		Mode mode;
+		llvm::raw_ostream* output = nullptr;
+		std::vector<std::unique_ptr<CtHeapBlock>> blocks;
+		llvm::DenseMap<mlir::Operation*, std::unique_ptr<CtValue>> globals;
 	};
 
 	// Makes a session available to the evaluations created while it lives:
-	// the outermost scope creates it, nested scopes reuse it.
+	// the outermost scope creates it with the given mode, nested scopes reuse
+	// it.
 	class CtSessionScope
 	{
 		public:
-		CtSessionScope();
+		explicit CtSessionScope(
+				CtSession::Mode mode = CtSession::Mode::compileTime);
 		~CtSessionScope();
 		CtSessionScope(const CtSessionScope&) = delete;
 		CtSessionScope& operator=(const CtSessionScope&) = delete;
@@ -103,17 +202,21 @@ namespace mlir::rlc
 		CtSession* session;
 	};
 
-	// Executes the body of a compile time function for one call. Each operation
-	// of the body implements CompileTimeEvaluable and uses this class to read
-	// its operands, store its result and run its regions.
+	// Executes the body of a function for one call. Each operation of the body
+	// either implements CompileTimeEvaluable, or, when a program is
+	// interpreted, is handled by interpretOperation. Operations use this class
+	// to read their operands, store their results and run their regions. The
+	// evaluator owns the slots of the values of the call, which are released
+	// when it is destroyed.
 	class CompileTimeEvaluator
 	{
 		public:
 		// The parameters of fun reference the slots of the arguments, so the
-		// assignments to them are seen by the caller.
+		// assignments to them are seen by the caller. fun is a compile time
+		// function or, when interpreting, a function of the program.
 		CompileTimeEvaluator(
 				mlir::ModuleOp module,
-				CompileTimeFunctionOp fun,
+				mlir::Operation* fun,
 				llvm::ArrayRef<CtValue*> arguments,
 				mlir::Location callLocation);
 
@@ -121,10 +224,12 @@ namespace mlir::rlc
 		// there is no parameter to replace.
 		CompileTimeEvaluator(mlir::ModuleOp module, mlir::Location location);
 
-		// Returns what the function returned, a TypeAttr for functions that
-		// return types and an unassigned value for functions that return
-		// nothing, or fails after emitting an error.
+		// Runs the body of the function. Returns what the function returned,
+		// a TypeAttr for functions that return types and an unassigned value
+		// for functions that return nothing, or fails after emitting an error.
 		mlir::FailureOr<CtValue> run();
+		// After run, the slot a function returning a reference returned.
+		CtValue* getReturnedSlot() const { return returnedSlot; }
 
 		// Runs the operations of region until one of them returns.
 		mlir::LogicalResult runRegion(mlir::Region& region);
@@ -142,24 +247,45 @@ namespace mlir::rlc
 		// Makes value reference slot, as a parameter references its argument
 		// and a field access references the field.
 		void bind(mlir::Value value, CtValue* slot);
-		// The slot of value, or nullptr if it has none.
+		// The slot of value, or nullptr if it has none. When interpreting,
+		// functions and globals have slots too.
 		CtValue* lookUpSlot(mlir::Value value);
+		// The slot of value, after emitting an error if it has none.
+		mlir::FailureOr<CtValue*> getSlot(mlir::Value value);
+		// A slot owned by this evaluation, released with it.
+		CtValue* newSlot(CtValue initial = CtValue());
 		// Stores a copy of result in slot.
 		void assign(CtValue* slot, const CtValue& result);
-		// The value of value, after emitting an error if it is not known.
+		// The slot of value, after emitting an error if it is not known or not
+		// assigned.
+		mlir::FailureOr<CtValue*> getAssigned(mlir::Value value);
+		// A copy of the value of value, after emitting an error if it is not
+		// known.
 		mlir::FailureOr<CtValue> getValue(mlir::Value value);
+		// Like getValue, but also fails if the value is not initialized.
+		mlir::FailureOr<CtValue*> getInitialized(mlir::Value value);
 		CtSession& getSession() { return session.get(); }
+		bool isInterpreting() { return getSession().isInterpreting(); }
 		// Returns the type a value of kind type stands for: a type argument, a
 		// type parameter, a local variable holding a type or an element of a
 		// list of types.
 		mlir::FailureOr<mlir::Type> getType(mlir::Value value);
 		mlir::FailureOr<bool> getBool(mlir::Value value);
-		// Returns the value computed for value, after emitting an error if it
-		// is not known at compile time.
+		// Returns the value computed for value as an attribute, after emitting
+		// an error if it is not known at compile time or is a composite.
 		mlir::FailureOr<mlir::Attribute> getAttribute(mlir::Value value);
 		void setYielded(mlir::ValueRange values);
-		void setReturned(CtValue result) { returned = result; }
+		void setReturned(CtValue result) { returned = std::move(result); }
+		void setReturnedSlot(CtValue* slot)
+		{
+			returnedSlot = slot;
+			returned = CtValue();
+		}
 		bool hasReturned() const { return returned.has_value(); }
+		mlir::Operation* getFunction() const { return fun; }
+		mlir::ModuleOp getModule() const { return module; }
+		// the location of the operation being evaluated, or of the call
+		mlir::Location currentLocation();
 
 		// a break or continue statement that was evaluated and has not yet
 		// reached its loop
@@ -194,25 +320,63 @@ namespace mlir::rlc
 		// their slot so that instantiate sees their current value.
 		void registerPlaceholder(mlir::Value value, CtValue* slot);
 		void refreshSubstitutions();
-		// the location of the operation being evaluated, or of the call
-		mlir::Location currentLocation();
 		mlir::FailureOr<mlir::Type> evaluateCalls(
 				mlir::Type type, mlir::Location location);
 
 		CtSessionScope session;
 		mlir::ModuleOp module;
-		CompileTimeFunctionOp fun;
+		mlir::Operation* fun;
 		mlir::Location callLocation;
 		TypeSubstitution substitutions;
 		llvm::DenseMap<mlir::Type, CtValue*> placeholderSlots;
 		llvm::DenseMap<mlir::Value, CtValue*> slots;
+		std::deque<CtValue> owned;
 		llvm::SmallVector<mlir::Value, 1> yielded;
 		std::optional<CtValue> returned;
+		CtValue* returnedSlot = nullptr;
 		Jump jump = Jump::none;
 		// the operation being evaluated, errors about its operands point to it
 		mlir::Operation* current = nullptr;
 		std::unique_ptr<mlir::rlc::ModuleBuilder> builder;
 	};
+
+	// Returns the region holding the body of fun, a compile time function or
+	// a function of the program.
+	mlir::Region& getFunctionBody(mlir::Operation* fun);
+
+	// Calls fun, a function of the program or a compile time function, with
+	// arguments, which its parameters reference. When fun returns a reference
+	// the result is bound to returnedSlot.
+	mlir::FailureOr<CtValue> callFunction(
+			mlir::ModuleOp module,
+			mlir::Operation* fun,
+			llvm::ArrayRef<CtValue*> arguments,
+			mlir::Location callLocation,
+			CtValue** returnedSlot = nullptr);
+
+	// Executes op, which has no compile time semantics, while a program is
+	// interpreted. Defined with the interpreter.
+	mlir::LogicalResult interpretOperation(
+			mlir::Operation* op, CompileTimeEvaluator& evaluator);
+
+	// The slot of a value defined at module level, such as a function or a
+	// global, while a program is interpreted. Returns nullptr for other values.
+	CtValue* interpretModuleValue(
+			mlir::Value value, CompileTimeEvaluator& evaluator);
+
+	// Creates a value of type whose scalars are not initialized.
+	CtValue makeUninitialized(mlir::Type type);
+	// Creates a value of type whose scalars are zero, false or empty.
+	mlir::FailureOr<CtValue> makeZero(mlir::Type type, mlir::Location location);
+
+	// Runs the main function of module, writing what it prints on output.
+	// Returns the value main returned, or fails after emitting an error.
+	mlir::FailureOr<int64_t> interpretMain(
+			mlir::ModuleOp module, llvm::raw_ostream& output);
+
+	// Prints a value as written in source code. Strings are quoted when quoted
+	// is true.
+	std::string prettyValue(const CtValue& value, bool quoted = false);
 
 	// Returns the operations of module except the compile time functions.
 	// Passes that lower statements run on these only: the bodies of compile
