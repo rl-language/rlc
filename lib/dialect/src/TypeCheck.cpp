@@ -21,6 +21,7 @@ limitations under the License.
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/Pass/Pass.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
+#include "rlc/dialect/FunctionTypeChecker.hpp"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
@@ -523,12 +524,56 @@ static mlir::LogicalResult deduceEnumFieldTypes(mlir::ModuleOp op)
 	return mlir::success();
 }
 
+static mlir::LogicalResult typeCheckFunctionBody(
+		mlir::rlc::ModuleBuilder& builder, mlir::rlc::FunctionOp fun)
+{
+	auto _ = builder.addSymbolTable();
+	for (auto templateParameter : fun.getTemplateParameters())
+	{
+		auto casted = mlir::cast<mlir::rlc::TemplateParameterType>(
+				mlir::cast<mlir::TypeAttr>(templateParameter).getValue());
+		builder.getConverter().registerType(casted.getName(), casted);
+		if (casted.getIsIntLiteral() == true)
+		{
+			builder.getRewriter().setInsertionPoint(&fun.getBody().front().front());
+			auto integerLiteral =
+					builder.getRewriter().create<mlir::rlc::IntegerLiteralUse>(
+							fun->getParentOfType<mlir::ModuleOp>().getLoc(),
+							mlir::rlc::IntegerType::getInt64(fun.getContext()),
+							casted);
+			mlir::rlc::markSynthetic(integerLiteral);
+			builder.getSymbolTable().add(casted.getName(), integerLiteral);
+		}
+		else
+		{
+			if (auto trait = casted.getTrait())
+				builder.addTraitToAviableOverloads(trait);
+		}
+	}
+
+	if (mlir::rlc::typeCheck(*fun.getOperation(), builder).failed())
+		return mlir::failure();
+
+	bool needsRet =
+			not fun.getResultTypes().empty() and
+			not mlir::isa<mlir::rlc::VoidType>(fun.getResultTypes()[0]) and
+			not fun.isDeclaration();
+
+	if (needsRet)
+	{
+		if (checkReturnsPath(fun).failed())
+			return mlir::failure();
+	}
+	return mlir::success();
+}
+
 static mlir::LogicalResult deduceOperationTypes(mlir::ModuleOp op)
 {
 	mlir::rlc::ModuleBuilder builder(op);
 
 	mlir::IRRewriter rewriter(op.getContext());
 
+	mlir::rlc::FunctionTypeChecker checker(builder);
 	llvm::SmallVector<mlir::rlc::FunctionOp, 4> funs(
 			op.getOps<mlir::rlc::FunctionOp>());
 	for (auto fun : funs)
@@ -549,43 +594,8 @@ static mlir::LogicalResult deduceOperationTypes(mlir::ModuleOp op)
 			}
 		}
 
-		auto _ = builder.addSymbolTable();
-		for (auto templateParameter : fun.getTemplateParameters())
-		{
-			auto casted = mlir::cast<mlir::rlc::TemplateParameterType>(
-					mlir::cast<mlir::TypeAttr>(templateParameter).getValue());
-			builder.getConverter().registerType(casted.getName(), casted);
-			if (casted.getIsIntLiteral() == true)
-			{
-				builder.getRewriter().setInsertionPoint(&fun.getBody().front().front());
-				auto integerLiteral =
-						builder.getRewriter().create<mlir::rlc::IntegerLiteralUse>(
-								op.getLoc(),
-								mlir::rlc::IntegerType::getInt64(op.getContext()),
-								casted);
-				mlir::rlc::markSynthetic(integerLiteral);
-				builder.getSymbolTable().add(casted.getName(), integerLiteral);
-			}
-			else
-			{
-				if (auto trait = casted.getTrait())
-					builder.addTraitToAviableOverloads(trait);
-			}
-		}
-
-		if (mlir::rlc::typeCheck(*fun.getOperation(), builder).failed())
+		if (checker.check(fun).failed())
 			return mlir::failure();
-
-		bool needsRet =
-				not fun.getResultTypes().empty() and
-				not mlir::isa<mlir::rlc::VoidType>(fun.getResultTypes()[0]) and
-				not fun.isDeclaration();
-
-		if (needsRet)
-		{
-			if (checkReturnsPath(fun).failed())
-				return mlir::failure();
-		}
 	}
 	return mlir::success();
 }
@@ -1128,10 +1138,32 @@ static mlir::LogicalResult typeCheckCompileTimeFunctions(mlir::ModuleOp op)
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
 		if (resolveCompileTimeSignature(builder, fun).failed())
 			return mlir::failure();
+	mlir::rlc::FunctionTypeChecker checker(builder);
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
-		if (typeCheckCompileTimeFunction(builder, fun).failed())
+		if (checker.check(fun).failed())
 			return mlir::failure();
 	return mlir::success();
+}
+
+mlir::LogicalResult mlir::rlc::FunctionTypeChecker::check(mlir::Operation* fun)
+{
+	auto [iter, inserted] = states.try_emplace(fun, State::inProgress);
+	if (not inserted)
+	{
+		if (iter->second == State::inProgress)
+			return mlir::rlc::logError(
+					fun, "the type of this function depends on the function itself");
+		return mlir::success(iter->second == State::checked);
+	}
+
+	mlir::LogicalResult result = mlir::success();
+	if (auto casted = mlir::dyn_cast<mlir::rlc::FunctionOp>(fun))
+		result = typeCheckFunctionBody(*builder, casted);
+	else
+		result = typeCheckCompileTimeFunction(
+				*builder, mlir::cast<mlir::rlc::CompileTimeFunctionOp>(fun));
+	states[fun] = result.succeeded() ? State::checked : State::failed;
+	return result;
 }
 
 static bool containsUnevaluatedCall(mlir::Type type)
