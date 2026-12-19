@@ -138,8 +138,9 @@ namespace mlir::rlc
 
 	void lowerForFields(mlir::rlc::ModuleBuilder& builder, mlir::Operation* op);
 
+	class DestructorAnalysis;
 	void lowerDestructors(
-			llvm::DenseMap<mlir::Type, bool>& requireDestructor,
+			DestructorAnalysis& requireDestructor,
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::Operation* op);
 

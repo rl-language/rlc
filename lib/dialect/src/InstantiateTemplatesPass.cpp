@@ -19,6 +19,7 @@ limitations under the License.
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
+#include "rlc/dialect/Lifecycle.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
@@ -112,7 +113,7 @@ namespace mlir::rlc
 	{
 		using impl::InstantiateTemplatesPassBase<
 				InstantiateTemplatesPass>::InstantiateTemplatesPassBase;
-		llvm::DenseMap<mlir::Type, bool> destructorsCache;
+		DestructorAnalysis destructorsCache;
 
 		// if the template instantiation refers to a trait, resolves the real
 		// function the trait was poiting at, and returns a template instantiation

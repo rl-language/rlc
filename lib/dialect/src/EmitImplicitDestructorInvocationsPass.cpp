@@ -17,6 +17,7 @@ limitations under the License.
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/Dominance.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
+#include "rlc/dialect/Lifecycle.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/ReachingDefinitions.hpp"
@@ -25,137 +26,6 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	static mlir::LogicalResult typeRequiresDestructor(
-			mlir::rlc::ModuleBuilder& builder,
-			llvm::DenseMap<mlir::Type, bool>& requireDestructor,
-			mlir::Type toConsider)
-	{
-		if (auto iter = requireDestructor.find(toConsider);
-				iter != requireDestructor.end())
-			return mlir::success(iter->second);
-
-		if (mlir::isa<mlir::rlc::TraitMetaType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		// a call to a compile time function that depends on template parameters
-		// is resolved when the template is instantiated, like the parameters
-		if (mlir::isa<mlir::rlc::TemplateParameterType, mlir::rlc::TypeCallType>(
-						toConsider))
-		{
-			requireDestructor[toConsider] = true;
-			return mlir::success();
-		}
-
-		if (mlir::isa<mlir::rlc::VoidType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::FunctionType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (auto type = mlir::dyn_cast<mlir::rlc::AlternativeType>(toConsider))
-		{
-			for (auto field : type.getUnderlying())
-			{
-				if (typeRequiresDestructor(builder, requireDestructor, field).failed())
-					continue;
-
-				requireDestructor[toConsider] = true;
-				return mlir::success();
-			}
-
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::rlc::IntegerLiteralType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::rlc::OwningPtrType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::rlc::ContextType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::rlc::FrameType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::rlc::StringLiteralType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (mlir::isa<mlir::rlc::IntegerType>(toConsider) or
-				mlir::isa<mlir::rlc::FloatType>(toConsider) or
-				mlir::isa<mlir::rlc::BoolType>(toConsider))
-		{
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		if (auto type = mlir::dyn_cast<mlir::rlc::ArrayType>(toConsider))
-		{
-			requireDestructor[toConsider] =
-					typeRequiresDestructor(
-							builder, requireDestructor, type.getUnderlying())
-							.succeeded();
-			return mlir::success(requireDestructor[toConsider]);
-		}
-
-		if (auto type = mlir::dyn_cast<mlir::rlc::ClassType>(toConsider))
-		{
-			mlir::rlc::OverloadResolver resolver(builder.getSymbolTable());
-			auto overload = resolver.findOverloads(
-					builder.getRewriter().getUnknownLoc(),
-					true,
-					"drop",
-					mlir::TypeRange({ type }));
-			if (not overload.empty())
-			{
-				requireDestructor[toConsider] = true;
-				return mlir::success();
-			}
-
-			for (auto field : type.getMembers())
-			{
-				if (typeRequiresDestructor(builder, requireDestructor, field.getType())
-								.failed())
-					continue;
-
-				requireDestructor[toConsider] = true;
-				return mlir::success();
-			}
-
-			requireDestructor[toConsider] = false;
-			return mlir::failure();
-		}
-
-		toConsider.dump();
-		llvm_unreachable("unrechable");
-		return mlir::success();
-	}
-
 	static void discoverAllEndOfLifeTimeInRegion(
 			mlir::Value value,
 			mlir::Region& region,
@@ -214,7 +84,7 @@ namespace mlir::rlc
 
 	static void emitImplicitDestructorAlternativeType(
 			mlir::rlc::ModuleBuilder& builder,
-			llvm::DenseMap<mlir::Type, bool>& map,
+			DestructorAnalysis& map,
 			mlir::rlc::FunctionOp fun,
 			OverloadResolver& resolver)
 	{
@@ -223,7 +93,7 @@ namespace mlir::rlc
 													fun.getBody().getArgument(0).getType())
 													.getUnderlying())
 		{
-			if (typeRequiresDestructor(builder, map, field).failed())
+			if (not map.requiresDestructor(builder.getSymbolTable(), field))
 				continue;
 
 			rewriter.setInsertionPointToEnd(&fun.getBody().front());
@@ -260,7 +130,7 @@ namespace mlir::rlc
 
 	static void emitImplicitDestructors(
 			mlir::rlc::ModuleBuilder& builder,
-			llvm::DenseMap<mlir::Type, bool>& map,
+			DestructorAnalysis& map,
 			mlir::ModuleOp op)
 	{
 		auto& rewriter = builder.getRewriter();
@@ -284,7 +154,8 @@ namespace mlir::rlc
 				for (auto num : ::rlc::irange(casted.getMembers().size()))
 				{
 					auto field = casted.getMembers()[num];
-					if (typeRequiresDestructor(builder, map, field.getType()).failed())
+					if (not map.requiresDestructor(
+									builder.getSymbolTable(), field.getType()))
 						continue;
 
 					auto access = rewriter.create<mlir::rlc::MemberAccess>(
@@ -316,7 +187,7 @@ namespace mlir::rlc
 
 	static void declareImplicitDestructors(
 			mlir::rlc::ModuleBuilder& builder,
-			llvm::DenseMap<mlir::Type, bool>& map,
+			DestructorAnalysis& map,
 			mlir::ModuleOp op)
 	{
 		auto& rewriter = builder.getRewriter();
@@ -325,7 +196,7 @@ namespace mlir::rlc
 		mlir::rlc::OverloadResolver resolver(builder.getSymbolTable());
 
 		auto collectToCreate = [&](mlir::Type t) {
-			if (typeRequiresDestructor(builder, map, t).failed())
+			if (not map.requiresDestructor(builder.getSymbolTable(), t))
 				return;
 
 			if (isTemplateType(t).succeeded())
@@ -372,7 +243,7 @@ namespace mlir::rlc
 	}
 
 	void lowerDestructors(
-			llvm::DenseMap<mlir::Type, bool>& requireDestructor,
+			DestructorAnalysis& requireDestructor,
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::Operation* op)
 	{
@@ -385,9 +256,8 @@ namespace mlir::rlc
 		for (auto destroyOp : toReplace)
 		{
 			builder.getRewriter().setInsertionPoint(destroyOp);
-			if (typeRequiresDestructor(
-							builder, requireDestructor, destroyOp.getOperand().getType())
-							.failed())
+			if (not requireDestructor.requiresDestructor(
+							builder.getSymbolTable(), destroyOp.getOperand().getType()))
 			{
 				builder.getRewriter().eraseOp(destroyOp);
 				continue;
@@ -419,7 +289,7 @@ namespace mlir::rlc
 
 		void runOnOperation() override
 		{
-			llvm::DenseMap<mlir::Type, bool> requireDestructor;
+			DestructorAnalysis requireDestructor;
 			mlir::rlc::ModuleBuilder builder(getOperation());
 			for (auto* op : mlir::rlc::nonCompileTimeOperations(getOperation()))
 				lowerDestructors(requireDestructor, builder, op);
@@ -436,7 +306,7 @@ namespace mlir::rlc
 
 		void runOnOperation() override
 		{
-			llvm::DenseMap<mlir::Type, bool> requireDestructor;
+			DestructorAnalysis requireDestructor;
 			mlir::rlc::ModuleBuilder builder(getOperation());
 			declareImplicitDestructors(builder, requireDestructor, getOperation());
 			emitImplicitDestructors(builder, requireDestructor, getOperation());
@@ -479,16 +349,15 @@ namespace mlir::rlc
 			mlir::IRRewriter& rewriter = builder.getRewriter();
 
 			llvm::SmallVector<mlir::Value, 3> toEmitDestroy;
-			llvm::DenseMap<mlir::Type, bool> requireDestructor;
+			DestructorAnalysis requireDestructor;
 
 			fun->walk([&](mlir::Operation* op) {
 				auto casted = mlir::dyn_cast<mlir::rlc::DeclarationStatement>(op);
 				if (not casted or casted.isReference())
 					return;
 				for (mlir::Value result : op->getResults())
-					if (typeRequiresDestructor(
-									builder, requireDestructor, result.getType())
-									.succeeded())
+					if (requireDestructor.requiresDestructor(
+									builder.getSymbolTable(), result.getType()))
 						toEmitDestroy.push_back(result);
 			});
 			fun->walk([&](mlir::rlc::CallOp op) {
@@ -496,9 +365,8 @@ namespace mlir::rlc
 																					 op.getCalleeType().getResult(0)))
 					return;
 				for (mlir::Value result : op->getResults())
-					if (typeRequiresDestructor(
-									builder, requireDestructor, result.getType())
-									.succeeded())
+					if (requireDestructor.requiresDestructor(
+									builder.getSymbolTable(), result.getType()))
 						toEmitDestroy.push_back(result);
 			});
 			llvm::SmallVector<std::pair<mlir::Value, mlir::Operation*>>

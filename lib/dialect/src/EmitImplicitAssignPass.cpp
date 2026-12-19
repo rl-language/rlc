@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
+#include "rlc/dialect/Lifecycle.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/TrivialCopy.hpp"
@@ -22,12 +23,6 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	static bool isBuiltinType(mlir::Type type)
-	{
-		return mlir::isa<mlir::rlc::IntegerType>(type) or
-					 mlir::isa<mlir::rlc::FloatType>(type) or
-					 mlir::isa<mlir::rlc::BoolType>(type);
-	}
 	static mlir::rlc::FunctionOp declareImplicitAssign(
 			mlir::IRRewriter& rewriter,
 			mlir::rlc::ValueTable& table,
@@ -35,18 +30,13 @@ namespace mlir::rlc
 			mlir::Type type)
 	{
 		rewriter.setInsertionPointToStart(&op.getBodyRegion().front());
-		mlir::rlc::OverloadResolver resolver(table);
-		if (auto overloads = resolver.findOverloads(
-						rewriter.getUnknownLoc(),
-						true,
+		if (auto existing = findLifecycleFunction(
+						table,
 						mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(),
-						{ type, type });
-				not overloads.empty())
-		{
-			return overloads.front().getDefiningOp<mlir::rlc::FunctionOp>();
-		}
+						{ type, type }))
+			return existing.getDefiningOp<mlir::rlc::FunctionOp>();
 
-		assert(not isBuiltinType(type));
+		assert(not isCopiedScalar(type));
 
 		if (auto alternative = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
 		{
@@ -110,7 +100,7 @@ namespace mlir::rlc
 		for (auto type : types)
 		{
 			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
-				if (!visited.insert(subtype).second or isBuiltinType(subtype) or
+				if (!visited.insert(subtype).second or isCopiedScalar(subtype) or
 						mlir::isa<mlir::rlc::OwningPtrType>(subtype) or
 						builder.isTemplateType(subtype) or
 						mlir::isa<mlir::rlc::IntegerLiteralType>(subtype) or
@@ -143,8 +133,8 @@ namespace mlir::rlc
 			if (builder.isTemplateType(assign.getLhs().getType()))
 				continue;
 
-			if (isBuiltinType(assign.getLhs().getType()) and
-					isBuiltinType(assign.getRhs().getType()) and
+			if (isCopiedScalar(assign.getLhs().getType()) and
+					isCopiedScalar(assign.getRhs().getType()) and
 					assign.getLhs().getType() != assign.getRhs().getType())
 			{
 				return logError(
@@ -293,7 +283,7 @@ namespace mlir::rlc
 		rewriter.create<mlir::rlc::DestroyOp>(fun.getLoc(), block->getArgument(0));
 		rewriter.create<mlir::rlc::SetActiveEntryOp>(
 				fun.getLoc(), block->getArgument(0), outputResultingIndex);
-		if (not isBuiltinType(toAssignType))
+		if (not isCopiedScalar(toAssignType))
 		{
 			auto casted = rewriter.create<mlir::rlc::ValueUpcastOp>(
 					fun.getLoc(), toAssignType, block->getArgument(0));
@@ -389,93 +379,6 @@ namespace mlir::rlc
 		}
 	}
 
-	// Classify concrete types after declaring all overloads. A user-defined
-	// copy (including a template specialization) takes precedence. Switching
-	// alternatives must also preserve custom initialization and destruction.
-	class TrivialCopyAnalysis
-	{
-		OverloadResolver resolver;
-		llvm::DenseSet<mlir::Type> implicitCopies;
-		llvm::DenseMap<mlir::Type, bool> copies;
-		llvm::DenseMap<mlir::Type, bool> activations;
-
-		// An initializer like BInt.init only writes a default value which
-		// assignment immediately overwrites. Calls and preconditions may
-		// have observable effects, so keep the normal path for those.
-		static bool onlySetsDefaults(FunctionOp init)
-		{
-			if (init.getBody().empty() || !init.getPrecondition().empty())
-				return false;
-			auto self = init.getBody().getArgument(0);
-			return !init.getBody().walk([&](mlir::Operation* op) {
-				if (mlir::isa<ExpressionStatement, Yield, Constant, IntegerLiteralUse,
-											MemberAccess>(op))
-					return mlir::WalkResult::advance();
-				if (mlir::isa<BuiltinAssignOp, ImplicitAssignOp>(op))
-				{
-					auto dest = op->getOperand(0).getDefiningOp<MemberAccess>();
-					auto* value = op->getOperand(1).getDefiningOp();
-					if (dest && dest.getValue() == self && isBuiltinType(dest.getType()) &&
-							mlir::isa_and_nonnull<Constant, IntegerLiteralUse>(value))
-						return mlir::WalkResult::advance();
-				}
-				return mlir::WalkResult::interrupt();
-			}).wasInterrupted();
-		}
-
-		bool compute(mlir::Type type, bool activating)
-		{
-			// string literals point to static data, nothing to own or release
-			if (isBuiltinType(type) or mlir::isa<StringLiteralType>(type))
-				return true;
-			if (auto array = mlir::dyn_cast<ArrayType>(type))
-				return isTrivial(array.getUnderlying(), activating);
-			if (!implicitCopies.contains(type))
-				return false;
-
-			auto loc = mlir::UnknownLoc::get(type.getContext());
-			if (!resolver.findOverloads(loc, true, "drop", { type }).empty())
-				return false;
-			if (activating)
-				for (auto method : resolver.findOverloads(loc, true, "init", { type }))
-				{
-					auto init = method.getDefiningOp<FunctionOp>();
-					if (!init || (!isSynthetic(init) && !onlySetsDefaults(init)))
-						return false;
-				}
-
-			if (auto cls = mlir::dyn_cast<ClassType>(type))
-				return llvm::all_of(cls.getMembers(), [&](ClassFieldAttr field) {
-					return isTrivial(field.getType(), activating);
-				});
-			if (auto alt = mlir::dyn_cast<AlternativeType>(type))
-				return llvm::all_of(alt.getUnderlying(), [&](mlir::Type field) {
-					return isTrivial(field, /*activating=*/true);
-				});
-			return false;
-		}
-
-	public:
-		explicit TrivialCopyAnalysis(ModuleBuilder& builder)
-				: resolver(builder.getSymbolTable())
-		{
-			for (auto value : builder.getSymbolTable().get("assign"))
-				if (auto fun = value.getDefiningOp<FunctionOp>(); fun && isSynthetic(fun))
-					implicitCopies.insert(fun.getArgumentTypes().front());
-		}
-
-		bool isTrivial(mlir::Type type, bool activating = false)
-		{
-			// Copying an existing struct never invokes its initializer.
-			// Replacing the active member of an alternative can invoke it.
-			auto& cache = activating ? activations : copies;
-			auto found = cache.find(type);
-			if (found != cache.end())
-				return found->second;
-			return cache[type] = compute(type, activating);
-		}
-	};
-
 	static void emitImplicitAssign(
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::rlc::FunctionOp fun,
@@ -495,40 +398,28 @@ namespace mlir::rlc
 				fun.getArgumentTypes(),
 				{ fun.getLoc(), fun.getLoc() });
 
-		// if we are assining a field of a alternative to the alternative itself,
-		// emit a special assign operator
-		if (auto type = mlir::dyn_cast<mlir::rlc::AlternativeType>(lhs);
-				type and type != fun.getType().getInput(1))
+		switch (implicitCopyOf(lhs, fun.getType().getInput(1), copies))
 		{
-			emitImplicitAssignAlternativeField(builder, fun, copies.isTrivial(lhs));
-		}
-		else if (copies.isTrivial(lhs))
-		{
-			if (mlir::isa<ClassType, AlternativeType>(lhs))
-				fun->setAttr(trivialCopyAttr, rewriter.getUnitAttr());
-			emitMemMove(builder.getRewriter(), fun);
-		}
-		else if (auto arraytype = mlir::dyn_cast<mlir::rlc::ArrayType>(lhs))
-		{
-			emitImplicitAssignArray(builder, fun);
-		}
-		else if (auto type = mlir::dyn_cast<mlir::rlc::ClassType>(lhs))
-		{
-			emitImplicitAssignClass(builder, fun);
-		}
-		else if (auto type = mlir::dyn_cast<mlir::rlc::AlternativeType>(lhs))
-		{
-			emitImplicitAssignAlternatve(builder, fun);
-		}
-		else
-		{
-			// any other type without classes inside is copied bitwise
-			assert(
-					not lhs.walk([](mlir::rlc::ClassType) {
-										 return mlir::WalkResult::interrupt();
-									 }).wasInterrupted() and
-					"unexpected type in implicit assignment");
-			emitMemMove(builder.getRewriter(), fun);
+			case ImplicitCopy::activateMember:
+				emitImplicitAssignAlternativeField(builder, fun, false);
+				break;
+			case ImplicitCopy::activateMemberBytes:
+				emitImplicitAssignAlternativeField(builder, fun, true);
+				break;
+			case ImplicitCopy::bytes:
+				if (mlir::isa<ClassType, AlternativeType>(lhs))
+					fun->setAttr(trivialCopyAttr, rewriter.getUnitAttr());
+				emitMemMove(builder.getRewriter(), fun);
+				break;
+			case ImplicitCopy::elements:
+				emitImplicitAssignArray(builder, fun);
+				break;
+			case ImplicitCopy::members:
+				emitImplicitAssignClass(builder, fun);
+				break;
+			case ImplicitCopy::alternative:
+				emitImplicitAssignAlternatve(builder, fun);
+				break;
 		}
 
 		rewriter.setInsertionPointToEnd(block);

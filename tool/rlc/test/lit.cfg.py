@@ -55,6 +55,8 @@ if shutil.which('ruby'):
 # interpreter does not support yet are marked UNSUPPORTED: interpret.
 if lit_config.params.get("interpret", "0") not in ("0", ""):
     config.available_features.add("interpret")
+    # keep the files of the two modes apart, so that they can run at once
+    config.test_exec_root = os.path.join(config.rlc_obj_root, "test-interpret")
     real_rlc = lit.util.which("rlc", config.rlc_tool_dir)
     wrapper = os.path.join(os.path.dirname(__file__), "interpret_wrapper.py")
     config.environment["RLC_INTERPRET_COMPILER"] = real_rlc
