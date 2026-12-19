@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TypeSubstitution.hpp"
 
 #include <limits>
 #include <map>
@@ -2018,23 +2019,16 @@ mlir::LogicalResult mlir::rlc::UncheckedTraitDefinition::typeCheck(
 
 	// replace the template parameters provided by the user with one prefixed
 	// with TraitType so that it does not clashes with regular names
+	mlir::rlc::TypeSubstitution renaming;
 	for (auto templateParameter : getTemplateParameterTypes())
-	{
-		mlir::AttrTypeReplacer replacer;
-		auto renamedTemplateParameter = mlir::rlc::TemplateParameterType::get(
-				op.getContext(),
-				("TraitType" + templateParameter.getName()).str(),
-				templateParameter.getTrait(),
-				templateParameter.getIsIntLiteral());
-		replacer.addReplacement(
-				[templateParameter,
-				 renamedTemplateParameter](mlir::Type t) -> mlir::Type {
-					if (t == templateParameter)
-						return renamedTemplateParameter;
-					return t;
-				});
-		replacer.replaceElementsIn(op, true, false, true);
-	}
+		renaming.add(
+				templateParameter,
+				mlir::rlc::TemplateParameterType::get(
+						op.getContext(),
+						("TraitType" + templateParameter.getName()).str(),
+						templateParameter.getTrait(),
+						templateParameter.getIsIntLiteral()));
+	renaming.applyTo(op, /*nested=*/false);
 	rewriter.eraseOp(*this);
 	return mlir::success();
 }

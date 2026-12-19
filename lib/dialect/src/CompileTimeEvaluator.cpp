@@ -129,15 +129,16 @@ CompileTimeEvaluator::CompileTimeEvaluator(
 	{
 		if (auto type = mlir::dyn_cast<mlir::TypeAttr>(argument))
 		{
-			substitutions[parameter.getType()] = type.getValue();
+			substitutions.add(parameter.getType(), type.getValue());
 			continue;
 		}
 		values[parameter] = argument;
 		// Int parameters can also be used where a type is expected, as in T[n]
 		if (auto integer = mlir::dyn_cast<mlir::IntegerAttr>(argument);
 				integer and not mlir::isa<mlir::BoolAttr>(argument))
-			substitutions[TemplateParameterType::get(context, name, nullptr, true)] =
-					IntegerLiteralType::get(context, integer.getInt());
+			substitutions.add(
+					TemplateParameterType::get(context, name, nullptr, true),
+					IntegerLiteralType::get(context, integer.getInt()));
 	}
 }
 
@@ -229,16 +230,17 @@ void CompileTimeEvaluator::setValue(mlir::Value value, mlir::Attribute result)
 		if (auto placeholder =
 						mlir::dyn_cast<TemplateParameterType>(value.getType());
 				placeholder and not placeholder.getIsIntLiteral())
-			substitutions[placeholder] = type.getValue();
+			substitutions.add(placeholder, type.getValue());
 
 	// Int locals can be used as array sizes, as Int parameters can
 	auto declaration = value.getDefiningOp<DeclarationStatement>();
 	auto integer = mlir::dyn_cast<mlir::IntegerAttr>(result);
 	if (declaration and integer and not mlir::isa<mlir::BoolAttr>(result) and
 			mlir::isa<IntegerType>(value.getType()))
-		substitutions[TemplateParameterType::get(
-				value.getContext(), declaration.getSymName(), nullptr, true)] =
-				IntegerLiteralType::get(value.getContext(), integer.getInt());
+		substitutions.add(
+				TemplateParameterType::get(
+						value.getContext(), declaration.getSymName(), nullptr, true),
+				IntegerLiteralType::get(value.getContext(), integer.getInt()));
 }
 
 mlir::FailureOr<mlir::Type> CompileTimeEvaluator::getType(mlir::Value value)
@@ -304,12 +306,7 @@ void CompileTimeEvaluator::setYielded(mlir::ValueRange values)
 mlir::FailureOr<mlir::Type> CompileTimeEvaluator::instantiate(
 		mlir::Type type, mlir::Location location)
 {
-	auto replaced = type.replace([this](mlir::Type sub) -> ReplaceResult {
-		if (auto found = substitutions.find(sub); found != substitutions.end())
-			return std::pair{ found->second, mlir::WalkResult::skip() };
-		return std::nullopt;
-	});
-	return evaluateCalls(replaced, location);
+	return evaluateCalls(substitutions.apply(type), location);
 }
 
 mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(

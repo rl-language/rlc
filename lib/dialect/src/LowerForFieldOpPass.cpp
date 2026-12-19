@@ -20,6 +20,7 @@ limitations under the License.
 #include "rlc/dialect/Operations.hpp"
 #include "mlir/IR/IRMapping.h"
 #include "rlc/dialect/Passes.hpp"
+#include "rlc/dialect/TypeSubstitution.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 namespace mlir::rlc
@@ -51,13 +52,9 @@ namespace mlir::rlc
 				 llvm::zip(members, cloned.getNonFieldNameArgs()))
 			argument.replaceAllUsesWith(member);
 
-		mlir::AttrTypeReplacer replacer;
-		replacer.addReplacement([&](mlir::Type t) -> std::optional<mlir::Type> {
-			if (t == cloned.getNonFieldNameArgs().begin()->getType())
-				return fieldType;
-			return std::nullopt;
-		});
-		replacer.recursivelyReplaceElementsIn(cloned, true, true, true);
+		mlir::rlc::TypeSubstitution substitution;
+		substitution.add(cloned.getNonFieldNameArgs().begin()->getType(), fieldType);
+		substitution.applyTo(cloned);
 
 		auto* BB = rewriter.createBlock(&newScope.getBody());
 		rewriter.setInsertionPointToStart(BB);

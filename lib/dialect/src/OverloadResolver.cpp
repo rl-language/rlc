@@ -17,6 +17,7 @@ limitations under the License.
 
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TypeSubstitution.hpp"
 
 mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 		mlir::Location callPoint,
@@ -183,18 +184,7 @@ mlir::Type mlir::rlc::OverloadResolver::deduceTemplateCallSiteType(
 		resultType = substitutions[casted];
 	}
 	else if (isTemplateType(resultType).succeeded())
-	{
-		for (auto sobstitution : substitutions)
-		{
-			resultType =
-					resultType.replace([sobstitution](mlir::Type type) -> mlir::Type {
-						auto t = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
-						if (not t or t != sobstitution.getFirst())
-							return type;
-						return sobstitution.second;
-					});
-		}
-	}
+		resultType = mlir::rlc::TypeSubstitution(substitutions).apply(resultType);
 
 	return mlir::FunctionType::get(
 			possibleCallee.getContext(),

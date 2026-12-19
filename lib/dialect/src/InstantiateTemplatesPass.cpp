@@ -21,6 +21,7 @@ limitations under the License.
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
+#include "rlc/dialect/TypeSubstitution.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 namespace mlir::rlc
@@ -195,16 +196,7 @@ namespace mlir::rlc
 								op.getType().getResult(0))
 						.succeeded();
 
-			for (auto sobstitution : deductions)
-			{
-				mlir::AttrTypeReplacer replacer;
-				replacer.addReplacement([&](mlir::Type t) -> std::optional<mlir::Type> {
-					if (t == sobstitution.first)
-						return sobstitution.second;
-					return std::nullopt;
-				});
-				replacer.recursivelyReplaceElementsIn(clone, true, true, true);
-			}
+			mlir::rlc::TypeSubstitution(deductions).applyTo(clone);
 
 			// calls to compile time functions that depended on the template
 			// parameters can be evaluated now

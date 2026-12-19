@@ -28,6 +28,7 @@ limitations under the License.
 #include "mlir/IR/Value.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/SymbolTable.h"
+#include "rlc/dialect/TypeSubstitution.hpp"
 
 namespace mlir::rlc
 {
@@ -114,7 +115,7 @@ namespace mlir::rlc
 		mlir::ModuleOp module;
 		CompileTimeFunctionOp fun;
 		mlir::Location callLocation;
-		llvm::DenseMap<mlir::Type, mlir::Type> substitutions;
+		TypeSubstitution substitutions;
 		llvm::DenseMap<mlir::Value, mlir::Attribute> values;
 		llvm::SmallVector<mlir::Value, 1> yielded;
 		std::optional<mlir::Attribute> returned;

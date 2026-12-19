@@ -15,6 +15,8 @@ limitations under the License.
 */
 #include "rlc/dialect/SymbolTable.h"
 
+#include "rlc/dialect/TypeSubstitution.hpp"
+
 #include <set>
 
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
@@ -171,18 +173,11 @@ static mlir::Type instantiateTemplate(
 							mlir::Twine(" where provided"));
 			return nullptr;
 		}
-		mlir::Type toReturn = casted;
-		for (auto [current, replacement] :
-				 llvm::zip(casted.getTemplateParameters(), values))
-		{
-			toReturn = casted.replace([&](mlir::Type t) -> mlir::Type {
-				if (t == current)
-					return replacement;
-				return t;
-			});
-		}
-
-		return toReturn;
+		// the last template parameter of a trait is the type it constrains, which
+		// is not provided explicitly
+		mlir::rlc::TypeSubstitution substitution(
+				casted.getTemplateParameters().take_front(values.size()), values);
+		return substitution.apply(casted);
 	}
 
 	if (not mlir::isa<mlir::rlc::ClassType>(type))
@@ -204,19 +199,9 @@ static mlir::Type instantiateTemplate(
 		return nullptr;
 	}
 
-	for (auto [first, second] :
-			 llvm::zip(casted.getExplicitTemplateParameters(), values))
-	{
-		auto originalType = first;
-		auto replacementType = second;
-		casted = mlir::cast<mlir::rlc::ClassType>(
-				casted.replace([&](mlir::Type t) -> mlir::Type {
-					if (t == originalType)
-						return replacementType;
-					return t;
-				}));
-	}
-	return casted;
+	mlir::rlc::TypeSubstitution substitution(
+			casted.getExplicitTemplateParameters(), values);
+	return substitution.apply(casted);
 }
 
 static void registerConversions(
