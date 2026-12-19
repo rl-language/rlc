@@ -18,6 +18,7 @@ limitations under the License.
 #include "mlir/IR/Dominance.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Lifecycle.hpp"
+#include "rlc/dialect/Lifetimes.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/ReachingDefinitions.hpp"
@@ -26,62 +27,6 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	static void discoverAllEndOfLifeTimeInRegion(
-			mlir::Value value,
-			mlir::Region& region,
-			llvm::SmallVector<mlir::Operation*, 2>& out)
-	{
-		mlir::DominanceInfo dominance;
-		// we must emit the destructor before any yield, if the yield is not
-		// returning the value. If it returning the value, it is up to the caller to
-		// clean up
-		for (auto yield : region.getOps<mlir::rlc::Yield>())
-		{
-			if (not dominance.properlyDominates(value.getDefiningOp(), yield))
-				continue;
-
-			if (not llvm::is_contained(yield.getArguments(), value))
-				out.push_back(yield);
-		}
-
-		// recurr on all return statements, since the control flow actually ends at
-		// the yield of the return.
-		region.walk([&](mlir::rlc::ReturnStatement returnOp) {
-			discoverAllEndOfLifeTimeInRegion(value, returnOp.getRegion(), out);
-		});
-
-		// annotate breaks and continues too, making sure not to visit those of
-		// inner loops
-		region.walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* current) {
-			if (auto continueOp =
-							mlir::dyn_cast<mlir::rlc::ContinueStatement>(current))
-			{
-				discoverAllEndOfLifeTimeInRegion(value, continueOp.getRegion(), out);
-				return mlir::WalkResult::advance();
-			}
-			if (auto breakOp = mlir::dyn_cast<mlir::rlc::BreakStatement>(current))
-			{
-				discoverAllEndOfLifeTimeInRegion(value, breakOp.getRegion(), out);
-				return mlir::WalkResult::advance();
-			}
-			if (auto returnOp = mlir::dyn_cast<mlir::rlc::WhileStatement>(current))
-				return mlir::WalkResult::skip();
-			return mlir::WalkResult::advance();
-		});
-
-		region.walk([&](mlir::rlc::ActionStatement actionStm) {
-			out.push_back(actionStm);
-		});
-
-		region.walk([&](mlir::rlc::ActionsStatement actionStm) {
-			out.push_back(actionStm);
-		});
-
-		region.walk([&](mlir::rlc::SubActionStatement actionStm) {
-			out.push_back(actionStm);
-		});
-	}
-
 	static void emitImplicitDestructorAlternativeType(
 			mlir::rlc::ModuleBuilder& builder,
 			DestructorAnalysis& map,
@@ -348,48 +293,15 @@ namespace mlir::rlc
 		{
 			mlir::IRRewriter& rewriter = builder.getRewriter();
 
-			llvm::SmallVector<mlir::Value, 3> toEmitDestroy;
 			DestructorAnalysis requireDestructor;
+			LifetimeAnalysis lifetimes(
+					fun, builder.getSymbolTable(), requireDestructor);
 
-			fun->walk([&](mlir::Operation* op) {
-				auto casted = mlir::dyn_cast<mlir::rlc::DeclarationStatement>(op);
-				if (not casted or casted.isReference())
-					return;
-				for (mlir::Value result : op->getResults())
-					if (requireDestructor.requiresDestructor(
-									builder.getSymbolTable(), result.getType()))
-						toEmitDestroy.push_back(result);
-			});
-			fun->walk([&](mlir::rlc::CallOp op) {
-				if (op.getNumResults() == 0 or mlir::isa<mlir::rlc::ReferenceType>(
-																					 op.getCalleeType().getResult(0)))
-					return;
-				for (mlir::Value result : op->getResults())
-					if (requireDestructor.requiresDestructor(
-									builder.getSymbolTable(), result.getType()))
-						toEmitDestroy.push_back(result);
-			});
 			llvm::SmallVector<std::pair<mlir::Value, mlir::Operation*>>
 					valueDestructionPairs;
-			mlir::rlc::ReachingDefinitions analysis(fun);
-			for (auto value : toEmitDestroy)
-			{
-				llvm::SmallVector<mlir::Operation*, 2> destructionPoints;
-				auto* parentScope = value.getDefiningOp()->getParentRegion();
-				discoverAllEndOfLifeTimeInRegion(
-						value, *parentScope, destructionPoints);
-				llvm::erase_if(destructionPoints, [&](mlir::Operation* lifeTimeEnd) {
-					return not analysis.reachesOperation(value, lifeTimeEnd);
-				});
-
-				for (auto* lifeTimeEnd : destructionPoints)
-				{
-					auto insertionPoint =
-							setRewriterToInsertionPoint(rewriter, lifeTimeEnd);
-					valueDestructionPairs.push_back(
-							std::make_pair(value, insertionPoint));
-				}
-			}
+			for (auto end : lifetimes.getEnds())
+				valueDestructionPairs.push_back(std::make_pair(
+						end.value, setRewriterToInsertionPoint(rewriter, end.point)));
 
 			for (auto& pair : valueDestructionPairs)
 			{
