@@ -9,19 +9,21 @@
 # RUN: FileCheck %s < %t/log
 # RUN: %t/exec%exeext
 
-# CHECK-DAG: expected.rl:91:3: remark: Point
-# CHECK-DAG: expected.rl:92:3: remark: 16
-# CHECK-DAG: expected.rl:96:3: remark: Int[3][2]
-# CHECK-DAG: expected.rl:97:3: remark: Int[2]
-# CHECK-DAG: expected.rl:98:3: remark: 88
-# CHECK-DAG: expected.rl:99:3: remark: ["points", "shape", "cells"]
-# CHECK-DAG: expected.rl:100:3: remark: shape
-# CHECK-DAG: expected.rl:101:3: remark: Vector<Int>
-# CHECK-DAG: expected.rl:102:3: remark: true
-# CHECK-DAG: expected.rl:103:3: remark: true
-# CHECK-DAG: expected.rl:104:3: remark: 4
-# CHECK-DAG: expected.rl:105:3: remark: 2
-# CHECK-DAG: expected.rl:106:3: remark: 2
+# CHECK-DAG: expected.rl:123:3: remark: Point
+# CHECK-DAG: expected.rl:124:3: remark: 16
+# CHECK-DAG: expected.rl:128:3: remark: Int[3][2]
+# CHECK-DAG: expected.rl:129:3: remark: Int[2]
+# CHECK-DAG: expected.rl:130:3: remark: 88
+# CHECK-DAG: expected.rl:131:3: remark: ["points", "shape", "cells"]
+# CHECK-DAG: expected.rl:132:3: remark: shape
+# CHECK-DAG: expected.rl:133:3: remark: Vector<Int>
+# CHECK-DAG: expected.rl:134:3: remark: true
+# CHECK-DAG: expected.rl:135:3: remark: true
+# CHECK-DAG: expected.rl:136:3: remark: 4
+# CHECK-DAG: expected.rl:137:3: remark: 2
+# CHECK-DAG: expected.rl:138:3: remark: 2
+# CHECK-DAG: expected.rl:139:3: remark: Vector<Int>
+# CHECK-DAG: expected.rl:140:3: remark: Visit{count: 2, last: Int, first: Box<type>{content: Int}}
 
 #--- input.rl
 import collections.vector
@@ -109,6 +111,37 @@ fun describe(type T) -> StringLiteral:
   let name = type_name(T)
   return name
 
+cls<T> Box:
+  T content
+
+cls   Visit:   # exists only at compile time
+  Int   count
+  type last
+  Box< type >   first
+
+fun record( type T,Visit visit ):
+  if visit.count==0:
+    visit.first.content = T
+  visit.count = visit.count+1
+  visit.last=T
+
+fun reset(Visit visit) :
+  visit.count = 0
+  return
+
+fun visit_all(type T)->Visit:
+  let visit : Visit
+  for F in field_types(T):
+    record(F,visit)
+  return visit
+
+fun last_visited(type T) -> type:
+  let visit = visit_all(T)
+  let result :   type
+  result = visit.last
+  reset(visit)
+  return result
+
 fun<T> twice(T value) -> Int:
   static_print(type identity(T))
   static_print(size_of(T))
@@ -126,6 +159,8 @@ fun main() -> Int:
   static_print(array_size(type Int[4]))
   static_print(index_of(Board, "cells"))
   static_print(non_bool_count(Point))
+  static_print(type last_visited(Board))
+  static_print(visit_all(Point))
   let g : grid(Int, 2, 3)
   g[1][2] = 5
   let p : first_field(Board)
@@ -223,6 +258,38 @@ fun describe(type T) -> StringLiteral:
   let name = type_name(T)
   return name
 
+cls<T> Box:
+  T content
+
+cls Visit: # exists only at compile time
+  Int count
+  type last
+  Box<type> first
+
+fun record(type T, Visit visit):
+  if visit.count == 0:
+    visit.first.content = T
+  visit.count = visit.count + 1
+  visit.last = T
+
+fun reset(Visit visit):
+  visit.count = 0
+  return
+
+fun visit_all(type T) -> Visit:
+  let visit : Visit
+  for F in field_types(T):
+    record(F, visit)
+
+  return visit
+
+fun last_visited(type T) -> type:
+  let visit = visit_all(T)
+  let result : type
+  result = visit.last
+  reset(visit)
+  return result
+
 fun<T> twice(T value) -> Int:
   static_print(type identity(T))
   static_print(size_of(T))
@@ -240,6 +307,8 @@ fun main() -> Int:
   static_print(array_size(type Int[4]))
   static_print(index_of(Board, "cells"))
   static_print(non_bool_count(Point))
+  static_print(type last_visited(Board))
+  static_print(visit_all(Point))
   let g : grid(Int, 2, 3)
   g[1][2] = 5
   let p : first_field(Board)

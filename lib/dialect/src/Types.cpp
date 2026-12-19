@@ -1020,6 +1020,13 @@ mlir::LogicalResult mlir::rlc::isTemplateType(
 		return mlir::failure();
 	}
 
+	// the type of fields holding types, such as type t in a compile time class
+	if (mlir::isa<mlir::rlc::TypeType>(type))
+	{
+		table[type] = false;
+		return mlir::failure();
+	}
+
 	type.dump();
 	llvm_unreachable("unhandled type");
 	return mlir::failure();
@@ -1109,6 +1116,12 @@ void mlir::rlc::FloatType::rlc_serialize(
 		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
 {
 	OS << "Float";
+}
+
+void mlir::rlc::TypeType::rlc_serialize(
+		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
+{
+	OS << "type";
 }
 
 void mlir::rlc::BoolType::rlc_serialize(

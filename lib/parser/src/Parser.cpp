@@ -1770,8 +1770,8 @@ Expected<mlir::rlc::FunctionUseType> Parser::functionTypeUse()
 }
 
 /**
- * singleNonArrayTypeUse : "(" functionType ")" | identifier | "OwningPtr<"
- * singleTypeUse ">"
+ * singleNonArrayTypeUse : "(" functionType ")" | "type" | identifier |
+ * "OwningPtr<" singleTypeUse ">"
  */
 Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 {
@@ -1790,6 +1790,10 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 		return mlir::rlc::ScalarUseType::get(
 				ctx, mlir::rlc::OwningPtrType::get((*subType).getType()));
 	}
+
+	// a value holding a type, usable only at compile time
+	if (accept<Token::KeywordType>())
+		return mlir::rlc::ScalarUseType::get(ctx, mlir::rlc::TypeType::get(ctx));
 
 	EXPECT(Token::Identifier);
 	auto nm = lIdent;

@@ -298,9 +298,9 @@ fun main() -> Int:
     return 0
 ```
 
-The body of a compile time function can contain `let` declarations, assignments, `if` statements, `while` loops, `for` loops over lists, `break`, `continue`, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`) and calls to compile time functions. It cannot call ordinary functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
+The body of a compile time function can contain `let` declarations, assignments, `if` statements, `while` loops, `for` loops over lists, `break`, `continue`, `return` statements, `static_print`, literals, arithmetic and comparisons, the boolean operators `and`, `or` and `!`, `is` expressions (against types, traits and `Alternative`), field accesses and calls to compile time functions. It cannot call ordinary functions. The arguments of a call outside of a compile time function must be known at compile time: literals, types, and expressions and calls that combine them.
 
-A variable can hold a type, as in `let F = T` or `let F = Int`. Like a `type` parameter, it can be used where a type is expected, as in `return F[3]`, and an `Int` variable can be used as an array size. Variables are copied when assigned, so compile time functions cannot declare references with `ref`. A `while` loop stops with an error after a million iterations. Inside compile time functions `==` and `!=` also compare `StringLiteral` values, such as field names.
+A variable can hold a type, as in `let F = T` or `let F = Int`. Like a `type` parameter, it can be used where a type is expected, as in `return F[3]`, and an `Int` variable can be used as an array size. Variables are copied when declared or assigned, so compile time functions cannot declare references with `ref`. A `while` loop stops with an error after a million iterations. Inside compile time functions `==` and `!=` also compare `StringLiteral` values, such as field names.
 
 ```
 fun triangle(type T, Int n) -> Int:
@@ -316,6 +316,56 @@ fun row(type T, Int n) -> type:
     let Element = T
     return Element[size]
 ```
+
+##### Parameters and Compile Time Classes
+
+The parameters of a compile time function refer to the arguments of the call: assigning a parameter, or a field of it, changes the variable the caller passed, including a variable holding a type. An argument that is not a variable, such as a literal, is passed as a temporary copy. A compile time function can return nothing, in which case `return` has no value. Such a function can only be called inside other compile time functions, as a statement.
+
+```
+fun bump(type T, Int n):
+    n = n + 1
+
+fun twice_bumped(type T, Int start) -> Int:
+    let x = start
+    bump(T, x)
+    bump(T, x)
+    return x
+```
+
+A field declared with `type` holds a type. A class with such a field, directly or through the type of another field, exists only while the program is compiled. A function whose signature mentions it is a compile time function, even without a `type` parameter, so a compile time class can carry state through a recursive walk of a type. A variable declared as `let t : type` holds a type too and must be assigned before it is read.
+
+```
+cls Point:
+    Int x
+    Float y
+
+cls Visit:
+    Int count
+    type last
+
+fun record(type T, Visit visit):
+    visit.count = visit.count + 1
+    visit.last = T
+
+fun visit_fields(type T) -> Visit:
+    let visit : Visit
+    for F in field_types(T):
+        record(F, visit)
+    return visit
+
+fun last_field(type T) -> type:
+    let visit = visit_fields(T)
+    let result : type
+    result = visit.last
+    return result
+
+fun main() -> Int:
+    static_print(visit_fields(Point))  # Visit{count: 2, last: Float}
+    let x : last_field(Point)
+    return 0
+```
+
+Ordinary classes whose fields are `Int`, `Bool`, `Float`, `StringLiteral`, types or such classes can be used in compile time functions too, unless the program declares an `init`, `assign` or `drop` function for them, since compile time evaluation would not run it. A class declared without a field initializer starts with zero, `false`, an empty string and unassigned types. Instances of classes cannot leave compile time functions: outside of them a call returning one can only be printed with `static_print`, and a variable of a compile time class or of kind `type` is an error. Compile time classes cannot have member functions.
 
 ##### Reflection
 

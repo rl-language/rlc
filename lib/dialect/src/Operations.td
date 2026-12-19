@@ -1484,7 +1484,7 @@ def RLC_Constant : RLC_Dialect<"constant", [DeclareOpInterfaceMethods<CompileTim
 
 
 
-def RLC_MemberAccess : RLC_Dialect<"member_access", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<DefinitionUser>]> {
+def RLC_MemberAccess : RLC_Dialect<"member_access", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<DefinitionUser>]> {
   let summary = "constant.";
 
   let description = [{

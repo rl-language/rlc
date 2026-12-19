@@ -933,17 +933,88 @@ static mlir::LogicalResult resolveCompileTimeSignature(
 					"Bool, Float or StringLiteral");
 	}
 
-	mlir::Type result =
-			fType.getNumResults() == 1 ? convert(fType.getResult(0)) : nullptr;
-	if (result == nullptr)
+	// functions that return nothing can still change their arguments
+	mlir::Type result = mlir::rlc::VoidType::get(fun.getContext());
+	if (fType.getNumResults() == 1 and
+			not mlir::isa<mlir::rlc::VoidType>(fType.getResult(0)))
+		result = convert(fType.getResult(0));
+	if (fType.getNumResults() > 1 or result == nullptr)
 		return mlir::rlc::logError(
 				fun,
-				"compile time functions must return a type, an Int, a Bool, a Float "
-				"or a StringLiteral");
+				"compile time functions must return nothing, a type, an Int, a "
+				"Bool, a Float or a StringLiteral");
 
 	fun.setFunctionType(
 			mlir::FunctionType::get(fun.getContext(), inputs, result));
 	return mlir::success();
+}
+
+// Returns the name of a function the program declares to initialize, assign
+// or destroy cls or one of its fields, which compile time evaluation would not
+// run, or an empty string. Signatures are not resolved yet, the first
+// parameter is compared by the name of its type.
+static llvm::StringRef customLifecycleFunction(
+		mlir::ModuleOp module,
+		mlir::rlc::ClassType cls,
+		llvm::SmallPtrSetImpl<mlir::Type>& visited)
+{
+	if (not visited.insert(cls).second)
+		return "";
+	for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
+	{
+		auto name = fun.getUnmangledName();
+		if (name != "init" and name != "assign" and name != "drop")
+			continue;
+		auto inputs = fun.getFunctionType().getInputs();
+		if (inputs.empty())
+			continue;
+		auto first = inputs.front();
+		if (auto use = mlir::dyn_cast<mlir::rlc::ScalarUseType>(first))
+			if (use.getUnderlying() == nullptr and use.getReadType() == cls.getName())
+				return name;
+		if (first == cls)
+			return name;
+	}
+	for (auto member : cls.getMembers())
+		if (auto field = mlir::dyn_cast<mlir::rlc::ClassType>(member.getType()))
+			if (auto found = customLifecycleFunction(module, field, visited);
+					not found.empty())
+				return found;
+	return "";
+}
+
+static mlir::LogicalResult checkNoCustomLifecycle(
+		mlir::rlc::CompileTimeFunctionOp fun)
+{
+	auto module = fun->getParentOfType<mlir::ModuleOp>();
+	llvm::SmallPtrSet<mlir::Type, 4> checked;
+	auto check = [&](mlir::Operation* op,
+									 mlir::Type type) -> mlir::LogicalResult {
+		auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+		if (not cls or not checked.insert(cls).second)
+			return mlir::success();
+		llvm::SmallPtrSet<mlir::Type, 4> visited;
+		auto name = customLifecycleFunction(module, cls, visited);
+		if (name.empty())
+			return mlir::success();
+		return mlir::rlc::logError(
+				op,
+				mlir::rlc::prettyType(cls) +
+						" cannot be used in compile time functions, because the program "
+						"declares " +
+						mlir::rlc::withArticle(name) +
+						" function for it or for one of its fields");
+	};
+	for (auto argument : fun.getBody().front().getArguments())
+		if (check(fun, argument.getType()).failed())
+			return mlir::failure();
+	auto result = fun.getBody().walk([&](mlir::Operation* op) {
+		for (auto value : op->getResults())
+			if (check(op, value.getType()).failed())
+				return mlir::WalkResult::interrupt();
+		return mlir::WalkResult::advance();
+	});
+	return mlir::failure(result.wasInterrupted());
 }
 
 static mlir::LogicalResult typeCheckCompileTimeFunction(
@@ -955,6 +1026,7 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 	auto fType = fun.getFunctionType();
 	auto resultKind = fType.getResult(0);
 	bool returnsType = mlir::isa<mlir::rlc::TypeType>(resultKind);
+	bool returnsNothing = mlir::isa<mlir::rlc::VoidType>(resultKind);
 
 	llvm::StringSet<> seenNames;
 	for (auto name : fun.getArgNames())
@@ -1004,9 +1076,13 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 		return mlir::rlc::logError(
 				wrongReturn,
 				"compile time function " + fun.getUnmangledName() + " must return " +
-						(returnsType
-								 ? std::string("a type")
+						(returnsType ? std::string("a type")
+						 : returnsNothing
+								 ? std::string("nothing")
 								 : mlir::rlc::withArticle(mlir::rlc::prettyType(resultKind))));
+
+	if (checkNoCustomLifecycle(fun).failed())
+		return mlir::failure();
 
 	if (auto* op = mlir::rlc::findNonEvaluableOperation(fun))
 	{
@@ -1017,11 +1093,11 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 				"compile time functions can only contain variables, assignments, "
 				"if statements, while loops, for loops over lists, break, continue, "
 				"return statements, static_print, literals, arithmetic, "
-				"comparisons, boolean operators, is expressions and calls to "
-				"compile time functions");
+				"comparisons, boolean operators, is expressions, field accesses and "
+				"calls to compile time functions");
 	}
 
-	if (not isControlFlowTerminated(&body.front()))
+	if (not returnsNothing and not isControlFlowTerminated(&body.front()))
 		return mlir::rlc::logError(
 				fun,
 				returnsType
@@ -1136,6 +1212,150 @@ static mlir::LogicalResult checkNoUnevaluatedCompileTimeCalls(mlir::ModuleOp op)
 			"parameters are only supported in the bodies of functions");
 }
 
+// Returns true if type, as written in source code, mentions type or one of
+// the classes or aliases in compileTimeNames.
+static bool mentionsCompileTimeType(
+		mlir::Type type, const llvm::StringSet<>& compileTimeNames)
+{
+	if (type == nullptr)
+		return false;
+	if (mlir::isa<mlir::rlc::TypeType>(type))
+		return true;
+	if (auto use = mlir::dyn_cast<mlir::rlc::ScalarUseType>(type);
+			use and compileTimeNames.contains(use.getReadType()))
+		return true;
+	bool found = false;
+	type.walkImmediateSubElements(
+			[](mlir::Attribute) {},
+			[&](mlir::Type sub) {
+				found = found or mentionsCompileTimeType(sub, compileTimeNames);
+			});
+	return found;
+}
+
+// Values of a class with a field declared as type, or of a type mentioning
+// such a class, only exist during compilation. The functions whose signature
+// mentions them become compile time functions, before any function is
+// declared, so that calls to them are evaluated like the calls to the
+// functions with type parameters.
+static mlir::LogicalResult promoteCompileTimeFunctions(mlir::ModuleOp op)
+{
+	llvm::StringSet<> compileTimeNames;
+	bool changed = true;
+	while (changed)
+	{
+		changed = false;
+		for (auto& entity : op.getBody()->getOperations())
+		{
+			llvm::StringRef name;
+			bool compileTime = false;
+			if (auto cls = mlir::dyn_cast<mlir::rlc::ClassDeclaration>(entity))
+			{
+				name = cls.getName();
+				for (auto field : cls.getMemberFields())
+					compileTime =
+							compileTime or mentionsCompileTimeType(
+																 field.getField().getType(), compileTimeNames);
+			}
+			else if (auto alias = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(entity))
+			{
+				name = alias.getName();
+				compileTime =
+						mentionsCompileTimeType(alias.getAliased(), compileTimeNames);
+			}
+			if (compileTime and compileTimeNames.insert(name).second)
+				changed = true;
+		}
+	}
+
+	llvm::SmallVector<mlir::rlc::FunctionOp, 4> promoted;
+	for (auto fun : op.getOps<mlir::rlc::FunctionOp>())
+	{
+		auto type = fun.getFunctionType();
+		bool compileTime =
+				llvm::any_of(
+						type.getInputs(),
+						[&](mlir::Type input) {
+							return mentionsCompileTimeType(input, compileTimeNames);
+						}) or
+				llvm::any_of(type.getResults(), [&](mlir::Type result) {
+					return mentionsCompileTimeType(result, compileTimeNames);
+				});
+		if (compileTime)
+			promoted.push_back(fun);
+	}
+
+	mlir::IRRewriter rewriter(op.getContext());
+	for (auto fun : promoted)
+	{
+		if (fun.getIsMemberFunction())
+			return mlir::rlc::logError(
+					fun, "compile time functions cannot be member functions");
+		if (not fun.getTemplateParameters().empty())
+			return mlir::rlc::logError(
+					fun,
+					"compile time functions cannot have template parameters, their "
+					"type parameters already are compile time values");
+		if (not fun.getPrecondition().empty())
+			return mlir::rlc::logError(
+					fun, "compile time functions cannot have preconditions");
+
+		rewriter.setInsertionPoint(fun);
+		auto compileTimeFun = rewriter.create<mlir::rlc::CompileTimeFunctionOp>(
+				fun.getLoc(),
+				fun.getUnmangledName(),
+				fun.getInfo(),
+				fun.getFunctionType(),
+				false);
+		compileTimeFun.getBody().takeBody(fun.getBody());
+		if (auto comment = fun->getAttr("comment"))
+			compileTimeFun->setAttr("comment", comment);
+		rewriter.eraseOp(fun);
+	}
+	return mlir::success();
+}
+
+// Instances of classes holding types, and the types held in variables, only
+// exist while compile time functions are evaluated. static_print can still
+// print the result of a call returning such an instance.
+static mlir::LogicalResult checkNoCompileTimeValuesAtRunTime(mlir::ModuleOp op)
+{
+	mlir::Operation* offender = nullptr;
+	mlir::Type offendingType;
+	op->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* current) {
+		if (mlir::isa<mlir::rlc::CompileTimeFunctionOp, mlir::rlc::StaticPrintOp>(
+						current))
+			return mlir::WalkResult::skip();
+		auto check = [&](mlir::Type type) {
+			if (offender != nullptr or not mlir::rlc::isCompileTimeOnlyType(type))
+				return;
+			offender = current;
+			offendingType = type;
+		};
+		for (auto result : current->getResults())
+			if (not mlir::isa<mlir::rlc::ClassDeclaration, mlir::rlc::TypeAliasOp>(
+							current))
+				check(result.getType());
+		for (auto& region : current->getRegions())
+			for (auto& block : region)
+				for (auto argument : block.getArguments())
+					check(argument.getType());
+		return offender != nullptr ? mlir::WalkResult::interrupt()
+															 : mlir::WalkResult::advance();
+	});
+	if (offender == nullptr)
+		return mlir::success();
+	if (mlir::isa<mlir::rlc::TypeType>(offendingType))
+		return mlir::rlc::logError(
+				offender,
+				"variables holding types can only be used in compile time "
+				"functions");
+	return mlir::rlc::logError(
+			offender,
+			"values of type " + mlir::rlc::prettyType(offendingType) +
+					" can only be used in compile time functions");
+}
+
 namespace mlir::rlc
 {
 #define GEN_PASS_DEF_TYPECHECKENTITIESPASS
@@ -1150,8 +1370,12 @@ namespace mlir::rlc
 		{
 			using Stage = mlir::LogicalResult (*)(mlir::ModuleOp);
 			const Stage stages[] = {
-				declareEntities,	declareActionEntities,				 deduceEntitiesBodies,
-				deduceTraitTypes, typeCheckCompileTimeFunctions,
+				promoteCompileTimeFunctions,
+				declareEntities,
+				declareActionEntities,
+				deduceEntitiesBodies,
+				deduceTraitTypes,
+				typeCheckCompileTimeFunctions,
 			};
 			for (auto stage : stages)
 			{
@@ -1188,6 +1412,7 @@ namespace mlir::rlc
 				deduceEnumFieldTypes,
 				checkGlobalInitializationCycles,
 				checkNoUnevaluatedCompileTimeCalls,
+				checkNoCompileTimeValuesAtRunTime,
 			};
 			for (auto stage : stages)
 			{

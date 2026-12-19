@@ -107,6 +107,9 @@ namespace mlir::rlc
 
 		llvm::SmallVector<mlir::Type, 2> types;
 		op.walk([&](mlir::rlc::ConstructOp op) {
+			// compile time functions are evaluated, not lowered
+			if (op->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+				return;
 			ops.push_back(op);
 			types.push_back(op.getType());
 		});

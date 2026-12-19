@@ -184,7 +184,7 @@ def RLC_FunctionTypeUse : RLC_Type<"FunctionUse", "function"> {
 }
 
 
-def RLC_TypeType : RLC_Type<"Type", "type"> {
+def RLC_TypeType : RLC_Type<"Type", "type", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
   let summary = "RLC type of type";
   let description = [{
 	rapresents the informations kmown at run time of a compile time type.

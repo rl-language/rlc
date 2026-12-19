@@ -263,6 +263,7 @@ static void registerConversions(
 						call.getContext(), call.getName(), arguments, result);
 			});
 	converter.addConversion([](mlir::rlc::TemplateParameterType t) { return t; });
+	converter.addConversion([](mlir::rlc::TypeType t) { return t; });
 	converter.addConversion(
 			[&, deshugarizeAliases](
 					mlir::rlc::ScalarUseType use) -> std::optional<mlir::Type> {

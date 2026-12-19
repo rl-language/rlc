@@ -25,8 +25,9 @@ namespace mlir::rlc
 	// Runs twice. After type checking it replaces the evaluated compile time
 	// calls with constants and erases static prints and type arguments, except
 	// in template functions, where they depend on the template parameters and
-	// are evaluated when templates are instantiated. Once templates have been
-	// instantiated it erases the compile time functions too.
+	// are evaluated when templates are instantiated, and erases the classes
+	// that hold types. Once templates have been instantiated it erases the
+	// compile time functions too.
 	struct StripCompileTimeFunctionsPass
 			: impl::StripCompileTimeFunctionsPassBase<StripCompileTimeFunctionsPass>
 	{
@@ -72,7 +73,23 @@ namespace mlir::rlc
 				expression.erase();
 
 			if (not after_templates)
+			{
+				// classes holding types exist only while compile time functions are
+				// evaluated, the instances of them never reach run time code
+				llvm::SmallVector<mlir::Operation*, 4> compileTimeTypes;
+				for (auto& op : getOperation().getBody()->getOperations())
+				{
+					auto cls = mlir::dyn_cast<mlir::rlc::ClassDeclaration>(op);
+					auto alias = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(op);
+					if ((cls and
+							 mlir::rlc::isCompileTimeOnlyType(cls.getResult().getType())) or
+							(alias and mlir::rlc::isCompileTimeOnlyType(alias.getAliased())))
+						compileTimeTypes.push_back(&op);
+				}
+				for (auto* op : compileTimeTypes)
+					op->erase();
 				return;
+			}
 
 			llvm::SmallVector<mlir::rlc::CompileTimeFunctionOp, 4> toErase(
 					getOperation().getOps<mlir::rlc::CompileTimeFunctionOp>());

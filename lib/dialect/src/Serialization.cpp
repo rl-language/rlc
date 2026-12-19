@@ -1551,8 +1551,13 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 		serializeCompileTimeKind(kind, OS);
 		OS << " " << name;
 	}
-	OS << ") -> ";
-	serializeCompileTimeKind(getFunctionType().getResult(0), OS);
+	OS << ")";
+	auto result = getFunctionType().getResult(0);
+	if (not mlir::isa<mlir::rlc::VoidType>(result))
+	{
+		OS << " -> ";
+		serializeCompileTimeKind(result, OS);
+	}
 	OS << ":";
 	serializeCommentOrNewLine(getOperation(), OS);
 

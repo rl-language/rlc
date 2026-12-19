@@ -4226,18 +4226,42 @@ mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 		getResult().setType(resultKind);
 		return mlir::success();
 	}
+	if (mlir::isa<mlir::rlc::VoidType>(resultKind) and insideCompileTimeFunction)
+	{
+		getResult().setType(resultKind);
+		return mlir::success();
+	}
 	if (mlir::isa<mlir::rlc::TypeType>(resultKind))
 		return logError(
 				*this,
 				"compile time function " + getCalleeName() +
 						" returns a type, it can only be called where a type is "
 						"expected");
+	if (mlir::isa<mlir::rlc::VoidType>(resultKind))
+		return logError(
+				*this,
+				"compile time function " + getCalleeName() +
+						" returns nothing, it can only be called inside compile time "
+						"functions");
 	getResult().setType(resultKind);
 
 	// inside compile time functions the arguments are known only when a call
 	// is evaluated.
 	if (getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 		return mlir::success();
+
+	// instances of classes created at compile time can only be printed, they
+	// are evaluated with the static_print that contains them
+	if (mlir::isa<mlir::rlc::ClassType>(resultKind))
+	{
+		if (getOperation()->getParentOfType<mlir::rlc::StaticPrintOp>())
+			return mlir::success();
+		return logError(
+				*this,
+				getCalleeName() + " returns an instance of " + prettyType(resultKind) +
+						", which can only be used in compile time functions and "
+						"static_print");
+	}
 
 	// lists exist only during compilation
 	if (mlir::isa<mlir::rlc::ArrayType>(resultKind) and
