@@ -73,6 +73,7 @@ namespace mlir::rlc
 			manager.addPass(mlir::rlc::createPrintIRPass({ OS, hidePosition }));
 			return;
 		}
+		manager.addPass(mlir::rlc::createStripResolvedReferencesPass());
 		manager.addPass(mlir::createCanonicalizerPass());
 		manager.addPass(mlir::rlc::createLowerForLoopsPass());
 		manager.addPass(mlir::rlc::createLowerInitializerListsPass());

@@ -19,12 +19,12 @@ def RLC_SourceRangeAttr : RLC_Attr<"SourceRange", "source_range_attr"> {
     of a function
   }];
 
-  let parameters = (ins "mlir::FileLineColLoc":$start, "mlir::FileLineColLoc":$end);
+  let parameters = (ins "mlir::LocationAttr":$start, "mlir::LocationAttr":$end);
 
   let assemblyFormat = "`<` $start `,` $end`>`";
 
   let builders = [
-	  AttrBuilderWithInferredContext<(ins "mlir::FileLineColLoc":$start, "mlir::FileLineColLoc":$end),[{
+	  AttrBuilderWithInferredContext<(ins "mlir::LocationAttr":$start, "mlir::LocationAttr":$end),[{
 		return mlir::rlc::SourceRangeAttr::get(start.getContext(), start, end);
 	  }]>,
   ];

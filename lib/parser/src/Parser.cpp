@@ -151,11 +151,14 @@ llvm::Expected<mlir::Value> Parser::stringExpression()
 	auto location = getCurrentSourcePos();
 	EXPECT(Token::String);
 	auto value = builder.create<mlir::rlc::StringLiteralOp>(location, lString);
+	auto nameStart = getCurrentSourcePos();
 	if (not accept<Token::Identifier>())
 		return value;
 
+	auto nameRange =
+			mlir::rlc::SourceRangeAttr::get(nameStart, getLastTokenEndPos());
 	location = getCurrentSourcePos();
-	auto ref = builder.createUnresolvedReference(location, lIdent);
+	auto ref = builder.createUnresolvedReference(location, lIdent, nameRange);
 
 	location = getCurrentSourcePos();
 	auto op =
@@ -306,8 +309,11 @@ Expected<mlir::Value> Parser::primaryExpression()
 
 	if (accept<Token::Identifier>())
 	{
+		auto nameRange =
+				mlir::rlc::SourceRangeAttr::get(location, getLastTokenEndPos());
 		if (not accept<Token::ColonsColons>())
-			return builder.create<mlir::rlc::UnresolvedReference>(location, lIdent);
+			return builder.create<mlir::rlc::UnresolvedReference>(
+					location, lIdent, nameRange);
 
 		auto enumName = lIdent;
 		std::string enumField = "";
@@ -522,8 +528,13 @@ Expected<mlir::Value> Parser::postFixExpression()
 			// if the member name is missing emit the access anyway and so that the
 			// lsp still knows there is a member access and can autocomplete. 			if
 			std::string memberName = "";
+			auto memberStart = getCurrentSourcePos();
+			auto memberEnd = memberStart;
 			if (accept<Token::Identifier>())
+			{
 				memberName = lIdent;
+				memberEnd = getLastTokenEndPos();
+			}
 			auto callLoc = getCurrentSourcePos();
 			if (not accept<Token::LPar>())
 			{
@@ -537,7 +548,10 @@ Expected<mlir::Value> Parser::postFixExpression()
 			arguments->insert(arguments->begin(), std::move(exp));
 
 			auto ref = builder.create<mlir::rlc::UnresolvedReference>(
-					location, unkType(), memberName);
+					location,
+					unkType(),
+					memberName,
+					mlir::rlc::SourceRangeAttr::get(memberStart, memberEnd));
 
 			exp = builder
 								.create<mlir::rlc::CallOp>(
@@ -1639,11 +1653,14 @@ Expected<mlir::rlc::DeclarationStatement> Parser::declarationStatement()
 	else
 		EXPECT(Token::KeywordLet);
 
+	auto nameStart = getCurrentSourcePos();
+
 	EXPECT(Token::Identifier);
 	auto name = lIdent;
 
-	auto expStatement =
-			builder.create<mlir::rlc::DeclarationStatement>(location, type, name);
+	auto range = mlir::rlc::SourceRangeAttr::get(nameStart, getLastTokenEndPos());
+	auto expStatement = builder.create<mlir::rlc::DeclarationStatement>(
+			location, type, name, range);
 
 	auto pos = builder.saveInsertionPoint();
 	builder.createBlock(&expStatement.getBody());

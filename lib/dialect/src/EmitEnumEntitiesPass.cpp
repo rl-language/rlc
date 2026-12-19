@@ -204,10 +204,12 @@ namespace mlir::rlc
 
 			// Generate If confition
 			rewriter.createBlock(&ifStatement.getCondition());
+			auto unknownLoc = mlir::UnknownLoc::get(enumOp.getContext());
 			auto selfOp = rewriter.create<mlir::rlc::UnresolvedReference>(
 					field.getLoc(),
 					mlir::rlc::UnknownType::get(enumOp.getContext()),
-					"self");
+					"self",
+					mlir::rlc::SourceRangeAttr::get(unknownLoc, unknownLoc));
 			auto accessSelf = rewriter.create<mlir::rlc::UnresolvedMemberAccess>(
 					field.getLoc(),
 					mlir::rlc::UnknownType::get(field.getContext()),
@@ -402,10 +404,12 @@ namespace mlir::rlc
 						rewriter.create<mlir::rlc::IfStatement>(expression.getLoc());
 
 				rewriter.createBlock(&ifStatement.getCondition());
+				auto unknownLoc = mlir::UnknownLoc::get(expression.getContext());
 				auto selfOp = rewriter.create<mlir::rlc::UnresolvedReference>(
 						expression.getLoc(),
 						mlir::rlc::UnknownType::get(expression.getContext()),
-						"self");
+						"self",
+						mlir::rlc::SourceRangeAttr::get(unknownLoc, unknownLoc));
 
 				auto accessSelf = rewriter.create<mlir::rlc::UnresolvedMemberAccess>(
 						expression.getLoc(),

@@ -22,6 +22,7 @@ limitations under the License.
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/Types.hpp"
+#include "rlc/parser/Lexer.hpp"
 #include "rlc/parser/MultiFileParser.hpp"
 #include "rlc/utils/Error.hpp"
 
@@ -1139,6 +1140,127 @@ static std::string toString(mlir::rlc::RLCSerializable type)
 	return toReturn;
 }
 
+static bool rangeContainsPos(
+		mlir::rlc::SourceRangeAttr range,
+		const mlir::lsp::URIForFile &uri,
+		mlir::lsp::Position pos)
+{
+	if (!range)
+		return false;
+
+	auto startLoc = mlir::dyn_cast<mlir::FileLineColLoc>(range.getStart());
+	auto endLoc = mlir::dyn_cast<mlir::FileLineColLoc>(range.getEnd());
+	if (!startLoc or !endLoc)
+		return false;
+
+	if (startLoc.getFilename().getValue() != uri.file())
+		return false;
+
+	auto lspRange = locsToRange(startLoc, endLoc);
+	return lspRange.start <= pos and pos <= lspRange.end;
+}
+
+static mlir::Value unwrapValue(mlir::Value val)
+{
+	while (val)
+	{
+		if (auto ref = val.getDefiningOp<mlir::rlc::ResolvedReference>())
+			val = ref.getReferred();
+		else if (auto cast = val.getDefiningOp<mlir::rlc::StorageCast>())
+			val = cast.getOperand();
+		else if (auto upcast = val.getDefiningOp<mlir::rlc::ValueUpcastOp>())
+			val = upcast.getInput();
+		else
+			break;
+	}
+	return val;
+}
+
+static mlir::Value findTargetVariable(
+		mlir::ModuleOp module,
+		const mlir::lsp::URIForFile &uri,
+		mlir::lsp::Position pos)
+{
+	mlir::Value target;
+	module.walk([&](mlir::Operation *op) {
+		if (auto ref = mlir::dyn_cast<mlir::rlc::ResolvedReference>(op))
+		{
+			if (rangeContainsPos(ref.getNameLocationAttr(), uri, pos))
+			{
+				target = unwrapValue(ref.getReferred());
+				return mlir::WalkResult::interrupt();
+			}
+		}
+		else if (auto decl = mlir::dyn_cast<mlir::rlc::DeclarationStatement>(op))
+		{
+			if (rangeContainsPos(decl.getNameLocationAttr(), uri, pos))
+			{
+				target = decl.getResult();
+				return mlir::WalkResult::interrupt();
+			}
+		}
+		return mlir::WalkResult::advance();
+	});
+
+	return target;
+}
+
+static bool isValidIdentifier(llvm::StringRef name)
+{
+	if (name.empty())
+		return false;
+
+	std::string owned = name.str();
+	::rlc::Lexer lexer(owned.c_str());
+	if (lexer.next() != ::rlc::Token::Identifier)
+		return false;
+
+	return lexer.lastIndent() == name;
+}
+
+static void renameVariable(
+		const LSPModuleInfo *info,
+		const mlir::lsp::URIForFile &uri,
+		llvm::StringRef newName,
+		mlir::lsp::Position pos,
+		mlir::lsp::WorkspaceEdit &action)
+{
+	if (!isValidIdentifier(newName))
+		return;
+
+	mlir::Value target = findTargetVariable(info->getModule(), uri, pos);
+	if (!target)
+		return;
+
+	auto decl = target.getDefiningOp<mlir::rlc::DeclarationStatement>();
+	if (!decl or !decl.getNameLocationAttr())
+		return;
+
+	llvm::SmallDenseSet<mlir::rlc::SourceRangeAttr, 8> seen;
+	llvm::SmallVector<mlir::rlc::SourceRangeAttr, 8> rangesToEdit;
+	auto addRange = [&](mlir::rlc::SourceRangeAttr range) {
+		if (range and mlir::isa<mlir::FileLineColLoc>(range.getStart()) and
+				mlir::isa<mlir::FileLineColLoc>(range.getEnd()) and
+				seen.insert(range).second)
+			rangesToEdit.push_back(range);
+	};
+
+	addRange(decl.getNameLocationAttr());
+	decl->getParentRegion()->walk([&](mlir::rlc::ResolvedReference ref) {
+		if (unwrapValue(ref.getReferred()) == target)
+			addRange(ref.getNameLocationAttr());
+	});
+
+	auto &edits = action.changes[uri.uri().str()];
+	for (auto range : rangesToEdit)
+	{
+		edits.emplace_back();
+		edits.back().newText = newName.str();
+		edits.back().range.start = locToPos(range.getStart());
+		edits.back().range.end = locToPos(range.getEnd());
+	}
+}
+
 mlir::lsp::WorkspaceEdit RLCServer::rename(
 		const mlir::lsp::URIForFile &uri,
 		llvm::StringRef newName,
@@ -1152,7 +1274,10 @@ mlir::lsp::WorkspaceEdit RLCServer::rename(
 
 	auto decl = getTypeDeclarer(maybeInfo->getModule(), position);
 	if (decl == nullptr)
+	{
+		renameVariable(maybeInfo, uri, newName, position, action);
 		return action;
+	}
 
 	mlir::rlc::Renemable declType = mlir::cast<Renemable>(decl.getDeclaredType());
 	if (not declType)
@@ -1172,7 +1297,11 @@ mlir::lsp::WorkspaceEdit RLCServer::rename(
 	maybeInfo->getModule().walk([&](mlir::rlc::TypeUser user) {
 		for (auto typeUse : user.getShugarizedTypes())
 		{
-			auto file = typeUse.getLocation().getStart().getFilename().str();
+			auto startLoc = mlir::dyn_cast<mlir::FileLineColLoc>(
+					typeUse.getLocation().getStart());
+			if (!startLoc)
+				continue;
+			auto file = startLoc.getFilename().str();
 
 			auto newType = rewrittenType(typeUse.getType(), declType, renamedType);
 			if (!newType or newType == typeUse.getType())
