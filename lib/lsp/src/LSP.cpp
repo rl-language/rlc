@@ -757,12 +757,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		auto directory = llvm::sys::path::parent_path(path);
 		includes.push_back(directory.str());
 		::rlc::MultiFileParser parser(
-				&context,
-				includes,
-				&lspContext.getSourceManager(),
-				module,
-				false,
-				true);
+				&context, includes, &lspContext.getSourceManager(), module);
 		auto res = parser.parseFromBuffer(contents, path);
 
 		if (!res)
@@ -1153,10 +1148,15 @@ static bool rangeContainsPos(
 	if (!range)
 		return false;
 
-	if (range.getStart().getFilename().getValue() != uri.file())
+	auto startLoc = mlir::dyn_cast<mlir::FileLineColLoc>(range.getStart());
+	auto endLoc = mlir::dyn_cast<mlir::FileLineColLoc>(range.getEnd());
+	if (!startLoc or !endLoc)
 		return false;
 
-	auto lspRange = locsToRange(range.getStart(), range.getEnd());
+	if (startLoc.getFilename().getValue() != uri.file())
+		return false;
+
+	auto lspRange = locsToRange(startLoc, endLoc);
 	return lspRange.start <= pos and pos <= lspRange.end;
 }
 
@@ -1239,7 +1239,9 @@ static void renameVariable(
 	llvm::SmallDenseSet<mlir::rlc::SourceRangeAttr, 8> seen;
 	llvm::SmallVector<mlir::rlc::SourceRangeAttr, 8> rangesToEdit;
 	auto addRange = [&](mlir::rlc::SourceRangeAttr range) {
-		if (range and seen.insert(range).second)
+		if (range and mlir::isa<mlir::FileLineColLoc>(range.getStart()) and
+				mlir::isa<mlir::FileLineColLoc>(range.getEnd()) and
+				seen.insert(range).second)
 			rangesToEdit.push_back(range);
 	};
 
@@ -1295,7 +1297,11 @@ mlir::lsp::WorkspaceEdit RLCServer::rename(
 	maybeInfo->getModule().walk([&](mlir::rlc::TypeUser user) {
 		for (auto typeUse : user.getShugarizedTypes())
 		{
-			auto file = typeUse.getLocation().getStart().getFilename().str();
+			auto startLoc = mlir::dyn_cast<mlir::FileLineColLoc>(
+					typeUse.getLocation().getStart());
+			if (!startLoc)
+				continue;
+			auto file = startLoc.getFilename().str();
 
 			auto newType = rewrittenType(typeUse.getType(), declType, renamedType);
 			if (!newType or newType == typeUse.getType())

@@ -69,8 +69,7 @@ namespace mlir::rlc
 					*includeDirs,
 					srcManager,
 					getOperation(),
-					keepComments,
-					keepReferences);
+					keepComments);
 
 			auto maybeAst = parser.parse(inputs);
 			if (not handleErrors(getContext(), maybeAst))

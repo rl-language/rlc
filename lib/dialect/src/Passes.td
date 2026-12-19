@@ -289,8 +289,6 @@ def ParseFilePass : Pass<"rlc-parse-file-pass", "mlir::ModuleOp"> {
            "source manager">,
     Option<"keepComments", "keep comments", "bool", /*default=*/"false",
            "keep comments">,
-    Option<"keepReferences", "keep references", "bool", "false",
-           "keep source ranges of variable references">,
     Option<"dependencyFile", "dependency file", "std::string", /*default=*/"\"\"",
            "dependency file">
   ];

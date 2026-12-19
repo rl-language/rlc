@@ -20,7 +20,6 @@ namespace mlir::rlc
 								inputFile,
 								srcManager,
 								keepComments,
-								keepReferences,
 								emitDependencyFile ? outputFile : "" }));
 		}
 		if (request == Request::printIncludedFiles)

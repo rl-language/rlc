@@ -2217,7 +2217,7 @@ def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceM
 
   let arguments = (ins
     StrAttr:$name,
-    OptionalAttr<RLC_SourceRangeAttr>:$name_location
+    RLC_SourceRangeAttr:$name_location
   );
   let description = [{
 	expression.
@@ -2229,12 +2229,6 @@ def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceM
   }];
 
   let builders = [
-        OpBuilder<(ins "llvm::StringRef":$name), [{
-            build($_builder, $_state, UnknownType::get($_builder.getContext()), name, nullptr);
-    }]>,
-        OpBuilder<(ins "mlir::Type":$result, "llvm::StringRef":$name), [{
-            build($_builder, $_state, result, name, nullptr);
-    }]>,
         OpBuilder<(ins "llvm::StringRef":$name, "mlir::rlc::SourceRangeAttr":$name_location), [{
             build($_builder, $_state, UnknownType::get($_builder.getContext()), name, name_location);
     }]>];

@@ -1642,11 +1642,8 @@ mlir::LogicalResult mlir::rlc::UnresolvedReference::typeCheck(
 				getLoc(), casted.getUnderlying(), resolved);
 	}
 
-	if (getNameLocationAttr() != nullptr)
-	{
-		resolved = builder.getRewriter().create<mlir::rlc::ResolvedReference>(
-				getLoc(), resolved.getType(), resolved, getNameLocationAttr());
-	}
+	resolved = builder.getRewriter().create<mlir::rlc::ResolvedReference>(
+			getLoc(), resolved.getType(), resolved, getNameLocationAttr());
 
 	replaceAllUsesWith(resolved);
 	builder.getRewriter().eraseOp(*this);

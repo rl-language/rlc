@@ -149,12 +149,6 @@ static cl::opt<bool> dropComments(
 		cl::init(true),
 		cl::cat(astDumperCategory));
 
-static cl::opt<bool> keepReferences(
-		"keep-references",
-		cl::desc("keep variable reference source ranges in the ir"),
-		cl::init(false),
-		cl::cat(astDumperCategory));
-
 static cl::opt<bool> compileOnly(
 		"compile",
 		cl::desc("compile but do not link"),
@@ -550,7 +544,6 @@ static mlir::rlc::Driver configureDriver(
 	driver.setEmitSanitizer(sanitize);
 	driver.setTargetInfo(&info);
 	driver.setKeepComments(!dropComments);
-	driver.setKeepReferences(keepReferences);
 	driver.setEmitBoundChecks(emitBoundChecks);
 	driver.setVerbose(verbose);
 	driver.setJobsCount(jobs);

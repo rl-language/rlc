@@ -33,8 +33,7 @@ namespace rlc
 				mlir::MLIRContext* ctx,
 				std::string source,
 				std::string sourceName,
-				bool attachComments = false,
-				bool keepReferences = false)
+				bool attachComments = false)
 				: ctx(ctx),
 					builder(ctx),
 					pos(mlir::FileLineColLoc::get(ctx, sourceName, 1, 1)),
@@ -42,8 +41,7 @@ namespace rlc
 					toParse(std::move(source)),
 					fileName(sourceName),
 					lexer(toParse.data()),
-					attachComments(attachComments),
-					keepReferences(keepReferences)
+					attachComments(attachComments)
 
 		{
 			next();
@@ -162,7 +160,6 @@ namespace rlc
 		std::string lIdent;
 		std::string lString;
 		bool attachComments{ false };
-		bool keepReferences{ false };
 
 		llvm::SmallVector<std::string, 4> importedFiles;
 	};
