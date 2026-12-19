@@ -435,12 +435,27 @@ namespace
 	}
 }	 // namespace
 
+// Prints an error the way the compiled program does when it aborts, and
+// emits it so that the calls that led to it are shown.
+static mlir::LogicalResult reportAbort(
+		mlir::Location location, llvm::StringRef message, CtSession& session)
+{
+	auto& output = session.getOutput();
+	if (auto position = mlir::dyn_cast<mlir::FileLineColLoc>(location))
+		output << position.getFilename().getValue() << ":" << position.getLine()
+					 << ":" << position.getColumn() << " ";
+	output << "error: " << message << "\n";
+	output.flush();
+	return mlir::emitError(location) << message;
+}
+
 mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 		mlir::ModuleOp module,
 		mlir::Operation* fun,
 		llvm::ArrayRef<CtValue*> arguments,
 		mlir::Location callLocation,
-		CtValue** returnedSlot)
+		CtValue** returnedSlot,
+		mlir::FunctionType instance)
 {
 	CtSessionScope scope;
 	auto& session = scope.get();
@@ -462,10 +477,293 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 		return callNative(function, arguments, callLocation);
 
 	CompileTimeEvaluator evaluator(module, fun, arguments, callLocation);
+	if (instance != nullptr)
+		evaluator.setInstance(instance);
+	// once lowered, functions check their own precondition
+	if (session.typeChecked)
+	{
+		auto respected = evaluator.runPrecondition();
+		if (mlir::failed(respected))
+			return mlir::failure();
+		if (not *respected)
+			return reportAbort(
+					fun->getLoc(),
+					("function " + mlir::cast<FunctionOp>(fun).getUnmangledName() +
+					 " called without respecting precondition.")
+							.str(),
+					session);
+	}
 	auto result = evaluator.run();
 	if (returnedSlot != nullptr)
 		*returnedSlot = evaluator.getReturnedSlot();
 	return result;
+}
+
+// lifecycle of values in a type checked module
+
+static mlir::Type withoutReference(mlir::Type type)
+{
+	if (auto reference = mlir::dyn_cast<ReferenceType>(type))
+		return reference.getUnderlying();
+	return type;
+}
+
+// the composite of slot, which becomes a value of type with uninitialized
+// scalars if it was not one yet
+static CtComposite* compositeOf(CtValue* slot, mlir::Type type)
+{
+	if (slot->getComposite() == nullptr or slot->getComposite()->type != type)
+		*slot = makeUninitialized(type);
+	return slot->getComposite();
+}
+
+static mlir::LogicalResult callLifecycleFunction(
+		CompileTimeEvaluator& evaluator,
+		CtSession::LifecycleFunction function,
+		llvm::ArrayRef<CtValue*> arguments,
+		mlir::Location location)
+{
+	return mlir::failure(
+			mlir::failed(callFunction(
+					evaluator.getModule(),
+					function.function,
+					arguments,
+					location,
+					nullptr,
+					function.instance)));
+}
+
+mlir::LogicalResult mlir::rlc::initializeValue(
+		CompileTimeEvaluator& evaluator,
+		CtValue* slot,
+		mlir::Type type,
+		mlir::Location location)
+{
+	type = withoutReference(type);
+	auto& session = evaluator.getSession();
+	if (isZeroInitializedScalar(type))
+	{
+		auto zero = makeZero(type, location);
+		if (mlir::failed(zero))
+			return mlir::failure();
+		*slot = std::move(*zero);
+		return mlir::success();
+	}
+	if (auto init = session.lookUpLifecycleFunction(
+					evaluator.getModule(), "init", { type }))
+	{
+		*slot = makeUninitialized(type);
+		return callLifecycleFunction(evaluator, init, { slot }, location);
+	}
+
+	switch (implicitInitOf(type))
+	{
+		case ImplicitInit::zero:
+		case ImplicitInit::none: {
+			auto zero = makeZero(type, location);
+			if (mlir::failed(zero))
+				return mlir::failure();
+			*slot = std::move(*zero);
+			return mlir::success();
+		}
+		case ImplicitInit::members: {
+			auto* composite = compositeOf(slot, type);
+			for (auto [member, field] : llvm::zip(
+							 mlir::cast<ClassType>(type).getMembers(), composite->fields))
+				if (mlir::failed(
+								initializeValue(evaluator, &field, member.getType(), location)))
+					return mlir::failure();
+			return mlir::success();
+		}
+		case ImplicitInit::elements: {
+			auto* composite = compositeOf(slot, type);
+			auto element = mlir::cast<ArrayType>(type).getUnderlying();
+			for (auto& field : composite->fields)
+				if (mlir::failed(initializeValue(evaluator, &field, element, location)))
+					return mlir::failure();
+			return mlir::success();
+		}
+		case ImplicitInit::firstMember: {
+			auto* composite = compositeOf(slot, type);
+			composite->active = 0;
+			return initializeValue(
+					evaluator,
+					&composite->fields.front(),
+					mlir::cast<AlternativeType>(type).getUnderlying().front(),
+					location);
+		}
+	}
+	llvm_unreachable("unknown kind of implicit init");
+}
+
+// makes member index of the alternative in target active, destroying the
+// one that was, and initializes it
+static mlir::LogicalResult activateMember(
+		CompileTimeEvaluator& evaluator,
+		CtValue* target,
+		AlternativeType type,
+		int64_t index,
+		mlir::Location location)
+{
+	auto* composite = compositeOf(target, type);
+	if (composite->active == index and composite->fields[index].isInitialized())
+		return mlir::success();
+	if (mlir::failed(destroyValue(evaluator, target, type, location)))
+		return mlir::failure();
+	composite = compositeOf(target, type);
+	composite->active = index;
+	return initializeValue(
+			evaluator,
+			&composite->fields[index],
+			type.getUnderlying()[index],
+			location);
+}
+
+mlir::LogicalResult mlir::rlc::assignValue(
+		CompileTimeEvaluator& evaluator,
+		CtValue* target,
+		mlir::Type targetType,
+		CtValue* source,
+		mlir::Type sourceType,
+		mlir::Location location)
+{
+	targetType = withoutReference(targetType);
+	sourceType = withoutReference(sourceType);
+	if (target == source)
+		return mlir::success();
+	auto& session = evaluator.getSession();
+	auto module = evaluator.getModule();
+	bool aggregate = mlir::isa<ClassType, ArrayType, AlternativeType>(targetType);
+	if (not aggregate)
+	{
+		CtSession::assign(*target, *source);
+		return mlir::success();
+	}
+	if (auto assign = session.lookUpLifecycleFunction(
+					module, "assign", { targetType, sourceType }))
+		return callLifecycleFunction(
+				evaluator, assign, { target, source }, location);
+
+	// the source may be part of the target
+	CtValue copy = *source;
+	auto* from = copy.getComposite();
+	switch (implicitCopyOf(targetType, sourceType, session.getCopies(module)))
+	{
+		case ImplicitCopy::bytes:
+			CtSession::assign(*target, copy);
+			return mlir::success();
+		case ImplicitCopy::elements:
+		case ImplicitCopy::members: {
+			if (from == nullptr)
+			{
+				CtSession::assign(*target, copy);
+				return mlir::success();
+			}
+			auto* composite = compositeOf(target, targetType);
+			llvm::SmallVector<mlir::Type, 4> types;
+			if (auto cls = mlir::dyn_cast<ClassType>(targetType))
+				for (auto member : cls.getMembers())
+					types.push_back(member.getType());
+			else
+				types.assign(
+						composite->fields.size(),
+						mlir::cast<ArrayType>(targetType).getUnderlying());
+			for (auto [field, sourceField, fieldType] :
+					 llvm::zip(composite->fields, from->fields, types))
+				if (mlir::failed(assignValue(
+								evaluator,
+								&field,
+								fieldType,
+								&sourceField,
+								fieldType,
+								location)))
+					return mlir::failure();
+			return mlir::success();
+		}
+		case ImplicitCopy::alternative: {
+			if (from == nullptr or not copy.isInitialized())
+			{
+				CtSession::assign(*target, copy);
+				return mlir::success();
+			}
+			auto type = mlir::cast<AlternativeType>(targetType);
+			auto index = from->active;
+			auto memberType = type.getUnderlying()[index];
+			if (mlir::failed(
+							activateMember(evaluator, target, type, index, location)))
+				return mlir::failure();
+			return assignValue(
+					evaluator,
+					&target->getComposite()->fields[index],
+					memberType,
+					&from->fields[index],
+					memberType,
+					location);
+		}
+		case ImplicitCopy::activateMember:
+		case ImplicitCopy::activateMemberBytes: {
+			auto type = mlir::cast<AlternativeType>(targetType);
+			int64_t index = std::distance(
+					type.getUnderlying().begin(),
+					llvm::find(type.getUnderlying(), sourceType));
+			if (mlir::failed(
+							activateMember(evaluator, target, type, index, location)))
+				return mlir::failure();
+			return assignValue(
+					evaluator,
+					&target->getComposite()->fields[index],
+					sourceType,
+					&copy,
+					sourceType,
+					location);
+		}
+	}
+	llvm_unreachable("unknown kind of implicit copy");
+}
+
+mlir::LogicalResult mlir::rlc::destroyValue(
+		CompileTimeEvaluator& evaluator,
+		CtValue* slot,
+		mlir::Type type,
+		mlir::Location location)
+{
+	type = withoutReference(type);
+	auto& session = evaluator.getSession();
+	auto module = evaluator.getModule();
+	if (not slot->isInitialized())
+		return mlir::success();
+	if (not session.getDestructors().requiresDestructor(
+					session.getBuilder(module).getSymbolTable(), type))
+		return mlir::success();
+	if (auto drop = session.lookUpLifecycleFunction(module, "drop", { type }))
+		return callLifecycleFunction(evaluator, drop, { slot }, location);
+
+	auto* composite = slot->getComposite();
+	if (composite == nullptr)
+		return mlir::success();
+	if (auto cls = mlir::dyn_cast<ClassType>(type))
+	{
+		for (auto [member, field] : llvm::zip(cls.getMembers(), composite->fields))
+			if (mlir::failed(
+							destroyValue(evaluator, &field, member.getType(), location)))
+				return mlir::failure();
+		return mlir::success();
+	}
+	if (auto array = mlir::dyn_cast<ArrayType>(type))
+	{
+		for (auto& field : composite->fields)
+			if (mlir::failed(
+							destroyValue(evaluator, &field, array.getUnderlying(), location)))
+				return mlir::failure();
+		return mlir::success();
+	}
+	if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
+		return destroyValue(
+				evaluator,
+				&composite->fields[composite->active],
+				alternative.getUnderlying()[composite->active],
+				location);
+	return mlir::success();
 }
 
 // operations
@@ -473,6 +771,18 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 namespace
 {
 	using Evaluator = CompileTimeEvaluator;
+
+	// the type of value in the current call, where the template parameters
+	// of a template function stand for the types of its instance
+	mlir::Type typeOf(Evaluator& evaluator, mlir::Value value)
+	{
+		auto type = value.getType();
+		if (not evaluator.getSession().typeChecked)
+			return type;
+		auto instantiated =
+				evaluator.instantiate(type, evaluator.currentLocation());
+		return mlir::succeeded(instantiated) ? *instantiated : type;
+	}
 
 	mlir::FailureOr<int64_t> getInteger(Evaluator& evaluator, mlir::Value value)
 	{
@@ -511,9 +821,27 @@ namespace
 			arguments.push_back(*slot);
 		}
 
+		// can f(args) evaluates the precondition of f
+		if ((*callee)->isPrecondition())
+		{
+			CompileTimeEvaluator precondition(
+					evaluator.getModule(), fun, arguments, op.getLoc());
+			auto respected = precondition.runPrecondition();
+			if (mlir::failed(respected))
+				return mlir::failure();
+			if (op.getNumResults() != 0)
+				evaluator.setValue(op.getResult(0), CtValue::boolean(*respected));
+			return mlir::success();
+		}
+
 		CtValue* returnedSlot = nullptr;
 		auto result = callFunction(
-				evaluator.getModule(), fun, arguments, op.getLoc(), &returnedSlot);
+				evaluator.getModule(),
+				fun,
+				arguments,
+				op.getLoc(),
+				&returnedSlot,
+				(*callee)->getInstance());
 		if (mlir::failed(result))
 			return mlir::failure();
 		if (op.getNumResults() == 0)
@@ -522,6 +850,115 @@ namespace
 			evaluator.bind(op.getResult(0), returnedSlot);
 		else
 			evaluator.setValue(op.getResult(0), std::move(*result));
+		return mlir::success();
+	}
+
+	// the instance of a template function, or the function of the program a
+	// function of a trait stands for, for the concrete types of the call
+	mlir::LogicalResult interpretTemplateInstantiation(
+			TemplateInstantiationOp op, Evaluator& evaluator)
+	{
+		auto instance = evaluator.instantiate(op.getType(), op.getLoc());
+		if (mlir::failed(instance))
+			return mlir::failure();
+		auto signature = mlir::cast<mlir::FunctionType>(*instance);
+		auto input = op.getInputTemplate();
+		auto trait = input.getDefiningOp<TraitDefinition>();
+		if (not trait)
+		{
+			auto generic = evaluator.getInitialized(input);
+			if (mlir::failed(generic))
+				return mlir::failure();
+			auto* fun = (*generic)->getFunction();
+			if (fun == nullptr)
+				return mlir::emitError(op.getLoc())
+							 << "internal error: instantiating a value that is not a "
+									"function";
+			evaluator.setValue(op.getResult(), CtValue::function(fun, signature));
+			return mlir::success();
+		}
+
+		auto index =
+				llvm::find(trait.getResults(), input) - trait.getResults().begin();
+		auto name = trait.getMetaType().getRequestedFunctionNames()[index];
+		auto& session = evaluator.getSession();
+		OverloadResolver resolver(
+				session.getBuilder(evaluator.getModule()).getSymbolTable());
+		auto [overload, overloadInstance] = resolver.resolveInstance(
+				op.getLoc(),
+				false,
+				mlir::cast<mlir::StringAttr>(name).getValue(),
+				signature.getInputs());
+		auto* fun = overload ? overload.getDefiningOp() : nullptr;
+		if (fun == nullptr or not mlir::isa<FunctionOp>(fun))
+			return mlir::emitError(op.getLoc())
+						 << "could not find the function " << name << " for "
+						 << prettyType(signature);
+		if (isTemplateType(overload.getType()).failed())
+			overloadInstance = nullptr;
+		evaluator.setValue(
+				op.getResult(), CtValue::function(fun, overloadInstance));
+		return mlir::success();
+	}
+
+	// runs the body once for each field of a class or member of an
+	// alternative, with its variables standing for that field of each
+	// iterated value, as the compiled code does once the loop is unrolled
+	mlir::LogicalResult interpretForField(
+			ForFieldStatement op, Evaluator& evaluator)
+	{
+		auto expressions = evaluator.runExpressions(op.getCondition());
+		if (mlir::failed(expressions))
+			return mlir::failure();
+		llvm::SmallVector<CtValue*, 2> iterated;
+		for (auto expression : *expressions)
+		{
+			auto slot = evaluator.getSlot(expression);
+			if (mlir::failed(slot))
+				return mlir::failure();
+			iterated.push_back(*slot);
+		}
+		auto type = typeOf(evaluator, expressions->front());
+		llvm::SmallVector<std::pair<std::string, mlir::Type>, 4> fields;
+		if (auto cls = mlir::dyn_cast<ClassType>(type))
+			for (auto member : cls.getMembers())
+				fields.emplace_back(member.getName().str(), member.getType());
+		else if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
+			for (auto member : alternative.getUnderlying())
+				fields.emplace_back(prettyType(member), member);
+		// other types have no fields to iterate over
+		if (fields.empty())
+			return mlir::success();
+
+		auto arguments = op.getNonFieldNameArgs();
+		auto saved = evaluator.getSubstitutions();
+		auto restore =
+				llvm::make_scope_exit([&]() { evaluator.getSubstitutions() = saved; });
+		for (auto [index, field] : llvm::enumerate(fields))
+		{
+			evaluator.getSubstitutions() = saved;
+			// each variable has a type of its own that stands for the field
+			for (auto argument : arguments)
+				evaluator.getSubstitutions().add(argument.getType(), field.second);
+			if (op.hasFieldNameVariable())
+				evaluator.setValue(
+						op.getBody().getArgument(0),
+						CtValue(mlir::StringAttr::get(op.getContext(), field.first)));
+			for (auto [argument, value] : llvm::zip(arguments, iterated))
+			{
+				auto* composite = value->getComposite();
+				if (composite == nullptr)
+					return mlir::emitError(op.getLoc())
+								 << "this value is used before it is initialized";
+				evaluator.bind(argument, &composite->fields[index]);
+			}
+			if (mlir::failed(evaluator.runRegion(op.getBody())))
+				return mlir::failure();
+			// break and continue act on the enclosing loop, as in the
+			// unrolled code
+			if (evaluator.hasReturned())
+				return mlir::success();
+		}
 		return mlir::success();
 	}
 
@@ -629,30 +1066,43 @@ namespace
 		auto slot = evaluator.getSlot(op.getInput());
 		if (mlir::failed(slot))
 			return mlir::failure();
-		if (op.getInput().getType() == op.getResult().getType())
+		if (typeOf(evaluator, op.getInput()) == typeOf(evaluator, op.getResult()))
 		{
 			evaluator.bind(op.getResult(), *slot);
 			return mlir::success();
 		}
-		auto index =
-				alternativeIndex(op.getInput().getType(), op.getResult().getType());
+		auto index = alternativeIndex(
+				typeOf(evaluator, op.getInput()), typeOf(evaluator, op.getResult()));
 		auto* composite = (*slot)->getComposite();
 		if (index < 0 or composite == nullptr)
 			return mlir::emitError(op.getLoc())
 						 << "internal error: cannot interpret the conversion of "
-						 << prettyType(op.getInput().getType()) << " to "
-						 << prettyType(op.getResult().getType());
+						 << prettyType(typeOf(evaluator, op.getInput())) << " to "
+						 << prettyType(typeOf(evaluator, op.getResult()));
 		evaluator.bind(op.getResult(), &composite->fields[index]);
 		return mlir::success();
 	}
 
 	mlir::LogicalResult interpretIs(IsOp op, Evaluator& evaluator)
 	{
-		auto type = op.getExpression().getType();
+		auto type = typeOf(evaluator, op.getExpression());
+		auto target = evaluator.instantiate(op.getTypeOrTrait(), op.getLoc());
+		if (mlir::failed(target))
+			return mlir::failure();
+		if (auto trait = mlir::dyn_cast<TraitMetaType>(*target))
+		{
+			auto& table = evaluator.getSession()
+												.getBuilder(evaluator.getModule())
+												.getSymbolTable();
+			evaluator.setValue(
+					op.getResult(),
+					CtValue::boolean(
+							trait.typeRespectsTrait(op.getLoc(), type, table).succeeded()));
+			return mlir::success();
+		}
 		if (not mlir::isa<AlternativeType>(type))
 		{
-			evaluator.setValue(
-					op.getResult(), CtValue::boolean(type == op.getTypeOrTrait()));
+			evaluator.setValue(op.getResult(), CtValue::boolean(type == *target));
 			return mlir::success();
 		}
 		auto slot = evaluator.getAssigned(op.getExpression());
@@ -662,7 +1112,7 @@ namespace
 		if (composite == nullptr)
 			return mlir::emitError(op.getLoc())
 						 << "this value is used before it is initialized";
-		auto index = alternativeIndex(type, op.getTypeOrTrait());
+		auto index = alternativeIndex(type, *target);
 		evaluator.setValue(
 				op.getResult(), CtValue::boolean(composite->active == index));
 		return mlir::success();
@@ -674,7 +1124,7 @@ namespace
 		if (mlir::failed(slot))
 			return mlir::failure();
 		const CtValue& input = **slot;
-		auto type = op.getResult().getType();
+		auto type = typeOf(evaluator, op.getResult());
 		using Kind = CtValue::Kind;
 		auto asInteger = [&]() -> int64_t {
 			if (input.getKind() == Kind::real)
@@ -781,8 +1231,8 @@ namespace
 			bits = static_cast<uint64_t>(input.getInt());
 
 		auto object = std::make_unique<CtComposite>();
-		object->type = op.getResult().getType();
-		unsigned size = byteSize(op.getLhs().getType());
+		object->type = typeOf(evaluator, op.getResult());
+		unsigned size = byteSize(typeOf(evaluator, op.getLhs()));
 		for (unsigned index = 0; index != size; index++)
 			object->fields.push_back(
 					CtValue::integer(static_cast<int64_t>(bits >> (8 * index)), 8));
@@ -797,7 +1247,7 @@ namespace
 		if (mlir::failed(slot))
 			return mlir::failure();
 		auto* bytes = (*slot)->getComposite();
-		auto type = op.getResult().getType();
+		auto type = typeOf(evaluator, op.getResult());
 		unsigned size = byteSize(type);
 		if (bytes == nullptr or bytes->fields.size() < size)
 			return mlir::emitError(op.getLoc())
@@ -832,14 +1282,7 @@ namespace
 	mlir::LogicalResult abort(
 			mlir::Location location, llvm::StringRef message, Evaluator& evaluator)
 	{
-		auto& output = evaluator.getSession().getOutput();
-		if (auto position = mlir::dyn_cast<mlir::FileLineColLoc>(location))
-			output << position.getFilename().getValue() << ":" << position.getLine()
-						 << ":" << position.getColumn() << " ";
-		output << "error: " << message << "\n";
-		output.flush();
-		// the error also shows the calls that led to the assertion
-		return mlir::emitError(location) << message;
+		return reportAbort(location, message, evaluator.getSession());
 	}
 
 	mlir::LogicalResult interpretAssign(
@@ -862,6 +1305,109 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 	using Result = mlir::LogicalResult;
 	return llvm::TypeSwitch<mlir::Operation*, Result>(op)
 			.Case([&](CallOp op) { return interpretCall(op, evaluator); })
+			.Case([&](ConstructOp op) -> Result {
+				auto type = evaluator.instantiate(
+						typeOf(evaluator, op.getResult()), op.getLoc());
+				if (mlir::failed(type))
+					return mlir::failure();
+				evaluator.setValue(op.getResult(), CtValue());
+				return initializeValue(
+						evaluator,
+						evaluator.lookUpSlot(op.getResult()),
+						*type,
+						op.getLoc());
+			})
+			.Case([&](InplaceInitializeOp op) -> Result {
+				auto slot = evaluator.getSlot(op.getValue());
+				if (mlir::failed(slot))
+					return mlir::failure();
+				auto type = evaluator.instantiate(
+						typeOf(evaluator, op.getValue()), op.getLoc());
+				if (mlir::failed(type))
+					return mlir::failure();
+				return initializeValue(evaluator, *slot, *type, op.getLoc());
+			})
+			.Case([&](ImplicitAssignOp op) -> Result {
+				auto target = evaluator.getSlot(op.getLhs());
+				if (mlir::failed(target))
+					return mlir::failure();
+				auto source = evaluator.getSlot(op.getRhs());
+				if (mlir::failed(source))
+					return mlir::failure();
+				auto targetType =
+						evaluator.instantiate(typeOf(evaluator, op.getLhs()), op.getLoc());
+				auto sourceType =
+						evaluator.instantiate(op.getRhs().getType(), op.getLoc());
+				if (mlir::failed(targetType) or mlir::failed(sourceType))
+					return mlir::failure();
+				return assignValue(
+						evaluator, *target, *targetType, *source, *sourceType, op.getLoc());
+			})
+			.Case([&](DestroyOp op) -> Result {
+				auto slot = evaluator.getSlot(op.getValue());
+				if (mlir::failed(slot))
+					return mlir::failure();
+				auto type = evaluator.instantiate(
+						typeOf(evaluator, op.getValue()), op.getLoc());
+				if (mlir::failed(type))
+					return mlir::failure();
+				return destroyValue(evaluator, *slot, *type, op.getLoc());
+			})
+			.Case([&](ForFieldStatement op) -> Result {
+				return interpretForField(op, evaluator);
+			})
+			.Case([&](TemplateInstantiationOp op) -> Result {
+				return interpretTemplateInstantiation(op, evaluator);
+			})
+			.Case([&](StorageCast op) -> Result {
+				auto slot = evaluator.getSlot(op.getOperand());
+				if (mlir::failed(slot))
+					return mlir::failure();
+				evaluator.bind(op.getResult(), *slot);
+				return mlir::success();
+			})
+			.Case([&](CanOp op) -> Result {
+				auto callee = evaluator.getInitialized(op.getCallee());
+				if (mlir::failed(callee))
+					return mlir::failure();
+				evaluator.setValue(
+						op.getResult(), CtValue::precondition((*callee)->getFunction()));
+				return mlir::success();
+			})
+			.Case([&](InitializerListOp op) -> Result {
+				auto& body = op.getBody();
+				if (mlir::failed(evaluator.runRegion(body)))
+					return mlir::failure();
+				auto yield = mlir::cast<Yield>(body.front().getTerminator());
+				auto type = evaluator.instantiate(
+						typeOf(evaluator, op.getResult()), op.getLoc());
+				if (mlir::failed(type))
+					return mlir::failure();
+				auto element = mlir::cast<ArrayType>(*type).getUnderlying();
+				evaluator.setValue(op.getResult(), makeUninitialized(*type));
+				auto* list = evaluator.lookUpSlot(op.getResult());
+				for (auto [index, value] : llvm::enumerate(yield.getArguments()))
+				{
+					auto source = evaluator.getSlot(value);
+					if (mlir::failed(source))
+						return mlir::failure();
+					auto valueType = evaluator.instantiate(value.getType(), op.getLoc());
+					if (mlir::failed(valueType))
+						return mlir::failure();
+					auto& field = list->getComposite()->fields[index];
+					if (mlir::failed(
+									initializeValue(evaluator, &field, element, op.getLoc())) or
+							mlir::failed(assignValue(
+									evaluator,
+									&field,
+									element,
+									*source,
+									*valueType,
+									op.getLoc())))
+						return mlir::failure();
+				}
+				return mlir::success();
+			})
 			.Case([&](ReturnStatement op) { return interpretReturn(op, evaluator); })
 			.Case([&](ArrayAccess op) { return interpretArrayAccess(op, evaluator); })
 			.Case([&](ValueUpcastOp op) { return interpretUpcast(op, evaluator); })
@@ -877,7 +1423,7 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 				auto slot = evaluator.getSlot(op.getDest());
 				if (mlir::failed(slot))
 					return mlir::failure();
-				auto zero = makeZero(op.getDest().getType(), op.getLoc());
+				auto zero = makeZero(typeOf(evaluator, op.getDest()), op.getLoc());
 				if (mlir::failed(zero))
 					return mlir::failure();
 				evaluator.assign(*slot, *zero);
@@ -885,12 +1431,14 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 			})
 			.Case([&](UninitializedConstruct op) {
 				evaluator.setValue(
-						op.getResult(), makeUninitialized(op.getResult().getType()));
+						op.getResult(),
+						makeUninitialized(typeOf(evaluator, op.getResult())));
 				return mlir::success();
 			})
 			.Case([&](ExplicitConstructOp op) -> Result {
 				evaluator.setValue(
-						op.getResult(), makeUninitialized(op.getResult().getType()));
+						op.getResult(),
+						makeUninitialized(typeOf(evaluator, op.getResult())));
 				auto initializer = evaluator.getInitialized(op.getInitializer());
 				if (mlir::failed(initializer))
 					return mlir::failure();
@@ -904,8 +1452,8 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 								evaluator.getModule(), fun, { slot }, op.getLoc())));
 			})
 			.Case([&](Constant op) -> Result {
-				auto value =
-						fromAttribute(op.getValue(), op.getResult().getType(), op.getLoc());
+				auto value = fromAttribute(
+						op.getValue(), typeOf(evaluator, op.getResult()), op.getLoc());
 				if (mlir::failed(value))
 					return mlir::failure();
 				evaluator.setValue(op.getResult(), std::move(*value));
@@ -931,16 +1479,23 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 					return mlir::success();
 				return abort(op.getLoc(), op.getMessage(), evaluator);
 			})
-			.Case([&](IntegerLiteralUse op) {
-				auto literal = mlir::cast<IntegerLiteralType>(op.getInputType());
-				auto type = mlir::cast<IntegerType>(op.getResult().getType());
+			.Case([&](IntegerLiteralUse op) -> Result {
+				auto input = evaluator.instantiate(op.getInputType(), op.getLoc());
+				if (mlir::failed(input))
+					return mlir::failure();
+				auto literal = mlir::dyn_cast<IntegerLiteralType>(*input);
+				if (not literal)
+					return mlir::emitError(op.getLoc())
+								 << "internal error: the integer parameter "
+								 << prettyType(op.getInputType()) << " is not known";
+				auto type = mlir::cast<IntegerType>(typeOf(evaluator, op.getResult()));
 				evaluator.setValue(
 						op.getResult(),
 						CtValue::integer(literal.getValue(), type.getSize()));
 				return mlir::success();
 			})
 			.Case([&](EnumUse op) {
-				auto value = makeUninitialized(op.getResult().getType());
+				auto value = makeUninitialized(typeOf(evaluator, op.getResult()));
 				auto content = CtValue::integer(op.getEnumValue(), 64);
 				if (auto* composite = value.getComposite();
 						composite != nullptr and not composite->fields.empty())
@@ -981,7 +1536,8 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 				if (*size < 0)
 					return mlir::emitError(op.getLoc())
 								 << "allocation of a negative number of elements";
-				auto type = mlir::cast<OwningPtrType>(op.getResult().getType());
+				auto type =
+						mlir::cast<OwningPtrType>(typeOf(evaluator, op.getResult()));
 				evaluator.setValue(
 						op.getResult(),
 						CtValue::pointer(
@@ -1006,7 +1562,8 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 						op.getResult(),
 						CtValue(
 								mlir::StringAttr::get(
-										op.getContext(), typeToMangled(op.getValue().getType()))));
+										op.getContext(),
+										typeToMangled(typeOf(evaluator, op.getValue())))));
 				return mlir::success();
 			})
 			.Case([&](NullOp op) {
@@ -1096,7 +1653,7 @@ namespace
 }	 // namespace
 
 mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
-		mlir::ModuleOp module, llvm::raw_ostream& output)
+		mlir::ModuleOp module, llvm::raw_ostream& output, bool typeChecked)
 {
 	CtSessionScope scope(CtSession::Mode::interpret);
 	auto& session = scope.get();
@@ -1111,6 +1668,7 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 				return mlir::failure();
 			});
 	session.maxCallDepth = 20000;
+	session.typeChecked = typeChecked;
 
 	FunctionOp main = nullptr;
 	for (auto fun : module.getOps<FunctionOp>())
@@ -1150,7 +1708,7 @@ namespace mlir::rlc
 			// runs on a thread with a large stack
 			llvm::thread runner(
 					std::optional<unsigned>(1024u * 1024u * 1024u),
-					[&]() { result = interpretMain(module, *stream); });
+					[&]() { result = interpretMain(module, *stream, type_checked); });
 			runner.join();
 			if (mlir::failed(result))
 			{

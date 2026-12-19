@@ -223,6 +223,22 @@ CtValue CtValue::function(mlir::Operation* function)
 	return value;
 }
 
+CtValue CtValue::function(
+		mlir::Operation* function, mlir::FunctionType instance)
+{
+	auto value = CtValue::function(function);
+	if (instance != nullptr)
+		value.attribute = mlir::TypeAttr::get(instance);
+	return value;
+}
+
+CtValue CtValue::precondition(mlir::Operation* function)
+{
+	auto value = CtValue::function(function);
+	value.integerValue = 1;
+	return value;
+}
+
 CtValue CtValue::pointer(CtHeapBlock* block)
 {
 	CtValue value;
@@ -350,6 +366,46 @@ void CtSession::assign(CtValue& slot, const CtValue& value)
 	slot = value;
 }
 
+ModuleBuilder& CtSession::getBuilder(mlir::ModuleOp module)
+{
+	if (builder == nullptr)
+		builder = std::make_unique<ModuleBuilder>(module);
+	return *builder;
+}
+
+TrivialCopyAnalysis& CtSession::getCopies(mlir::ModuleOp module)
+{
+	if (copies == nullptr)
+		copies = std::make_unique<TrivialCopyAnalysis>(getBuilder(module));
+	return *copies;
+}
+
+CtSession::LifecycleFunction CtSession::lookUpLifecycleFunction(
+		mlir::ModuleOp module, llvm::StringRef name, mlir::TypeRange arguments)
+{
+	auto signature = mlir::FunctionType::get(module.getContext(), arguments, {});
+	auto key = std::make_pair(name.str(), signature.getAsOpaquePointer());
+	if (auto found = lifecycleFunctions.find(key);
+			found != lifecycleFunctions.end())
+		return found->second;
+	LifecycleFunction result;
+	if (findLifecycleFunction(
+					getBuilder(module).getSymbolTable(), name, arguments))
+	{
+		OverloadResolver resolver(getBuilder(module).getSymbolTable());
+		auto [function, instance] = resolver.resolveInstance(
+				mlir::UnknownLoc::get(module.getContext()), true, name, arguments);
+		if (function != nullptr)
+		{
+			result.function = function.getDefiningOp();
+			if (isTemplateType(function.getType()).succeeded())
+				result.instance = instance;
+		}
+	}
+	lifecycleFunctions[key] = result;
+	return result;
+}
+
 CtHeapBlock* CtSession::allocate(mlir::Type elementType, int64_t count)
 {
 	auto block = std::make_unique<CtHeapBlock>();
@@ -440,6 +496,38 @@ mlir::FailureOr<CtValue> CompileTimeEvaluator::run()
 	return mlir::failure();
 }
 
+void CompileTimeEvaluator::setInstance(mlir::FunctionType instance)
+{
+	auto& table = getSession().getBuilder(module).getSymbolTable();
+	OverloadResolver resolver(table);
+	substitutions = resolver.deduceInstantiation(
+			callLocation, getFunctionType(fun), instance);
+}
+
+mlir::FailureOr<bool> CompileTimeEvaluator::runPrecondition()
+{
+	auto function = mlir::dyn_cast<FunctionOp>(fun);
+	if (not function or function.getPrecondition().empty())
+		return true;
+	auto& precondition = function.getPrecondition();
+	for (auto [parameter, argument] : llvm::zip(
+					 precondition.front().getArguments(),
+					 getFunctionBody(fun).front().getArguments()))
+		bind(parameter, lookUpSlot(argument));
+	yielded.clear();
+	if (mlir::failed(runRegion(precondition)))
+		return mlir::failure();
+	for (auto condition : llvm::SmallVector<mlir::Value, 1>(yielded))
+	{
+		auto value = getBool(condition);
+		if (mlir::failed(value))
+			return mlir::failure();
+		if (not *value)
+			return false;
+	}
+	return true;
+}
+
 mlir::LogicalResult CompileTimeEvaluator::runRegion(mlir::Region& region)
 {
 	if (region.empty())
@@ -475,6 +563,15 @@ mlir::FailureOr<mlir::Value> CompileTimeEvaluator::runExpression(
 	if (yielded.size() != 1)
 		return unsupported(region.getParentOp());
 	return yielded.front();
+}
+
+mlir::FailureOr<llvm::SmallVector<mlir::Value, 2>>
+CompileTimeEvaluator::runExpressions(mlir::Region& region)
+{
+	yielded.clear();
+	if (mlir::failed(runRegion(region)))
+		return mlir::failure();
+	return llvm::SmallVector<mlir::Value, 2>(yielded.begin(), yielded.end());
 }
 
 mlir::FailureOr<bool> CompileTimeEvaluator::runCondition(mlir::Region& region)
@@ -864,6 +961,8 @@ static mlir::FailureOr<CtValue> defaultValue(
 
 mlir::LogicalResult ConstructOp::evaluate(CompileTimeEvaluator& evaluator)
 {
+	if (evaluator.runsTypeCheckedProgram())
+		return interpretOperation(getOperation(), evaluator);
 	auto type = evaluator.instantiate(getResult().getType(), getLoc());
 	if (mlir::failed(type))
 		return mlir::failure();
@@ -876,6 +975,8 @@ mlir::LogicalResult ConstructOp::evaluate(CompileTimeEvaluator& evaluator)
 
 mlir::LogicalResult ImplicitAssignOp::evaluate(CompileTimeEvaluator& evaluator)
 {
+	if (evaluator.runsTypeCheckedProgram())
+		return interpretOperation(getOperation(), evaluator);
 	auto* slot = evaluator.lookUpSlot(getLhs());
 	auto* defining = getLhs().getDefiningOp();
 	bool assignable =
@@ -915,6 +1016,81 @@ mlir::LogicalResult WhileStatement::evaluate(CompileTimeEvaluator& evaluator)
 				 << " iterations during compile time evaluation";
 }
 
+// calls name(arguments), resolved for the types of the arguments in the
+// current call, and returns the slot of the result
+static mlir::FailureOr<CtValue*> callByName(
+		CompileTimeEvaluator& evaluator,
+		llvm::StringRef name,
+		llvm::ArrayRef<CtValue*> arguments,
+		mlir::TypeRange types,
+		mlir::Location location)
+{
+	auto module = evaluator.getModule();
+	OverloadResolver resolver(
+			evaluator.getSession().getBuilder(module).getSymbolTable());
+	auto [function, instance] =
+			resolver.resolveInstance(location, true, name, types);
+	if (function == nullptr or not function.getDefiningOp<FunctionOp>())
+		return mlir::emitError(location)
+					 << "could not find the function " << name << " to iterate";
+	if (isTemplateType(function.getType()).failed())
+		instance = nullptr;
+	CtValue* returnedSlot = nullptr;
+	auto result = callFunction(
+			module,
+			function.getDefiningOp(),
+			arguments,
+			location,
+			&returnedSlot,
+			instance);
+	if (mlir::failed(result))
+		return mlir::failure();
+	if (returnedSlot != nullptr)
+		return returnedSlot;
+	return evaluator.newSlot(std::move(*result));
+}
+
+// iterates over a container, calling its size and get functions, as the
+// compiled code does
+static mlir::LogicalResult iterateContainer(
+		ForLoopStatement loop, CompileTimeEvaluator& evaluator, mlir::Value range)
+{
+	auto container = evaluator.getSlot(range);
+	if (mlir::failed(container))
+		return mlir::failure();
+	auto type = evaluator.instantiate(range.getType(), loop.getLoc());
+	if (mlir::failed(type))
+		return mlir::failure();
+	auto integer = IntegerType::getInt64(loop.getContext());
+	auto size =
+			callByName(evaluator, "size", { *container }, { *type }, loop.getLoc());
+	if (mlir::failed(size))
+		return mlir::failure();
+	int64_t count = (*size)->getInt();
+
+	auto variable = *loop.getBody().front().getOps<ForLoopVarDeclOp>().begin();
+	for (int64_t index = 0; index != count; index++)
+	{
+		auto* position = evaluator.newSlot(CtValue::integer(index, 64));
+		auto element = callByName(
+				evaluator,
+				"get",
+				{ *container, position },
+				{ *type, integer },
+				loop.getLoc());
+		if (mlir::failed(element))
+			return mlir::failure();
+		evaluator.bind(variable.getResult(), *element);
+		if (mlir::failed(evaluator.runRegion(loop.getBody())))
+			return mlir::failure();
+		if (evaluator.hasReturned())
+			return mlir::success();
+		if (evaluator.takeJump() == CompileTimeEvaluator::Jump::breakLoop)
+			return mlir::success();
+	}
+	return mlir::success();
+}
+
 // iterates over a list returned by a reflection builtin, such as
 // for F in field_types(T)
 mlir::LogicalResult ForLoopStatement::evaluate(CompileTimeEvaluator& evaluator)
@@ -922,6 +1098,9 @@ mlir::LogicalResult ForLoopStatement::evaluate(CompileTimeEvaluator& evaluator)
 	auto range = evaluator.runExpression(getRangeExpression());
 	if (mlir::failed(range))
 		return mlir::failure();
+	if (evaluator.runsTypeCheckedProgram() and
+			not isCompileTimeList(range->getType()))
+		return iterateContainer(*this, evaluator, *range);
 	auto list = evaluator.getAttribute(*range);
 	if (mlir::failed(list))
 		return mlir::failure();
@@ -1119,13 +1298,19 @@ mlir::LogicalResult ValueUpcastOp::evaluate(CompileTimeEvaluator& evaluator)
 	return mlir::success();
 }
 
-mlir::LogicalResult TemplateInstantiationOp::evaluate(CompileTimeEvaluator&)
+mlir::LogicalResult TemplateInstantiationOp::evaluate(
+		CompileTimeEvaluator& evaluator)
 {
+	if (evaluator.runsTypeCheckedProgram())
+		return interpretOperation(getOperation(), evaluator);
 	return mlir::success();
 }
 
 mlir::LogicalResult StaticPrintOp::evaluate(CompileTimeEvaluator& evaluator)
 {
+	// the compiler printed it already, programs do not print it when they run
+	if (evaluator.runsTypeCheckedProgram())
+		return mlir::success();
 	std::string text;
 	if (getPrintedType().has_value())
 	{

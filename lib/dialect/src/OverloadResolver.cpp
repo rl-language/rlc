@@ -397,18 +397,32 @@ mlir::Value mlir::rlc::OverloadResolver::instantiateOverload(
 		llvm::StringRef name,
 		mlir::TypeRange arguments)
 {
-	auto overload = findOverload(loc, isMemberCall, name, arguments);
+	auto [overload, instantiated] =
+			resolveInstance(loc, isMemberCall, name, arguments);
 	if (not overload)
 		return overload;
+	if (isTemplateType(overload.getType(), isTemplate).failed())
+		return overload;
+
+	return rewriter.create<mlir::rlc::TemplateInstantiationOp>(
+			loc, instantiated, overload);
+}
+
+std::pair<mlir::Value, mlir::FunctionType>
+mlir::rlc::OverloadResolver::resolveInstance(
+		mlir::Location loc,
+		bool isMemberCall,
+		llvm::StringRef name,
+		mlir::TypeRange arguments)
+{
+	auto overload = findOverload(loc, isMemberCall, name, arguments);
+	if (not overload)
+		return { overload, nullptr };
 
 	auto instantiated = deduceTemplateCallSiteType(
 			loc,
 			arguments,
 			mlir::cast<mlir::FunctionType>(overload.getType()),
 			templateArguments(overload.getDefiningOp()));
-	if (isTemplateType(overload.getType(), isTemplate).failed())
-		return overload;
-
-	return rewriter.create<mlir::rlc::TemplateInstantiationOp>(
-			loc, instantiated, overload);
+	return { overload, mlir::cast_or_null<mlir::FunctionType>(instantiated) };
 }

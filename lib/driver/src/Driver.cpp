@@ -60,6 +60,13 @@ namespace mlir::rlc
 							{ OS, llvm::StringRef(inputFile.front()) }));
 			return;
 		}
+		if (request == Request::interpret and interpretEarly)
+		{
+			manager.addPass(
+					mlir::rlc::createInterpretPass(
+							{ OS, interpretExitCode, /*type_checked=*/true }));
+			return;
+		}
 		manager.addPass(mlir::rlc::createStripCompileTimeFunctionsPass());
 
 		if (mutationInstrumentation)
@@ -178,7 +185,7 @@ namespace mlir::rlc
 		if (request == Request::interpret)
 		{
 			manager.addPass(
-					mlir::rlc::createInterpretPass({ OS, interpretExitCode }));
+					mlir::rlc::createInterpretPass({ OS, interpretExitCode, false }));
 			return;
 		}
 

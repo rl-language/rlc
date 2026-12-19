@@ -58,7 +58,8 @@ def main():
         if file.read(4) != b"\x7fELF":
             sys.exit(0)
 
-    command = shlex.join([rlc, "--interpret"] + interpreter_arguments)
+    early = ["--interpret-early"] if os.environ.get("RLC_INTERPRET_EARLY") else []
+    command = shlex.join([rlc, "--interpret"] + early + interpreter_arguments)
     with open(output, "w") as file:
         file.write("#!/bin/sh\nexec " + command + "\n")
     os.chmod(output, 0o755)

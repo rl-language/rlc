@@ -67,6 +67,15 @@ namespace mlir::rlc
 				mlir::Type calleeArgument,
 				mlir::Type callSiteArgument);
 
+		// the function name(arguments) calls and the signature of the
+		// instance that is called, which is the type of the function when it
+		// is not a template. Returns a null function if there is none.
+		std::pair<mlir::Value, mlir::FunctionType> resolveInstance(
+				mlir::Location loc,
+				bool isMemberCall,
+				llvm::StringRef name,
+				mlir::TypeRange arguments);
+
 		// the replacements of the template parameters of generic that turn its
 		// arguments and result into those of concrete, the signature of one of
 		// its instantiations

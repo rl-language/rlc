@@ -367,6 +367,8 @@ def InterpretPass : Pass<"rlc-interpret", "mlir::ModuleOp"> {
            "where the program prints">,
     Option<"exit_code", "exit code", "int64_t*", /*default=*/"nullptr",
            "where the value returned by main is stored">,
+    Option<"type_checked", "type-checked", "bool", /*default=*/"false",
+           "the module has just been type checked and was not lowered">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }

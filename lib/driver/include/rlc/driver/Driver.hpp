@@ -89,6 +89,8 @@ namespace mlir::rlc
 		// where the value returned by main is stored when the program is
 		// interpreted
 		void setInterpretExitCode(int64_t *code) { interpretExitCode = code; }
+		// temporary: interpret right after type checking
+		void setInterpretEarly(bool early) { interpretEarly = early; }
 
 		Driver(
 				llvm::SourceMgr &srcManager,
@@ -113,6 +115,7 @@ namespace mlir::rlc
 		bool emitDependencyFile = false;
 		int jobsCount = 1;
 		int64_t *interpretExitCode = nullptr;
+		bool interpretEarly = false;
 		bool skipParsing = false;
 		bool debug = false;
 		bool keepComments = false;

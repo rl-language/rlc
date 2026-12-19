@@ -16,6 +16,7 @@ limitations under the License.
 #pragma once
 
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -29,6 +30,7 @@ limitations under the License.
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Types.h"
 #include "mlir/IR/Value.h"
+#include "rlc/dialect/Lifecycle.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/SymbolTable.h"
 #include "rlc/dialect/TypeSubstitution.hpp"
@@ -77,6 +79,12 @@ namespace mlir::rlc
 		static CtValue integer(int64_t value, unsigned width);
 		static CtValue real(double value);
 		static CtValue function(mlir::Operation* function);
+		// an instance of the template function, whose signature is instance
+		static CtValue function(
+				mlir::Operation* function, mlir::FunctionType instance);
+		// the precondition of function, which returns whether a call to
+		// function with the same arguments would respect it
+		static CtValue precondition(mlir::Operation* function);
 		static CtValue pointer(CtHeapBlock* block);
 		static CtValue composite(std::unique_ptr<CtComposite> composite);
 
@@ -99,6 +107,20 @@ namespace mlir::rlc
 		mlir::Operation* getFunction() const
 		{
 			return kind == Kind::function ? functionValue : nullptr;
+		}
+		// the signature of the instance of a template function, or nullptr
+		mlir::FunctionType getInstance() const
+		{
+			if (kind != Kind::function)
+				return nullptr;
+			return mlir::dyn_cast_or_null<mlir::FunctionType>(
+					mlir::dyn_cast_or_null<mlir::TypeAttr>(attribute)
+							? mlir::cast<mlir::TypeAttr>(attribute).getValue()
+							: nullptr);
+		}
+		bool isPrecondition() const
+		{
+			return kind == Kind::function and integerValue != 0;
 		}
 		CtHeapBlock* getPointer() const { return pointerValue; }
 
@@ -175,6 +197,26 @@ namespace mlir::rlc
 		// loops longer than this and calls nested deeper than this fail
 		int64_t maxLoopIterations = 1000000;
 		int64_t maxCallDepth = 128;
+		// the interpreted module has just been type checked: constructs,
+		// assignments, destructions and templates have not been lowered, so
+		// the interpreter follows the rules of Lifecycle.hpp itself
+		bool typeChecked = false;
+
+		// state of the lifecycle rules while a type checked module is
+		// interpreted, created on first use
+		ModuleBuilder& getBuilder(mlir::ModuleOp module);
+		TrivialCopyAnalysis& getCopies(mlir::ModuleOp module);
+		DestructorAnalysis& getDestructors() { return destructors; }
+		// the init, assign or drop function the program defines for
+		// arguments, with the signature of its instance when it is a template
+		struct LifecycleFunction
+		{
+			mlir::Operation* function = nullptr;
+			mlir::FunctionType instance = nullptr;
+			explicit operator bool() const { return function != nullptr; }
+		};
+		LifecycleFunction lookUpLifecycleFunction(
+				mlir::ModuleOp module, llvm::StringRef name, mlir::TypeRange arguments);
 
 		// A function being run by the interpreter and where it was called.
 		struct Frame
@@ -190,6 +232,11 @@ namespace mlir::rlc
 		llvm::raw_ostream* output = nullptr;
 		std::vector<std::unique_ptr<CtHeapBlock>> blocks;
 		llvm::DenseMap<mlir::Operation*, std::unique_ptr<CtValue>> globals;
+		std::unique_ptr<ModuleBuilder> builder;
+		std::unique_ptr<TrivialCopyAnalysis> copies;
+		DestructorAnalysis destructors;
+		std::map<std::pair<std::string, const void*>, LifecycleFunction>
+				lifecycleFunctions;
 	};
 
 	// Makes a session available to the evaluations created while it lives:
@@ -236,6 +283,16 @@ namespace mlir::rlc
 		// a TypeAttr for functions that return types and an unassigned value
 		// for functions that return nothing, or fails after emitting an error.
 		mlir::FailureOr<CtValue> run();
+
+		// Evaluates the precondition of the function with the arguments given
+		// to the constructor. A function without precondition always respects
+		// it.
+		mlir::FailureOr<bool> runPrecondition();
+
+		// Makes the call an instance of the template function, whose
+		// signature is instance: the template parameters stand for the types
+		// they take in it.
+		void setInstance(mlir::FunctionType instance);
 		// After run, the slot a function returning a reference returned.
 		CtValue* getReturnedSlot() const { return returnedSlot; }
 
@@ -243,6 +300,15 @@ namespace mlir::rlc
 		mlir::LogicalResult runRegion(mlir::Region& region);
 		// Runs region and returns the value it yields.
 		mlir::FailureOr<mlir::Value> runExpression(mlir::Region& region);
+		// Runs region and returns the values it yields.
+		mlir::FailureOr<llvm::SmallVector<mlir::Value, 2>> runExpressions(
+				mlir::Region& region);
+
+		// The replacements of types in the current call. Statements that
+		// iterate over fields replace the type of their variables for the
+		// duration of each iteration.
+		TypeSubstitution& getSubstitutions() { return substitutions; }
+
 		// Runs region and returns the boolean it yields.
 		mlir::FailureOr<bool> runCondition(mlir::Region& region);
 		// Returns value as written in source code, if it is known at compile
@@ -273,7 +339,22 @@ namespace mlir::rlc
 		// Like getValue, but also fails if the value is not initialized.
 		mlir::FailureOr<CtValue*> getInitialized(mlir::Value value);
 		CtSession& getSession() { return session.get(); }
-		bool isInterpreting() { return getSession().isInterpreting(); }
+		// whether this call runs program code. Compile time functions keep their
+		// own rules even when a running program calls them.
+		bool isInterpreting()
+		{
+			return getSession().isInterpreting() and
+						 not mlir::isa_and_nonnull<CompileTimeFunctionOp>(fun);
+		}
+
+		// whether this call runs a function of a type checked program, rather
+		// than a compile time function, which keeps its own rules even when
+		// a program calls it
+		bool runsTypeCheckedProgram()
+		{
+			return getSession().typeChecked and fun != nullptr and
+						 not mlir::isa<CompileTimeFunctionOp>(fun);
+		}
 		// Returns the type a value of kind type stands for: a type argument, a
 		// type parameter, a local variable holding a type or an element of a
 		// list of types.
@@ -360,7 +441,8 @@ namespace mlir::rlc
 			mlir::Operation* fun,
 			llvm::ArrayRef<CtValue*> arguments,
 			mlir::Location callLocation,
-			CtValue** returnedSlot = nullptr);
+			CtValue** returnedSlot = nullptr,
+			mlir::FunctionType instance = nullptr);
 
 	// Executes op, which has no compile time semantics, while a program is
 	// interpreted. Defined with the interpreter.
@@ -374,13 +456,42 @@ namespace mlir::rlc
 
 	// Creates a value of type whose scalars are not initialized.
 	CtValue makeUninitialized(mlir::Type type);
+
+	// The lifecycle of values while a type checked module is interpreted,
+	// following Lifecycle.hpp: init, assign and drop functions of the program
+	// are called, and the implicit rules apply to the other types.
+
+	// Initializes slot as a new value of type.
+	mlir::LogicalResult initializeValue(
+			CompileTimeEvaluator& evaluator,
+			CtValue* slot,
+			mlir::Type type,
+			mlir::Location location);
+
+	// Assigns the value in source, of type sourceType, to target, of type
+	// targetType. sourceType is either targetType or, when targetType is an
+	// alternative, one of its members.
+	mlir::LogicalResult assignValue(
+			CompileTimeEvaluator& evaluator,
+			CtValue* target,
+			mlir::Type targetType,
+			CtValue* source,
+			mlir::Type sourceType,
+			mlir::Location location);
+
+	// Destroys the value in slot, of type type.
+	mlir::LogicalResult destroyValue(
+			CompileTimeEvaluator& evaluator,
+			CtValue* slot,
+			mlir::Type type,
+			mlir::Location location);
 	// Creates a value of type whose scalars are zero, false or empty.
 	mlir::FailureOr<CtValue> makeZero(mlir::Type type, mlir::Location location);
 
 	// Runs the main function of module, writing what it prints on output.
 	// Returns the value main returned, or fails after emitting an error.
 	mlir::FailureOr<int64_t> interpretMain(
-			mlir::ModuleOp module, llvm::raw_ostream& output);
+			mlir::ModuleOp module, llvm::raw_ostream& output, bool typeChecked);
 
 	// Prints a value as written in source code. Strings are quoted when quoted
 	// is true.
