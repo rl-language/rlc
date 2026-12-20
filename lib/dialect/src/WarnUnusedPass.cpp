@@ -41,6 +41,13 @@ namespace mlir::rlc
 							mlir::cast<mlir::FlatSymbolRefAttr>(constant.getValues())
 									.getValue());
 
+			// a trait finds the functions it requires by name when a template
+			// checks that a type respects it, which is not a use of them
+			llvm::StringSet<> traitRequirements;
+			for (auto trait : getOperation().getOps<mlir::rlc::TraitDefinition>())
+				for (auto name : trait.getMetaType().getRequestedFunctionNames())
+					traitRequirements.insert(name.getValue());
+
 			for (auto& global : getOperation().getBodyRegion().front())
 			{
 				if (not llvm::isa<mlir::rlc::FunctionOp>(global))
@@ -65,6 +72,9 @@ namespace mlir::rlc
 						casted.getUnmangledName() == "append_formatted")
 					continue;
 				if (initializers.contains(
+								llvm::cast<mlir::rlc::FunctionOp>(global).getUnmangledName()))
+					continue;
+				if (traitRequirements.contains(
 								llvm::cast<mlir::rlc::FunctionOp>(global).getUnmangledName()))
 					continue;
 				if (llvm::cast<mlir::rlc::FunctionOp>(global).getUnmangledName() ==
