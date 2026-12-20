@@ -79,13 +79,13 @@ fun<Palette P> tint(Tint<P> t) -> Int:
     return as_int(P)
 
 fun main() -> Int:
-    # CHECK: Cell<[Face{text: "", color: none}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
+    # CHECK: Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
     static_print(to_ui(Int))
     # CHECK: Misc<-1.5, true, 7>
     static_print(to_ui(Float))
     # CHECK: Tint<blue>
     static_print(to_ui(Bool))
-    # CHECK: Label<Text{prefix: "player ", method: "current_player", suffix: ""}>
+    # CHECK: Label<Text{prefix: "player ", method: "current_player"}>
     static_print(type Turn)
     let turn : Turn
     let field : Field<"slots">

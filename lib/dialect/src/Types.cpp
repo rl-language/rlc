@@ -490,7 +490,8 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 
 	if (auto maybeType = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(t))
 	{
-		printValue(OS, maybeType.getValueType(), maybeType.getValue());
+		printValue(
+				OS, maybeType.getValueType(), maybeType.getValue(), /*omitDefaults=*/true);
 		return;
 	}
 

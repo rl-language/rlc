@@ -65,8 +65,9 @@ namespace mlir::rlc
 			mlir::Type type, const LiteralLookup& lookup);
 
 	// writes a checked value, giving the fields of classes by name, in a form
-	// the parser reads back. Dumps and errors give every field; the formatter
-	// leaves out the ones that hold their default value.
+	// the parser reads back. With omitDefaults, as in dumps, errors and the
+	// formatter, fields that hold their default value are left out; names of
+	// instantiated templates give every field.
 	void printValue(
 			llvm::raw_ostream& OS,
 			mlir::Type type,
