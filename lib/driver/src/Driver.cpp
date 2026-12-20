@@ -60,7 +60,6 @@ namespace mlir::rlc
 							{ OS, llvm::StringRef(inputFile.front()) }));
 			return;
 		}
-		manager.addPass(mlir::rlc::createExpandFormatStringsPass());
 		if (request == Request::interpret)
 		{
 			manager.addPass(mlir::rlc::createInterpretPass(

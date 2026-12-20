@@ -468,6 +468,34 @@ static mlir::LogicalResult flatten(
 	return mlir::LogicalResult::success();
 }
 
+// the body of a format string is inlined where the format string is, and the
+// string it yields replaces the format string. The body yields once, at its
+// end, the string declared in its first block, which dominates the code
+// after the format string.
+static mlir::LogicalResult flatten(
+		mlir::rlc::FormatStringOp op,
+		mlir::IRRewriter& rewriter,
+		FlatteningContext& ctx)
+{
+	auto terminators = getYieldTerminators(op);
+	if (terminators.size() != 1 or terminators.front().getArguments().size() != 1)
+		return mlir::rlc::logError(
+				op, "internal error: a format string must yield its string once");
+	op.getResult().replaceAllUsesWith(terminators.front().getArguments()[0]);
+
+	rewriter.setInsertionPoint(op);
+	auto& entryBlock = op.getBody().front();
+	auto* parentBlock = rewriter.getBlock();
+	auto* after = rewriter.splitBlock(parentBlock, rewriter.getInsertionPoint());
+
+	rewriter.inlineRegionBefore(op.getBody(), rewriter.getBlock());
+	rewriter.mergeBlocks(&entryBlock, parentBlock, mlir::ValueRange());
+
+	mergeYieldsIntoSplittedBlock(terminators, after, rewriter);
+
+	return mlir::LogicalResult::success();
+}
+
 static mlir::LogicalResult flatten(
 		mlir::rlc::BreakStatement op,
 		mlir::IRRewriter& rewriter,
@@ -543,6 +571,10 @@ static mlir::LogicalResult squashCF(
 			return res;
 
 		if (auto res = dispatch.operator()<mlir::rlc::ExpressionStatement>();
+				res.failed())
+			return res;
+
+		if (auto res = dispatch.operator()<mlir::rlc::FormatStringOp>();
 				res.failed())
 			return res;
 

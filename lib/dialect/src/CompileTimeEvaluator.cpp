@@ -967,6 +967,29 @@ mlir::LogicalResult ExpressionStatement::evaluate(
 	return evaluator.runRegion(getBody());
 }
 
+// runs the body where the format string is, each time it is evaluated. The
+// result is the string the body declares and yields, which from here on is
+// owned by the result, as the result of a call is.
+mlir::LogicalResult FormatStringOp::evaluate(CompileTimeEvaluator& evaluator)
+{
+	auto value = evaluator.runExpression(getBody());
+	if (mlir::failed(value))
+		return mlir::failure();
+	if (evaluator.isInterpreting())
+	{
+		auto slot = evaluator.getSlot(*value);
+		if (mlir::failed(slot))
+			return mlir::failure();
+		evaluator.bind(getResult(), *slot);
+		return mlir::success();
+	}
+	auto result = evaluator.getValue(*value);
+	if (mlir::failed(result))
+		return mlir::failure();
+	evaluator.setValue(getResult(), std::move(*result));
+	return mlir::success();
+}
+
 mlir::LogicalResult DeclarationStatement::evaluate(
 		CompileTimeEvaluator& evaluator)
 {

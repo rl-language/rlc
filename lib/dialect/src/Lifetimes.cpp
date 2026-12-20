@@ -98,6 +98,12 @@ namespace mlir::rlc
 				if (destructors.requiresDestructor(table, result.getType()))
 					owned.push_back(result);
 		});
+		// the string a format string yields is not destroyed in its body, it
+		// is a temporary of the enclosing expression, as the result of a call
+		function->walk([&](mlir::rlc::FormatStringOp op) {
+			if (destructors.requiresDestructor(table, op.getType()))
+				owned.push_back(op.getResult());
+		});
 
 		mlir::rlc::ReachingDefinitions analysis(function);
 		for (auto value : owned)

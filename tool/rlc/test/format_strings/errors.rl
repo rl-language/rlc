@@ -11,7 +11,6 @@
 # RUN: not rlc %t/misaligned.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=ALIGN
 # RUN: not rlc %t/colon.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=COLON
 # RUN: not rlc %t/expression.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=EXPRESSION
-# RUN: not rlc %t/while.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=WHILE
 # RUN: not rlc %t/gen.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=GEN
 
 # MARGIN: margin.rl:4:3: error: this line is indented less than the closing """ of its format string
@@ -26,7 +25,6 @@
 # ALIGN: misaligned.rl:6:11: error: this directive must be at the same column as the @if it closes
 # COLON: colon.rl:4:9: error: missing ':' at the end of @if
 # EXPRESSION: expression.rl:4:14: error: unexpected text after the inserted expression
-# WHILE: while.rl:4:11: error: format strings cannot be used in the condition of a while loop
 # GEN: gen.rl:3:5: error: the body of a gen must be a single format string
 
 #--- margin.rl
@@ -104,15 +102,6 @@ fun f(Int x) -> String:
     return """
         a @x y@
         """
-#--- while.rl
-import string
-fun f() -> Int:
-    let x = 0
-    while """
-          a
-          """.size() > x:
-        x = x + 1
-    return x
 #--- gen.rl
 import string
 gen f():

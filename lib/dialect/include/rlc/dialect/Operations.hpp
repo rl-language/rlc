@@ -246,12 +246,6 @@ namespace mlir::rlc
 		}
 		return mlir::cast<mlir::StringAttr>(op->getAttr("comment"));
 	}
-
-	// Returns the statement that holds the expression op, or null if op is not
-	// part of an expression. inWhileCondition is set when op is part of the
-	// condition of a while loop, which runs more than once.
-	mlir::Operation* findEnclosingStatement(
-			mlir::Operation* op, bool& inWhileCondition);
 }	 // namespace mlir::rlc
 
 namespace rlc

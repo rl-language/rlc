@@ -274,13 +274,21 @@ ordinary statements:
 ```
 
 Type checking checks the region in its own scope and gives the operation the
-type of the yielded string. Right after type checking, before the
-interpreter runs, `ExpandFormatStringsPass` moves the statements of the
-region right before the statement that holds the format string and replaces
-the format string with the declared string. From there the code is ordinary,
-so the interpreter and compiled code need nothing new. The string is built
-before the rest of its statement runs, so a format string cannot be used in
-the condition of a `while` loop, which runs more than once.
+type of the yielded string. The operation stays an expression until
+control flow is lowered, so its region runs where the format string is
+written, each time it is evaluated: in the condition of a `while` loop on
+every iteration, on the right of `and` and `or` only when that side runs,
+and between the arguments written before and after it.
+
+* The interpreter runs the region and binds the result to the string it
+  yields.
+* The string declared in the region is not destroyed there, because the
+  region yields it. The result of the operation owns it, as the result of a
+  call owns its value: it is destroyed at the end of the enclosing
+  expression, or owned by the variable or return that uses it.
+* `LowerToCf` inlines the region where the operation is and replaces the
+  result with the yielded string, which is declared in the first block of
+  the region and so dominates the code that follows.
 
 ## Running a generator
 

@@ -108,8 +108,10 @@ namespace mlir
 						changed = true;
 				};
 				llvm::TypeSwitch<mlir::Operation*>(op)
-						.Case<mlir::rlc::DeclarationStatement, mlir::rlc::CallOp>(
-								[&](mlir::Operation* op) {
+						.Case<
+								mlir::rlc::DeclarationStatement,
+								mlir::rlc::CallOp,
+								mlir::rlc::FormatStringOp>([&](mlir::Operation* op) {
 									if (after->join(before) == mlir::ChangeResult::Change)
 										changed = true;
 

@@ -21,6 +21,50 @@ limitations under the License.
 
 namespace mlir::rlc
 {
+	// true if the region holds an expression, as opposed to a list of
+	// statements
+	static bool isExpressionRegion(mlir::Region* region)
+	{
+		auto* parent = region->getParentOp();
+		if (mlir::isa<
+						mlir::rlc::ExpressionStatement,
+						mlir::rlc::DeclarationStatement,
+						mlir::rlc::ReturnStatement,
+						mlir::rlc::InitializerListOp,
+						mlir::rlc::ShortCircuitingAnd,
+						mlir::rlc::ShortCircuitingOr>(parent))
+			return true;
+		if (auto casted = mlir::dyn_cast<mlir::rlc::IfStatement>(parent))
+			return region == &casted.getCondition();
+		if (auto casted = mlir::dyn_cast<mlir::rlc::WhileStatement>(parent))
+			return region == &casted.getCondition();
+		if (auto casted = mlir::dyn_cast<mlir::rlc::ForLoopStatement>(parent))
+			return region == &casted.getRangeExpression();
+		if (auto casted = mlir::dyn_cast<mlir::rlc::ForFieldStatement>(parent))
+			return region == &casted.getCondition();
+		return false;
+	}
+
+	// Returns the statement that holds the expression op, or null if op is not
+	// part of an expression. inWhileCondition is set when op is part of the
+	// condition of a while loop, which runs more than once.
+	static mlir::Operation* findEnclosingStatement(
+			mlir::Operation* op, bool& inWhileCondition)
+	{
+		inWhileCondition = false;
+		mlir::Operation* statement = op;
+		while (isExpressionRegion(statement->getParentRegion()))
+		{
+			auto* parent = statement->getParentOp();
+			if (auto casted = mlir::dyn_cast<mlir::rlc::WhileStatement>(parent))
+				if (statement->getParentRegion() == &casted.getCondition())
+					inWhileCondition = true;
+			statement = parent;
+		}
+		if (statement == op)
+			return nullptr;
+		return statement;
+	}
 
 #define GEN_PASS_DEF_LOWERINITIALIZERLISTSPASS
 #define GEN_PASS_DEF_CONSTANTARRAYTOGLOBALPASS
@@ -77,7 +121,7 @@ namespace mlir::rlc
 	{
 		bool inWhileCondition = false;
 		auto* statement =
-				mlir::rlc::findEnclosingStatement(initializerList, inWhileCondition);
+				findEnclosingStatement(initializerList, inWhileCondition);
 		if (statement == nullptr or inWhileCondition)
 			return initializerList.emitError(
 					"lists of values that are not primitive types cannot be used in "

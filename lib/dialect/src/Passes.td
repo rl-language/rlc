@@ -392,11 +392,6 @@ def ConstantArrayToGlobalPass: Pass<"rlc-constant-array-to-global", "mlir::Modul
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
-def ExpandFormatStringsPass : Pass<"rlc-expand-format-strings", "mlir::ModuleOp"> {
-  let summary = "move the body of format strings before their statement";
-  let dependentDialects = ["rlc::RLCDialect"];
-}
-
 def LowerInitializerListsPass : Pass<"rlc-lower-initializer-lists", "mlir::ModuleOp"> {
   let summary = "lower initializer list either to regular array";
   let dependentDialects = ["rlc::RLCDialect"];
