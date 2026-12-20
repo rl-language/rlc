@@ -52,8 +52,11 @@ namespace mlir::rlc
 				 llvm::zip(members, cloned.getNonFieldNameArgs()))
 			argument.replaceAllUsesWith(member);
 
+		// the iterated values have the same type, so every loop variable has
+		// the type of the field
 		mlir::rlc::TypeSubstitution substitution;
-		substitution.add(cloned.getNonFieldNameArgs().begin()->getType(), fieldType);
+		for (auto argument : cloned.getNonFieldNameArgs())
+			substitution.add(argument.getType(), fieldType);
 		substitution.applyTo(cloned);
 
 		auto* BB = rewriter.createBlock(&newScope.getBody());
