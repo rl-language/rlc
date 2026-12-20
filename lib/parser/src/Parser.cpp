@@ -78,6 +78,40 @@ bool Parser::accept(Token t)
 	return true;
 }
 
+bool Parser::acceptOpenAngle()
+{
+	if (current != Token::LAng)
+		return false;
+	// tell the lexer before it reads past the <, so that a newline right after
+	// it is already skipped
+	lexer.openAngle();
+	next();
+	return true;
+}
+
+llvm::Expected<Token> Parser::expectOpenAngle()
+{
+	if (acceptOpenAngle())
+		return Token::LAng;
+	return expect(Token::LAng);
+}
+
+bool Parser::acceptCloseAngle()
+{
+	if (current != Token::RAng)
+		return false;
+	lexer.closeAngle();
+	next();
+	return true;
+}
+
+llvm::Expected<Token> Parser::expectCloseAngle()
+{
+	if (acceptCloseAngle())
+		return Token::RAng;
+	return expect(Token::RAng);
+}
+
 bool Parser::acceptEndOfLine()
 {
 	if (current == Token::KeywordComment)
@@ -116,6 +150,20 @@ Expected<Token> Parser::expect(Token t)
 		return e.takeError();                                                      \
 	}
 
+#define EXPECT_OPEN_ANGLE(...)                                                 \
+	if (auto e = expectOpenAngle(); !e)                                          \
+	{                                                                            \
+		__VA_ARGS__;                                                               \
+		return e.takeError();                                                      \
+	}
+
+#define EXPECT_CLOSE_ANGLE(...)                                                \
+	if (auto e = expectCloseAngle(); !e)                                         \
+	{                                                                            \
+		__VA_ARGS__;                                                               \
+		return e.takeError();                                                      \
+	}
+
 #define TRY(outVar, expression, ...)                                           \
 	auto outVar = expression;                                                    \
 	if (!outVar)                                                                 \
@@ -139,9 +187,9 @@ llvm::Expected<mlir::Value> Parser::builtinFromArray()
 {
 	auto location = getCurrentSourcePos();
 	EXPECT(Token::KeywordFromArray);
-	EXPECT(Token::LAng);
+	EXPECT_OPEN_ANGLE();
 	TRY(shugarType, singleTypeUse());
-	EXPECT(Token::RAng);
+	EXPECT_CLOSE_ANGLE();
 	EXPECT(Token::LPar);
 	TRY(size, expression());
 	EXPECT(Token::RPar);
@@ -273,9 +321,9 @@ Expected<mlir::Value> Parser::builtinMalloc()
 {
 	auto location = getCurrentSourcePos();
 	EXPECT(Token::KeywordMalloc);
-	EXPECT(Token::LAng);
+	EXPECT_OPEN_ANGLE();
 	TRY(shugarType, singleTypeUse());
-	EXPECT(Token::RAng);
+	EXPECT_CLOSE_ANGLE();
 	EXPECT(Token::LPar);
 	TRY(size, expression());
 	EXPECT(Token::RPar);
@@ -1798,9 +1846,9 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 
 	if (accept<Token::KeywordOwningPtr>())
 	{
-		EXPECT(Token::LAng);
+		EXPECT_OPEN_ANGLE();
 		TRY(subType, singleTypeUse());
-		EXPECT(Token::RAng);
+		EXPECT_CLOSE_ANGLE();
 		return mlir::rlc::ScalarUseType::get(
 				ctx, mlir::rlc::OwningPtrType::get((*subType).getType()));
 	}
@@ -1834,9 +1882,9 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 	}
 	mlir::Type arraySize = mlir::rlc::IntegerLiteralType::get(ctx, 0);
 	llvm::SmallVector<mlir::Type, 2> templateParametersTypes;
-	if (accept<Token::LAng>())
+	if (acceptOpenAngle())
 	{
-		if (accept<Token::RAng>())
+		if (acceptCloseAngle())
 			return mlir::rlc::ScalarUseType::get(
 					ctx, nm, 0, { mlir::rlc::TypePackType::get(ctx, {}) });
 		do
@@ -1859,7 +1907,7 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 				templateParametersTypes.push_back(argument);
 			}
 		} while (accept<Token::Comma>());
-		EXPECT(Token::RAng);
+		EXPECT_CLOSE_ANGLE();
 	}
 
 	return mlir::rlc::ScalarUseType::get(ctx, nm, 0, templateParametersTypes);
@@ -1919,10 +1967,10 @@ Expected<mlir::rlc::FunctionArgumentAttr> Parser::argDeclaration()
 		auto typeBegin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
 		next();
 		mlir::Type kind = mlir::rlc::TypeType::get(ctx);
-		if (accept<Token::LAng>())
+		if (acceptOpenAngle())
 		{
 			TRY(pattern, singleTypeUse());
-			EXPECT(Token::RAng);
+			EXPECT_CLOSE_ANGLE();
 			kind = mlir::rlc::TypePatternType::get(ctx, pattern->getType());
 		}
 		auto typeEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
@@ -1988,7 +2036,7 @@ Expected<llvm::SmallVector<mlir::rlc::UncheckedTemplateParameterType, 2>>
 Parser::templateArguments()
 {
 	llvm::SmallVector<mlir::rlc::UncheckedTemplateParameterType, 2> toReturn;
-	EXPECT(Token::LAng);
+	EXPECT_OPEN_ANGLE();
 
 	do
 	{
@@ -2019,7 +2067,7 @@ Parser::templateArguments()
 
 	} while (accept<Token::Comma>());
 
-	EXPECT(Token::RAng);
+	EXPECT_CLOSE_ANGLE();
 	return toReturn;
 }
 
@@ -2499,14 +2547,14 @@ Expected<mlir::rlc::UncheckedTraitDefinition> Parser::traitDefinition()
 	auto pos = builder.saveInsertionPoint();
 	auto onExit = [&, this]() { builder.restoreInsertionPoint(pos); };
 	EXPECT(Token::KeywordTrait, onExit());
-	EXPECT(Token::LAng, onExit());
+	EXPECT_OPEN_ANGLE(onExit());
 	llvm::SmallVector<std::string, 3> identifiers;
 	do
 	{
 		EXPECT(Token::Identifier, onExit());
 		identifiers.push_back(lIdent);
 	} while (accept<Token::Comma>());
-	EXPECT(Token::RAng, onExit());
+	EXPECT_CLOSE_ANGLE(onExit());
 	EXPECT(Token::Identifier, onExit());
 	auto traitName = lIdent;
 	auto trait = builder.create<mlir::rlc::UncheckedTraitDefinition>(

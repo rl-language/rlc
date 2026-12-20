@@ -154,6 +154,12 @@ namespace rlc
 		}
 		llvm::Expected<Token> expect(Token t);
 		bool acceptEndOfLine();
+		// < and > around template arguments and parameters, which may span
+		// several lines
+		bool acceptOpenAngle();
+		llvm::Expected<Token> expectOpenAngle();
+		bool acceptCloseAngle();
+		llvm::Expected<Token> expectCloseAngle();
 
 		Token current;
 		mlir::Location pos;

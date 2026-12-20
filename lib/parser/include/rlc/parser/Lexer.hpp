@@ -151,6 +151,11 @@ namespace rlc
 
 		Token next();
 
+		// a < that the parser knows opens template arguments: until the matching
+		// close, newlines are ignored as they are inside parentheses
+		void openAngle() { nestedParentesys++; }
+		void closeAngle() { nestedParentesys--; }
+
 		[[nodiscard]] int64_t lastInt64() const { return lInt64; }
 		[[nodiscard]] double lastDouble() const { return lDouble; }
 		[[nodiscard]] llvm::StringRef lastString() const { return lString; }
