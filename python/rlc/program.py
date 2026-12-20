@@ -318,6 +318,13 @@ def get_included_contents(
         return None
     return result.stdout
 
+def _include_args(rlc_includes, stdlib):
+    args = [flag for include in rlc_includes for flag in ("-i", include)]
+    if stdlib is not None:
+        args += ["-i", stdlib]
+    return args
+
+
 def _make_cl_args(
     output_dir,
     sources=[],
@@ -334,13 +341,7 @@ def _make_cl_args(
     if gen_python_methods:
         s.append(stdlib_file("learn.rl", rlc_compiler, stdlib=stdlib))
 
-    include_args = []
-    for arg in rlc_includes:
-        include_args.append("-i")
-        include_args.append(arg)
-    if stdlib != None:
-        include_args.append("-i")
-        include_args.append(stdlib)
+    include_args = _include_args(rlc_includes, stdlib)
 
     command_line_python = [
                 rlc_compiler,
@@ -387,3 +388,42 @@ def compile(
     assert run(command_line_python).returncode == 0
     assert run(compiler).returncode == 0
     return Program(str(Path(tmp_dir) / Path("wrapper.py")), tmp_dir)
+
+
+def generate(
+    sources=[],
+    entry="main",
+    rlc_compiler="rlc",
+    rlc_includes=[],
+    stdlib=None,
+    extra_rlc_args=[],
+    output=None,
+) -> str:
+    """Runs the function entry of the program with the interpreter and
+    returns the String it returns, as generators write it. The text is also
+    written to output, when given."""
+    if output is None:
+        output = Path(mkdtemp()) / "generated.txt"
+    command = [rlc_compiler, *[str(source) for source in sources],
+               f"--interpret={entry}", "-o", str(output)]
+    result = run(
+        command + _include_args(rlc_includes, stdlib) + extra_rlc_args,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"generator {entry} failed:\n{result.stdout}{result.stderr}")
+    return Path(output).read_text()
+
+
+def generate_module(name, sources=[], entry="main", **kwargs) -> ModuleType:
+    """Like generate, for a generator that writes Python: imports the
+    result as the module name."""
+    output = Path(mkdtemp()) / f"{name}.py"
+    generate(sources, entry, output=output, **kwargs)
+    # not cached like import_file: each generation is a new module
+    loader = machinery.SourceFileLoader(name, str(output))
+    module = util.module_from_spec(util.spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module

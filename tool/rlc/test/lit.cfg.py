@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import sys
 
@@ -49,6 +50,9 @@ if shutil.which('mcs') and shutil.which('mono'):
 
 if shutil.which('ruby'):
     config.available_features.add('has_ruby')
+
+if importlib.util.find_spec('pygame') is not None:
+    config.available_features.add('has_pygame')
 
 # With -Dinterpret=1 the programs built by the tests are run by the
 # interpreter, rlc --interpret, instead of being compiled. Tests that the

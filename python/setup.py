@@ -124,6 +124,7 @@ setup(
                 "fix_ray.py",
                 "make_report.py",
                 "llmplayer.py",
+                "play_ui.py",
             ],
         )
     ],
@@ -138,6 +139,7 @@ setup(
             "rlc-probs=impl.probs:main",
             "rlc-make-report=impl.make_report:main",
             "rlc-llmplayer=impl.llmplayer:main",
+            "rlc-pygame=impl.play_ui:main",
         ],
     },
     classifiers=[
