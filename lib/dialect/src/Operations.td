@@ -555,11 +555,10 @@ def RLC_FormatStringOp : RLC_Dialect<"format_string", [DeclareOpInterfaceMethods
   let description = [{
 	A multi-line format string. The body declares the string being built,
 	appends text and inserted values to it with ordinary statements and yields
-	it. The body runs each time the expression is evaluated, where the
-	expression is, and the string it yields becomes the result. `raw` holds
-	the source text of the string without its margin and `leader` the
-	character that introduces directives, so that the formatter prints the
-	string as written.
+	it. Right after type checking it becomes an expression block with the
+	same body. `raw` holds the source text of the string without its margin
+	and `leader` the character that introduces directives, so that the
+	formatter prints the string as written.
   }];
 
   let arguments = (ins StrAttr:$raw, StrAttr:$leader);
@@ -571,6 +570,30 @@ def RLC_FormatStringOp : RLC_Dialect<"format_string", [DeclareOpInterfaceMethods
 
   let assemblyFormat = [{
 	$leader $raw type($result) $body attr-dict
+  }];
+}
+
+def RLC_ExpressionBlockOp : RLC_Dialect<"expression_block", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
+  let summary = "an expression computed by statements";
+
+  let description = [{
+	An expression whose value is built by the statements of its body. The
+	body runs each time the expression is evaluated, where the expression is,
+	and yields a value declared in its first block, which becomes the result.
+	The result owns that value, as the result of a call does. Format strings
+	become expression blocks right after type checking, and lists of values
+	that are not primitive types become expression blocks when initializer
+	lists are lowered. LowerToCf inlines the body where the expression is.
+  }];
+
+  let results = (outs AnyType:$result);
+
+  let regions = (region
+    AnyRegion:$body
+  );
+
+  let assemblyFormat = [{
+	type($result) $body attr-dict
   }];
 }
 

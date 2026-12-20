@@ -274,21 +274,27 @@ ordinary statements:
 ```
 
 Type checking checks the region in its own scope and gives the operation the
-type of the yielded string. The operation stays an expression until
-control flow is lowered, so its region runs where the format string is
-written, each time it is evaluated: in the condition of a `while` loop on
-every iteration, on the right of `and` and `or` only when that side runs,
-and between the arguments written before and after it.
+type of the yielded string. Right after type checking, once the formatter no
+longer needs the source text, `LowerFormatStringsPass` turns the format
+string into an `rlc.expression_block` with the same region. An expression
+block is an expression whose value is built by statements, and it stays an
+expression until control flow is lowered, so its region runs where the
+format string is written, each time it is evaluated: in the condition of a
+`while` loop on every iteration, on the right of `and` and `or` only when
+that side runs, and between the arguments written before and after it.
 
-* The interpreter runs the region and binds the result to the string it
+* The interpreter runs the region and binds the result to the value it
   yields.
-* The string declared in the region is not destroyed there, because the
+* The value declared in the region is not destroyed there, because the
   region yields it. The result of the operation owns it, as the result of a
   call owns its value: it is destroyed at the end of the enclosing
   expression, or owned by the variable or return that uses it.
 * `LowerToCf` inlines the region where the operation is and replaces the
-  result with the yielded string, which is declared in the first block of
+  result with the yielded value, which is declared in the first block of
   the region and so dominates the code that follows.
+
+Lists of values that are not primitive types become expression blocks too
+(see below).
 
 ## Running a generator
 
@@ -310,8 +316,9 @@ included: `let game : Game` gives a default game whose fields, such as
 the interpreter is still unsupported.
 
 Lists of values that are not primitive types, such as `[" "s, "X"s]`, are
-supported: they become an array declared before their statement and filled
-by assignment. `to_vector(list)` in `collections/vector.rl` turns a list
+supported: they become an expression block where the list is written, which
+declares the array, fills it by assignment and yields it. The temporaries of
+the elements are destroyed at the end of the block, once copied. `to_vector(list)` in `collections/vector.rl` turns a list
 into a `Vector`.
 
 ## The interpreter after type checking

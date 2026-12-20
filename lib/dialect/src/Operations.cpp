@@ -3304,6 +3304,7 @@ RLC_REGION_SUCCESSOR_INPUTS(ReturnStatement)
 RLC_REGION_SUCCESSOR_INPUTS(Yield)
 RLC_REGION_SUCCESSOR_INPUTS(InitializerListOp)
 RLC_REGION_SUCCESSOR_INPUTS(FormatStringOp)
+RLC_REGION_SUCCESSOR_INPUTS(ExpressionBlockOp)
 RLC_REGION_SUCCESSOR_INPUTS(StatementList)
 RLC_REGION_SUCCESSOR_INPUTS(SubActionStatement)
 RLC_REGION_SUCCESSOR_INPUTS(DeclarationStatement)
@@ -3540,6 +3541,25 @@ void mlir::rlc::FormatStringOp::getSuccessorRegions(
 {
 	// the body runs once each time the format string is evaluated, then
 	// control goes back to the format string, which yields the built string
+	if (succ.isParent())
+		regions.push_back(mlir::RegionSuccessor(&getBody()));
+	else
+		regions.push_back(mlir::RegionSuccessor(getOperation()));
+}
+
+void mlir::rlc::ExpressionBlockOp::getRegionInvocationBounds(
+		llvm::ArrayRef<mlir::Attribute> operands,
+		llvm::SmallVectorImpl<mlir::InvocationBounds> &invocationBounds)
+{
+	invocationBounds.push_back(mlir::InvocationBounds(1, 1));
+}
+
+void mlir::rlc::ExpressionBlockOp::getSuccessorRegions(
+		mlir::RegionBranchPoint succ,
+		llvm::SmallVectorImpl<::mlir::RegionSuccessor> &regions)
+{
+	// the body runs once each time the expression is evaluated, then control
+	// goes back to the expression, which yields the built value
 	if (succ.isParent())
 		regions.push_back(mlir::RegionSuccessor(&getBody()));
 	else

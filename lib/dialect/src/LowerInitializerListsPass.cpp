@@ -21,51 +21,6 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	// true if the region holds an expression, as opposed to a list of
-	// statements
-	static bool isExpressionRegion(mlir::Region* region)
-	{
-		auto* parent = region->getParentOp();
-		if (mlir::isa<
-						mlir::rlc::ExpressionStatement,
-						mlir::rlc::DeclarationStatement,
-						mlir::rlc::ReturnStatement,
-						mlir::rlc::InitializerListOp,
-						mlir::rlc::ShortCircuitingAnd,
-						mlir::rlc::ShortCircuitingOr>(parent))
-			return true;
-		if (auto casted = mlir::dyn_cast<mlir::rlc::IfStatement>(parent))
-			return region == &casted.getCondition();
-		if (auto casted = mlir::dyn_cast<mlir::rlc::WhileStatement>(parent))
-			return region == &casted.getCondition();
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ForLoopStatement>(parent))
-			return region == &casted.getRangeExpression();
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ForFieldStatement>(parent))
-			return region == &casted.getCondition();
-		return false;
-	}
-
-	// Returns the statement that holds the expression op, or null if op is not
-	// part of an expression. inWhileCondition is set when op is part of the
-	// condition of a while loop, which runs more than once.
-	static mlir::Operation* findEnclosingStatement(
-			mlir::Operation* op, bool& inWhileCondition)
-	{
-		inWhileCondition = false;
-		mlir::Operation* statement = op;
-		while (isExpressionRegion(statement->getParentRegion()))
-		{
-			auto* parent = statement->getParentOp();
-			if (auto casted = mlir::dyn_cast<mlir::rlc::WhileStatement>(parent))
-				if (statement->getParentRegion() == &casted.getCondition())
-					inWhileCondition = true;
-			statement = parent;
-		}
-		if (statement == op)
-			return nullptr;
-		return statement;
-	}
-
 #define GEN_PASS_DEF_LOWERINITIALIZERLISTSPASS
 #define GEN_PASS_DEF_CONSTANTARRAYTOGLOBALPASS
 #include "rlc/dialect/Passes.inc"
@@ -110,26 +65,23 @@ namespace mlir::rlc
 		return false;
 	}
 
-	// Lists of other values become a variable declared before the statement
-	// that holds the list, initialized and then assigned element by element,
-	// so that the elements are copied by their assign functions and the array
-	// is destroyed with the other variables of its scope.
-	static mlir::FailureOr<mlir::Value> rewriteAsDeclaration(
+	// Lists of other values become an expression block where the list is. The
+	// block declares the array, initializes it, assigns the elements one by one,
+	// so that they are copied by their assign functions, and yields it. The
+	// result owns the array, as the result of a call does, and the temporaries
+	// of the elements are destroyed at the end of the block, once copied.
+	static mlir::Value rewriteAsBlock(
 			mlir::rlc::InitializerListOp initializerList,
 			mlir::IRRewriter& rewriter,
 			size_t index)
 	{
-		bool inWhileCondition = false;
-		auto* statement =
-				findEnclosingStatement(initializerList, inWhileCondition);
-		if (statement == nullptr or inWhileCondition)
-			return initializerList.emitError(
-					"lists of values that are not primitive types cannot be used in "
-					"the condition of a while loop, declare them before the loop");
-
 		auto location = initializerList.getLoc();
 		auto type = initializerList.getResult().getType();
-		rewriter.setInsertionPoint(statement);
+		rewriter.setInsertionPoint(initializerList);
+		auto block =
+				rewriter.create<mlir::rlc::ExpressionBlockOp>(location, type);
+		auto* blockBody = rewriter.createBlock(&block.getBody());
+
 		auto declaration = rewriter.create<mlir::rlc::DeclarationStatement>(
 				location, type, ("$list_" + llvm::Twine(index)).str());
 		rewriter.createBlock(&declaration.getBody());
@@ -140,11 +92,11 @@ namespace mlir::rlc
 		auto& body = initializerList.getBody().front();
 		auto yield = mlir::cast<mlir::rlc::Yield>(body.getTerminator());
 		while (&body.front() != yield.getOperation())
-			body.front().moveBefore(statement);
+			body.front().moveBefore(blockBody, blockBody->end());
 
-		rewriter.setInsertionPoint(statement);
 		for (auto [i, element] : llvm::enumerate(yield.getArguments()))
 		{
+			rewriter.setInsertionPointToEnd(blockBody);
 			auto statementOp =
 					rewriter.create<mlir::rlc::ExpressionStatement>(location);
 			rewriter.createBlock(&statementOp.getBody());
@@ -154,9 +106,11 @@ namespace mlir::rlc
 					location, declaration, constant);
 			rewriter.create<mlir::rlc::AssignOp>(location, member, element);
 			rewriter.create<mlir::rlc::Yield>(location);
-			rewriter.setInsertionPoint(statement);
 		}
-		return mlir::Value(declaration);
+		rewriter.setInsertionPointToEnd(blockBody);
+		rewriter.create<mlir::rlc::Yield>(
+				location, mlir::ValueRange({ declaration }));
+		return block.getResult();
 	}
 
 	static mlir::rlc::FlatConstantGlobalOp rewriteAsGlobal(
@@ -237,13 +191,7 @@ namespace mlir::rlc
 					rewriter.replaceOp(op, rewriteAsInitialization(op, rewriter));
 					continue;
 				}
-				auto declaration = rewriteAsDeclaration(op, rewriter, declared++);
-				if (mlir::failed(declaration))
-				{
-					signalPassFailure();
-					return;
-				}
-				rewriter.replaceOp(op, *declaration);
+				rewriter.replaceOp(op, rewriteAsBlock(op, rewriter, declared++));
 			}
 		}
 	};

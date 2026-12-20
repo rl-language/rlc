@@ -53,8 +53,13 @@ static mlir::rlc::FunctionMetadataOp emitPreconditionFunction(
 	for (auto value : yieldedConditions.getOperands())
 		lastOperand =
 				rewriter.create<mlir::rlc::AndOp>(fun.getLoc(), lastOperand, value);
-	rewriter.replaceOpWithNewOp<mlir::rlc::Yield>(
-			&yieldedConditions, mlir::ValueRange({ lastOperand }));
+	// the yield keeps the destructors of the temporaries of the conditions,
+	// which run after the conditions are computed
+	auto newYield = rewriter.create<mlir::rlc::Yield>(
+			fun.getLoc(), mlir::ValueRange({ lastOperand }));
+	auto oldYield = mlir::cast<mlir::rlc::Yield>(yieldedConditions);
+	newYield.getOnEnd().takeBody(oldYield.getOnEnd());
+	rewriter.eraseOp(oldYield);
 
 	rewriter.setInsertionPoint(validityFunction);
 	return rewriter.create<mlir::rlc::FunctionMetadataOp>(

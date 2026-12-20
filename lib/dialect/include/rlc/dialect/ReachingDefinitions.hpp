@@ -111,7 +111,7 @@ namespace mlir
 						.Case<
 								mlir::rlc::DeclarationStatement,
 								mlir::rlc::CallOp,
-								mlir::rlc::FormatStringOp>([&](mlir::Operation* op) {
+								mlir::rlc::ExpressionBlockOp>([&](mlir::Operation* op) {
 									if (after->join(before) == mlir::ChangeResult::Change)
 										changed = true;
 

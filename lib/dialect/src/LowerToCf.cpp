@@ -468,19 +468,19 @@ static mlir::LogicalResult flatten(
 	return mlir::LogicalResult::success();
 }
 
-// the body of a format string is inlined where the format string is, and the
-// string it yields replaces the format string. The body yields once, at its
-// end, the string declared in its first block, which dominates the code
-// after the format string.
+// the body of an expression block is inlined where the expression is, and
+// the value it yields replaces the expression. The body yields once, at its
+// end, a value declared in its first block, which dominates the code after
+// the expression.
 static mlir::LogicalResult flatten(
-		mlir::rlc::FormatStringOp op,
+		mlir::rlc::ExpressionBlockOp op,
 		mlir::IRRewriter& rewriter,
 		FlatteningContext& ctx)
 {
 	auto terminators = getYieldTerminators(op);
 	if (terminators.size() != 1 or terminators.front().getArguments().size() != 1)
 		return mlir::rlc::logError(
-				op, "internal error: a format string must yield its string once");
+				op, "internal error: an expression block must yield its value once");
 	op.getResult().replaceAllUsesWith(terminators.front().getArguments()[0]);
 
 	rewriter.setInsertionPoint(op);
@@ -574,7 +574,7 @@ static mlir::LogicalResult squashCF(
 				res.failed())
 			return res;
 
-		if (auto res = dispatch.operator()<mlir::rlc::FormatStringOp>();
+		if (auto res = dispatch.operator()<mlir::rlc::ExpressionBlockOp>();
 				res.failed())
 			return res;
 
