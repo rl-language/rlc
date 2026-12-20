@@ -120,6 +120,10 @@ namespace rlc
 		// set while parsing a template argument, which may be a value starting
 		// with a name
 		bool valueLiteralAllowed{ false };
+		// for each parameter read by the last templateArguments, the range of
+		// the type it is declared with, as Palette in <Palette P>, or a unit
+		// attribute, so that renaming that type rewrites it there
+		llvm::SmallVector<mlir::Attribute, 4> templateTypeRanges;
 		llvm::Expected<mlir::rlc::FunctionUseType> functionTypeUse();
 		llvm::Expected<mlir::Operation*> mapDeclaration();
 		llvm::Expected<mlir::Operation*> functionDefinition(

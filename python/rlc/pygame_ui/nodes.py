@@ -93,12 +93,16 @@ class Cell(Node):
         self.color = color
 
     @classmethod
-    def of(cls, faces):
-        """A cell showing the (text, color) pair at the index value.value;
-        a color is a pygame color name, an (r, g, b) tuple or None."""
+    def of(cls, faces, first=0):
+        """A cell showing the (text, color) pair at the index value.value
+        minus first; a color is a pygame color name, an (r, g, b) tuple or
+        None."""
         texts = [text for text, _ in faces]
         colors = [None if color is None else pygame.Color(color) for _, color in faces]
-        return cls(text=lambda v: texts[v.value], color=lambda v: colors[v.value])
+        return cls(
+            text=lambda v: texts[v.value - first],
+            color=lambda v: colors[v.value - first],
+        )
 
     def measure(self, value, ctx):
         return (ctx.theme.cell_size, ctx.theme.cell_size)

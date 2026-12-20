@@ -10,7 +10,7 @@
 # static_print(to_pygame(Game)) shows. A program changes how a type is shown
 # by adding rules:
 #
-#     using Mark = Cell3<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
+#     using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 #     using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 #
 #     map to_pygame:
@@ -23,6 +23,7 @@
 
 import string
 import range
+import bounded_arg
 
 # ---- colors
 
@@ -63,15 +64,10 @@ cls Face:
     StringLiteral text
     Color color
 
-# A square showing the face at the index value.value, as a bounded integer
-# or an enum has. One kind for each number of faces.
-cls<Face[2] Faces> Cell2:
-    Bool unused
-
-cls<Face[3] Faces> Cell3:
-    Bool unused
-
-cls<Face[4] Faces> Cell4:
+# A square showing one of the faces for each value of a bounded integer or an
+# enum: the first face for the smallest value. Count is deduced from the
+# faces, as in Cell<[Face{}, Face{text: "X"}]>.
+cls<Int Count, Face[Count] Faces> Cell:
     Bool unused
 
 # the elements of an array in rows of Columns elements
@@ -199,14 +195,20 @@ fun<Text T, V> emit(Label<T> kind, V value) -> String:
         return "Label()"s
     return "Label(text("s + py_string(T.prefix) + ", "s + py_string(T.method) + ", "s + py_string(T.suffix) + "))"s
 
-fun<Face[2] Faces, V> emit(Cell2<Faces> kind, V value) -> String:
-    return "Cell.of("s + py_faces(Faces) + ")"s
+# the smallest value of a type a cell shows, which shows its first face
+trait<T> Bounded:
+    fun lowest(T value) -> Int
 
-fun<Face[3] Faces, V> emit(Cell3<Faces> kind, V value) -> String:
-    return "Cell.of("s + py_faces(Faces) + ")"s
+fun<Int min, Int max> lowest(BInt<min, max> value) -> Int:
+    return min
 
-fun<Face[4] Faces, V> emit(Cell4<Faces> kind, V value) -> String:
-    return "Cell.of("s + py_faces(Faces) + ")"s
+fun<Int Count, Face[Count] Faces, V> emit(Cell<Count, Faces> kind, V value) -> String:
+    let first = 0
+    if value is Bounded:
+        first = lowest(value)
+    if first == 0:
+        return "Cell.of("s + py_faces(Faces) + ")"s
+    return "Cell.of("s + py_faces(Faces) + ", "s + to_string(first) + ")"s
 
 gen<T, Int N, Int C> emit(Grid<C> kind, T[N] value):
     """

@@ -23,6 +23,27 @@ limitations under the License.
 #define GET_ATTRDEF_CLASSES
 #include "Attrs.inc"
 
+#include "rlc/dialect/Types.hpp"
+#include "rlc/dialect/ValueLiterals.hpp"
+
+mlir::rlc::ShugarizedTypeAttr mlir::rlc::ShugarizedTypeAttr::replaceType(
+		mlir::Type type) const
+{
+	auto written = getWritten();
+	if (written == nullptr and getType() != nullptr and
+			containsUncheckedLiteral(getType()))
+		written = getType();
+	return mlir::rlc::ShugarizedTypeAttr::get(
+			getContext(), getLocation(), type, written);
+}
+
+mlir::Type mlir::rlc::ShugarizedTypeAttr::getDisplayType() const
+{
+	if (getWritten() == nullptr)
+		return getType();
+	return withWrittenLiterals(getWritten(), getType());
+}
+
 void mlir::rlc::RLCDialect::registerAttrs()
 {
 	addAttributes<

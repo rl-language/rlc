@@ -16,7 +16,7 @@ enum Side:
     left
     right
 
-using Slot = Cell3<[
+using Slot = Cell<[
     Face{},
     Face{text: "X", color: red},
     Face{text: "O", color: Rgb{120, 150, 230}}
@@ -26,12 +26,14 @@ map to_pygame:
     BInt<0, 3> -> Slot
     BInt<0, 3>[4] -> Grid<2>
     Board -> Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>
-    Side -> Cell2<[Face{text: "<"}, Face{text: ">", color: gray}]>
+    Side -> Cell<[Face{text: "<"}, Face{text: ">", color: gray}]>
+    BInt<1, 3> -> Cell<[Face{text: "1"}, Face{text: "2"}]>
 
 @classes
 act play() -> Game:
     frm board : Board
     frm side : Side
+    frm level : BInt<1, 3>
     frm score = 0
     frm name = "game"s
     act mark(Int x) {x >= 0, x < 4}
@@ -39,7 +41,7 @@ act play() -> Game:
     score = score + 1
 
 fun show() -> Int:
-    # TREE: remark: Fields<Label<Text{}>, Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>, Cell2<[Face{text: "<"}, Face{text: ">", color: gray}]>, Label<Text{}>, Label<Text{}>>
+    # TREE: remark: Fields<Label<Text{}>, Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>, Cell<2, [Face{text: "<"}, Face{text: ">", color: gray}]>, Cell<2, [Face{text: "1"}, Face{text: "2"}]>, Label<Text{}>, Label<Text{}>>
     static_print(to_pygame(Game))
     return 0
 
@@ -59,6 +61,7 @@ fun show() -> Int:
 # CHECK-NEXT: ),
 # CHECK-NEXT: ),
 # CHECK-NEXT: "side": Cell.of([("<", None), (">", "gray")]),
+# CHECK-NEXT: "level": Cell.of([("1", None), ("2", None)], 1),
 # CHECK-NEXT: "score": Label(),
 # CHECK-NEXT: "name": Label(),
 # CHECK-NEXT: })

@@ -959,11 +959,13 @@ llvm::Expected<mlir::rlc::ClassDeclaration> Parser::classDeclaration()
 	auto insertionPoint = builder.saveInsertionPoint();
 	EXPECT(Token::KeywordClass);
 	SmallVector<mlir::Type, 3> templateParameters;
+	llvm::SmallVector<mlir::Attribute, 4> typeRanges;
 	if (current == Token::LAng)
 	{
 		TRY(parameters, templateArguments());
 		for (auto type : std::move(*parameters))
 			templateParameters.push_back(type);
+		typeRanges = templateTypeRanges;
 	}
 
 	auto startLocation = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
@@ -991,6 +993,9 @@ llvm::Expected<mlir::rlc::ClassDeclaration> Parser::classDeclaration()
 				tokenLocation);
 
 		toReturn.getBody().takeBody(region);
+		if (not typeRanges.empty())
+			toReturn->setAttr(
+					"template_type_ranges", builder.getArrayAttr(typeRanges));
 		mlir::rlc::setInlineComment(toReturn, *classComment);
 
 		return toReturn;
@@ -2155,35 +2160,63 @@ Expected<llvm::SmallVector<mlir::rlc::UncheckedTemplateParameterType, 2>>
 Parser::templateArguments()
 {
 	llvm::SmallVector<mlir::rlc::UncheckedTemplateParameterType, 2> toReturn;
+	llvm::SmallVector<mlir::Attribute, 4> typeRanges;
 	EXPECT_OPEN_ANGLE();
 
 	do
 	{
+		auto typeBegin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
 		EXPECT(Token::Identifier);
 		auto first = lIdent;
-		// a value parameter of an array type, as in Face[3] Faces
-		if (current == Token::LSquare)
+		auto typeRange = [&]() -> mlir::Attribute {
+			return mlir::rlc::SourceRangeAttr::get(
+					typeBegin, mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos()));
+		};
+		// a value parameter of an array or alternative type, as in
+		// Face[3] Faces or Palette | Rgb Color
+		if (current == Token::LSquare or current == Token::VerticalPipe)
 		{
-			mlir::Type type = mlir::rlc::ScalarUseType::get(ctx, first);
-			while (accept<Token::LSquare>())
+			llvm::SmallVector<mlir::Type, 2> alternatives;
+			std::string name = first;
+			while (true)
 			{
-				EXPECT(Token::Int64);
-				type = mlir::rlc::ScalarUseType::get(
-						ctx,
-						type,
-						"",
-						mlir::rlc::IntegerLiteralType::get(ctx, lInt64),
-						{});
-				EXPECT(Token::RSquare);
+				mlir::Type type = mlir::rlc::ScalarUseType::get(ctx, name);
+				while (accept<Token::LSquare>())
+				{
+					// a number, or an Int parameter declared before, as in
+					// cls<Int N, Face[N] Faces>
+					mlir::Type size;
+					if (accept<Token::Identifier>())
+						size = mlir::rlc::ScalarUseType::get(ctx, lIdent);
+					else
+					{
+						EXPECT(Token::Int64);
+						size = mlir::rlc::IntegerLiteralType::get(ctx, lInt64);
+					}
+					type = mlir::rlc::ScalarUseType::get(ctx, type, "", size, {});
+					EXPECT(Token::RSquare);
+				}
+				alternatives.push_back(type);
+				if (not accept<Token::VerticalPipe>())
+					break;
+				EXPECT(Token::Identifier);
+				name = lIdent;
 			}
+			mlir::Type type =
+					alternatives.size() == 1
+							? alternatives.front()
+							: mlir::rlc::AlternativeType::get(ctx, alternatives, "");
+			typeRanges.push_back(typeRange());
 			EXPECT(Token::Identifier);
 			toReturn.push_back(
 					mlir::rlc::UncheckedTemplateParameterType::get(
 							ctx, lIdent, builder.getStringAttr(""), false, type));
 			continue;
 		}
+		auto firstRange = typeRange();
 		if (accept<Token::Identifier>())
 		{
+			typeRanges.push_back(firstRange);
 			auto second = lIdent;
 			toReturn.push_back(
 					mlir::rlc::UncheckedTemplateParameterType::get(
@@ -2191,6 +2224,7 @@ Parser::templateArguments()
 		}
 		else
 		{
+			typeRanges.push_back(builder.getUnitAttr());
 			toReturn.push_back(
 					mlir::rlc::UncheckedTemplateParameterType::get(
 							builder.getContext(),
@@ -2208,6 +2242,7 @@ Parser::templateArguments()
 	} while (accept<Token::Comma>());
 
 	EXPECT_CLOSE_ANGLE();
+	templateTypeRanges = std::move(typeRanges);
 	return toReturn;
 }
 
@@ -2238,11 +2273,13 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
 		EXPECT(Token::KeywordFun);
 
 	llvm::SmallVector<mlir::Type, 2> templateParameters;
+	llvm::SmallVector<mlir::Attribute, 4> typeRanges;
 	if (templateFunction and current == Token::LAng)
 	{
 		TRY(parameters, templateArguments());
 		for (auto type : std::move(*parameters))
 			templateParameters.push_back(type);
+		typeRanges = templateTypeRanges;
 	}
 
 	llvm::SmallVector<mlir::rlc::FunctionArgumentAttr, 3> args;
@@ -2272,6 +2309,8 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
 				templateParameters);
 		if (isGenerator)
 			fun->setAttr("generator", builder.getUnitAttr());
+		if (not typeRanges.empty())
+			fun->setAttr("template_type_ranges", builder.getArrayAttr(typeRanges));
 		return fun;
 	};
 	TRY(_args, functionArguments(), onExit());

@@ -16,6 +16,9 @@ limitations under the License.
 
 #pragma once
 
+#include <optional>
+
+#include "llvm/Support/FormattedStream.h"
 #include "llvm/Support/raw_ostream.h"
 namespace mlir::rlc
 {
@@ -71,6 +74,21 @@ namespace mlir::rlc
 		}
 
 		ModuleBuilder& getBuilder() { return *builder; }
+		int getIndentWidth() const { return indentLevel * 2; }
+
+		// the stream the formatter writes the program to, which knows the column
+		// it is at, so that long types can be broken over several lines
+		void setColumnStream(llvm::formatted_raw_ostream* stream)
+		{
+			columnStream = stream;
+		}
+		// the column OS is at, when it is the stream of the formatter
+		std::optional<unsigned> columnOf(llvm::raw_ostream& OS) const
+		{
+			if (columnStream == nullptr or &OS != columnStream)
+				return std::nullopt;
+			return columnStream->getColumn();
+		}
 		bool isInPrecondition() { return emittingPrecondition == 1; }
 
 		private:
@@ -78,5 +96,6 @@ namespace mlir::rlc
 		int emittingPrecondition = 0;
 		int isInsideTemplate = 0;
 		ModuleBuilder* builder;
+		llvm::formatted_raw_ostream* columnStream = nullptr;
 	};
 }	 // namespace mlir::rlc

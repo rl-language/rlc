@@ -1279,13 +1279,51 @@ llvm::lsp::WorkspaceEdit RLCServer::rename(
 	action.changes[uri.file().str()].back().range.end =
 			locToPos(decl.getDeclarationLocation()->getEnd());
 
+	// the types value template parameters are declared with, as Palette in
+	// cls<Palette P>
+	auto renameInParameters = [&](mlir::Operation* op,
+																llvm::ArrayRef<mlir::Type> parameters) {
+		auto ranges = op->getAttrOfType<mlir::ArrayAttr>("template_type_ranges");
+		if (not ranges or ranges.size() != parameters.size())
+			return;
+		for (auto [range, parameter] : llvm::zip(ranges, parameters))
+		{
+			auto sourceRange = mlir::dyn_cast<mlir::rlc::SourceRangeAttr>(range);
+			auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(parameter);
+			if (not sourceRange or not casted or casted.getValueType() == nullptr)
+				continue;
+			auto newType =
+					rewrittenType(casted.getValueType(), declType, renamedType);
+			if (not newType or newType == casted.getValueType())
+				continue;
+			auto file = sourceRange.getStart().getFilename().str();
+			action.changes[file].emplace_back();
+			action.changes[file].back().newText = toString(newType);
+			action.changes[file].back().range.start =
+					locToPos(sourceRange.getStart());
+			action.changes[file].back().range.end = locToPos(sourceRange.getEnd());
+		}
+	};
+	maybeInfo->getModule().walk([&](mlir::Operation* op) {
+		if (auto fun = mlir::dyn_cast<mlir::rlc::FunctionOp>(op))
+		{
+			llvm::SmallVector<mlir::Type, 4> parameters(
+					fun.getTemplateParameters().getAsValueRange<mlir::TypeAttr>());
+			renameInParameters(op, parameters);
+		}
+		if (auto decl = mlir::dyn_cast<mlir::rlc::ClassDeclaration>(op))
+			if (auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(decl.getDeclaredType()))
+				renameInParameters(op, cls.getExplicitTemplateParameters());
+	});
+
 	maybeInfo->getModule().walk([&](mlir::rlc::TypeUser user) {
 		for (auto typeUse : user.getShugarizedTypes())
 		{
 			auto file = typeUse.getLocation().getStart().getFilename().str();
 
-			auto newType = rewrittenType(typeUse.getType(), declType, renamedType);
-			if (!newType or newType == typeUse.getType())
+			auto newType =
+					rewrittenType(typeUse.getDisplayType(), declType, renamedType);
+			if (!newType or newType == typeUse.getDisplayType())
 				continue;
 
 			action.changes[file].emplace_back();

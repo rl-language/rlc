@@ -16,3 +16,4 @@ act play() -> Game:
     act skip()
 
 # CHECK: error: Field names a field the shown type does not have
+# CHECK: note: in emit(Field<"slot">, Board)

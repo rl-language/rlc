@@ -29,8 +29,9 @@ cls<Palette P> Tint:
 ```
 
 `Int`, `Float`, `Bool`, `Byte`, `StringLiteral`, enums, classes whose
-fields are themselves such types, alternatives of them, named with
-`using`, and arrays of fixed size can be value parameters. `Int`
+fields are themselves such types, alternatives of them, either named with
+`using` or written inline as in `cls<Palette | Rgb C>`, and arrays can be
+value parameters. `Int`
 parameters, as in `cls<Int N>`, work as before.
 
 ## Literals
@@ -64,6 +65,31 @@ let t : Tint<Palette::blue>
 
 Template arguments, values included, can span several lines.
 
+## Arrays of any length
+
+The size of an array parameter can be an earlier `Int` parameter:
+
+```rl
+cls<Int N, Face[N] Faces> Row:
+    Bool unused
+
+using Two = Row<[Face{}, Face{text: "X"}]>
+using Three = Row<3, [Face{}, Face{}, Face{}]>
+```
+
+When the size parameter is left out, it is deduced from the length of the
+array literal. It is still part of the type, so `Two` prints as
+`Row<2, [Face{}, Face{text: "X"}]>`, and functions that take a `Row` name
+both parameters:
+
+```rl
+fun<Int N, Face[N] Faces> count(Row<N, Faces> row) -> Int:
+    return N
+```
+
+A size that cannot be deduced, because it belongs to a parameter that is
+not an array literal, must be given explicitly.
+
 ## Using the values
 
 Inside a function, a value parameter is a constant of its type:
@@ -84,17 +110,23 @@ is an error.
 
 Two types are the same when their values are equal, however they were
 written: `Tint<blue>` and `Tint<Palette::blue>` are one type. Types print
-their values leaving out fields that hold their default value, both in
-`static_print` and in errors and the formatter:
+their values leaving out fields that hold their default value in
+`static_print` and in errors:
 
 ```text
 Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
 ```
+
+The formatter instead keeps literals as they were written, and breaks a
+type that does not fit in 80 columns at its brackets, one element per line.
+
+When a class with value arguments is named by `using`, the wrappers in C,
+C++, Python and the other languages use the alias name for it instead of
+a name mangled from the values.
 
 This makes types usable as data that the compiler checks, as the pygame
 interfaces do (see [pygame_ui.md](pygame_ui.md)).
 
 ## Not yet supported
 
-* array parameters of any length, as in `cls<Face[] Faces>`;
 * constant values from `const` declarations as arguments.

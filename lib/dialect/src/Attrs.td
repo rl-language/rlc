@@ -69,22 +69,31 @@ def RLC_ShugarizedTypeAttr : RLC_Attr<"ShugarizedType", "shugarized_type"> {
         info about a type in the source
   }];
 
-  let parameters = (ins "mlir::rlc::SourceRangeAttr":$location, "mlir::Type":$type);
+  // written keeps the type as parsed when it holds value literals, which the
+  // checked type stores as values, so that the formatter writes them back as
+  // the user wrote them
+  let parameters = (ins "mlir::rlc::SourceRangeAttr":$location, "mlir::Type":$type, OptionalParameter<"mlir::Type">:$written);
 
-  let assemblyFormat = "`<` $location $type`>`";
+  let assemblyFormat = "`<` $location $type (`written` $written^)? `>`";
 
   let builders = [
 	  AttrBuilderWithInferredContext<(ins "mlir::rlc::SourceRangeAttr":$location, "mlir::Type":$type),[{
         assert(location != nullptr);
         assert(type != nullptr);
-        return mlir::rlc::ShugarizedTypeAttr::get(type.getContext(), location, type);
+        return mlir::rlc::ShugarizedTypeAttr::get(type.getContext(), location, type, mlir::Type());
+	  }]>,
+	  AttrBuilder<(ins "mlir::rlc::SourceRangeAttr":$location, "mlir::Type":$type),[{
+        return mlir::rlc::ShugarizedTypeAttr::get($_ctxt, location, type, mlir::Type());
 	  }]>,
   ];
 
   let extraClassDeclaration = [{
-      mlir::rlc::ShugarizedTypeAttr replaceType(mlir::Type type) const {
-        return mlir::rlc::ShugarizedTypeAttr::get(getContext(), getLocation(), type);
-      }
+      // the same place with another type; the first type that holds value
+      // literals is kept as the written one
+      mlir::rlc::ShugarizedTypeAttr replaceType(mlir::Type type) const;
+      // the type to show to the user: the checked type with the value
+      // literals as written
+      mlir::Type getDisplayType() const;
   }];
 }
 

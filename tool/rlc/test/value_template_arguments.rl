@@ -43,13 +43,24 @@ cls<Palette P> Tint:
 cls<Float F, Bool B, Byte Y> Misc:
     Bool unused
 
-# FORMAT: using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
+# the formatter keeps literals as written and breaks types longer than a line
+# FORMAT: using Mark = Cell<[
+# FORMAT-NEXT: Face{},
+# FORMAT-NEXT: Face{text: "X", color: red},
+# FORMAT-NEXT: Face{"O", Rgb{120, 150, 230}}
+# FORMAT-NEXT: ]>
 using Mark = Cell<[
     Face{},
     Face{text: "X", color: red},
     Face{"O", Rgb{120, 150, 230}}
 ]>
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
+# FORMAT: using LongTurn = Label<Text{
+# FORMAT-NEXT: prefix: "the player who moves now is ",
+# FORMAT-NEXT: method: "current_player",
+# FORMAT-NEXT: suffix: "!"
+# FORMAT-NEXT: }>
+using LongTurn = Label<Text{prefix: "the player who moves now is ", method: "current_player", suffix: "!"}>
 
 map to_ui:
     Int -> Mark
@@ -76,7 +87,7 @@ fun<Float F> scale(Scale<F> s) -> Float:
     return F
 
 fun<Palette P> tint(Tint<P> t) -> Int:
-    return as_int(P)
+    return P.as_int()
 
 fun main() -> Int:
     # CHECK: Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>

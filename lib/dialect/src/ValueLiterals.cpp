@@ -377,7 +377,10 @@ bool mlir::rlc::isValueLiteralType(mlir::Type type, const LiteralLookup& lookup)
 	if (mlir::isa<IntegerType, FloatType, BoolType, StringLiteralType>(type))
 		return true;
 	if (auto array = mlir::dyn_cast<ArrayType>(type))
-		return mlir::isa<IntegerLiteralType>(array.getSize()) and
+		// the size can be an Int parameter declared before, as in
+		// cls<Int N, Face[N] Faces>
+		return mlir::isa<IntegerLiteralType, TemplateParameterType>(
+							 array.getSize()) and
 					 isValueLiteralType(array.getUnderlying(), lookup);
 	if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
 		return llvm::all_of(alternative.getUnderlying(), [&](mlir::Type type) {
@@ -691,4 +694,121 @@ void mlir::rlc::collectLiteralTypeNames(
 	if (auto elements = mlir::dyn_cast<mlir::ArrayAttr>(literal))
 		for (auto element : elements)
 			collectLiteralTypeNames(element, out);
+}
+
+bool mlir::rlc::containsUncheckedLiteral(mlir::Type type)
+{
+	bool found = false;
+	type.walk([&](UncheckedValueLiteralType) { found = true; });
+	return found;
+}
+
+static llvm::SmallVector<mlir::Type, 4> zipWritten(
+		llvm::ArrayRef<mlir::Type> written, llvm::ArrayRef<mlir::Type> checked)
+{
+	llvm::SmallVector<mlir::Type, 4> out(checked.begin(), checked.end());
+	if (written.size() != checked.size())
+		return out;
+	for (auto [index, pair] : llvm::enumerate(llvm::zip(written, checked)))
+		out[index] =
+				mlir::rlc::withWrittenLiterals(std::get<0>(pair), std::get<1>(pair));
+	return out;
+}
+
+mlir::Type mlir::rlc::withWrittenLiterals(mlir::Type written, mlir::Type checked)
+{
+	using namespace mlir::rlc;
+	if (written == nullptr or checked == nullptr or
+			not containsUncheckedLiteral(written))
+		return checked;
+	auto* context = checked.getContext();
+
+	if (mlir::isa<UncheckedValueLiteralType>(written))
+		return mlir::isa<ValueLiteralType, IntegerLiteralType>(checked) ? written
+																																		: checked;
+
+	if (auto use = mlir::dyn_cast<ScalarUseType>(written))
+	{
+		auto noSize = IntegerLiteralType::get(context, 0);
+		if (use.getSize() != noSize)
+		{
+			auto array = mlir::dyn_cast<ArrayType>(checked);
+			if (not array)
+				return checked;
+			mlir::Type element =
+					use.getUnderlying() != nullptr
+							? use.getUnderlying()
+							: ScalarUseType::get(
+										context,
+										nullptr,
+										use.getReadType(),
+										noSize,
+										use.getExplicitTemplateParameters());
+			return ArrayType::get(
+					context,
+					withWrittenLiterals(element, array.getUnderlying()),
+					withWrittenLiterals(use.getSize(), array.getSize()));
+		}
+		if (use.getUnderlying() != nullptr)
+			return withWrittenLiterals(use.getUnderlying(), checked);
+
+		if (auto cls = mlir::dyn_cast<ClassType>(checked))
+			return ClassType::getIdentified(
+					context,
+					cls.getName(),
+					zipWritten(
+							use.getExplicitTemplateParameters(),
+							cls.getExplicitTemplateParameters()));
+		if (auto alias = mlir::dyn_cast<AliasType>(checked))
+			return AliasType::get(
+					alias.getName(),
+					alias.getUnderlying(),
+					zipWritten(
+							use.getExplicitTemplateParameters(),
+							alias.getExplicitTemplateParameters()));
+		return checked;
+	}
+
+	if (auto alternative = mlir::dyn_cast<AlternativeType>(written))
+		if (auto checkedAlternative = mlir::dyn_cast<AlternativeType>(checked))
+			return AlternativeType::get(
+					context,
+					zipWritten(
+							alternative.getUnderlying(), checkedAlternative.getUnderlying()),
+					checkedAlternative.getName());
+
+	if (auto function = mlir::dyn_cast<mlir::FunctionType>(written))
+		if (auto checkedFunction = mlir::dyn_cast<mlir::FunctionType>(checked))
+			return mlir::FunctionType::get(
+					context,
+					zipWritten(function.getInputs(), checkedFunction.getInputs()),
+					zipWritten(function.getResults(), checkedFunction.getResults()));
+
+	if (auto expansion = mlir::dyn_cast<PackExpansionType>(written))
+		if (auto checkedExpansion = mlir::dyn_cast<PackExpansionType>(checked))
+			return PackExpansionType::get(
+					context,
+					withWrittenLiterals(
+							expansion.getPattern(), checkedExpansion.getPattern()));
+
+	if (auto call = mlir::dyn_cast<TypeCallType>(written))
+		if (auto checkedCall = mlir::dyn_cast<TypeCallType>(checked))
+			return TypeCallType::get(
+					context,
+					checkedCall.getName(),
+					zipWritten(call.getArguments(), checkedCall.getArguments()),
+					checkedCall.getResult());
+
+#define RLC_WRAPPER(Kind)                                                      \
+	if (auto wrapper = mlir::dyn_cast<Kind>(written))                            \
+		if (auto checkedWrapper = mlir::dyn_cast<Kind>(checked))                   \
+			return Kind::get(                                                        \
+					withWrittenLiterals(                                                 \
+							wrapper.getUnderlying(), checkedWrapper.getUnderlying()));
+	RLC_WRAPPER(ReferenceType)
+	RLC_WRAPPER(FrameType)
+	RLC_WRAPPER(ContextType)
+	RLC_WRAPPER(OwningPtrType)
+#undef RLC_WRAPPER
+	return checked;
 }

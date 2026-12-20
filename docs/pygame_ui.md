@@ -35,7 +35,7 @@ differently. The most specific rule wins, so these replace the defaults:
 import tic_tac_toe
 import ui.pygame
 
-using Mark = Cell3<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
+using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
 map to_pygame:
@@ -64,7 +64,7 @@ The first entry is the hidden `resume_index` of the action frame.
 | Kind | Widget |
 | --- | --- |
 | `Label<Text{prefix, method, suffix}>` | the value, or what its method `method` returns, between `prefix` and `suffix` |
-| `Cell2<faces>`, `Cell3<faces>`, `Cell4<faces>` | a square showing the face at the index `value.value`, as bounded integers and enums have |
+| `Cell<faces>` | a square showing one face for each value of a bounded integer or an enum, the first face for its smallest value |
 | `Grid<columns>` | the elements of an array in rows of `columns` |
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
 | `Field<"name">` | the field `name` of the value, shown with the kind of its type |
@@ -75,8 +75,8 @@ member such as `red` or `blue`, `Rgb{r, g, b}`, or `none` for the color of
 the theme. Omitted fields keep their default, so `Face{}` is an empty cell
 in the color of the theme.
 
-The number of faces is part of the name of the cell kinds until template
-parameters can take arrays of any length.
+`Cell` is declared as `cls<Int Count, Face[Count] Faces> Cell`, and `Count`
+is deduced from the faces given, so it prints as `Cell<3, [...]>`.
 
 ## New kinds
 

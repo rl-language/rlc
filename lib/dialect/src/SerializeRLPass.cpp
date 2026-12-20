@@ -116,6 +116,9 @@ namespace mlir::rlc
 		{
 			mlir::rlc::ModuleBuilder builder(getOperation());
 			mlir::rlc::SerializationContext ctx(builder);
+			llvm::formatted_raw_ostream formatted(*OS);
+			ctx.setColumnStream(&formatted);
+			auto* OS = &formatted;
 			reinjectMemberFunctions(getOperation(), builder);
 
 			for (auto& op : getOperation().getOps())

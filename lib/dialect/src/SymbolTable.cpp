@@ -181,11 +181,22 @@ static mlir::LogicalResult checkValueArguments(
 		mlir::Location errorPoint,
 		const mlir::rlc::LiteralLookup& lookup)
 {
-	for (auto [parameter, binding] : llvm::zip(parameters, bindings))
+	for (auto [index, pair] : llvm::enumerate(llvm::zip(parameters, bindings)))
 	{
+		auto& [parameter, binding] = pair;
 		auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(parameter);
 		if (not casted or casted.getIsPack())
 			continue;
+		// the type of the value, with the parameters before it replaced by
+		// their arguments, as Face[N] in cls<Int N, Face[N] Faces>
+		mlir::Type valueType = casted.getValueType();
+		if (valueType != nullptr and index != 0)
+			valueType = mlir::rlc::TypeSubstitution(
+											mlir::TypeRange(parameters.take_front(index)),
+											mlir::TypeRange(llvm::ArrayRef<mlir::Type>(
+																					bindings.begin(), bindings.end())
+																					.take_front(index)))
+											.apply(valueType);
 		bool isValue = mlir::isa<
 				mlir::rlc::IntegerLiteralType,
 				mlir::rlc::ValueLiteralType,
@@ -203,12 +214,12 @@ static mlir::LogicalResult checkValueArguments(
 		if (auto forwarded =
 						mlir::dyn_cast<mlir::rlc::TemplateParameterType>(binding))
 		{
-			if (forwarded.getValueType() == casted.getValueType())
+			if (forwarded.getValueType() == valueType)
 				continue;
 			return mlir::emitError(errorPoint)
 						 << "the parameter " << casted.getName() << " of "
 						 << cls.getName() << " expects a value of type "
-						 << mlir::rlc::prettyType(casted.getValueType()) << ", not "
+						 << mlir::rlc::prettyType(valueType) << ", not "
 						 << forwarded.getName();
 		}
 		// evaluated later, as in Grid<size(T)>
@@ -218,15 +229,95 @@ static mlir::LogicalResult checkValueArguments(
 			return mlir::emitError(errorPoint)
 						 << "the parameter " << casted.getName() << " of "
 						 << cls.getName() << " expects a value of type "
-						 << mlir::rlc::prettyType(casted.getValueType())
+						 << mlir::rlc::prettyType(valueType)
 						 << ", not the type " << mlir::rlc::prettyType(binding);
 		auto checked = mlir::rlc::checkValueLiteral(
-				errorPoint, casted.getValueType(), binding, lookup);
+				errorPoint, valueType, binding, lookup);
 		if (mlir::failed(checked))
 			return mlir::failure();
 		binding = *checked;
 	}
 	return mlir::success();
+}
+
+// the number of elements of a literal written for an array, or nullopt
+static std::optional<int64_t> literalLength(mlir::Type literal)
+{
+	if (auto unchecked = mlir::dyn_cast<mlir::rlc::UncheckedValueLiteralType>(literal))
+		if (auto array = mlir::dyn_cast<mlir::ArrayAttr>(unchecked.getLiteral()))
+			return array.size();
+	if (auto value = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(literal))
+		if (auto array = mlir::dyn_cast<mlir::rlc::ArrayType>(value.getValueType()))
+			if (auto size =
+							mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(array.getSize()))
+				return size.getValue();
+	return std::nullopt;
+}
+
+// The Int parameters that only give the size of a later array parameter, as
+// N in cls<Int N, Face[N] Faces>, can be left out: Cell<[a, b]> is
+// Cell<2, [a, b]>. Returns the arguments with the sizes added, nullopt when
+// none are left out, or failure after an error.
+static mlir::FailureOr<std::optional<llvm::SmallVector<mlir::Type>>>
+deduceArraySizes(
+		mlir::rlc::ClassType cls,
+		llvm::ArrayRef<mlir::Type> parameters,
+		mlir::TypeRange values,
+		mlir::Location errorPoint)
+{
+	// for each parameter, the later parameter whose array it gives the size of
+	llvm::SmallVector<std::optional<size_t>> sizeOf(parameters.size());
+	size_t deducible = 0;
+	for (auto [index, parameter] : llvm::enumerate(parameters))
+	{
+		auto size = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(parameter);
+		if (not size or not size.isIntParameter() or size.getIsPack())
+			continue;
+		for (size_t later = index + 1; later < parameters.size(); later++)
+		{
+			auto array = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(
+					parameters[later]);
+			if (not array or array.getValueType() == nullptr)
+				continue;
+			auto arrayType =
+					mlir::dyn_cast<mlir::rlc::ArrayType>(array.getValueType());
+			if (arrayType and arrayType.getSize() == size)
+			{
+				sizeOf[index] = later;
+				deducible++;
+				break;
+			}
+		}
+	}
+	if (deducible == 0 or values.size() != parameters.size() - deducible)
+		return std::optional<llvm::SmallVector<mlir::Type>>();
+
+	// the written arguments go to the parameters that are not deduced
+	llvm::SmallVector<mlir::Type> full(parameters.size());
+	auto written = values.begin();
+	for (size_t index = 0; index < parameters.size(); index++)
+		if (not sizeOf[index])
+			full[index] = *written++;
+
+	auto *context = cls.getContext();
+	for (size_t index = 0; index < parameters.size(); index++)
+	{
+		if (not sizeOf[index])
+			continue;
+		auto length = literalLength(full[*sizeOf[index]]);
+		if (not length)
+		{
+			mlir::emitError(errorPoint)
+					<< "cannot deduce the parameter "
+					<< mlir::cast<mlir::rlc::TemplateParameterType>(parameters[index])
+								 .getName()
+					<< " of " << cls.getName()
+					<< ", write the array as [...] or give it explicitly";
+			return mlir::failure();
+		}
+		full[index] = mlir::rlc::IntegerLiteralType::get(context, *length);
+	}
+	return std::optional<llvm::SmallVector<mlir::Type>>(std::move(full));
 }
 
 static mlir::Type instantiateTemplate(
@@ -280,6 +371,15 @@ static mlir::Type instantiateTemplate(
 		return nullptr;
 	}
 	auto parameters = cls.getExplicitTemplateParameters();
+	llvm::SmallVector<mlir::Type> deducedValues;
+	if (auto deduced = deduceArraySizes(cls, parameters, values, errorPoint);
+			mlir::failed(deduced))
+		return nullptr;
+	else if (deduced->has_value())
+	{
+		deducedValues = std::move(**deduced);
+		values = deducedValues;
+	}
 	llvm::SmallVector<mlir::Type> bindings;
 	if (!mlir::rlc::bindTemplateArguments(parameters, values, bindings))
 	{

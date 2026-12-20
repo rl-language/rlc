@@ -91,6 +91,13 @@ namespace mlir::rlc
 	// names of the types and functions instantiated with it
 	void mangleValue(llvm::raw_ostream& OS, mlir::Type type, mlir::Attribute value);
 
+	// whether a type as parsed holds value literals
+	bool containsUncheckedLiteral(mlir::Type type);
+	// the checked type with the values in it replaced by the literals of the
+	// type as parsed, so that it prints as written. The result is only for
+	// printing.
+	mlir::Type withWrittenLiterals(mlir::Type written, mlir::Type checked);
+
 	// the names of the types a literal names, such as the classes of its struct
 	// literals and the enums of its qualified members
 	void collectLiteralTypeNames(
