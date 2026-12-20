@@ -44,6 +44,8 @@ namespace mlir::rlc
 						intType.getContext(), { argName, valueName }),
 				false);
 		f->setAttr("synthetic", rewriter.getUnitAttr());
+		// callable both as as_int(e) and as e.as_int()
+		f->setAttr("enum_method", rewriter.getUnitAttr());
 
 		auto* bb = rewriter.createBlock(
 				&f.getBody(),
@@ -79,6 +81,8 @@ namespace mlir::rlc
 				mlir::rlc::FunctionInfoAttr::get(enumOp.getContext(), { argName }),
 				false);
 		f->setAttr("synthetic", rewriter.getUnitAttr());
+		// callable both as as_int(e) and as e.as_int()
+		f->setAttr("enum_method", rewriter.getUnitAttr());
 
 		auto* bb = rewriter.createBlock(
 				&f.getBody(), f.getBody().begin(), { argType }, { enumOp.getLoc() });
@@ -116,6 +120,8 @@ namespace mlir::rlc
 				mlir::rlc::FunctionInfoAttr::get(enumOp.getContext(), { argName }),
 				false);
 		f->setAttr("synthetic", rewriter.getUnitAttr());
+		// callable both as as_int(e) and as e.as_int()
+		f->setAttr("enum_method", rewriter.getUnitAttr());
 
 		auto* bb = rewriter.createBlock(
 				&f.getBody(), f.getBody().begin(), { argType }, { enumOp.getLoc() });
@@ -150,6 +156,8 @@ namespace mlir::rlc
 				mlir::rlc::FunctionInfoAttr::get(enumOp.getContext(), { argName }),
 				false);
 		f->setAttr("synthetic", rewriter.getUnitAttr());
+		// callable both as as_int(e) and as e.as_int()
+		f->setAttr("enum_method", rewriter.getUnitAttr());
 
 		auto* bb = rewriter.createBlock(
 				&f.getBody(), f.getBody().begin(), { argType }, { enumOp.getLoc() });
@@ -187,6 +195,8 @@ namespace mlir::rlc
 				mlir::rlc::FunctionInfoAttr::get(enumOp.getContext(), { argName }),
 				false);
 		f->setAttr("synthetic", rewriter.getUnitAttr());
+		// callable both as as_int(e) and as e.as_int()
+		f->setAttr("enum_method", rewriter.getUnitAttr());
 
 		// Create function block and set insertion point
 		auto* bb = rewriter.createBlock(

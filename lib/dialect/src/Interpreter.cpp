@@ -509,7 +509,7 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 					 << " nested calls";
 
 	// errors raised while the call runs show the calls that led to them
-	session.callStack.push_back({ fun, callLocation });
+	session.callStack.push_back({ fun, callLocation, instance });
 	auto popFrame =
 			llvm::make_scope_exit([&]() { session.callStack.pop_back(); });
 
@@ -1644,11 +1644,23 @@ namespace
 		return function->hasAttr("synthetic");
 	}
 
-	llvm::StringRef nameOf(mlir::Operation* function)
+	// the name of the function a frame runs; the instances of templates also
+	// give the types of their arguments, as emit(Field<"slots">, Board)
+	std::string nameOf(const CtSession::Frame& frame)
 	{
-		if (auto fun = mlir::dyn_cast<FunctionOp>(function))
-			return fun.getUnmangledName();
-		return "function";
+		auto fun = mlir::dyn_cast<FunctionOp>(frame.function);
+		if (not fun)
+			return "function";
+		std::string name = fun.getUnmangledName().str();
+		if (fun.getTemplateParameters().empty() or frame.instance == nullptr)
+			return name;
+		llvm::raw_string_ostream OS(name);
+		OS << "(";
+		llvm::interleaveComma(frame.instance.getInputs(), OS, [&](mlir::Type type) {
+			OS << prettyType(type);
+		});
+		OS << ")";
+		return name;
 	}
 
 	// Adds to an error a note for each call that led to it, the innermost
@@ -1659,14 +1671,20 @@ namespace
 		struct Call
 		{
 			mlir::Location location;
-			llvm::StringRef caller;
+			std::string caller;
 		};
 		llvm::SmallVector<Call, 8> calls;
 		auto& stack = session.callStack;
+		// an error in a template says which instance it is in
+		if (not stack.empty())
+			if (auto fun = mlir::dyn_cast<FunctionOp>(stack.back().function);
+					fun and not fun.getTemplateParameters().empty() and
+					not isGenerated(fun))
+				diagnostic.attachNote() << "in " << nameOf(stack.back());
 		for (size_t index = stack.size(); index > 1; index--)
 		{
-			auto* caller = stack[index - 2].function;
-			if (not isGenerated(caller))
+			auto& caller = stack[index - 2];
+			if (not isGenerated(caller.function))
 				calls.push_back({ stack[index - 1].callLocation, nameOf(caller) });
 		}
 

@@ -226,6 +226,8 @@ namespace mlir::rlc
 		{
 			mlir::Operation* function;
 			mlir::Location callLocation;
+			// the type of the instance run, for templates
+			mlir::FunctionType instance;
 		};
 		// the calls being run, the outermost first
 		std::vector<Frame> callStack;

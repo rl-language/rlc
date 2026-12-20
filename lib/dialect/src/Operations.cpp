@@ -1935,8 +1935,9 @@ mlir::LogicalResult mlir::rlc::UncheckedIsOp::typeCheck(
 	auto &rewriter = builder.getRewriter();
 	builder.getConverter().setErrorLocation(getLoc());
 	auto deducedType = builder.getConverter().convertType(getTypeOrTrait());
+	// converted only when the type is valid, not to report its errors twice
 	auto shugarizedType =
-			builder.getConverter().shugarizedConvertType(getTypeOrTrait());
+			deducedType ? builder.getConverter().shugarizedConvertType(getTypeOrTrait()) : mlir::Type();
 	if (deducedType == nullptr)
 	{
 		return mlir::rlc::logRemark(*this, "In Is expression");
@@ -2579,7 +2580,9 @@ mlir::LogicalResult mlir::rlc::ConstantGlobalOp::typeCheck(
 {
 	builder.getConverter().setErrorLocation(getLoc());
 	auto deducedType = builder.getConverter().convertType(getType());
-	auto shugarizedType = builder.getConverter().shugarizedConvertType(getType());
+	// converted only when the type is valid, not to report its errors twice
+	auto shugarizedType =
+			deducedType ? builder.getConverter().shugarizedConvertType(getType()) : mlir::Type();
 	if (deducedType == nullptr or shugarizedType == nullptr)
 	{
 		return mlir::failure();
@@ -2595,7 +2598,9 @@ mlir::LogicalResult mlir::rlc::ConstructOp::typeCheck(
 {
 	builder.getConverter().setErrorLocation(getLoc());
 	auto deducedType = builder.getConverter().convertType(getType());
-	auto shugarizedType = builder.getConverter().shugarizedConvertType(getType());
+	// converted only when the type is valid, not to report its errors twice
+	auto shugarizedType =
+			deducedType ? builder.getConverter().shugarizedConvertType(getType()) : mlir::Type();
 	if (deducedType == nullptr or shugarizedType == nullptr)
 	{
 		return mlir::failure();
@@ -3021,8 +3026,9 @@ mlir::LogicalResult mlir::rlc::MallocOp::typeCheck(
 {
 	builder.getConverter().setErrorLocation(getLoc());
 	auto converted = builder.getConverter().convertType(getResult().getType());
-	auto shugarized = builder.getConverter().shugarizedConvertType(
-			getShugarizedType().getType());
+	// converted only when the type is valid, not to report its errors twice
+	auto shugarized =
+			converted ? builder.getConverter().shugarizedConvertType(getShugarizedType().getType()) : mlir::Type();
 	if (not converted or not shugarized)
 	{
 		return mlir::failure();
@@ -3248,7 +3254,9 @@ mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 	}
 
 	auto deducedType = scopedConverter.convertType(getFunctionType());
-	auto shugarized = scopedConverter.shugarizedConvertType(getFunctionType());
+	// converted only when the type is valid, not to report its errors twice
+	auto shugarized =
+			deducedType ? scopedConverter.shugarizedConvertType(getFunctionType()) : mlir::Type();
 	if (deducedType == nullptr or shugarized == nullptr)
 	{
 		return mlir::failure();
@@ -4046,8 +4054,9 @@ mlir::LogicalResult mlir::rlc::ReturnTypeStatement::typeCheck(
 
 	builder.getConverter().setErrorLocation(getLoc());
 	auto deducedType = builder.getConverter().convertType(getReturned());
+	// converted only when the type is valid, not to report its errors twice
 	auto shugarizedType =
-			builder.getConverter().shugarizedConvertType(getReturned());
+			deducedType ? builder.getConverter().shugarizedConvertType(getReturned()) : mlir::Type();
 	if (deducedType == nullptr or shugarizedType == nullptr)
 		return mlir::rlc::logRemark(*this, "In return statement");
 
@@ -4085,8 +4094,9 @@ mlir::LogicalResult mlir::rlc::StaticPrintOp::typeCheck(
 	{
 		builder.getConverter().setErrorLocation(getLoc());
 		auto deducedType = builder.getConverter().convertType(*getPrintedType());
+		// converted only when the type is valid, not to report its errors twice
 		auto shugarizedType =
-				builder.getConverter().shugarizedConvertType(*getPrintedType());
+				deducedType ? builder.getConverter().shugarizedConvertType(*getPrintedType()) : mlir::Type();
 		if (deducedType == nullptr or shugarizedType == nullptr)
 			return mlir::rlc::logRemark(*this, "In static_print");
 		setPrintedTypeAttr(mlir::TypeAttr::get(deducedType));
@@ -4195,7 +4205,9 @@ mlir::LogicalResult mlir::rlc::TypeExpressionOp::typeCheck(
 	builder.getConverter().setErrorLocation(getLoc());
 	auto written = getShugarizedType().getType();
 	auto deducedType = builder.getConverter().convertType(written);
-	auto shugarizedType = builder.getConverter().shugarizedConvertType(written);
+	// converted only when the type is valid, not to report its errors twice
+	auto shugarizedType =
+			deducedType ? builder.getConverter().shugarizedConvertType(written) : mlir::Type();
 	if (deducedType == nullptr or shugarizedType == nullptr)
 		return mlir::rlc::logRemark(*this, "In type argument");
 

@@ -385,7 +385,9 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 
 		if (auto casted = candidate.getDefiningOp<mlir::rlc::FunctionOp>())
 		{
-			if (casted.getIsMemberFunction() != isMemberCall)
+			// the functions the compiler declares for enums are called either way
+			if (casted.getIsMemberFunction() != isMemberCall and
+					not casted->hasAttr("enum_method"))
 				continue;
 		}
 

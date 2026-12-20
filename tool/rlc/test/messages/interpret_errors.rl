@@ -30,6 +30,8 @@
 # GENERATED: generated.rl:9:17: note: called from main
 # GENERATED-NOT: note
 # LIBRARY: vector.rl:{{.*}}: error: out of bound vector access
+# errors in templates say which instance they are in
+# LIBRARY: note: in get(Vector<Int>, Int)
 # LIBRARY-NOT: note
 # LIBRARY: library.rl:7:20: note: called from read
 # LIBRARY-NOT: note
