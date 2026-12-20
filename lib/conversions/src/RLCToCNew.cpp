@@ -423,6 +423,10 @@ namespace mlir::rlc
 		public:
 		void apply(mlir::rlc::TypeAliasOp op, mlir::rlc::StreamWriter& w)
 		{
+			// a class instantiated with values already has the name of its alias
+			if (mlir::isa<mlir::rlc::ClassType>(op.getAliased()) and
+					mlir::rlc::typeToMangled(op.getAliased()) == op.getName())
+				return;
 			w.write("typedef ");
 			w.writeType(op.getAliased());
 			w.write(" ");

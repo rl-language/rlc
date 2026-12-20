@@ -36,6 +36,11 @@ def RLC_Dialect : Dialect {
 	mlir::Type parseType(mlir::DialectAsmParser &parser) const override;
 	void printType(
 		mlir::Type type, mlir::DialectAsmPrinter &printer) const override;
+
+	// Names given by using declarations to classes whose template arguments
+	// hold values, as Turn in using Turn = Label<Text{...}>. Mangled names, and
+	// so wrappers, use them in place of the long names the values make.
+	llvm::DenseMap<mlir::Type, std::string> valueTypeNames;
   }];
 }
 #endif

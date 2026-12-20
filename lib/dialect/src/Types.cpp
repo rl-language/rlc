@@ -642,6 +642,14 @@ namespace mlir::rlc
 		}
 		if (auto maybeType = mlir::dyn_cast<mlir::rlc::ClassType>(t))
 		{
+			auto* dialect =
+					t.getContext()->getLoadedDialect<mlir::rlc::RLCDialect>();
+			if (auto name = dialect->valueTypeNames.find(t);
+					name != dialect->valueTypeNames.end())
+			{
+				OS << name->second;
+				return;
+			}
 			OS << maybeType.getName();
 			if (not maybeType.getExplicitTemplateParameters().empty())
 			{

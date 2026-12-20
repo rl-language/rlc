@@ -725,8 +725,9 @@ static mlir::LogicalResult deduceActionsMainFunctionType(mlir::ModuleOp op)
 		}
 
 		auto convertedReturnType = builder.getConverter().convertType(funType);
+		// converted only when the type is valid, not to report its errors twice
 		auto shugarized =
-				builder.getConverter().shugarizedConvertType(fun.getFunctionType());
+				convertedReturnType ? builder.getConverter().shugarizedConvertType(fun.getFunctionType()) : mlir::Type();
 		if (convertedReturnType == nullptr or shugarized == nullptr)
 		{
 			return mlir::rlc::logError(
@@ -1575,6 +1576,29 @@ namespace mlir::rlc
 #define GEN_PASS_DEF_TYPECHECKPASS
 #include "rlc/dialect/Passes.inc"
 
+	// Classes instantiated with values have long mangled names, as
+	// LabelTv_54ext_7b...T. A class named by a using declaration takes the
+	// name of the first one instead, in wrappers and in the symbols of its
+	// functions.
+	static mlir::LogicalResult nameValueTypesAfterAliases(mlir::ModuleOp module)
+	{
+		auto* dialect =
+				module.getContext()->getLoadedDialect<mlir::rlc::RLCDialect>();
+		for (auto alias : module.getOps<mlir::rlc::TypeAliasOp>())
+		{
+			auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(alias.getAliased());
+			if (not cls)
+				continue;
+			if (llvm::none_of(
+							cls.getExplicitTemplateParameters(), [](mlir::Type argument) {
+								return mlir::isa<mlir::rlc::ValueLiteralType>(argument);
+							}))
+				continue;
+			dialect->valueTypeNames.try_emplace(cls, alias.getName().str());
+		}
+		return mlir::success();
+	}
+
 	struct TypeCheckPass: impl::TypeCheckPassBase<TypeCheckPass>
 	{
 		using impl::TypeCheckPassBase<TypeCheckPass>::TypeCheckPassBase;
@@ -1597,6 +1621,7 @@ namespace mlir::rlc
 				checkGlobalInitializationCycles,
 				checkNoUnevaluatedCompileTimeCalls,
 				checkNoCompileTimeValuesAtRunTime,
+				nameValueTypesAfterAliases,
 			};
 			for (auto stage : stages)
 			{

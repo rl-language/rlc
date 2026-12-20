@@ -908,6 +908,10 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 
 	for (auto alias : Module.getOps<mlir::rlc::TypeAliasOp>())
 	{
+		// a class instantiated with values already has the name of its alias
+		if (mlir::isa<mlir::rlc::ClassType>(alias.getAliased()) and
+				mlir::rlc::typeToMangled(alias.getAliased()) == alias.getName())
+			continue;
 		if (mlir::isa<mlir::rlc::ClassType>(alias.getAliased()))
 			OS << "typedef " << typeToString(alias.getAliased()) << " "
 				 << alias.getName() << ";\n";
