@@ -78,6 +78,7 @@ namespace rlc
 		KeywordLet,
 		KeywordActions,
 		KeywordFun,
+		KeywordGen,
 		KeywordReq,
 		KeywordType,
 		KeywordExtern,
@@ -118,7 +119,23 @@ namespace rlc
 		Dot,
 		Tilde,
 		Error,
-		VerticalPipe
+		VerticalPipe,
+		FormatString
+	};
+
+	// what the lexer read of a format string: the lines between the opening and
+	// the closing """, the indentation of the closing """ and the leader.
+	struct FormatStringToken
+	{
+		std::vector<std::string> lines;
+		std::string margin;
+		char leader = '@';
+		// source line of the first element of lines
+		size_t firstLine = 0;
+		// set when the string is malformed, together with where
+		std::string error;
+		size_t errorLine = 0;
+		size_t errorColumn = 0;
 	};
 
 	llvm::StringRef tokenToString(Token t);
@@ -138,6 +155,10 @@ namespace rlc
 		[[nodiscard]] double lastDouble() const { return lDouble; }
 		[[nodiscard]] llvm::StringRef lastString() const { return lString; }
 		[[nodiscard]] llvm::StringRef lastIndent() const { return lIdent; }
+		[[nodiscard]] const FormatStringToken& lastFormatString() const
+		{
+			return lFormatString;
+		}
 		[[nodiscard]] size_t getCurrentColumn() const { return currentColumn; }
 		[[nodiscard]] size_t getStartOfTokenCol() const { return tokenStartCol; }
 
@@ -165,6 +186,7 @@ namespace rlc
 		std::optional<Token> eatSpaces();
 		std::optional<Token> eatSymbol();
 		Token eatString();
+		Token eatFormatString();
 		char eatCharLiteral();
 		std::optional<Token> twoSymbols(char current);
 		Token eatIdent();
@@ -184,6 +206,7 @@ namespace rlc
 		double lDouble{ 0 };
 		std::string lIdent{ "" };
 		std::string lString{ "" };
+		FormatStringToken lFormatString;
 		size_t deindentToEmit{ 0 };
 		bool parsingString = false;
 		bool emittedExtraNewLine = false;

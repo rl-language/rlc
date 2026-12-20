@@ -2936,26 +2936,19 @@ mlir::LogicalResult mlir::rlc::InitOp::typeCheck(
 			*this, builder, acceptable, mlir::rlc::VoidType::get(this->getContext()));
 }
 
-static bool initializerListTypeIsValid(mlir::Type t)
+mlir::LogicalResult mlir::rlc::FormatStringOp::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
 {
-	if (mlir::isa<mlir::rlc::IntegerType>(t))
+	auto _ = builder.addSymbolTable();
+	for (auto *child : ops(getBody()))
 	{
-		return true;
-	}
-	if (mlir::isa<mlir::rlc::BoolType>(t))
-	{
-		return true;
-	}
-	if (mlir::isa<mlir::rlc::FloatType>(t))
-	{
-		return true;
+		if (mlir::rlc::typeCheck(*child, builder).failed())
+			return mlir::failure();
 	}
 
-	if (auto type = mlir::dyn_cast<mlir::rlc::ArrayType>(t))
-	{
-		return initializerListTypeIsValid(type.getUnderlying());
-	}
-	return false;
+	auto yield = mlir::cast<mlir::rlc::Yield>(getBody().front().getTerminator());
+	getResult().setType(yield.getArguments()[0].getType());
+	return mlir::success();
 }
 
 mlir::LogicalResult mlir::rlc::InitializerListOp::typeCheck(
@@ -2996,17 +2989,6 @@ mlir::LogicalResult mlir::rlc::InitializerListOp::typeCheck(
 			getContext(),
 			yield.getArguments()[0].getType(),
 			yield.getArguments().size());
-
-	// the reason we only accept this types is because they are trivially
-	// copiable and the back. if the backend to mlir invoked copy assigment
-	// operators correctly there would not be a need for this.
-	if (not initializerListTypeIsValid(type))
-	{
-		emitOpError(
-				"only acceptable types in initializer list are primitive types "
-				"or arrays of primitive types");
-		return mlir::failure();
-	}
 
 	getResult().setType(type);
 

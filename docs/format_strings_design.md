@@ -1,7 +1,10 @@
-# Format strings and generators (design, not implemented)
+# Format strings and generators
 
-This note records the design agreed for multi-line format strings and for
-generators built on top of them.
+This note records the design of multi-line format strings and of the
+generators built on top of them. Both are implemented; the tests are in
+`tool/rlc/test/format_strings` and `tool/rlc/test/format_ui_tic_tac_toe.rl`,
+which generates a Python user interface for the game of
+`tool/rlc/test/tic_tac_toe.rl`.
 
 The goal is a two stage pipeline run by the interpreter: derive, from the
 types that describe a simulation, a description of something else (for
@@ -12,13 +15,15 @@ strings and generators are the second stage, and the subject of this note.
 
 ## Format strings
 
-A format string starts with `"""` and ends with the next `"""`. Ordinary
-`"..."` strings keep their current meaning, so existing code is not affected
-and the lexer knows exactly where a format string begins and ends.
+A format string starts with `"""` and ends at the first line that starts
+with `"""` after its indentation. Ordinary `"..."` strings keep their
+current meaning, so existing code is not affected and the lexer knows exactly
+where a format string begins and ends.
 
 * The opening `"""` is followed, on the same line, only by the optional
   leader (below) and the end of the line.
-* The closing `"""` stands alone on its line, after indentation.
+* The closing `"""` is the first thing on its line after indentation; the
+  rest of the line is ordinary code, as in `""")`.
 * The text is raw: backslashes have no special meaning.
 
 ### Leader character
@@ -40,9 +45,12 @@ class $type_name$:
 Two sequences produce literal text:
 
 * the leader written twice, as in `@@`, is the leader itself;
-* the leader followed by `"`, as in `@"`, is a `"`. The escape is handled
-  before the lexer looks for the closing `"""`, so `@"""` produces `"""`,
-  which Python docstrings need.
+* the leader followed by `"`, as in `@"`, is a `"`. A text line that starts
+  with `"""` would close the string, so `@"""` writes one, which Python
+  docstrings need.
+
+Because `@"` is a quote, an inserted expression that starts with a string
+literal needs a space after the leader: `@ "text"@`.
 
 ### Margin
 
@@ -127,8 +135,10 @@ Only the regular `for` over a list is supported for now.
   or `@for`.
 * The body's extra indentation is removed: the first non-blank body line
   sets how much, and every body line loses that amount. The body's output
-  therefore sits at the column of the directive. A body line indented less
-  than the first one is an error.
+  therefore sits at the column of the directive. The body can also be
+  written at the column of the directive. A body line indented less than
+  the first one, or a first body line indented less than the directive, is
+  an error.
 * Blocks cannot be written on one line.
 * The name bound by `@for` is visible only inside its body. Conditions and
   loop lists can use everything around them: function arguments and the
@@ -137,16 +147,19 @@ Only the regular `for` over a list is supported for now.
 The indentation of the output comes only from the text, never from how deep
 directives are nested.
 
-Separators, as in comma separated parameter lists, use a `join` function.
-It does not exist in the standard library yet and has to be added to
-`stdlib/string.rl`.
+Separators, as in comma separated parameter lists, use
+`join(values, separator)` from `stdlib/string.rl`, which writes the elements
+of a vector or an array as format strings insert them.
 
 ### Trailing newline
 
 Every line of text produces its newline, including the last line before the
 closing `"""`. When the string is complete, one trailing newline is removed
 if there is one. A format string therefore never ends with a newline unless
-it ends with an empty line.
+it ends with an empty line: a string of one blank line is empty, one of two
+blank lines is a newline. When the string ends with text the parser drops
+the newline itself; when it ends with a block the string calls
+`drop_trailing_newline` once it is built.
 
 Removing it from the source text instead would not work: when the last line
 is `@end` the newline that would be dropped belongs to the `@end` line, which
@@ -176,7 +189,8 @@ fun f(args) -> String:
 ```
 
 The result is a `String`, not a `StringLiteral`, because the text is built
-while the program runs. Template parameters are written as for `fun`.
+while the program runs. Template parameters are written as for `fun`, and a
+`gen` can be a member function. Its body must be a single format string.
 
 Generators are selected like any other function, by overload resolution on
 their arguments, so each kind of value gets its own text:
@@ -204,66 +218,93 @@ Nested generators compose like any other call: their result is inserted
 without quotes, lined up with where it is inserted, and never ends with a
 newline.
 
-## IR
-
-One new operation. `rlc.format_string` has a single region without a
-terminator, whose block argument `%out` is the string being built, and its
-result is `%out` once the region has run. It keeps the leader and the raw
-source text of the string so that the formatter prints it as written, as it
-already does for written types and compile time calls. When the formatter
-changes the indentation of the surrounding code it shifts every line of the
-string except the opening one by the same amount; the margin moves with the
-closing `"""`, so the value does not change.
-
-The parser fills the region with ordinary operations:
-
-* each piece of text, after the margin and block rules, becomes a constant
-  appended with `append_to_string(text, out)`;
-* each inserted value is appended with `insert_formatted(value, out)`;
-* `@if` and `@for` become the existing `if` and `for` operations, so type
-  checking, scoping and lowering already work for them;
-* the last operation removes one trailing newline from `%out`.
+A template generator calls generators on its template parameters through a
+trait, as any template function does:
 
 ```
-%s = rlc.format_string "@" raw("...") (%out : String) {
-  %t0 = rlc.constant "class "
-  rlc.call @append_to_string(%t0, %out)
-  rlc.call @insert_formatted(%name, %out)
-  %t1 = rlc.constant ":\n"
-  rlc.call @append_to_string(%t1, %out)
+trait<T> PythonElement:
+    fun py(T element, String name) -> String
+
+gen<PythonElement T> py(Grid<T> grid, String name):
+    """
+    class @name@:
+        @py(grid.cell, "Cell"s)@
+    """
+```
+
+## IR
+
+One new operation, `rlc.format_string`, an expression with a single region.
+It keeps the leader and the source text of the string without its margin so
+that the formatter prints it as written. The formatter puts the text one
+level deeper than the statement that holds the string, and in a `gen` at the
+level of the opening `"""`; the margin moves with the closing `"""`, so the
+value does not change.
+
+The parser (`lib/parser/src/FormatString.cpp`) fills the region with
+ordinary statements:
+
+* the declaration of the string being built, a `String` named `$format_N`;
+* each piece of text, after the margin and block rules, becomes a literal
+  appended with `append_to_string(text, out)`;
+* each inserted value is appended with `insert_formatted(value, out)`; the
+  inserted expressions are parsed by a parser that reads the text of the
+  expression, with locations pointing into the format string;
+* `@if` and `@for` become the existing `if` and `for` statements, so type
+  checking, scoping and lowering already work for them;
+* `drop_trailing_newline(out)` when the string ends with a block;
+* a yield of the string.
+
+```
+%s = rlc.format_string "@" "class @name@:..." {
+  %out = rlc.decl "$format_0" { rlc.construct String }
+  rlc.exp { rlc.call @append_to_string("class ", %out) }
+  rlc.exp { rlc.call @insert_formatted(%name, %out) }
+  rlc.exp { rlc.call @append_to_string(":\n", %out) }
   rlc.for "field" {
     rlc.yield %fields
-  } body(%field) {
-    %t2 = rlc.constant "    "
-    rlc.call @append_to_string(%t2, %out)
-    %0 = rlc.call @py_field(%field)
-    rlc.call @insert_formatted(%0, %out)
-    %t3 = rlc.constant "\n"
-    rlc.call @append_to_string(%t3, %out)
+  } body {
+    rlc.exp { rlc.call @append_to_string("    ", %out) }
+    rlc.exp { rlc.call @insert_formatted(rlc.call @py_field(%field), %out) }
+    rlc.exp { rlc.call @append_to_string("\n", %out) }
   }
-  rlc.call @drop_trailing_newline(%out)
+  rlc.exp { rlc.call @drop_trailing_newline(%out) }
+  rlc.yield %out
 }
 ```
 
-Type checking only resolves the calls. Right after type checking, before
-the interpreter runs, a pass declares a `String`, inlines the region and
-replaces `%out` with it. From there the code is ordinary, so the interpreter
-and compiled code need nothing new.
+Type checking checks the region in its own scope and gives the operation the
+type of the yielded string. Right after type checking, before the
+interpreter runs, `ExpandFormatStringsPass` moves the statements of the
+region right before the statement that holds the format string and replaces
+the format string with the declared string. From there the code is ordinary,
+so the interpreter and compiled code need nothing new. The string is built
+before the rest of its statement runs, so a format string cannot be used in
+the condition of a `while` loop, which runs more than once.
 
-## Order of work
+## Running a generator
 
-Each step is usable and tested on its own:
+`--interpret=name` runs the function `name` instead of `main`. When it
+returns a `String`, the string is written to the output file after what the
+function printed, so
 
-1. `"""` strings with the margin rule and `@expr@` insertion through
-   `insert_formatted`: lexer, parser, type checking, expansion, formatter and
-   formatter tests.
-2. `@if`, `@else if`, `@else`, `@for` and `@end` blocks, and the trailing
-   newline rule.
-3. `join` in the standard library.
-4. `gen`.
-5. `--interpret <function>`: run the named function instead of `main` and,
-   when it returns a `String`, write it to the output file, so that
-   `rlc game.rl --interpret emit -o game_ui.py` produces the file.
+```
+rlc game.rl --interpret=emit -o game_ui.py
+```
+
+produces the file. The name is attached with `=` because a plain
+`--interpret` followed by the input file, as in `rlc --interpret game.rl`,
+keeps working.
+
+The first stage builds its tree from the types of the program, action types
+included: `let game : Game` gives a default game whose fields, such as
+`game.board`, select the overloads that describe them. Running actions in
+the interpreter is still unsupported.
+
+Lists of values that are not primitive types, such as `[" "s, "X"s]`, are
+supported: they become an array declared before their statement and filled
+by assignment. `to_vector(list)` in `collections/vector.rl` turns a list
+into a `Vector`.
 
 ## The interpreter after type checking
 

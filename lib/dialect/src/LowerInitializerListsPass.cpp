@@ -52,6 +52,69 @@ namespace mlir::rlc
 		return variable;
 	}
 
+	// primitive values are copied by copying their bytes, so they can be
+	// assigned to the elements of an uninitialized array
+	static bool isTriviallyCopyable(mlir::Type t)
+	{
+		if (mlir::isa<
+						mlir::rlc::IntegerType,
+						mlir::rlc::BoolType,
+						mlir::rlc::FloatType>(t))
+			return true;
+		if (auto type = mlir::dyn_cast<mlir::rlc::ArrayType>(t))
+			return isTriviallyCopyable(type.getUnderlying());
+		return false;
+	}
+
+	// Lists of other values become a variable declared before the statement
+	// that holds the list, initialized and then assigned element by element,
+	// so that the elements are copied by their assign functions and the array
+	// is destroyed with the other variables of its scope.
+	static mlir::FailureOr<mlir::Value> rewriteAsDeclaration(
+			mlir::rlc::InitializerListOp initializerList,
+			mlir::IRRewriter& rewriter,
+			size_t index)
+	{
+		bool inWhileCondition = false;
+		auto* statement =
+				mlir::rlc::findEnclosingStatement(initializerList, inWhileCondition);
+		if (statement == nullptr or inWhileCondition)
+			return initializerList.emitError(
+					"lists of values that are not primitive types cannot be used in "
+					"the condition of a while loop, declare them before the loop");
+
+		auto location = initializerList.getLoc();
+		auto type = initializerList.getResult().getType();
+		rewriter.setInsertionPoint(statement);
+		auto declaration = rewriter.create<mlir::rlc::DeclarationStatement>(
+				location, type, ("$list_" + llvm::Twine(index)).str());
+		rewriter.createBlock(&declaration.getBody());
+		auto construct = rewriter.create<mlir::rlc::ConstructOp>(location, type);
+		rewriter.create<mlir::rlc::Yield>(
+				location, mlir::ValueRange({ construct }));
+
+		auto& body = initializerList.getBody().front();
+		auto yield = mlir::cast<mlir::rlc::Yield>(body.getTerminator());
+		while (&body.front() != yield.getOperation())
+			body.front().moveBefore(statement);
+
+		rewriter.setInsertionPoint(statement);
+		for (auto [i, element] : llvm::enumerate(yield.getArguments()))
+		{
+			auto statementOp =
+					rewriter.create<mlir::rlc::ExpressionStatement>(location);
+			rewriter.createBlock(&statementOp.getBody());
+			auto constant = rewriter.create<mlir::rlc::Constant>(
+					location, static_cast<int64_t>(i));
+			auto member = rewriter.create<mlir::rlc::ArrayAccess>(
+					location, declaration, constant);
+			rewriter.create<mlir::rlc::AssignOp>(location, member, element);
+			rewriter.create<mlir::rlc::Yield>(location);
+			rewriter.setInsertionPoint(statement);
+		}
+		return mlir::Value(declaration);
+	}
+
 	static mlir::rlc::FlatConstantGlobalOp rewriteAsGlobal(
 			llvm::StringRef name, mlir::rlc::Constant op, mlir::IRRewriter& rewriter)
 	{
@@ -119,11 +182,24 @@ namespace mlir::rlc
 				initializerLists.push_back(initializer);
 			});
 
+			size_t declared = 0;
 			for (auto op :
 					 llvm::make_range(initializerLists.rbegin(), initializerLists.rend()))
 			{
-				rewriter.setInsertionPoint(op);
-				rewriter.replaceOp(op, rewriteAsInitialization(op, rewriter));
+				auto type = mlir::cast<mlir::rlc::ArrayType>(op.getResult().getType());
+				if (isTriviallyCopyable(type))
+				{
+					rewriter.setInsertionPoint(op);
+					rewriter.replaceOp(op, rewriteAsInitialization(op, rewriter));
+					continue;
+				}
+				auto declaration = rewriteAsDeclaration(op, rewriter, declared++);
+				if (mlir::failed(declaration))
+				{
+					signalPassFailure();
+					return;
+				}
+				rewriter.replaceOp(op, *declaration);
 			}
 		}
 	};

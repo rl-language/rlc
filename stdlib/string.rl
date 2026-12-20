@@ -314,6 +314,95 @@ fun<T> to_string(T to_stringyfi) -> String:
     _to_string_impl(to_stringyfi, to_return)
     return to_return
 
+# Trait that a type can implement to choose the text that format strings
+# insert for it. Types that do not implement it are inserted with the text
+# of append_to_string, as to_string would write them.
+trait<T> Formattable:
+    fun append_formatted(T value, String output)
+
+# strings are inserted in format strings as they are, without quotes
+fun append_formatted(String value, String output):
+    output.append(value)
+
+fun append_formatted(StringLiteral value, String output):
+    output.append(value)
+
+fun<T> _format_impl(T value, String output):
+    if value is Formattable:
+        value.append_formatted(output)
+    else:
+        _to_string_impl(value, output)
+
+# appends `text` to `output`, indenting the lines of `text` after the first
+# so that they line up with the column where `text` starts. Empty lines and
+# a final newline get no indentation.
+fun _append_aligned(String text, String output):
+    if text.count('\n') == 0:
+        output.append(text)
+        return
+
+    let line_start = output.size()
+    while line_start > 0 and output.get(line_start - 1) != '\n':
+        line_start = line_start - 1
+
+    # the text already on the line, with every character but tabs turned
+    # into a space
+    let indent : String
+    let index = line_start
+    while index < output.size():
+        if output.get(index) == '\t':
+            indent.append('\t')
+        else:
+            indent.append(' ')
+        index = index + 1
+
+    index = 0
+    while index < text.size():
+        let character = text.get(index)
+        output.append(character)
+        if character == '\n' and index + 1 < text.size():
+            if text.get(index + 1) != '\n':
+                output.append(indent)
+        index = index + 1
+
+# Inserts `value` in `output` the way a format string does.
+fun<T> insert_formatted(T value, String output):
+    let text : String
+    _format_impl(value, text)
+    _append_aligned(text, output)
+
+# Removes the last character of `output` if it is a newline. Format strings
+# call it once they are built.
+fun drop_trailing_newline(String output):
+    if output.size() == 0:
+        return
+    if output.back() != '\n':
+        return
+    output._data.drop_back(1)
+    output._data.back() = '\0'
+
+# Concatenates the elements of `values`, written as format strings insert
+# them, with `separator` between them.
+fun<T> join(Vector<T> values, StringLiteral separator) -> String:
+    let result : String
+    let index = 0
+    while index < values.size():
+        if index != 0:
+            result.append(separator)
+        _format_impl(values.get(index), result)
+        index = index + 1
+    return result
+
+fun<T, Int N> join(T[N] values, StringLiteral separator) -> String:
+    let result : String
+    let index = 0
+    while index < N:
+        if index != 0:
+            result.append(separator)
+        _format_impl(values[index], result)
+        index = index + 1
+    return result
+
 # Trait that must be implemented to allow to convert
 # string into a type when StringSerializable has been
 # overwritten as well.

@@ -78,6 +78,10 @@ def RemoveUninitConstructsPass : Pass<"rlc-remove-uninit-constructs", "mlir::Mod
 
 def WarnUnusedPass : Pass<"rlc-warn-unused", "mlir::ModuleOp"> {
   let summary = "Emit a warning for each unused global object in the module";
+  let options = [
+    Option<"entry", "entry", "std::string", /*default=*/"\"main\"",
+           "the function the program starts from, used by nobody">,
+  ];
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
@@ -367,6 +371,8 @@ def InterpretPass : Pass<"rlc-interpret", "mlir::ModuleOp"> {
            "where the program prints">,
     Option<"exit_code", "exit code", "int64_t*", /*default=*/"nullptr",
            "where the value returned by main is stored">,
+    Option<"entry", "entry", "std::string", /*default=*/"\"main\"",
+           "the function to run">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }
@@ -383,6 +389,11 @@ def ValidateStorageQualifiersPass : Pass<"rlc-validate-storage-qualifiers", "mli
 
 def ConstantArrayToGlobalPass: Pass<"rlc-constant-array-to-global", "mlir::ModuleOp"> {
   let summary = "lower array constants to global objects";
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
+def ExpandFormatStringsPass : Pass<"rlc-expand-format-strings", "mlir::ModuleOp"> {
+  let summary = "move the body of format strings before their statement";
   let dependentDialects = ["rlc::RLCDialect"];
 }
 

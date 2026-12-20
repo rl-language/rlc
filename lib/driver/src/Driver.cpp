@@ -40,7 +40,7 @@ namespace mlir::rlc
 		manager.addPass(mlir::rlc::createTypeCheckEntitiesPass());
 		manager.addPass(mlir::rlc::createTypeCheckPass());
 		if (warnUnused)
-			manager.addPass(mlir::rlc::createWarnUnusedPass());
+			manager.addPass(mlir::rlc::createWarnUnusedPass({ interpretEntry }));
 		if (request == Request::dumpDot or request == Request::dumpParsableGraph)
 		{
 			manager.addPass(
@@ -60,10 +60,11 @@ namespace mlir::rlc
 							{ OS, llvm::StringRef(inputFile.front()) }));
 			return;
 		}
+		manager.addPass(mlir::rlc::createExpandFormatStringsPass());
 		if (request == Request::interpret)
 		{
-			manager.addPass(
-					mlir::rlc::createInterpretPass({ OS, interpretExitCode }));
+			manager.addPass(mlir::rlc::createInterpretPass(
+					{ OS, interpretExitCode, interpretEntry }));
 			return;
 		}
 		manager.addPass(mlir::rlc::createStripCompileTimeFunctionsPass());

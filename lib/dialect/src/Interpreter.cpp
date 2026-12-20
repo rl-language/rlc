@@ -1633,7 +1633,7 @@ namespace
 }	 // namespace
 
 mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
-		mlir::ModuleOp module, llvm::raw_ostream& output)
+		mlir::ModuleOp module, llvm::raw_ostream& output, llvm::StringRef entry)
 {
 	CtSessionScope scope(CtSession::Mode::interpret);
 	auto& session = scope.get();
@@ -1651,17 +1651,32 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 
 	FunctionOp main = nullptr;
 	for (auto fun : module.getOps<FunctionOp>())
-		if (fun.getUnmangledName() == "main" and not fun.getIsMemberFunction() and
+		if (fun.getUnmangledName() == entry and not fun.getIsMemberFunction() and
 				fun.getFunctionType().getNumInputs() == 0 and not fun.isDeclaration())
 			main = fun;
 	if (main == nullptr)
 		return mlir::emitError(module.getLoc())
-					 << "the program has no function main without arguments";
+					 << "the program has no function " << entry << " without arguments";
 
 	auto result = callFunction(module, main, {}, main.getLoc());
-	output.flush();
 	if (mlir::failed(result))
+	{
+		output.flush();
 		return mlir::failure();
+	}
+
+	// a returned string is the output, as written by a generator
+	auto results = main.getFunctionType().getResults();
+	if (not results.empty())
+		if (auto type = mlir::dyn_cast<ClassType>(results[0]);
+				type and type.getName() == "String")
+		{
+			auto text = readString(*result, 0, main.getLoc());
+			if (mlir::failed(text))
+				return mlir::failure();
+			output << *text;
+		}
+	output.flush();
 	if (result->getKind() == CtValue::Kind::integer)
 		return result->getInt();
 	return 0;
@@ -1687,7 +1702,7 @@ namespace mlir::rlc
 			// runs on a thread with a large stack
 			llvm::thread runner(
 					std::optional<unsigned>(1024u * 1024u * 1024u),
-					[&]() { result = interpretMain(module, *stream); });
+					[&]() { result = interpretMain(module, *stream, entry); });
 			runner.join();
 			if (mlir::failed(result))
 			{

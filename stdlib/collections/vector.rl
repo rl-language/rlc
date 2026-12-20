@@ -240,3 +240,13 @@ cls<T, Int max_size> BoundedVector:
     # same as vector::size
     fun size() -> Int:
         return self._data.size()
+
+# returns a vector holding a copy of each element of `values`, as in
+# to_vector([1, 2, 3])
+fun<T, Int N> to_vector(T[N] values) -> Vector<T>:
+    let result : Vector<T>
+    let index = 0
+    while index < N:
+        result.append(values[index])
+        index = index + 1
+    return result

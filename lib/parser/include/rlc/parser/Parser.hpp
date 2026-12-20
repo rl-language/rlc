@@ -33,7 +33,9 @@ namespace rlc
 				mlir::MLIRContext* ctx,
 				std::string source,
 				std::string sourceName,
-				bool attachComments = false)
+				bool attachComments = false,
+				size_t lineOffset = 0,
+				size_t columnOffset = 0)
 				: ctx(ctx),
 					builder(ctx),
 					pos(mlir::FileLineColLoc::get(ctx, sourceName, 1, 1)),
@@ -41,7 +43,9 @@ namespace rlc
 					toParse(std::move(source)),
 					fileName(sourceName),
 					lexer(toParse.data()),
-					attachComments(attachComments)
+					attachComments(attachComments),
+					lineOffset(lineOffset),
+					columnOffset(columnOffset)
 
 		{
 			next();
@@ -79,6 +83,7 @@ namespace rlc
 		llvm::Expected<mlir::Value> bitWiseXorExpression();
 		llvm::Expected<mlir::Value> bitWiseOrExpression();
 		llvm::Expected<mlir::Value> stringExpression();
+		llvm::Expected<mlir::Value> formatStringExpression();
 		llvm::Expected<mlir::Operation*> usingTypeStatement();
 		llvm::Expected<mlir::rlc::ClassDeclaration> classDeclaration();
 		llvm::Expected<mlir::rlc::ClassFieldDeclarationAttr> classField();
@@ -161,6 +166,18 @@ namespace rlc
 		std::string lIdent;
 		std::string lString;
 		bool attachComments{ false };
+		// where the source starts in the file, for the parsers that read the
+		// expressions inserted in format strings
+		size_t lineOffset{ 0 };
+		size_t columnOffset{ 0 };
+		FormatStringToken lFormatString;
+		size_t formatStringCounter{ 0 };
+		mlir::Location sourceLocation(size_t line, size_t column) const;
+		llvm::Expected<mlir::Value> parseEmbeddedExpression(
+				llvm::StringRef text, size_t line, size_t column);
+		llvm::Expected<mlir::rlc::ShugarizedTypeAttr> parseEmbeddedType(
+				llvm::StringRef text, size_t line, size_t column);
+		friend class FormatStringParser;
 		// true while parsing the body of a compile time function returning a
 		// type, whose return statements return types instead of expressions.
 		bool parsingTypeReturningFunction{ false };

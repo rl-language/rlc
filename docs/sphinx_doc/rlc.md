@@ -101,7 +101,8 @@ flag.
 * `--clang <path>` – path to the `clang` binary used for linking.
 * `--rpath <path>` – add an rpath entry to the produced binary (may be repeated).
 * `--interpret` – run the `main` function of the program with the interpreter
-  instead of compiling it. See [Interpreting programs](#interpreting-programs).
+  instead of compiling it. `--interpret=name` runs the function `name`
+  instead. See [Interpreting programs](#interpreting-programs).
 
 ### Compilation flags
 
@@ -149,6 +150,11 @@ of each call. Preconditions are always checked and print the same message as
 the compiled program, while `--emit-bound-checks` and
 `--emit-precondition-checks` have no effect.
 
+`rlc --interpret=name file.rl -o out.txt` runs the function `name`, which
+takes no arguments, instead of `main`. When it returns a `String` the string
+is written to the output after what the function printed, which is how a
+generator writes a file (see `docs/format_strings_design.md`).
+
 The interpreter reports errors that a compiled program would not detect:
 
 * indexing an array outside of its bounds,
@@ -180,8 +186,9 @@ Integers wrap around as in the compiled program, a `Byte` holds the values from
 such as `print_string` and `append_to_string`, are implemented by the
 interpreter as well. Other functions without a body cannot be called.
 
-Programs with action functions cannot be interpreted yet, nor programs whose
-`main` is written in another language.
+Action functions cannot be called by the interpreter yet, although their
+types can be used, nor can programs whose `main` is written in another
+language be interpreted.
 
 ## rlc-lsp and autocomplete
 

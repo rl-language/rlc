@@ -357,8 +357,31 @@ void mlir::rlc::BitAndOp::serialize(
 
 static void serializeStringLiteral(llvm::raw_ostream& OS, std::string str)
 {
-	replace_all(str, "\"", "\\\"");
-	OS << "\"" << str << "\"";
+	OS << "\"";
+	for (char c : str)
+	{
+		switch (c)
+		{
+			case '"':
+				OS << "\\\"";
+				break;
+			case '\\':
+				OS << "\\\\";
+				break;
+			case '\n':
+				OS << "\\n";
+				break;
+			case '\t':
+				OS << "\\t";
+				break;
+			case '\0':
+				OS << "\\0";
+				break;
+			default:
+				OS << c;
+		}
+	}
+	OS << "\"";
 }
 
 void mlir::rlc::StringLiteralOp::serialize(
@@ -1020,6 +1043,45 @@ mlir::Location mlir::rlc::WhileStatement::getEndLocation()
 	return getBody().front().getTerminator()->getLoc();
 }
 
+// the text is kept without its margin; the closing """ goes one level deeper
+// than the statement that holds the string
+static void serializeFormatString(
+		mlir::rlc::FormatStringOp op,
+		llvm::raw_ostream& OS,
+		mlir::rlc::SerializationContext& ctx);
+
+void mlir::rlc::FormatStringOp::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	auto guard = ctx.increaseIndent();
+	serializeFormatString(*this, OS, ctx);
+}
+
+// writes the format string with its text at the current indentation
+static void serializeFormatString(
+		mlir::rlc::FormatStringOp op,
+		llvm::raw_ostream& OS,
+		mlir::rlc::SerializationContext& ctx)
+{
+	auto getLeader = [&]() { return op.getLeader(); };
+	auto getRaw = [&]() { return op.getRaw(); };
+	OS << "\"\"\"";
+	if (getLeader() != "@")
+		OS << getLeader();
+	OS << "\n";
+	llvm::StringRef raw = getRaw();
+	while (not raw.empty())
+	{
+		auto [line, rest] = raw.split('\n');
+		if (not line.empty())
+			ctx.indent(OS);
+		OS << line << "\n";
+		raw = rest;
+	}
+	ctx.indent(OS);
+	OS << "\"\"\"";
+}
+
 void mlir::rlc::InitializerListOp::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
@@ -1164,9 +1226,10 @@ void mlir::rlc::FunctionOp::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
 	ctx.indent(OS);
+	bool isGenerator = getOperation()->hasAttr("generator");
 	if (isDeclaration())
 		OS << "ext ";
-	OS << "fun";
+	OS << (isGenerator ? "gen" : "fun");
 	llvm::SmallVector<mlir::Type, 2> tArgs;
 	for (auto tArg : getTemplateParameters())
 	{
@@ -1207,7 +1270,7 @@ void mlir::rlc::FunctionOp::serialize(
 		}
 	}
 	OS << ")";
-	if (returnsVoid(getType()).failed())
+	if (returnsVoid(getType()).failed() and not isGenerator)
 	{
 		OS << " -> ";
 
@@ -1240,6 +1303,20 @@ void mlir::rlc::FunctionOp::serialize(
 	serializeCommentOrNewLine(getOperation(), OS);
 
 	auto _ = ctx.increaseIndent();
+	if (isGenerator)
+	{
+		// the body is the format string the function returns
+		mlir::rlc::FormatStringOp formatString = nullptr;
+		getBody().walk([&](mlir::rlc::FormatStringOp op) {
+			if (formatString == nullptr)
+				formatString = op;
+		});
+		assert(formatString != nullptr);
+		ctx.indent(OS);
+		serializeFormatString(formatString, OS, ctx);
+		OS << "\n";
+		return;
+	}
 	serializeBlock(getBody().front(), OS, ctx, true);
 }
 
@@ -1542,7 +1619,8 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
 	ctx.indent(OS);
-	OS << "fun " << getUnmangledName() << "(";
+	bool isGenerator = getOperation()->hasAttr("generator");
+	OS << (isGenerator ? "gen " : "fun ") << getUnmangledName() << "(";
 	for (const auto& [index, name, kind] :
 			 llvm::enumerate(getArgNames(), getFunctionType().getInputs()))
 	{
@@ -1553,7 +1631,7 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 	}
 	OS << ")";
 	auto result = getFunctionType().getResult(0);
-	if (not mlir::isa<mlir::rlc::VoidType>(result))
+	if (not mlir::isa<mlir::rlc::VoidType>(result) and not isGenerator)
 	{
 		OS << " -> ";
 		serializeCompileTimeKind(result, OS);
@@ -1562,6 +1640,20 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 	serializeCommentOrNewLine(getOperation(), OS);
 
 	auto _ = ctx.increaseIndent();
+	if (isGenerator)
+	{
+		// the body is the format string the function returns
+		mlir::rlc::FormatStringOp formatString = nullptr;
+		getBody().walk([&](mlir::rlc::FormatStringOp op) {
+			if (formatString == nullptr)
+				formatString = op;
+		});
+		assert(formatString != nullptr);
+		ctx.indent(OS);
+		serializeFormatString(formatString, OS, ctx);
+		OS << "\n";
+		return;
+	}
 	serializeBlock(getBody().front(), OS, ctx, true);
 }
 

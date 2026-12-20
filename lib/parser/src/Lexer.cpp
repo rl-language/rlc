@@ -245,6 +245,8 @@ llvm::StringRef rlc::tokenToString(Token t)
 			return "ExMark";
 		case Token::Comma:
 			return "Comma";
+		case Token::FormatString:
+			return "FormatString";
 		case Token::VerticalPipe:
 			return "VerticalPipe";
 		case Token::Dot:
@@ -255,6 +257,8 @@ llvm::StringRef rlc::tokenToString(Token t)
 			return "Arrow";
 		case Token::KeywordFun:
 			return "KeywordFun";
+		case Token::KeywordGen:
+			return "KeywordGen";
 		case Token::KeywordReq:
 			return "KeywordReq";
 	}
@@ -568,6 +572,9 @@ Token Lexer::eatIdent()
 	if (name == "fun")
 		return Token::KeywordFun;
 
+	if (name == "gen")
+		return Token::KeywordGen;
+
 	if (name == "req")
 		return Token::KeywordReq;
 
@@ -712,6 +719,109 @@ Token Lexer::eatString()
 	return Token::String;
 }
 
+// A format string starts with """, optionally followed by the leader, and
+// ends at the first line that starts with """ after its indentation; the
+// rest of that line is ordinary code. The lines in between are kept as
+// written, the parser applies the margin.
+Token Lexer::eatFormatString()
+{
+	lFormatString = FormatStringToken();
+	auto& token = lFormatString;
+	auto fail = [&](std::string message, size_t line, size_t column) {
+		if (token.error.empty())
+		{
+			token.error = std::move(message);
+			token.errorLine = line;
+			token.errorColumn = column;
+		}
+	};
+
+	size_t openingLine = currentLine;
+	size_t openingColumn = currentColumn;
+	parsingString = true;
+	nestedParentesys++;
+	eatChar();
+	eatChar();
+	eatChar();
+	if (*in != '\n' and *in != '\0' and not isspace(*in))
+		token.leader = eatChar();
+	while (*in != '\n' and *in != '\0')
+	{
+		fail(
+				"the opening \"\"\" of a format string can only be followed by the "
+				"leader character and the end of the line",
+				currentLine,
+				currentColumn);
+		eatChar();
+	}
+	auto leader = token.leader;
+	if (leader != '@' and leader != '$' and leader != '?' and leader != '`')
+		fail(
+				std::string("the leader of a format string must be one of @ $ ? `, "
+										"not ") +
+						leader,
+				currentLine,
+				currentColumn - 1);
+
+	if (*in == '\0')
+	{
+		fail(
+				"format string is never closed by a line starting with \"\"\"",
+				openingLine,
+				openingColumn);
+		parsingString = false;
+		nestedParentesys--;
+		return Token::FormatString;
+	}
+	eatChar();
+	token.firstLine = currentLine;
+
+	while (true)
+	{
+		// look at the line without consuming it
+		const char* lineEnd = in;
+		std::string line;
+		while (*lineEnd != '\n' and *lineEnd != '\0')
+		{
+			if (*lineEnd != '\r')
+				line += *lineEnd;
+			lineEnd++;
+		}
+
+		size_t indent = 0;
+		while (indent < line.size() and
+					 (line[indent] == ' ' or line[indent] == '\t'))
+			indent++;
+		if (llvm::StringRef(line).drop_front(indent).starts_with("\"\"\""))
+		{
+			token.margin = line.substr(0, indent);
+			for (size_t i = 0; i != indent + 3; i++)
+				eatChar();
+			break;
+		}
+
+		if (*lineEnd == '\0')
+		{
+			fail(
+					"format string is never closed by a line starting with \"\"\"",
+					openingLine,
+					openingColumn);
+			while (*in != '\0')
+				eatChar();
+			break;
+		}
+
+		token.lines.push_back(std::move(line));
+		while (*in != '\n')
+			eatChar();
+		eatChar();
+	}
+
+	parsingString = false;
+	nestedParentesys--;
+	return Token::FormatString;
+}
+
 char Lexer::eatCharLiteral()
 {
 	char toReturn;
@@ -802,6 +912,9 @@ Token Lexer::nextWithoutTrailingConsume()
 
 	if (isdigit(*in) != 0)
 		return eatNumber();
+
+	if (in[0] == '\"' and in[1] == '\"' and in[2] == '\"')
+		return eatFormatString();
 
 	if (*in == '\"')
 		return eatString();

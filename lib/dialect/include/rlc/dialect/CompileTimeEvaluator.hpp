@@ -494,10 +494,15 @@ namespace mlir::rlc
 	// Creates a value of type whose scalars are zero, false or empty.
 	mlir::FailureOr<CtValue> makeZero(mlir::Type type, mlir::Location location);
 
-	// Runs the main function of module, writing what it prints on output.
-	// Returns the value main returned, or fails after emitting an error.
+	// Runs the function named entry, main by default, of module, writing what
+	// it prints on output. The function takes no arguments. When it returns a
+	// String the text of the string is written on output too. Returns the
+	// integer the function returned, 0 for other results, or fails after
+	// emitting an error.
 	mlir::FailureOr<int64_t> interpretMain(
-			mlir::ModuleOp module, llvm::raw_ostream& output);
+			mlir::ModuleOp module,
+			llvm::raw_ostream& output,
+			llvm::StringRef entry = "main");
 
 	// Prints a value as written in source code. Strings are quoted when quoted
 	// is true.

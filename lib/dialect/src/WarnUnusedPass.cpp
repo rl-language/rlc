@@ -61,10 +61,14 @@ namespace mlir::rlc
 						casted.getUnmangledName() == "get_num_players" or
 						casted.getUnmangledName() == "fuzz" or
 						casted.getUnmangledName() == "get_current_player" or
-						casted.getUnmangledName() == "pretty_print")
+						casted.getUnmangledName() == "pretty_print" or
+						casted.getUnmangledName() == "append_formatted")
 					continue;
 				if (initializers.contains(
 								llvm::cast<mlir::rlc::FunctionOp>(global).getUnmangledName()))
+					continue;
+				if (llvm::cast<mlir::rlc::FunctionOp>(global).getUnmangledName() ==
+						entry)
 					continue;
 				if (auto casted =
 								mlir::dyn_cast<mlir::FileLineColLoc>((global.getLoc()));

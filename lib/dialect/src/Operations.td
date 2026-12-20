@@ -549,6 +549,30 @@ def RLC_StringLiteralOp : RLC_Dialect<"string_literal", [DeclareOpInterfaceMetho
     }]>];
 }
 
+def RLC_FormatStringOp : RLC_Dialect<"format_string", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "format string";
+
+  let description = [{
+	A multi-line format string. The body declares the string being built,
+	appends text and inserted values to it with ordinary statements and yields
+	it. `raw` holds the source text of the string without its margin and
+	`leader` the character that introduces directives, so that the formatter
+	prints the string as written. The body is moved before the enclosing
+	statement right after type checking.
+  }];
+
+  let arguments = (ins StrAttr:$raw, StrAttr:$leader);
+  let results = (outs AnyType:$result);
+
+  let regions = (region
+    AnyRegion:$body
+  );
+
+  let assemblyFormat = [{
+	$leader $raw type($result) $body attr-dict
+  }];
+}
+
 def RLC_InitializerListOp : RLC_Dialect<"initializer_list", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "statement list.";
 

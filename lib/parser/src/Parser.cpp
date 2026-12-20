@@ -33,13 +33,18 @@ using namespace std;
 	return lastTokenEndpos;
 }
 
+mlir::Location Parser::sourceLocation(size_t line, size_t column) const
+{
+	if (line == 1)
+		column += columnOffset;
+	return mlir::FileLineColLoc::get(
+			ctx, fileName, line + lineOffset, std::max<int64_t>(1, column));
+}
+
 void Parser::next()
 {
-	lastTokenEndpos = mlir::FileLineColLoc::get(
-			ctx,
-			fileName,
-			lexer.getCurrentLine(),
-			std::max<int64_t>(1, lexer.getLastNonWhiteSpaceColumn()));
+	lastTokenEndpos = sourceLocation(
+			lexer.getCurrentLine(), lexer.getLastNonWhiteSpaceColumn());
 	if (current == Token::Identifier)
 		lIdent = lexer.lastIndent();
 	if (current == Token::Int64 or current == Token::Character)
@@ -58,12 +63,10 @@ void Parser::next()
 	}
 	if (current == Token::String)
 		lString = lexer.lastString();
+	if (current == Token::FormatString)
+		lFormatString = lexer.lastFormatString();
 	current = lexer.next();
-	pos = mlir::FileLineColLoc::get(
-			ctx,
-			fileName,
-			lexer.getStartOfTokenLine(),
-			std::max<int64_t>(1, lexer.getStartOfTokenCol()));
+	pos = sourceLocation(lexer.getStartOfTokenLine(), lexer.getStartOfTokenCol());
 }
 
 bool Parser::accept(Token t)
@@ -357,6 +360,9 @@ Expected<mlir::Value> Parser::primaryExpression()
 
 	if (current == Token::String)
 		return stringExpression();
+
+	if (current == Token::FormatString)
+		return formatStringExpression();
 
 	if (current == Token::KeywordToArray)
 		return builtinToArray();
@@ -944,7 +950,7 @@ llvm::Expected<mlir::rlc::ClassDeclaration> Parser::classDeclaration()
 		{
 			TRY(c, comment());
 		}
-		else if (current == Token::KeywordFun)
+		else if (current == Token::KeywordFun or current == Token::KeywordGen)
 		{
 			TRY(f, functionDefinition(true), on_exit());
 		}
@@ -2003,7 +2009,11 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
 {
 	auto location = getCurrentSourcePos();
 
-	EXPECT(Token::KeywordFun);
+	// gen declares a function that returns the String built by the format
+	// string that makes up its body
+	bool isGenerator = accept<Token::KeywordGen>();
+	if (not isGenerator)
+		EXPECT(Token::KeywordFun);
 
 	llvm::SmallVector<mlir::Type, 2> templateParameters;
 	if (templateFunction and current == Token::LAng)
@@ -2038,10 +2048,24 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
 						builder.getContext(), args, retTypeInfo),
 				isMemberFunction,
 				templateParameters);
+		if (isGenerator)
+			fun->setAttr("generator", builder.getUnitAttr());
 		return fun;
 	};
 	TRY(_args, functionArguments(), onExit());
 	args = std::move(*_args);
+
+	if (isGenerator)
+	{
+		if (current == Token::Arrow)
+			return make_error<RlcError>(
+					"a gen always returns a String, it cannot declare a return type",
+					RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+					getCurrentSourcePos());
+		TRY(stringType, parseEmbeddedType("String", 1, 1), onExit());
+		retType = stringType->getType();
+		return onExit();
+	}
 
 	if (accept<Token::Arrow>())
 	{
@@ -2132,7 +2156,51 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 	mlir::rlc::setInlineComment(*fun, *comment);
 
 	builder.setInsertionPointToEnd(bodyB);
-	TRY(body, statementList(), onExit());
+	if (fun->getOperation()->hasAttr("generator"))
+	{
+		// the body is a single format string, returned
+		EXPECT(Token::Indent, onExit());
+		while (acceptEndOfLine())
+			;
+		auto returnLocation = getCurrentSourcePos();
+		if (current != Token::FormatString)
+		{
+			onExit();
+			return make_error<RlcError>(
+					"the body of a gen must be a single format string",
+					RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+					returnLocation);
+		}
+		auto statement =
+				builder.create<mlir::rlc::ReturnStatement>(returnLocation, unkType());
+		auto statementPoint = builder.saveInsertionPoint();
+		builder.createBlock(&statement.getBody());
+		auto formatString = formatStringExpression();
+		if (!formatString)
+		{
+			builder.create<mlir::rlc::Yield>(returnLocation);
+			builder.restoreInsertionPoint(statementPoint);
+			onExit();
+			return formatString.takeError();
+		}
+		builder.create<mlir::rlc::Yield>(
+				returnLocation, mlir::ValueRange({ *formatString }));
+		builder.restoreInsertionPoint(statementPoint);
+		while (acceptEndOfLine())
+			;
+		if (not accept<Token::Deindent>())
+		{
+			onExit();
+			return make_error<RlcError>(
+					"the body of a gen must be a single format string",
+					RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+					getCurrentSourcePos());
+		}
+	}
+	else
+	{
+		TRY(body, statementList(), onExit());
+	}
 	onExit();
 
 	if (not isCompileTime)
@@ -2158,6 +2226,8 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 	compileTimeFun.getBody().takeBody(fun->getBody());
 	if (auto comment = fun->getOperation()->getAttr("comment"))
 		compileTimeFun->setAttr("comment", comment);
+	if (auto generator = fun->getOperation()->getAttr("generator"))
+		compileTimeFun->setAttr("generator", generator);
 	builder.restoreInsertionPoint(ip);
 	fun->erase();
 	return compileTimeFun.getOperation();
@@ -2566,7 +2636,7 @@ Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 			continue;
 		}
 
-		if (current == Token::KeywordFun)
+		if (current == Token::KeywordFun or current == Token::KeywordGen)
 		{
 			TRY(f, functionDefinition());
 			continue;

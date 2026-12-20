@@ -89,6 +89,10 @@ namespace mlir::rlc
 		// where the value returned by main is stored when the program is
 		// interpreted
 		void setInterpretExitCode(int64_t *code) { interpretExitCode = code; }
+		void setInterpretEntry(std::string entry)
+		{
+			interpretEntry = std::move(entry);
+		}
 
 		Driver(
 				llvm::SourceMgr &srcManager,
@@ -113,6 +117,7 @@ namespace mlir::rlc
 		bool emitDependencyFile = false;
 		int jobsCount = 1;
 		int64_t *interpretExitCode = nullptr;
+		std::string interpretEntry = "main";
 		bool skipParsing = false;
 		bool debug = false;
 		bool keepComments = false;

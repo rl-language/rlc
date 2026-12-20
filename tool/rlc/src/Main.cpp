@@ -359,12 +359,16 @@ static cl::opt<bool> formatFile(
 			dropComments.setInitialValue(!value);
 		}));
 
-static cl::opt<bool> interpretProgram(
+static cl::opt<std::string> interpretProgram(
 		"interpret",
 		cl::desc(
 				"run the main function of the program with the interpreter instead "
-				"of compiling it, the exit code is the value main returns"),
-		cl::init(false),
+				"of compiling it, the exit code is the value main returns. "
+				"--interpret=name runs the function name instead, and when it "
+				"returns a String writes the string to the output"),
+		cl::ValueOptional,
+		cl::init(""),
+		cl::value_desc("function"),
 		cl::cat(astDumperCategory));
 
 // the value returned by main when the program is interpreted
@@ -459,7 +463,7 @@ static mlir::rlc::Driver::Request getRequest()
 		return Driver::Request::format;
 	if (printIncludedFiles)
 		return Driver::Request::printIncludedFiles;
-	if (interpretProgram)
+	if (interpretProgram.getNumOccurrences() != 0)
 		return Driver::Request::interpret;
 	return Driver::Request::executable;
 }
@@ -571,6 +575,8 @@ static mlir::rlc::Driver configureDriver(
 	driver.setGraphRegexFilter(graphRegexFilter);
 	driver.setMutationInstrumentation(instrumentMutation);
 	driver.setInterpretExitCode(&interpretExitCode);
+	if (not interpretProgram.empty())
+		driver.setInterpretEntry(interpretProgram);
 
 	return driver;
 }
