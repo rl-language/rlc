@@ -1335,7 +1335,8 @@ Expected<mlir::rlc::ForLoopStatement> Parser::forLoopStatement(
 	forLoop.getRangeExpression().takeBody(expBB);
 	builder.setInsertionPointToEnd(&forLoop.getBody().front());
 
-	builder.create<mlir::rlc::Yield>(location, mlir::ValueRange({}));
+	// a body that ends with a return already has its terminator
+	emitYieldIfNeeded(location);
 	builder.setInsertionPointToStart(&forLoop.getBody().front());
 	builder.createForLoopVarDeclOp(
 			location, mlir::rlc::UnknownType::get(builder.getContext()), varName);

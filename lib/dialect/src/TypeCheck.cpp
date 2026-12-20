@@ -91,10 +91,9 @@ static void collectClassUsedTyepNames(
 			collectClassUsedTyepNames(subType, out);
 		return;
 	}
-	if (auto casted = mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(type))
-	{
+	// a literal and a field holding a type, such as `type last`, name no class
+	if (mlir::isa<mlir::rlc::IntegerLiteralType, mlir::rlc::TypeType>(type))
 		return;
-	}
 	if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(type))
 	{
 		for (auto argument : casted.getArguments())

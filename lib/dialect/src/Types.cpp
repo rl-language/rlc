@@ -540,6 +540,13 @@ namespace mlir::rlc
 			typeToMangled(OS, maybeType.getUnderlying());
 			return;
 		}
+		// aliases are only syntax sugar, they can still appear as template
+		// arguments of a class and must mangle as the type they stand for
+		if (auto maybeType = mlir::dyn_cast<mlir::rlc::AliasType>(t))
+		{
+			typeToMangled(OS, maybeType.getUnderlying());
+			return;
+		}
 		if (auto maybeType = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(t))
 		{
 			OS << maybeType.getName();
