@@ -1449,7 +1449,7 @@ Expected<mlir::Operation*> Parser::forFieldStatement()
 				builder.getContext(),
 				(Twine("implicit_template_") + Twine(currentTemplateTypeIndex++)).str(),
 				nullptr,
-				false);
+				mlir::Type());
 
 		introducedTypes.push_back(templateParameter);
 		locations.push_back(location);
@@ -1832,6 +1832,27 @@ Expected<mlir::rlc::FunctionUseType> Parser::functionTypeUse()
 }
 
 /**
+ * templateArgument : int64 | singleTypeUse ["..."]
+ *
+ * an argument of a template type, or of a call in a type position
+ */
+Expected<mlir::Type> Parser::templateArgument(bool allowExpansion)
+{
+	if (accept<Token::Int64>())
+		return mlir::rlc::IntegerLiteralType::get(ctx, lInt64);
+
+	TRY(templateParameter, singleTypeUse());
+	mlir::Type argument = templateParameter->getType();
+	if (allowExpansion and accept<Token::Dot>())
+	{
+		EXPECT(Token::Dot);
+		EXPECT(Token::Dot);
+		argument = mlir::rlc::PackExpansionType::get(ctx, argument);
+	}
+	return argument;
+}
+
+/**
  * singleNonArrayTypeUse : "(" functionType ")" | "type" | identifier |
  * "OwningPtr<" singleTypeUse ">"
  */
@@ -1867,13 +1888,8 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 			do
 			{
 				// Int parameters receive integer literals, as in grid(Int, 3)
-				if (accept<Token::Int64>())
-				{
-					arguments.push_back(mlir::rlc::IntegerLiteralType::get(ctx, lInt64));
-					continue;
-				}
-				TRY(argument, singleTypeUse());
-				arguments.push_back(argument->getType());
+				TRY(argument, templateArgument(/*allowExpansion=*/false));
+				arguments.push_back(*argument);
 			} while (accept<Token::Comma>());
 		}
 		EXPECT(Token::RPar);
@@ -1889,23 +1905,8 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 					ctx, nm, 0, { mlir::rlc::TypePackType::get(ctx, {}) });
 		do
 		{
-			if (accept<Token::Int64>())
-			{
-				templateParametersTypes.push_back(
-						mlir::rlc::IntegerLiteralType::get(builder.getContext(), lInt64));
-			}
-			else
-			{
-				TRY(templateParameter, singleTypeUse());
-				auto argument = templateParameter->getType();
-				if (accept<Token::Dot>())
-				{
-					EXPECT(Token::Dot);
-					EXPECT(Token::Dot);
-					argument = mlir::rlc::PackExpansionType::get(ctx, argument);
-				}
-				templateParametersTypes.push_back(argument);
-			}
+			TRY(argument, templateArgument(/*allowExpansion=*/true));
+			templateParametersTypes.push_back(*argument);
 		} while (accept<Token::Comma>());
 		EXPECT_CLOSE_ANGLE();
 	}

@@ -104,8 +104,11 @@ namespace
 	{
 		if (auto casted = dyn_cast<mlir::rlc::TemplateParameterType>(type))
 		{
-			if (casted.getIsIntLiteral())
-				OS << "Int ";
+			if (casted.isValueParameter())
+			{
+				serializeType(casted.getValueType(), OS, ctx);
+				OS << " ";
+			}
 			if (casted.getTrait() != nullptr)
 			{
 				serializeType(casted.getTrait(), OS, ctx);

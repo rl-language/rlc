@@ -675,7 +675,7 @@ void CompileTimeEvaluator::registerPlaceholder(mlir::Value value, CtValue* slot)
 	// type parameters and locals holding types are used in type positions
 	// through the placeholder that is their type
 	if (auto placeholder = mlir::dyn_cast<TemplateParameterType>(value.getType());
-			placeholder and not placeholder.getIsIntLiteral())
+			placeholder and not placeholder.isValueParameter())
 	{
 		placeholderSlots[placeholder] = slot;
 		return;
@@ -687,7 +687,7 @@ void CompileTimeEvaluator::registerPlaceholder(mlir::Value value, CtValue* slot)
 					mlir::cast<ArrayType>(value.getType()).getUnderlying()))
 	{
 		placeholderSlots[TemplateParameterType::get(
-				value.getContext(), declaration.getSymName(), nullptr, false, true)] =
+				value.getContext(), declaration.getSymName(), nullptr, mlir::Type(), true)] =
 				slot;
 		return;
 	}
@@ -707,7 +707,7 @@ void CompileTimeEvaluator::registerPlaceholder(mlir::Value value, CtValue* slot)
 	else
 		return;
 	placeholderSlots[TemplateParameterType::get(
-			value.getContext(), name, nullptr, true)] = slot;
+			value.getContext(), name, nullptr, mlir::rlc::IntegerType::getInt64(value.getContext()))] = slot;
 }
 
 void CompileTimeEvaluator::refreshSubstitutions()
@@ -1832,7 +1832,7 @@ bool mlir::rlc::isCompileTimeList(mlir::Type type)
 	if (not array)
 		return false;
 	auto size = mlir::dyn_cast<TemplateParameterType>(array.getSize());
-	return size and size.getIsIntLiteral() and size.getName() == "size";
+	return size and size.isIntParameter() and size.getName() == "size";
 }
 
 static bool isCompileTimeKind(
@@ -1900,7 +1900,7 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 		return ArrayType::get(
 				context,
 				element,
-				TemplateParameterType::get(context, "size", nullptr, true));
+				TemplateParameterType::get(context, "size", nullptr, mlir::rlc::IntegerType::getInt64(context)));
 	};
 	mlir::Type result;
 	if (name == "field_types" or name == "alternative_types")

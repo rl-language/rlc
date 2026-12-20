@@ -144,6 +144,13 @@ mlir::rlc::TypeTable mlir::rlc::makeTypeTable(mlir::ModuleOp mod)
 	return table;
 }
 
+// the types of the values template parameters can receive
+static bool isValueParameterType(mlir::Type type)
+{
+	auto integer = mlir::dyn_cast<mlir::rlc::IntegerType>(type);
+	return integer and integer.getSize() == 64;
+}
+
 static mlir::Type instantiateTemplate(
 		mlir::Type type, mlir::TypeRange values, mlir::Location errorPoint)
 {
@@ -482,19 +489,21 @@ static void registerConversions(
 	converter.addConversion(
 			[&](mlir::rlc::UncheckedTemplateParameterType t)
 					-> std::optional<mlir::Type> {
-				if (t.getTrait() == "Int")
-					return mlir::rlc::TemplateParameterType::get(
-							t.getContext(), t.getName(), nullptr, true);
-
 				if (t.getTrait() == "")
 					return mlir::rlc::TemplateParameterType::get(
-							t.getContext(), t.getName(), nullptr, false, t.getIsPack());
+							t.getContext(), t.getName(), nullptr, mlir::Type(), t.getIsPack());
 
 				if (auto maybeType = types.getOne(t.getTrait()))
 				{
 					if (auto trait = mlir::dyn_cast<mlir::rlc::TraitMetaType>(maybeType))
 						return mlir::rlc::TemplateParameterType::get(
-								t.getContext(), t.getName(), trait, false);
+								t.getContext(), t.getName(), trait, mlir::Type());
+
+					// a type in place of a trait declares a parameter that receives a
+					// value of that type
+					if (isValueParameterType(maybeType))
+						return mlir::rlc::TemplateParameterType::get(
+								t.getContext(), t.getName(), nullptr, maybeType);
 
 					mlir::emitError(
 							errorPoint,

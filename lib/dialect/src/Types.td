@@ -225,11 +225,19 @@ def RLC_TemplateParameterType : RLC_Type<"TemplateParameter", "template_paramete
   let description = [{
 	 rapresents template parameter
   }];
-  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::rlc::TraitMetaType">:$trait, "bool":$is_int_literal, "bool":$is_pack);
-  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_int_literal, $is_pack) `>`";
-  let builders = [TypeBuilder<(ins "llvm::StringRef":$name, "mlir::rlc::TraitMetaType":$trait, "bool":$integer), [{
-    return $_get($_ctxt, name, trait, integer, false);
+  // a parameter receives a type, or, when value_type is set, a value of that
+  // type, as the Int N of an array size
+  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::rlc::TraitMetaType">:$trait, OptionalParameter<"mlir::Type">:$value_type, "bool":$is_pack);
+  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($value_type, $is_pack) `>`";
+  let builders = [TypeBuilder<(ins "llvm::StringRef":$name, "mlir::rlc::TraitMetaType":$trait, "mlir::Type":$value_type), [{
+    return $_get($_ctxt, name, trait, value_type, false);
   }]>];
+  let extraClassDeclaration = [{
+    // receives a value instead of a type
+    bool isValueParameter() const { return getValueType() != nullptr; }
+    // receives an Int, as array sizes do
+    bool isIntParameter() const;
+  }];
 }
 
 def RLC_TraitMetaType : RLC_Type<"TraitMeta", "trait", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {

@@ -879,7 +879,7 @@ static mlir::LogicalResult declareActionTypes(
 {
 	builder.getRewriter().setInsertionPoint(function);
 	auto templateParameter = mlir::rlc::TemplateParameterType::get(
-			function.getContext(), "T", nullptr, false);
+			function.getContext(), "T", nullptr, mlir::Type());
 	auto trait = builder.getRewriter().create<mlir::rlc::TraitDefinition>(
 			function.getLoc(),
 			mlir::rlc::TraitMetaType::get(
@@ -1715,7 +1715,7 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 						getBody().front().getTerminator()->getOperand(0)))
 		{
 			deducedType = mlir::rlc::TemplateParameterType::get(
-					getContext(), getSymName(), nullptr, false);
+					getContext(), getSymName(), nullptr, mlir::Type());
 			builder.getConverter().registerType(getSymName(), deducedType);
 		}
 		else if (
@@ -1725,14 +1725,14 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 			builder.getConverter().registerType(
 					getSymName(),
 					mlir::rlc::TemplateParameterType::get(
-							getContext(), getSymName(), nullptr, false, true));
+							getContext(), getSymName(), nullptr, mlir::Type(), true));
 		else if (
 				auto integer = mlir::dyn_cast<mlir::rlc::IntegerType>(deducedType);
 				integer and integer.getSize() == 64)
 			builder.getConverter().registerType(
 					getSymName(),
 					mlir::rlc::TemplateParameterType::get(
-							getContext(), getSymName(), nullptr, true));
+							getContext(), getSymName(), nullptr, mlir::rlc::IntegerType::getInt64(getContext())));
 	}
 
 	auto newOne = rewriter.create<mlir::rlc::DeclarationStatement>(
@@ -2019,7 +2019,7 @@ mlir::LogicalResult mlir::rlc::UncheckedTraitDefinition::typeCheck(
 						getContext(),
 						("TraitType" + mlir::cast<mlir::StringAttr>(t).strref()).str(),
 						nullptr,
-						false));
+						mlir::Type()));
 	}
 
 	auto type = mlir::rlc::TraitMetaType::get(
@@ -2037,7 +2037,7 @@ mlir::LogicalResult mlir::rlc::UncheckedTraitDefinition::typeCheck(
 						op.getContext(),
 						("TraitType" + templateParameter.getName()).str(),
 						templateParameter.getTrait(),
-						templateParameter.getIsIntLiteral()));
+						templateParameter.getValueType()));
 	renaming.applyTo(op, /*nested=*/false);
 	rewriter.eraseOp(*this);
 	return mlir::success();
@@ -2526,7 +2526,7 @@ mlir::LogicalResult mlir::rlc::ForLoopVarDeclOp::typeCheck(
 		if (mlir::isa<mlir::rlc::TypeType>(element))
 		{
 			element = mlir::rlc::TemplateParameterType::get(
-					getContext(), getName(), nullptr, false);
+					getContext(), getName(), nullptr, mlir::Type());
 			builder.getConverter().registerType(getName(), element);
 		}
 		getResult().setType(element);
@@ -3117,7 +3117,7 @@ mlir::LogicalResult mlir::rlc::IntegerLiteralUse::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
 	if (not mlir::cast<mlir::rlc::TemplateParameterType>(getInputType())
-							.getIsIntLiteral())
+							.isIntParameter())
 	{
 		return logError(
 				*this,
@@ -3837,7 +3837,7 @@ mlir::rlc::UncheckedTraitDefinition::getTemplateParameterTypes()
 	for (auto t : getTemplateParameters())
 		toReturn.push_back(
 				mlir::rlc::TemplateParameterType::get(
-						getContext(), mlir::cast<mlir::StringAttr>(t), nullptr, false));
+						getContext(), mlir::cast<mlir::StringAttr>(t), nullptr, mlir::Type()));
 	return toReturn;
 }
 
@@ -4212,7 +4212,7 @@ bool mlir::rlc::isCompileTimeTypeValue(mlir::Value value)
 	// a type parameter of a compile time function, or a local holding a type
 	auto parameter =
 			mlir::dyn_cast<mlir::rlc::TemplateParameterType>(value.getType());
-	if (not parameter or parameter.getIsIntLiteral())
+	if (not parameter or parameter.isValueParameter())
 		return false;
 	auto *region = value.getParentRegion();
 	return region != nullptr and

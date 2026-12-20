@@ -749,7 +749,7 @@ llvm::Error FormatStringParser::emitForField(
 				 llvm::Twine(parser.currentTemplateTypeIndex++))
 						.str(),
 				nullptr,
-				false));
+				mlir::Type()));
 		locations.push_back(location);
 	}
 	auto* body = builder.createBlock(

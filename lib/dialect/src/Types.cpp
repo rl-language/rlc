@@ -1232,6 +1232,12 @@ void mlir::rlc::ArrayType::rlc_serialize(
 	OS << "]";
 }
 
+bool mlir::rlc::TemplateParameterType::isIntParameter() const
+{
+	auto integer = mlir::dyn_cast_or_null<mlir::rlc::IntegerType>(getValueType());
+	return integer and integer.getSize() == 64;
+}
+
 void mlir::rlc::TemplateParameterType::rlc_serialize(
 		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
 {

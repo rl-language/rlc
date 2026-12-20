@@ -562,7 +562,7 @@ static mlir::LogicalResult typeCheckFunctionBody(
 		auto casted = mlir::cast<mlir::rlc::TemplateParameterType>(
 				mlir::cast<mlir::TypeAttr>(templateParameter).getValue());
 		builder.getConverter().registerType(casted.getName(), casted);
-		if (casted.getIsIntLiteral() == true)
+		if (casted.isIntParameter())
 		{
 			builder.getRewriter().setInsertionPoint(&fun.getBody().front().front());
 			auto integerLiteral =
@@ -1164,7 +1164,7 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 		if (mlir::isa<mlir::rlc::TypeType>(kind))
 		{
 			auto parameter = mlir::rlc::TemplateParameterType::get(
-					fun.getContext(), name, nullptr, false);
+					fun.getContext(), name, nullptr, mlir::Type());
 			argument.setType(parameter);
 			builder.getConverter().registerType(name, parameter);
 			continue;
@@ -1177,7 +1177,7 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 			builder.getConverter().registerType(
 					name,
 					mlir::rlc::TemplateParameterType::get(
-							fun.getContext(), name, nullptr, true));
+							fun.getContext(), name, nullptr, mlir::rlc::IntegerType::getInt64(fun.getContext())));
 	}
 
 	llvm::SmallVector<mlir::Operation*, 4> ops;

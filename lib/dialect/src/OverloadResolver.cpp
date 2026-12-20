@@ -117,7 +117,7 @@ mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 						mlir::dyn_cast<mlir::rlc::TemplateParameterType>(
 								pair.first.getSize()))
 		{
-			assert(templateParameterCallee.getIsIntLiteral());
+			assert(templateParameterCallee.isIntParameter());
 			if (auto iter = substitutions.find(templateParameterCallee);
 					iter != substitutions.end() and
 					iter->second != pair.second.getSize())
