@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "rlc/dialect/OverloadResolver.hpp"
 
+#include "TemplateArguments.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
@@ -78,14 +79,20 @@ mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 		if (pair.first.getName() != pair.second.getName())
 			return mlir::failure();
 
-		for (auto [callee, callsite] : llvm::zip(
-						 pair.first.getExplicitTemplateParameters(),
-						 pair.second.getExplicitTemplateParameters()))
-		{
+		auto parameters = pair.first.getExplicitTemplateParameters();
+		llvm::SmallVector<mlir::Type> bindings;
+		if (!bindTemplateArguments(
+						parameters, pair.second.getExplicitTemplateParameters(), bindings))
+			return mlir::failure();
+		for (auto [callee, callsite] : llvm::zip(parameters, bindings))
 			if (deduceSubstitutions(callPoint, substitutions, callee, callsite)
 							.failed())
 				return mlir::failure();
-		}
+
+		// The concrete members of a pack need not have the same indices as
+		// their patterns. All deductions came from the explicit arguments.
+		if (!parameters.empty() && isPackParameter(parameters.back()))
+			return mlir::success();
 
 		for (auto [callee, callsite] :
 				 llvm::zip(pair.first.getMembers(), pair.second.getMembers()))

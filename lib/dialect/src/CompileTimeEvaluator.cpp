@@ -17,6 +17,7 @@ limitations under the License.
 
 #include <cmath>
 
+#include "TemplateArguments.hpp"
 #include "llvm/Support/MathExtras.h"
 #include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/Diagnostics.h"
@@ -680,6 +681,16 @@ void CompileTimeEvaluator::registerPlaceholder(mlir::Value value, CtValue* slot)
 		return;
 	}
 
+	if (auto declaration = value.getDefiningOp<DeclarationStatement>();
+			declaration && isCompileTimeList(value.getType()) &&
+			mlir::isa<TypeType>(
+					mlir::cast<ArrayType>(value.getType()).getUnderlying()))
+	{
+		placeholderSlots[TemplateParameterType::get(
+				value.getContext(), declaration.getSymName(), nullptr, false, true)] =
+				slot;
+		return;
+	}
 	// Int parameters and locals can be used as array sizes, as in T[n]
 	auto integer = mlir::dyn_cast<IntegerType>(value.getType());
 	if (not integer or integer.getSize() != 64)
@@ -707,6 +718,15 @@ void CompileTimeEvaluator::refreshSubstitutions()
 		if (auto type =
 						mlir::dyn_cast_or_null<mlir::TypeAttr>(slot->getAttribute()))
 			replacement = type.getValue();
+		else if (
+				auto list =
+						mlir::dyn_cast_or_null<mlir::ArrayAttr>(slot->getAttribute()))
+		{
+			llvm::SmallVector<mlir::Type> elements;
+			for (auto element : list)
+				elements.push_back(mlir::cast<mlir::TypeAttr>(element).getValue());
+			replacement = TypePackType::get(placeholder.getContext(), elements);
+		}
 		else if (
 				slot->getKind() == CtValue::Kind::integer and slot->getWidth() == 64)
 			replacement =
@@ -856,6 +876,41 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 		if (auto alias = mlir::dyn_cast<AliasType>(sub))
 			return evaluateInner(alias.getUnderlying());
 
+		// Evaluate a dependent pattern once per element before the enclosing
+		// class materializes its fields. Empty lists make no nested calls.
+		if (auto expansion = mlir::dyn_cast<PackExpansionType>(sub))
+		{
+			auto pattern = expansion.getPattern();
+			TypePackType pack;
+			bool multiple = false;
+			pattern.walk([&](TypePackType found) {
+				if (pack && pack != found)
+					multiple = true;
+				pack = found;
+			});
+			if (!pack || multiple)
+			{
+				mlir::emitError(location, "expansion requires one type pack");
+				failed = true;
+				return std::pair{ sub, mlir::WalkResult::skip() };
+			}
+			llvm::SmallVector<mlir::Type> elements;
+			for (auto element : pack.getElements())
+			{
+				TypeSubstitution binding;
+				binding.add(pack, element);
+				auto evaluated = evaluateCalls(binding.apply(pattern), location);
+				if (mlir::failed(evaluated))
+				{
+					failed = true;
+					return std::pair{ sub, mlir::WalkResult::skip() };
+				}
+				elements.push_back(*evaluated);
+			}
+			return std::pair{ mlir::Type(
+														TypePackType::get(sub.getContext(), elements)),
+												mlir::WalkResult::skip() };
+		}
 		auto call = mlir::dyn_cast<TypeCallType>(sub);
 		if (not call)
 			return std::nullopt;
@@ -1198,7 +1253,7 @@ mlir::LogicalResult MemberAccess::evaluate(CompileTimeEvaluator& evaluator)
 	if (object == nullptr)
 		return mlir::emitError(getLoc())
 					 << "this value is used before it is initialized";
-	auto index = getMemberIndex();
+	auto index = concreteMemberIndex(*this, object->type, getMemberIndex());
 	assert(index < object->fields.size());
 	evaluator.bind(getResult(), &object->fields[index]);
 	return mlir::success();
@@ -1901,6 +1956,110 @@ static mlir::Attribute evaluateBuiltin(
 	return mlir::ArrayAttr::get(context, elements);
 }
 
+namespace
+{
+	struct TypeMatch
+	{
+		explicit TypeMatch(CompileTimeFunctionOp candidate)
+				: function(candidate),
+					patterns(candidate->getAttrOfType<mlir::ArrayAttr>("type_patterns"))
+		{
+		}
+		CompileTimeFunctionOp function;
+		mlir::ArrayAttr patterns;
+		llvm::DenseMap<TemplateParameterType, mlir::Type> deductions;
+	};
+
+	// A pattern A is more specific than B when B accepts A but A does not
+	// accept B. Incomparable matches must not depend on import order.
+	bool acceptsPatterns(
+			OverloadResolver& resolver,
+			mlir::Location location,
+			mlir::ArrayAttr general,
+			mlir::ArrayAttr specific)
+	{
+		if (!general)
+			return true;
+		if (!specific)
+			return false;
+		llvm::DenseMap<TemplateParameterType, mlir::Type> bindings;
+		for (auto [lhs, rhs] : llvm::zip(
+						 general.getAsValueRange<mlir::TypeAttr>(),
+						 specific.getAsValueRange<mlir::TypeAttr>()))
+		{
+			if (mlir::isa<TypeType>(lhs))
+				continue;
+			if (mlir::isa<TypeType>(rhs) ||
+					resolver.deduceSubstitutions(location, bindings, lhs, rhs).failed())
+				return false;
+		}
+		return true;
+	}
+
+	mlir::FailureOr<TypeMatch> resolveTypeOverload(
+			mlir::ModuleOp module,
+			llvm::StringRef name,
+			llvm::ArrayRef<CtValue> values,
+			mlir::Location location,
+			CtSession& session)
+	{
+		llvm::SmallVector<TypeMatch> matches;
+		for (auto candidate : module.getOps<CompileTimeFunctionOp>())
+		{
+			if (candidate.getUnmangledName() != name)
+				continue;
+			TypeMatch match(candidate);
+			if (match.patterns)
+			{
+				OverloadResolver resolver(session.getBuilder(module).getSymbolTable());
+				bool valid = true;
+				for (auto [pattern, value] : llvm::zip(
+								 match.patterns.getAsValueRange<mlir::TypeAttr>(), values))
+				{
+					if (mlir::isa<TypeType>(pattern))
+						continue;
+					auto actual =
+							mlir::cast<mlir::TypeAttr>(value.getAttribute()).getValue();
+					if (resolver
+									.deduceSubstitutions(
+											location, match.deductions, pattern, actual)
+									.failed())
+					{
+						valid = false;
+						break;
+					}
+				}
+				if (!valid)
+					continue;
+			}
+			matches.push_back(std::move(match));
+		}
+		if (matches.empty())
+			return mlir::emitError(location)
+						 << "no matching type overload for " << prettyCall(name, values);
+		if (matches.size() == 1)
+			return std::move(matches.front());
+		OverloadResolver resolver(session.getBuilder(module).getSymbolTable());
+		for (auto& match : matches)
+		{
+			if (llvm::all_of(matches, [&](const TypeMatch& other) {
+						return &other == &match ||
+									 (acceptsPatterns(
+												resolver, location, other.patterns, match.patterns) &&
+										!acceptsPatterns(
+												resolver, location, match.patterns, other.patterns));
+					}))
+				return std::move(match);
+		}
+		auto diagnostic = mlir::emitError(location)
+											<< "ambiguous type overload for "
+											<< prettyCall(name, values);
+		for (auto& match : matches)
+			diagnostic.attachNote(match.function.getLoc()) << "matching definition";
+		return mlir::failure();
+	}
+}	 // namespace
+
 mlir::FailureOr<CtValue> mlir::rlc::evaluateCompileTimeCall(
 		mlir::ModuleOp module,
 		llvm::StringRef name,
@@ -1956,10 +2115,17 @@ mlir::FailureOr<CtValue> mlir::rlc::evaluateCompileTimeCall(
 					 << " exceeded the maximum depth of " << maxEvaluationDepth
 					 << " nested compile time calls";
 
+	// Reuse the symbol table of the outer evaluation for nested type calls.
+	CtSessionScope scope;
+	auto match =
+			resolveTypeOverload(module, name, values, callLocation, scope.get());
+	if (mlir::failed(match))
+		return mlir::failure();
+	CompileTimeEvaluator frame(
+			module, match->function.getOperation(), arguments, callLocation);
+	frame.getSubstitutions() = TypeSubstitution(match->deductions);
 	evaluationDepth++;
-	auto result =
-			CompileTimeEvaluator(module, fun.getOperation(), arguments, callLocation)
-					.run();
+	auto result = frame.run();
 	evaluationDepth--;
 
 	// errors of nested calls point inside the compile time functions, the

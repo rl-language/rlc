@@ -114,6 +114,9 @@ namespace
 		}
 
 		serializeType(type, OS, ctx);
+		if (auto t = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
+				t && t.getIsPack())
+			OS << "...";
 	}
 
 	bool areConsecutive(mlir::Location l, mlir::Location r)
@@ -626,10 +629,17 @@ void mlir::rlc::ClassFieldDeclaration::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
 	ctx.indent(OS);
-	mlir::cast<mlir::rlc::RLCSerializable>(
-			getDeclaration().getShugarizedType().getType())
-			.rlc_serialize(OS, ctx);
-	OS << " " << getDeclaration().getName() << "\n";
+	auto type = getDeclaration().getShugarizedType().getType();
+	if (auto expansion = mlir::dyn_cast<mlir::rlc::PackExpansionType>(type))
+	{
+		serializeType(expansion.getPattern(), OS, ctx);
+		OS << " " << getDeclaration().getName() << "...\n";
+	}
+	else
+	{
+		serializeType(type, OS, ctx);
+		OS << " " << getDeclaration().getName() << "\n";
+	}
 }
 void mlir::rlc::ClassDeclaration::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
@@ -659,6 +669,12 @@ void mlir::rlc::ClassDeclaration::serialize(
 	serializeCommentOrNewLine(getOperation(), OS);
 
 	auto _ = ctx.increaseIndent();
+	if (getBody().front().empty())
+	{
+		ctx.indent(OS);
+		OS << "pass\n";
+		return;
+	}
 	serializeBlock(getBody().front(), OS, ctx, true);
 }
 
@@ -1620,13 +1636,36 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 {
 	ctx.indent(OS);
 	bool isGenerator = getOperation()->hasAttr("generator");
-	OS << (isGenerator ? "gen " : "fun ") << getUnmangledName() << "(";
+	OS << (isGenerator ? "gen" : "fun");
+	if (auto parameters =
+					getOperation()->getAttrOfType<mlir::ArrayAttr>("pattern_parameters"))
+	{
+		OS << "<";
+		llvm::interleaveComma(
+				parameters.getAsValueRange<mlir::TypeAttr>(), OS, [&](mlir::Type type) {
+					serializeTypeDecl(type, OS, ctx);
+				});
+		OS << ">";
+	}
+	OS << " " << getUnmangledName() << "(";
+	auto patterns =
+			getOperation()->getAttrOfType<mlir::ArrayAttr>("type_patterns");
 	for (const auto& [index, name, kind] :
 			 llvm::enumerate(getArgNames(), getFunctionType().getInputs()))
 	{
 		if (index != 0)
 			OS << ", ";
 		serializeCompileTimeKind(kind, OS);
+		if (patterns)
+		{
+			auto pattern = mlir::cast<mlir::TypeAttr>(patterns[index]).getValue();
+			if (!mlir::isa<mlir::rlc::TypeType>(pattern))
+			{
+				OS << "<";
+				serializeType(pattern, OS, ctx);
+				OS << ">";
+			}
+		}
 		OS << " " << name;
 	}
 	OS << ")";

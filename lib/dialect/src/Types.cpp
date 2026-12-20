@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "rlc/dialect/Types.hpp"
 
+#include "TemplateArguments.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/AsmParser/AsmParser.h"
 #include "mlir/AsmParser/AsmParserState.h"
@@ -120,17 +121,47 @@ void ClassType::walkImmediateSubElements(
 		walkTypesFn(type);
 }
 
+StructTypeStorage::Key
+mlir::AttrTypeSubElementHandler<StructTypeStorage::Key>::rebuild(
+		llvm::StringRef name,
+		ArrayRef<Type> replTypes,
+		ArrayRef<Attribute> replAttrs)
+{
+	// Keep class identity and the field layout in sync when replacing a pack.
+	llvm::SmallVector<mlir::Type> arguments;
+	for (auto arg : replTypes)
+	{
+		if (auto pack = mlir::dyn_cast<TypePackType>(arg))
+			llvm::append_range(arguments, pack.getElements());
+		else
+			arguments.push_back(arg);
+	}
+
+	llvm::SmallVector<mlir::rlc::ClassFieldAttr> fields;
+	for (auto attr : replAttrs)
+	{
+		auto field = mlir::cast<mlir::rlc::ClassFieldAttr>(attr);
+		if (auto pack = mlir::dyn_cast<TypePackType>(field.getType()))
+		{
+			for (auto [i, element] : llvm::enumerate(pack.getElements()))
+				fields.push_back(
+						ClassFieldAttr::get(
+								(field.getName() + "_" + llvm::Twine(i)).str(), element));
+		}
+		else
+			fields.push_back(field);
+	}
+	return StructTypeStorage::Key(name, arguments, fields);
+}
+
 mlir::Type ClassType::replaceImmediateSubElements(
 		ArrayRef<Attribute> replAttrs, ArrayRef<Type> replTypes) const
 {
+	auto key = mlir::AttrTypeSubElementHandler<StructTypeStorage::Key>::rebuild(
+			getName(), replTypes, replAttrs);
 	auto type = ClassType::getIdentified(
-			getContext(), getName(), replTypes.drop_front(getMembers().size()));
-	llvm::SmallVector<mlir::rlc::ClassFieldAttr> fields;
-	for (auto attr : replAttrs.take_front(getMembers().size()))
-	{
-		fields.push_back(mlir::cast<mlir::rlc::ClassFieldAttr>(attr));
-	}
-	auto result = type.setBody(fields);
+			getContext(), getName(), key.getExplicitTemplateParameters());
+	auto result = type.setBody(key.getFields());
 	assert(result.succeeded());
 	return type;
 }
@@ -307,6 +338,19 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 		{
 			OS << ":" << maybeType.getTrait();
 		}
+		return;
+	}
+	if (auto pack = mlir::dyn_cast<TypePackType>(t))
+	{
+		llvm::interleaveComma(pack.getElements(), OS, [&](mlir::Type element) {
+			typeToPretty(OS, element);
+		});
+		return;
+	}
+	if (auto expansion = mlir::dyn_cast<PackExpansionType>(t))
+	{
+		typeToPretty(OS, expansion.getPattern());
+		OS << "...";
 		return;
 	}
 	if (auto maybeType = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(t))
@@ -855,6 +899,12 @@ mlir::LogicalResult mlir::rlc::isTemplateType(
 	if (auto t = table.find(type); t != table.end())
 		return mlir::success(t->getSecond());
 
+	if (auto pack = mlir::dyn_cast<TypePackType>(type))
+		return mlir::success(llvm::any_of(pack.getElements(), [&](mlir::Type item) {
+			return isTemplateType(item, table).succeeded();
+		}));
+	if (auto expansion = mlir::dyn_cast<PackExpansionType>(type))
+		return isTemplateType(expansion.getPattern(), table);
 	if (auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type))
 	{
 		table[type] = true;
@@ -1248,8 +1298,17 @@ void mlir::rlc::ClassType::rlc_serialize(
 		mlir::cast<mlir::rlc::RLCSerializable>(
 				getExplicitTemplateParameters().back())
 				.rlc_serialize(OS, ctx2);
+		if (isPackParameter(getExplicitTemplateParameters().back()))
+			OS << "...";
 		OS << ">";
 	}
+}
+
+void mlir::rlc::PackExpansionType::rlc_serialize(
+		llvm::raw_ostream &OS, const SerializationContext &ctx) const
+{
+	mlir::cast<RLCSerializable>(getPattern()).rlc_serialize(OS, ctx);
+	OS << "...";
 }
 
 void mlir::rlc::TypeCallType::rlc_serialize(

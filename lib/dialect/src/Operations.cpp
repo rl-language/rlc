@@ -14,13 +14,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "rlc/dialect/Operations.hpp"
-#include "rlc/dialect/TypeSubstitution.hpp"
 
 #include <limits>
 #include <map>
 #include <set>
 
 #include "ActionResumptions.hpp"
+#include "TemplateArguments.hpp"
 #include "llvm/ADT/StringExtras.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/IRMapping.h"
@@ -29,6 +29,7 @@ limitations under the License.
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Interfaces.hpp"
+#include "rlc/dialect/TypeSubstitution.hpp"
 #include "rlc/utils/IRange.hpp"
 #define GET_OP_CLASSES
 #include "./Operations.inc"
@@ -1717,8 +1718,17 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 					getContext(), getSymName(), nullptr, false);
 			builder.getConverter().registerType(getSymName(), deducedType);
 		}
-		else if (auto integer = mlir::dyn_cast<mlir::rlc::IntegerType>(deducedType);
-						 integer and integer.getSize() == 64)
+		else if (
+				mlir::rlc::isCompileTimeList(deducedType) &&
+				mlir::isa<mlir::rlc::TypeType>(
+						mlir::cast<mlir::rlc::ArrayType>(deducedType).getUnderlying()))
+			builder.getConverter().registerType(
+					getSymName(),
+					mlir::rlc::TemplateParameterType::get(
+							getContext(), getSymName(), nullptr, false, true));
+		else if (
+				auto integer = mlir::dyn_cast<mlir::rlc::IntegerType>(deducedType);
+				integer and integer.getSize() == 64)
 			builder.getConverter().registerType(
 					getSymName(),
 					mlir::rlc::TemplateParameterType::get(
@@ -2591,6 +2601,9 @@ mlir::LogicalResult mlir::rlc::ConstructOp::typeCheck(
 		return mlir::failure();
 	}
 
+	if (hasUnexpandedPack(deducedType))
+		return logError(
+				*this, "a type pack cannot be constructed as a single value");
 	getResult().setType(deducedType);
 	setShugarizedTypeAttr(getShugarizedType()->replaceType(shugarizedType));
 	return mlir::success();
@@ -3149,8 +3162,16 @@ mlir::LogicalResult mlir::rlc::UnresolvedMemberAccess::typeCheck(
 					"another module");
 		}
 
-		builder.getRewriter().replaceOpWithNewOp<mlir::rlc::MemberAccess>(
-				*this, getValue(), index.index());
+		if (isPackParameter(index.value().getType()))
+			return logError(*this, "a pack field cannot be accessed as one value");
+		auto name = getMemberNameAttr();
+		auto access =
+				builder.getRewriter().replaceOpWithNewOp<mlir::rlc::MemberAccess>(
+						*this, getValue(), index.index());
+		if (llvm::any_of(
+						structType.getMembers().take_front(index.index()),
+						[](auto field) { return isPackParameter(field.getType()); }))
+			access->setAttr("after_pack", name);
 		return mlir::success();
 	}
 
@@ -3223,6 +3244,8 @@ mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 	}
 	assert(mlir::isa<mlir::FunctionType>(deducedType));
 	auto fType = mlir::cast<mlir::FunctionType>(deducedType);
+	if (hasUnexpandedPack(fType))
+		return logError(*this, "a type pack cannot be used as a single type");
 	for (auto type : fType.getInputs())
 	{
 		if (mlir::isa<mlir::rlc::FrameType>(type) or
@@ -3961,6 +3984,8 @@ mlir::LogicalResult mlir::rlc::ReturnTypeStatement::typeCheck(
 	if (deducedType == nullptr or shugarizedType == nullptr)
 		return mlir::rlc::logRemark(*this, "In return statement");
 
+	if (hasUnexpandedPack(deducedType))
+		return logError(*this, "a type pack cannot be returned as a single type");
 	setReturned(deducedType);
 	setShugarizedTypeAttr(getShugarizedType().replaceType(shugarizedType));
 	return mlir::success();
@@ -4203,7 +4228,9 @@ mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 	bool insideCompileTimeFunction =
 			getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>() !=
 			nullptr;
-	if (mlir::isa<mlir::rlc::TypeType>(resultKind) and insideCompileTimeFunction)
+	if (mlir::isa<mlir::rlc::TypeType>(resultKind) and
+			(insideCompileTimeFunction or
+			 getOperation()->getParentOfType<mlir::rlc::StaticPrintOp>()))
 	{
 		getResult().setType(resultKind);
 		return mlir::success();

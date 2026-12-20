@@ -890,6 +890,13 @@ llvm::Expected<mlir::rlc::ClassFieldDeclarationAttr> Parser::classField()
 {
 	TRY(shugarType, singleTypeUse());
 	EXPECT(Token::Identifier);
+	if (accept<Token::Dot>())
+	{
+		EXPECT(Token::Dot);
+		EXPECT(Token::Dot);
+		*shugarType = shugarType->replaceType(
+				mlir::rlc::PackExpansionType::get(ctx, shugarType->getType()));
+	}
 	return mlir::rlc::ClassFieldDeclarationAttr::get(
 			lIdent, shugarType->getType(), *shugarType);
 }
@@ -1829,6 +1836,9 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 	llvm::SmallVector<mlir::Type, 2> templateParametersTypes;
 	if (accept<Token::LAng>())
 	{
+		if (accept<Token::RAng>())
+			return mlir::rlc::ScalarUseType::get(
+					ctx, nm, 0, { mlir::rlc::TypePackType::get(ctx, {}) });
 		do
 		{
 			if (accept<Token::Int64>())
@@ -1839,7 +1849,14 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 			else
 			{
 				TRY(templateParameter, singleTypeUse());
-				templateParametersTypes.push_back((*templateParameter).getType());
+				auto argument = templateParameter->getType();
+				if (accept<Token::Dot>())
+				{
+					EXPECT(Token::Dot);
+					EXPECT(Token::Dot);
+					argument = mlir::rlc::PackExpansionType::get(ctx, argument);
+				}
+				templateParametersTypes.push_back(argument);
 			}
 		} while (accept<Token::Comma>());
 		EXPECT(Token::RAng);
@@ -1901,6 +1918,13 @@ Expected<mlir::rlc::FunctionArgumentAttr> Parser::argDeclaration()
 	{
 		auto typeBegin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
 		next();
+		mlir::Type kind = mlir::rlc::TypeType::get(ctx);
+		if (accept<Token::LAng>())
+		{
+			TRY(pattern, singleTypeUse());
+			EXPECT(Token::RAng);
+			kind = mlir::rlc::TypePatternType::get(ctx, pattern->getType());
+		}
 		auto typeEnd = mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos());
 		auto nameStart = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
 		EXPECT(Token::Identifier);
@@ -1912,7 +1936,7 @@ Expected<mlir::rlc::FunctionArgumentAttr> Parser::argDeclaration()
 				mlir::rlc::ShugarizedTypeAttr::get(
 						builder.getContext(),
 						mlir::rlc::SourceRangeAttr::get(typeBegin, typeEnd),
-						mlir::rlc::TypeType::get(ctx)));
+						kind));
 	}
 
 	auto isFrame = accept<Token::KeywordFrame>();
@@ -1981,7 +2005,16 @@ Parser::templateArguments()
 		{
 			toReturn.push_back(
 					mlir::rlc::UncheckedTemplateParameterType::get(
-							builder.getContext(), first, builder.getStringAttr("")));
+							builder.getContext(),
+							first,
+							builder.getStringAttr(""),
+							current == Token::Dot));
+			if (accept<Token::Dot>())
+			{
+				EXPECT(Token::Dot);
+				EXPECT(Token::Dot);
+				break;
+			}
 		}
 
 	} while (accept<Token::Comma>());
@@ -2095,7 +2128,9 @@ Expected<mlir::rlc::FunctionOp> Parser::functionDeclaration(
  */
 static bool isCompileTimeSignature(mlir::FunctionType type)
 {
-	auto isKind = [](mlir::Type t) { return mlir::isa<mlir::rlc::TypeType>(t); };
+	auto isKind = [](mlir::Type t) {
+		return mlir::isa<mlir::rlc::TypeType, mlir::rlc::TypePatternType>(t);
+	};
 	return llvm::any_of(type.getInputs(), isKind) or
 				 llvm::any_of(type.getResults(), isKind);
 }
@@ -2116,7 +2151,10 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 		};
 		if (isMemberFunction)
 			return error("compile time functions cannot be member functions");
-		if (not fun->getTemplateParameters().empty())
+		if (not fun->getTemplateParameters().empty() &&
+				!llvm::any_of(fun->getArgumentTypes(), [](mlir::Type t) {
+					return mlir::isa<mlir::rlc::TypePatternType>(t);
+				}))
 			return error(
 					"compile time functions cannot have template parameters, their "
 					"type parameters already are compile time values");
@@ -2224,6 +2262,8 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 			fun->getInfo(),
 			fun->getFunctionType(),
 			false);
+	if (!fun->getTemplateParameters().empty())
+		compileTimeFun->setAttr("pattern_parameters", fun->getTemplateParameters());
 	compileTimeFun.getBody().takeBody(fun->getBody());
 	if (auto comment = fun->getOperation()->getAttr("comment"))
 		compileTimeFun->setAttr("comment", comment);

@@ -15,12 +15,12 @@ limitations under the License.
 */
 #include "rlc/dialect/SymbolTable.h"
 
-#include "rlc/dialect/TypeSubstitution.hpp"
-
 #include <set>
 
+#include "TemplateArguments.hpp"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TypeSubstitution.hpp"
 
 static void makeValueTable(mlir::ModuleOp op, mlir::rlc::ValueTable& table)
 {
@@ -147,7 +147,11 @@ mlir::rlc::TypeTable mlir::rlc::makeTypeTable(mlir::ModuleOp mod)
 static mlir::Type instantiateTemplate(
 		mlir::Type type, mlir::TypeRange values, mlir::Location errorPoint)
 {
-	if (values.empty())
+	auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+	bool emptyPack =
+			cls && cls.getExplicitTemplateParameters().size() == 1 &&
+			mlir::rlc::isPackParameter(cls.getExplicitTemplateParameters().front());
+	if (values.empty() && !emptyPack)
 	{
 		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type);
 				casted and isTemplateType(casted).succeeded())
@@ -187,21 +191,27 @@ static mlir::Type instantiateTemplate(
 				"explicit template instantiation on non template class or trait type");
 		return nullptr;
 	}
-	auto casted = mlir::cast<mlir::rlc::ClassType>(type);
-	if (casted.getExplicitTemplateParameters().size() != values.size())
+	auto parameters = cls.getExplicitTemplateParameters();
+	llvm::SmallVector<mlir::Type> bindings;
+	if (!mlir::rlc::bindTemplateArguments(parameters, values, bindings))
 	{
+		if (!parameters.empty() && mlir::rlc::isPackParameter(parameters.back()))
+		{
+			mlir::emitError(errorPoint)
+					<< "expected " << parameters.size() - 1
+					<< " fixed arguments followed by a single trailing type pack";
+			return nullptr;
+		}
 		mlir::emitError(
 				errorPoint,
-				llvm::Twine("Template type has ") +
-						llvm::Twine(casted.getExplicitTemplateParameters().size()) +
+				llvm::Twine("Template type has ") + llvm::Twine(parameters.size()) +
 						" parameters but " + llvm::Twine(values.size()) +
 						" were provided.");
 		return nullptr;
 	}
 
-	mlir::rlc::TypeSubstitution substitution(
-			casted.getExplicitTemplateParameters(), values);
-	return substitution.apply(casted);
+	mlir::rlc::TypeSubstitution substitution(parameters, bindings);
+	return substitution.apply(cls);
 }
 
 static void registerConversions(
@@ -263,6 +273,13 @@ static void registerConversions(
 						call.getContext(), call.getName(), arguments, result);
 			});
 	converter.addConversion([](mlir::rlc::TemplateParameterType t) { return t; });
+	converter.addConversion([](mlir::rlc::TypePackType t) { return t; });
+	converter.addConversion([&](mlir::rlc::PackExpansionType t) -> mlir::Type {
+		auto pattern = converter.convertType(t.getPattern());
+		if (!pattern)
+			return nullptr;
+		return mlir::rlc::PackExpansionType::get(t.getContext(), pattern);
+	});
 	converter.addConversion([](mlir::rlc::TypeType t) { return t; });
 	converter.addConversion(
 			[&, deshugarizeAliases](
@@ -298,6 +315,28 @@ static void registerConversions(
 					auto parameter = converter.convertType(templateParameter);
 					if (not parameter)
 						return std::nullopt;
+					if (mlir::rlc::hasUnexpandedPack(parameter) &&
+							!mlir::isa<mlir::rlc::UncheckedTemplateParameterType>(
+									templateParameter))
+					{
+						mlir::emitError(
+								errorPoint, "a type pack must be expanded with ...");
+						return std::nullopt;
+					}
+					if (auto expansion =
+									mlir::dyn_cast<mlir::rlc::PackExpansionType>(parameter))
+					{
+						auto pattern = expansion.getPattern();
+						if (mlir::rlc::isPackParameter(pattern))
+							parameter = pattern;
+						else if (
+								!deferCompileTimeCalls ||
+								!mlir::rlc::hasUnexpandedPack(pattern))
+						{
+							mlir::emitError(errorPoint, "expected a type pack to expand");
+							return std::nullopt;
+						}
+					}
 					explicitTemplateParameters.push_back(parameter);
 				}
 
@@ -445,7 +484,7 @@ static void registerConversions(
 
 				if (t.getTrait() == "")
 					return mlir::rlc::TemplateParameterType::get(
-							t.getContext(), t.getName(), nullptr, false);
+							t.getContext(), t.getName(), nullptr, false, t.getIsPack());
 
 				if (auto maybeType = types.getOne(t.getTrait()))
 				{

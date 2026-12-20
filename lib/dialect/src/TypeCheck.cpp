@@ -16,6 +16,7 @@ limitations under the License.
 
 #include <functional>
 
+#include "TemplateArguments.hpp"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "mlir/IR/BuiltinDialect.h"
@@ -61,6 +62,10 @@ static mlir::LogicalResult findClassDecls(
 static void collectClassUsedTyepNames(
 		mlir::Type type, llvm::SmallVector<llvm::StringRef, 2>& out)
 {
+	if (auto expansion = mlir::dyn_cast<mlir::rlc::PackExpansionType>(type))
+		return collectClassUsedTyepNames(expansion.getPattern(), out);
+	if (mlir::isa<mlir::rlc::TypePackType>(type))
+		return;
 	if (auto casted = mlir::dyn_cast<mlir::rlc::ScalarUseType>(type))
 	{
 		for (auto templ : casted.getExplicitTemplateParameters())
@@ -301,6 +306,16 @@ static mlir::LogicalResult deduceClassBody(
 		{
 			return mlir::failure();
 		}
+		if (auto expansion =
+						mlir::dyn_cast<mlir::rlc::PackExpansionType>(converted))
+		{
+			converted = expansion.getPattern();
+			if (!mlir::rlc::isPackParameter(converted))
+				return mlir::rlc::logError(
+						field, "expected a type pack for field expansion");
+		}
+		else if (mlir::rlc::hasUnexpandedPack(converted))
+			return mlir::rlc::logError(field, "a type pack field must end with ...");
 		newFields.push_back(
 				mlir::rlc::ClassFieldAttr::get(
 						field.getDeclaration().getName(), converted));
@@ -324,6 +339,21 @@ static mlir::LogicalResult deduceClassBody(
 			field.setDeclarationAttr(
 					mlir::rlc::ClassFieldDeclarationAttr::get(
 							field.getContext(), newFields.back(), nullptr));
+	}
+	for (auto pack : newFields)
+	{
+		if (!mlir::rlc::isPackParameter(pack.getType()))
+			continue;
+		auto prefix = (pack.getName() + "_").str();
+		for (auto field : newFields)
+		{
+			auto suffix = field.getName();
+			unsigned index;
+			if (suffix.consume_front(prefix) && !suffix.getAsInteger(10, index))
+				return mlir::rlc::logError(
+						decl,
+						"field " + field.getName() + " conflicts with pack expansion");
+		}
 	}
 	auto finalType = mlir::rlc::ClassType::getIdentified(
 			decl.getContext(), decl.getName(), checkedTemplateParameters);
@@ -912,9 +942,69 @@ static mlir::LogicalResult typeCheckActions(mlir::ModuleOp op)
 	return mlir::success();
 }
 
-// Type checks the body of a compile time function, treating each of its type
-// parameters as a template parameter. Calls to compile time functions written
-// in its body are not evaluated, they are evaluated when the function is.
+// Type patterns constrain the values of type arguments. Keep them separate
+// from the signature used to type check calls before their values are known.
+static mlir::LogicalResult resolveTypePatterns(
+		mlir::rlc::ModuleBuilder& builder, mlir::rlc::CompileTimeFunctionOp fun)
+{
+	using namespace mlir::rlc;
+	auto signature = fun.getFunctionType();
+	if (!llvm::any_of(signature.getInputs(), [](mlir::Type t) {
+				return mlir::isa<TypePatternType>(t);
+			}))
+		return mlir::success();
+	RLCTypeConverter converter(&builder.getConverter());
+	converter.setErrorLocation(fun.getLoc());
+	mlir::Builder attrs(fun.getContext());
+	llvm::SmallVector<mlir::Type> parameters;
+	if (auto declared = fun->getAttrOfType<mlir::ArrayAttr>("pattern_parameters"))
+	{
+		for (auto raw : declared.getAsValueRange<mlir::TypeAttr>())
+		{
+			auto checked = converter.convertType(raw);
+			if (!checked)
+				return mlir::failure();
+			auto parameter = mlir::cast<TemplateParameterType>(checked);
+			converter.registerType(parameter.getName(), parameter);
+			parameters.push_back(parameter);
+		}
+		fun->setAttr("pattern_parameters", attrs.getTypeArrayAttr(parameters));
+	}
+	llvm::SmallVector<mlir::Type> inputs, patterns;
+	for (auto input : signature.getInputs())
+	{
+		if (auto pattern = mlir::dyn_cast<TypePatternType>(input))
+		{
+			auto resolved = converter.convertType(pattern.getPattern());
+			if (!resolved)
+				return mlir::failure();
+			if (hasUnexpandedPack(resolved))
+				return logError(fun, "a type pattern cannot match a bare pack");
+			patterns.push_back(resolved);
+			input = TypeType::get(fun.getContext());
+		}
+		else
+			patterns.push_back(TypeType::get(fun.getContext()));
+		inputs.push_back(input);
+	}
+	for (auto parameter : parameters)
+	{
+		bool used = false;
+		for (auto pattern : patterns)
+			pattern.walk([&](mlir::Type t) { used |= t == parameter; });
+		if (!used)
+			return logError(
+					fun,
+					"cannot deduce template parameter " +
+							mlir::cast<TemplateParameterType>(parameter).getName());
+	}
+	fun->setAttr("type_patterns", attrs.getTypeArrayAttr(patterns));
+	fun.setFunctionType(
+			mlir::FunctionType::get(
+					fun.getContext(), inputs, signature.getResults()));
+	return mlir::success();
+}
+
 // Converts the kinds of the parameters and of the result of fun, as written
 // in its signature, to the types the compiler uses for them.
 static mlir::LogicalResult resolveCompileTimeSignature(
@@ -1026,6 +1116,9 @@ static mlir::LogicalResult checkNoCustomLifecycle(
 	return mlir::failure(result.wasInterrupted());
 }
 
+// Type checks the body of a compile time function, treating each of its type
+// parameters as a template parameter. Calls to compile time functions written
+// in its body are not evaluated, they are evaluated when the function is.
 static mlir::LogicalResult typeCheckCompileTimeFunction(
 		mlir::rlc::ModuleBuilder& builder, mlir::rlc::CompileTimeFunctionOp fun)
 {
@@ -1045,6 +1138,16 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 
 	auto _ = builder.addSymbolTable();
 	builder.getConverter().setDeferCompileTimeCalls(true);
+	if (auto parameters =
+					fun->getAttrOfType<mlir::ArrayAttr>("pattern_parameters"))
+		for (auto type : parameters.getAsValueRange<mlir::TypeAttr>())
+		{
+			auto parameter = mlir::cast<mlir::rlc::TemplateParameterType>(type);
+			if (!seenNames.insert(parameter.getName()).second)
+				return mlir::rlc::logError(
+						fun, "duplicate type parameter " + parameter.getName());
+			builder.getConverter().registerType(parameter.getName(), parameter);
+		}
 	auto& body = fun.getBody().front();
 	for (auto [argument, name, kind] :
 			 llvm::zip(body.getArguments(), fun.getArgNames(), fType.getInputs()))
@@ -1119,24 +1222,34 @@ static mlir::LogicalResult typeCheckCompileTimeFunction(
 
 static mlir::LogicalResult typeCheckCompileTimeFunctions(mlir::ModuleOp op)
 {
-	llvm::StringMap<mlir::rlc::CompileTimeFunctionOp> seen;
+	mlir::rlc::ModuleBuilder builder(op);
+	// All overloads share their value signature. Dispatch on represented
+	// types happens only when the evaluator has concrete arguments.
+	llvm::StringMap<llvm::SmallVector<mlir::rlc::CompileTimeFunctionOp>> seen;
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
 	{
-		auto [iter, inserted] = seen.try_emplace(fun.getUnmangledName(), fun);
-		if (inserted)
-			continue;
-		auto _ = mlir::rlc::logError(
-				fun,
-				"Multiple definitions of compile time function " +
-						fun.getUnmangledName());
-		return mlir::rlc::logRemark(iter->second, "Previous definition here.");
-	}
-
-	mlir::rlc::ModuleBuilder builder(op);
-	// bodies may call functions declared after them
-	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
-		if (resolveCompileTimeSignature(builder, fun).failed())
+		if (resolveTypePatterns(builder, fun).failed() ||
+				resolveCompileTimeSignature(builder, fun).failed())
 			return mlir::failure();
+		auto& overloads = seen[fun.getUnmangledName()];
+		for (auto previous : overloads)
+		{
+			if (previous->getAttr("type_patterns") == fun->getAttr("type_patterns"))
+			{
+				auto ignored = mlir::rlc::logError(
+						fun,
+						"Multiple definitions of compile time function " +
+								fun.getUnmangledName());
+				return mlir::rlc::logRemark(previous, "Previous definition here.");
+			}
+			if (previous.getFunctionType() != fun.getFunctionType())
+				return mlir::rlc::logError(
+						fun,
+						"compile time overloads must have the same parameter and result "
+						"kinds");
+		}
+		overloads.push_back(fun);
+	}
 	mlir::rlc::FunctionTypeChecker checker(builder);
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
 		if (checker.check(fun).failed())

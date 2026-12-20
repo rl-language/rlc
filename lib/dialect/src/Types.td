@@ -191,13 +191,32 @@ def RLC_TypeType : RLC_Type<"Type", "type", [DeclareTypeInterfaceMethods<RLC_RLC
   }];
 }
 
+// A pack is a single substitution until its enclosing class is rebuilt.
+def RLC_TypePackType : RLC_Type<"TypePack", "type_pack"> {
+  let parameters = (ins OptionalArrayRefParameter<"Type">:$elements);
+  let assemblyFormat = "`<` (`[` $elements^ `]`)? `>`";
+}
+
+def RLC_PackExpansionType : RLC_Type<"PackExpansion", "pack_expansion", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
+  let parameters = (ins "Type":$pattern);
+  let assemblyFormat = "`<` $pattern `>`";
+}
+
+def RLC_TypePatternType : RLC_Type<"TypePattern", "type_pattern"> {
+  let parameters = (ins "Type":$pattern);
+  let assemblyFormat = "`<` $pattern `>`";
+}
+
 def RLC_UncheckedTemplateParameterType : RLC_Type<"UncheckedTemplateParameter", "unchecked_template_parameter"> {
   let summary = "RLC type rappresenting a template paremeter before typechecking";
   let description = [{
 	 rapresents template parameter before typecheckng
   }];
-  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::StringAttr", "\"\"">:$trait);
-  let assemblyFormat = "`<`  $name (`:` $trait^ )?`>`";
+  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::StringAttr", "\"\"">:$trait, "bool":$is_pack);
+  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_pack) `>`";
+  let builders = [TypeBuilder<(ins "llvm::StringRef":$name, "mlir::StringAttr":$trait), [{
+    return $_get($_ctxt, name, trait, false);
+  }]>];
 }
 
 
@@ -206,8 +225,11 @@ def RLC_TemplateParameterType : RLC_Type<"TemplateParameter", "template_paramete
   let description = [{
 	 rapresents template parameter
   }];
-  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::rlc::TraitMetaType">:$trait, "bool":$is_int_literal);
-  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_int_literal) `>`";
+  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::rlc::TraitMetaType">:$trait, "bool":$is_int_literal, "bool":$is_pack);
+  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_int_literal, $is_pack) `>`";
+  let builders = [TypeBuilder<(ins "llvm::StringRef":$name, "mlir::rlc::TraitMetaType":$trait, "bool":$integer), [{
+    return $_get($_ctxt, name, trait, integer, false);
+  }]>];
 }
 
 def RLC_TraitMetaType : RLC_Type<"TraitMeta", "trait", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {

@@ -219,22 +219,19 @@ namespace mlir
 				AttrSubElementReplacements &attrRepls,
 				TypeSubElementReplacements &typeRepls)
 		{
-			if (param.isInitialized())
-			{
-				auto templateParameters =
-						typeRepls.take_front(param.getExplicitTemplateParameters().size());
-				auto members = attrRepls.take_front(param.getFields().size());
-				llvm::SmallVector<rlc::ClassFieldAttr> attrs;
-				for (auto member : members)
-					attrs.push_back(mlir::cast<rlc::ClassFieldAttr>(member));
-
-				return rlc::StructTypeStorage::Key(
-						param.name, templateParameters, attrs);
-			}
-
-			return rlc::StructTypeStorage::Key(
+			auto arguments =
+					typeRepls.take_front(param.getExplicitTemplateParameters().size());
+			if (!param.isInitialized())
+				return rlc::StructTypeStorage::Key(param.name, arguments);
+			return rebuild(
 					param.name,
-					typeRepls.take_front(param.getExplicitTemplateParameters().size()));
+					arguments,
+					attrRepls.take_front(param.getFields().size()));
 		}
+
+		static rlc::StructTypeStorage::Key rebuild(
+				llvm::StringRef name,
+				llvm::ArrayRef<Type> arguments,
+				llvm::ArrayRef<Attribute> members);
 	};
 }	 // namespace mlir

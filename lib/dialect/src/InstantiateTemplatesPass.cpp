@@ -13,9 +13,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
-#include "llvm/ADT/TypeSwitch.h"
+#include "TemplateArguments.hpp"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
@@ -184,6 +185,14 @@ namespace mlir::rlc
 					.deduceInstantiation(
 							op.getLoc(), op.getInputTemplate().getType(), op.getType())
 					.applyTo(clone);
+
+			clone->walk([](MemberAccess access) {
+				if (!access->hasAttr("after_pack"))
+					return;
+				access.setMemberIndex(concreteMemberIndex(
+						access, access.getValue().getType(), access.getMemberIndex()));
+				access->removeAttr("after_pack");
+			});
 
 			// calls to compile time functions that depended on the template
 			// parameters can be evaluated now
