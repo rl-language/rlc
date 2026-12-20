@@ -78,3 +78,31 @@ See [the tic-tac-toe test](../tool/rlc/test/variadic_ui.rl) for a complete
 example. The reflected action frame includes its internal resume index.
 The example generates Python for one widget and leaves interaction
 handling to the application.
+
+## Mapping types with `map`
+
+A top-level `map` groups unary compile-time functions that return types.
+For example, the following rules can replace the overloads above and add
+a mapping for floating-point values.
+
+```rl
+map to_py_ui:
+    Int, Float -> Number
+    Bool -> Checkbox
+    for<T, Int N> T[N] -> Row<to_py_ui(T), N>
+    for<T> T -> Container<T, to_py_ui(field_types(T))...>
+```
+
+Each comma-separated input declares a separate overload. The first line
+declares one for `Int` and another for `Float`. Each `for<...>` binds
+template parameters for its own line. Every input on that line must
+allow the compiler to deduce all of them.
+
+The compiler selects the most specific matching overload regardless of
+line order. You can extend a mapping in another module with another
+`map to_py_ui` block or an ordinary `fun` overload. The final rule here
+recursively maps the fields of any remaining class. Both `field_types(T)`
+and `alternative_types(T)` can supply a list directly inside an expansion.
+
+See [the cross-module test](../tool/rlc/test/type_map.rl) for a backend
+that maps vectors and arrays and an application that adds a player widget.

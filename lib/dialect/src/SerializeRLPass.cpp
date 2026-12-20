@@ -128,9 +128,29 @@ namespace mlir::rlc
 					continue;
 				if (auto casted = mlir::dyn_cast<mlir::rlc::Serializable>(op))
 				{
-					casted.serialize(*OS, ctx);
-					if (op.getNextNode() == nullptr or
-							not areConsecutive(casted.getLoc(), op.getNextNode()->getLoc()))
+					if (op.hasAttr("map_extra"))
+						continue;
+					if (auto name = op.getAttrOfType<mlir::StringAttr>("map_header"))
+					{
+						*OS << "map " << name.getValue() << ":";
+						if (auto comment =
+										op.getAttrOfType<mlir::StringAttr>("map_comment"))
+							*OS << " #" << comment.getValue();
+						else
+							*OS << "\n";
+					}
+					if (op.hasAttr("map_row"))
+					{
+						auto indent = ctx.increaseIndent();
+						casted.serialize(*OS, ctx);
+					}
+					else
+						casted.serialize(*OS, ctx);
+					auto* next = op.getNextNode();
+					while (next && next->hasAttr("map_extra"))
+						next = next->getNextNode();
+					if (next == nullptr or
+							not areConsecutive(casted.getLoc(), next->getLoc()))
 						*OS << "\n";
 				}
 			}

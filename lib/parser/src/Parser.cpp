@@ -2616,6 +2616,103 @@ Expected<mlir::rlc::Comment> Parser::comment()
 	return mlir::rlc::Comment(nullptr);
 }
 
+// Each input pattern declares an independent unary compile-time overload.
+// Keep source grouping for the formatter only.
+Expected<mlir::Operation*> Parser::mapDeclaration()
+{
+	using namespace mlir::rlc;
+	next();	 // contextual "map"
+	EXPECT(Token::Identifier);
+	auto name = builder.getStringAttr(lIdent);
+	EXPECT(Token::Colons);
+	TRY(header, endOfLine());
+	EXPECT(Token::Indent);
+	mlir::Operation* first = nullptr;
+	auto markRow = [&](mlir::Operation* op) {
+		if (!op)
+			return;
+		op->setAttr("map_row", builder.getUnitAttr());
+		if (!first)
+		{
+			first = op;
+			first->setAttr("map_header", name);
+			if (*header)
+			{
+				first->setAttr("map_comment", header->getTextAttr());
+				header->erase();
+			}
+		}
+	};
+	bool hasRule = false;
+	while (current != Token::Deindent && current != Token::End)
+	{
+		if (accept<Token::Newline>())
+			continue;
+		if (current == Token::KeywordComment)
+		{
+			TRY(c, comment());
+			markRow(*c);
+			continue;
+		}
+		auto loc = getCurrentSourcePos();
+		llvm::SmallVector<mlir::Type> parameters;
+		if (accept<Token::KeywordFor>())
+		{
+			TRY(params, templateArguments());
+			parameters.append(params->begin(), params->end());
+		}
+		llvm::SmallVector<ShugarizedTypeAttr> patterns;
+		do
+		{
+			TRY(pattern, singleTypeUse());
+			patterns.push_back(*pattern);
+		} while (accept<Token::Comma>());
+		EXPECT(Token::Arrow);
+		TRY(result, singleTypeUse());
+		TRY(trailing, endOfLine());
+		auto kind = TypeType::get(ctx);
+		for (auto [index, pattern] : llvm::enumerate(patterns))
+		{
+			auto input = TypePatternType::get(ctx, pattern.getType());
+			auto range = pattern.getLocation();
+			auto arg = FunctionArgumentAttr::get(
+					ctx, "$input", range, pattern.replaceType(input));
+			auto info =
+					FunctionInfoAttr::get(ctx, { arg }, result->replaceType(kind));
+			auto fun = builder.create<CompileTimeFunctionOp>(
+					loc,
+					name,
+					info,
+					mlir::FunctionType::get(ctx, { input }, { kind }),
+					false);
+			if (!parameters.empty())
+				fun->setAttr(
+						"pattern_parameters", builder.getTypeArrayAttr(parameters));
+			if (!index)
+			{
+				markRow(fun);
+				setInlineComment(fun, *trailing);
+			}
+			else
+			{
+				fun->setAttr("map_extra", builder.getUnitAttr());
+			}
+			mlir::OpBuilder::InsertionGuard guard(builder);
+			builder.createBlock(&fun.getBody(), {}, { input }, { range.getStart() });
+			builder.create<ReturnTypeStatement>(loc, result->getType(), *result);
+			emitYieldIfNeeded(loc);
+		}
+		hasRule = true;
+	}
+	if (!hasRule)
+		return make_error<RlcError>(
+				"expected a mapping rule",
+				RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+				getCurrentSourcePos());
+	EXPECT(Token::Deindent);
+	return first;
+}
+
 Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 {
 	auto location = getCurrentSourcePos();
@@ -2647,6 +2744,12 @@ Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 
 		if (current == Token::End)
 		{
+			continue;
+		}
+
+		if (current == Token::Identifier && lexer.lastIndent() == "map")
+		{
+			TRY(f, mapDeclaration());
 			continue;
 		}
 

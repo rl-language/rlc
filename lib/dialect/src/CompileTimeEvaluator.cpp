@@ -880,7 +880,38 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 		// class materializes its fields. Empty lists make no nested calls.
 		if (auto expansion = mlir::dyn_cast<PackExpansionType>(sub))
 		{
-			auto pattern = expansion.getPattern();
+			// Materialize inline reflection lists before evaluating the
+			// surrounding call once per element.
+			auto pattern = expansion.getPattern().replace(
+					[&](TypeCallType call) -> std::optional<mlir::Type> {
+						auto name = call.getName();
+						if (failed || !isTypeListBuiltin(module, name))
+							return std::nullopt;
+						llvm::SmallVector<mlir::Attribute> args;
+						for (auto arg : call.getArguments())
+						{
+							auto value = evaluateCalls(arg, location);
+							if (mlir::failed(value))
+							{
+								failed = true;
+								return std::nullopt;
+							}
+							args.push_back(mlir::TypeAttr::get(*value));
+						}
+						auto list = mlir::dyn_cast_or_null<mlir::ArrayAttr>(
+								evaluateCompileTimeCall(module, name, args, location));
+						if (!list)
+						{
+							failed = true;
+							return std::nullopt;
+						}
+						llvm::SmallVector<mlir::Type> types;
+						for (auto item : list.getAsValueRange<mlir::TypeAttr>())
+							types.push_back(item);
+						return TypePackType::get(call.getContext(), types);
+					});
+			if (failed)
+				return std::pair{ sub, mlir::WalkResult::skip() };
 			TypePackType pack;
 			bool multiple = false;
 			pattern.walk([&](TypePackType found) {

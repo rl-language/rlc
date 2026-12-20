@@ -527,6 +527,12 @@ namespace mlir::rlc
 	// module, which no function of the program hides.
 	bool isCompileTimeBuiltin(mlir::ModuleOp module, llvm::StringRef name);
 
+	inline bool isTypeListBuiltin(mlir::ModuleOp module, llvm::StringRef name)
+	{
+		return (name == "field_types" || name == "alternative_types") &&
+					 isCompileTimeBuiltin(module, name);
+	}
+
 	// Returns the signature of the compile time function or builtin of module
 	// named name, or nullptr.
 	mlir::FunctionType lookUpCompileTimeSignature(

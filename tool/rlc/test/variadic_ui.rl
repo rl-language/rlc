@@ -18,18 +18,11 @@ cls Checkbox:
 cls<T, Int N> Row:
     T[N] cells
 
-fun to_py_ui(type T) -> type:
-    let fields = field_types(T)
-    return Container<T, to_py_ui(fields)...>
-
-fun to_py_ui(type<Int> T) -> type:
-    return Number
-
-fun to_py_ui(type<Bool> T) -> type:
-    return Checkbox
-
-fun<T, Int N> to_py_ui(type<T[N]> V) -> type:
-    return Row<to_py_ui(T), N>
+map to_py_ui:
+    Int, Float, String -> Number
+    Bool -> Checkbox
+    for<T, Int N> T[N] -> Row<to_py_ui(T), N>
+    for<T> T -> Container<T, to_py_ui(field_types(T))...>
 
 # CHECK: remark: Container<Game, {{.*}}Container<Board, Row<Container<BInt<0, 3>, Number>, 9>, Checkbox>, Number>
 # OUTPUT: 42

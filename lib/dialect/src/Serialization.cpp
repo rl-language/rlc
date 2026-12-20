@@ -1636,7 +1636,14 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 {
 	ctx.indent(OS);
 	bool isGenerator = getOperation()->hasAttr("generator");
-	OS << (isGenerator ? "gen" : "fun");
+	bool isMap = getOperation()->hasAttr("map_row");
+	if (isMap)
+	{
+		if (getOperation()->hasAttr("pattern_parameters"))
+			OS << "for";
+	}
+	else
+		OS << (isGenerator ? "gen" : "fun");
 	if (auto parameters =
 					getOperation()->getAttrOfType<mlir::ArrayAttr>("pattern_parameters"))
 	{
@@ -1646,6 +1653,26 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 					serializeTypeDecl(type, OS, ctx);
 				});
 		OS << ">";
+	}
+	if (isMap)
+	{
+		if (getOperation()->hasAttr("pattern_parameters"))
+			OS << " ";
+		auto* row = getOperation();
+		while (true)
+		{
+			auto input = row->getAttrOfType<mlir::TypeAttr>("map_input");
+			serializeType(input.getValue(), OS, ctx);
+			row = row->getNextNode();
+			if (!row || !row->hasAttr("map_extra"))
+				break;
+			OS << ", ";
+		}
+		OS << " -> ";
+		auto result = mlir::cast<ReturnTypeStatement>(getBody().front().front());
+		serializeType(result.getShugarizedType().getType(), OS, ctx);
+		serializeCommentOrNewLine(getOperation(), OS);
+		return;
 	}
 	OS << " " << getUnmangledName() << "(";
 	auto patterns =

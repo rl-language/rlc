@@ -980,6 +980,14 @@ static mlir::LogicalResult resolveTypePatterns(
 				return mlir::failure();
 			if (hasUnexpandedPack(resolved))
 				return logError(fun, "a type pattern cannot match a bare pack");
+			// Keep aliases in map rules when formatting the checked module.
+			if (fun->hasAttr("map_row") || fun->hasAttr("map_extra"))
+			{
+				auto written = converter.shugarizedConvertType(pattern.getPattern());
+				if (!written)
+					return mlir::failure();
+				fun->setAttr("map_input", mlir::TypeAttr::get(written));
+			}
 			patterns.push_back(resolved);
 			input = TypeType::get(fun.getContext());
 		}

@@ -327,11 +327,15 @@ static void registerConversions(
 									mlir::dyn_cast<mlir::rlc::PackExpansionType>(parameter))
 					{
 						auto pattern = expansion.getPattern();
+						bool hasList = false;
+						pattern.walk([&](mlir::rlc::TypeCallType call) {
+							hasList |= mlir::rlc::isTypeListBuiltin(module, call.getName());
+						});
 						if (mlir::rlc::isPackParameter(pattern))
 							parameter = pattern;
 						else if (
 								!deferCompileTimeCalls ||
-								!mlir::rlc::hasUnexpandedPack(pattern))
+								(!hasList && !mlir::rlc::hasUnexpandedPack(pattern)))
 						{
 							mlir::emitError(errorPoint, "expected a type pack to expand");
 							return std::nullopt;
