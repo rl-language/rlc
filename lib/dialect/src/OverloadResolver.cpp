@@ -110,18 +110,22 @@ mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 										 mlir::dyn_cast<mlir::rlc::ArrayType>(callSiteArgument) };
 			pair.first and pair.second)
 	{
-		if (pair.first.getSize() != pair.second.getSize())
+		// the size is deduced even when it is the same type as the argument's,
+		// as when a template passes its own T[N] to a callee that also names
+		// its size N: every template parameter of the callee needs a deduction
+		if (auto templateParameterCallee =
+						mlir::dyn_cast<mlir::rlc::TemplateParameterType>(
+								pair.first.getSize()))
 		{
-			if (auto templateParemterCallee =
-							mlir::dyn_cast<mlir::rlc::TemplateParameterType>(
-									pair.first.getSize()))
-			{
-				assert(templateParemterCallee.getIsIntLiteral());
-				substitutions[templateParemterCallee] = pair.second.getSize();
-			}
-			else
+			assert(templateParameterCallee.getIsIntLiteral());
+			if (auto iter = substitutions.find(templateParameterCallee);
+					iter != substitutions.end() and
+					iter->second != pair.second.getSize())
 				return mlir::failure();
+			substitutions[templateParameterCallee] = pair.second.getSize();
 		}
+		else if (pair.first.getSize() != pair.second.getSize())
+			return mlir::failure();
 		return deduceSubstitutions(
 				callPoint,
 				substitutions,
