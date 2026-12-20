@@ -65,6 +65,9 @@ def main():
     parser.add_argument(
         "--frames", type=int, default=None, help="stop after this many frames"
     )
+    parser.add_argument(
+        "--screenshot", default=None, help="save the last frame to this image file"
+    )
     args = parser.parse_args()
 
     from rlc.pygame_ui import run
@@ -75,7 +78,7 @@ def main():
         step = None
         if args.move_every > 0:
             step = RandomPlayer(state, args.move_every, args.seed)
-        run(
+        surface = run(
             root,
             lambda: state.state,
             step=step,
@@ -83,6 +86,10 @@ def main():
             fps=args.fps,
             frames=args.frames,
         )
+        if args.screenshot:
+            import pygame
+
+            pygame.image.save(surface, args.screenshot)
 
 
 if __name__ == "__main__":

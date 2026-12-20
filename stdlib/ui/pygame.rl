@@ -2,62 +2,114 @@
 #
 # The interface is a tree of Python widgets (python/rlc/pygame_ui) that shows
 # the state of the game: each frame, the root receives the game and every
-# container hands each child its part of it. This file writes the Python
-# that builds that tree, with generators run by the interpreter:
+# container hands each child its part of it.
 #
-#     rlc-pygame game_ui.rl
+# Each type of the game is shown by the widget kind that the to_pygame rules
+# give it. A kind is a type whose template arguments configure the widget,
+# so the whole interface of a game is itself a type, which
+# static_print(to_pygame(Game)) shows. A program changes how a type is shown
+# by adding rules:
 #
-# By default a class is shown as its fields, named after them, an array as a
-# grid and a number, a boolean or a string as a label. A program changes how
-# a type is shown by declaring a generator named py for it, which writes the
-# Python widget, usually by calling the generators of this file:
+#     using Mark = Cell3<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
+#     using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 #
-#     gen py(Board board):
-#         """
-#         @column([label("f'player {v.current}'"), field("slots", grid(board.slots, 3))])@
-#         """
+#     map to_pygame:
+#         BInt<0, 3> -> Mark
+#         BInt<0, 3>[9] -> Grid<3>
+#         Board -> Column<Turn, Field<"slots">>
+#
+# and rlc-pygame game_ui.rl opens the window. The most specific rule wins,
+# so these replace the defaults below for the types they name.
 
 import string
 import range
 
-# ---- default widget kinds
+# ---- colors
 
-cls<S> Label:
+enum Palette:
+    none
+    red
+    green
+    blue
+    yellow
+    orange
+    purple
+    black
+    white
+    gray
+
+cls Rgb:
+    Int r
+    Int g
+    Int b
+
+# Palette::none keeps the color of the theme
+using Color = Palette | Rgb
+
+# ---- widget kinds
+
+# The text of a label: the shown value, or the result of calling its method
+# named method when it is not empty, between prefix and suffix.
+cls Text:
+    StringLiteral prefix
+    StringLiteral method
+    StringLiteral suffix
+
+cls<Text T> Label:
     Bool unused
 
-# one named child for each field of S
-cls<S> Fields:
+# what a cell shows for one value of what it shows
+cls Face:
+    StringLiteral text
+    Color color
+
+# A square showing the face at the index value.value, as a bounded integer
+# or an enum has. One kind for each number of faces.
+cls<Face[2] Faces> Cell2:
     Bool unused
 
-# S is an array of Columns columns
-cls<S, Int Columns> Grid:
+cls<Face[3] Faces> Cell3:
     Bool unused
+
+cls<Face[4] Faces> Cell4:
+    Bool unused
+
+# the elements of an array in rows of Columns elements
+cls<Int Columns> Grid:
+    Bool unused
+
+# children stacked vertically, each showing the whole value
+cls<Kinds...> Column:
+    Kinds children...
+
+# children side by side, each showing the whole value
+cls<Kinds...> Row:
+    Kinds children...
+
+# the field Name of the value, shown with the kind of its type
+cls<StringLiteral Name> Field:
+    Bool unused
+
+# every field of the value, each shown with the kind of its type: Kinds
+# are those kinds, in the order of the fields
+cls<Kinds...> Fields:
+    Kinds children...
 
 map to_pygame:
-    for<T> T -> Fields<T>
-    for<T, Int N> T[N] -> Grid<T[N], N>
-    Int -> Label<Int>
-    Float -> Label<Float>
-    Bool -> Label<Bool>
-    String -> Label<String>
+    for<T> T -> Fields<to_pygame(field_types(T))...>
+    for<T, Int N> T[N] -> Grid<N>
+    Int, Float, Bool, String -> Label<Text{}>
 
 # ---- dispatch
 
-# the generator a program declares for one of its types
-trait<T> Custom:
-    fun py(T value) -> String
-
-# the default generator of a widget kind
+# A kind of widget: a type K with a generator that writes the Python widget
+# showing a value of type V. A program adds kinds by declaring a class and
+# an emit generator for it.
 trait<V, K> Kind:
     fun emit(K kind, V value) -> String
 
-# The Python widget that shows value: the py generator of its type, if the
-# program declares one, else the default of its kind. The traits let these
-# templates find the generators the program declares, which a direct call
-# would not, since calls in templates are resolved when they are checked.
+# the Python widget that shows value, with the kind its type maps to
 fun<T> widget(T value) -> String:
-    if value is Custom:
-        return py(value)
     let kind : to_pygame(T)
     return emit_kind(kind, value)
 
@@ -79,27 +131,6 @@ gen<G> pygame_tree(G game):
         )
     """
 
-# ---- colors
-
-cls Color:
-    Int r
-    Int g
-    Int b
-    Bool set
-
-fun rgb(Int r, Int g, Int b) -> Color:
-    let color : Color
-    color.r = r
-    color.g = g
-    color.b = b
-    color.set = true
-    return color
-
-# the color of the theme
-fun no_color() -> Color:
-    let color : Color
-    return color
-
 # ---- Python values
 
 # text as a Python string literal
@@ -119,35 +150,33 @@ fun py_string(StringLiteral text) -> String:
     out.append('"')
     return out
 
-gen py_color(Color color):
-    """
-    @if color.set:
-    (@color.r@, @color.g@, @color.b@)
-    @else:
-    None
-    @end
-    """
+# the names of Palette, as pygame knows them
+fun palette_name(Palette color) -> StringLiteral:
+    let names = ["none", "red", "green", "blue", "yellow", "orange", "purple", "black", "white", "gray"]
+    return names[as_int(color)]
 
-# a Python list of texts, on one line
-fun<Int Count> py_strings(StringLiteral[Count] texts) -> String:
+# a color as Python: a name, an (r, g, b) tuple or None for the theme
+fun py_color(Color color) -> String:
+    if color is Rgb:
+        return "("s + to_string(color.r) + ", "s + to_string(color.g) + ", "s + to_string(color.b) + ")"s
+    if color is Palette:
+        if as_int(color) == 0:
+            return "None"s
+        return py_string(palette_name(color))
+    return "None"s
+
+# the faces of a cell as a Python list of (text, color) pairs, on one line
+fun<Int Count> py_faces(Face[Count] faces) -> String:
     let out = "["s
     let i = 0
     while i < Count:
         if i != 0:
             out.append(", ")
-        out.append(py_string(texts[i]))
-        i = i + 1
-    out.append("]")
-    return out
-
-# a Python list of colors, on one line
-fun<Int Count> py_colors(Color[Count] colors) -> String:
-    let out = "["s
-    let i = 0
-    while i < Count:
-        if i != 0:
-            out.append(", ")
-        out.append(py_color(colors[i]))
+        out.append("(")
+        out.append(py_string(faces[i].text))
+        out.append(", ")
+        out.append(py_color(faces[i].color))
+        out.append(")")
         i = i + 1
     out.append("]")
     return out
@@ -157,61 +186,67 @@ fun<Int Count> py_colors(Color[Count] colors) -> String:
 fun is_internal(StringLiteral name) -> Bool:
     return s(name) == "resume_index"
 
-fun<Int K> contains(StringLiteral[K] names, StringLiteral name) -> Bool:
-    let wanted = s(name)
-    let i = 0
-    while i < K:
-        if wanted.equal(names[i]):
+fun<R> has_field(R value, StringLiteral wanted) -> Bool:
+    for name, f of value:
+        if s(name) == s(wanted):
             return true
-        i = i + 1
     return false
 
-# ---- generators programs call
+# ---- the widgets of the kinds
 
-# a label showing text, a Python expression of the shown value v
-gen label(StringLiteral text):
+fun<Text T, V> emit(Label<T> kind, V value) -> String:
+    if s(T.prefix) == "" and s(T.method) == "" and s(T.suffix) == "":
+        return "Label()"s
+    return "Label(text("s + py_string(T.prefix) + ", "s + py_string(T.method) + ", "s + py_string(T.suffix) + "))"s
+
+fun<Face[2] Faces, V> emit(Cell2<Faces> kind, V value) -> String:
+    return "Cell.of("s + py_faces(Faces) + ")"s
+
+fun<Face[3] Faces, V> emit(Cell3<Faces> kind, V value) -> String:
+    return "Cell.of("s + py_faces(Faces) + ")"s
+
+fun<Face[4] Faces, V> emit(Cell4<Faces> kind, V value) -> String:
+    return "Cell.of("s + py_faces(Faces) + ")"s
+
+gen<T, Int N, Int C> emit(Grid<C> kind, T[N] value):
     """
-    Label(lambda v: @text@)
+    Grid(@C@, @N@, lambda: @widget(value[0])@)
     """
 
-# A square showing the text and the color at the index value.value: a
-# bounded integer or an enum. no_color() keeps the color of the theme.
-gen<Int Count> cell(StringLiteral[Count] texts, Color[Count] colors):
-    """
-    Cell(
-        text=lambda v: @py_strings(texts)@[v.value],
-        color=lambda v: @py_colors(colors)@[v.value],
-    )
-    """
-
-# children stacked vertically, each showing the same value
-gen<Int Count> column(String[Count] children):
+gen<V, Kinds...> emit(Column<Kinds...> kind, V value):
     """
     Column(
-        @for i in range(Count):
-        @children[i]@,
+        @for name, child of kind:
+        @emit_kind(child, value)@,
         @end
     )
     """
 
-# children side by side, each showing the same value
-gen<Int Count> row(String[Count] children):
+gen<V, Kinds...> emit(Row<Kinds...> kind, V value):
     """
     Row(
-        @for i in range(Count):
-        @children[i]@,
+        @for name, child of kind:
+        @emit_kind(child, value)@,
         @end
     )
     """
 
-# shows the field name of the value with child
-gen field(StringLiteral name, String child):
+fun<StringLiteral Name, V> emit(Field<Name> kind, V value) -> String:
+    assert(has_field(value, Name), "Field names a field the shown type does not have")
+    return field_widget(value, Name)
+
+gen<V> field_widget(V value, StringLiteral wanted):
     """
-    Fields({"@name@": @child@})
+    Fields({
+        @for name, f of value:
+        @if s(name) == s(wanted):
+        "@name@": @widget(f)@,
+        @end
+        @end
+    })
     """
 
-# the fields of value, each shown as usual
-gen<R> fields(R value):
+gen<V, Kinds...> emit(Fields<Kinds...> kind, V value):
     """
     Fields({
         @for name, f of value:
@@ -220,39 +255,4 @@ gen<R> fields(R value):
         @end
         @end
     })
-    """
-
-# the listed fields of value only, each shown as usual
-gen<R, Int Count> only(R value, StringLiteral[Count] names):
-    """
-    Fields({
-        @for name, f of value:
-        @if contains(names, name):
-        "@name@": @widget(f)@,
-        @end
-        @end
-    })
-    """
-
-# the elements of value in a grid of the given number of columns
-gen<E, Int M> grid(E[M] value, Int columns):
-    """
-    Grid(@columns@, @M@, lambda: @widget(value[0])@)
-    """
-
-# ---- defaults of the kinds
-
-gen<S> emit(Label<S> kind, S value):
-    """
-    Label()
-    """
-
-gen<S> emit(Fields<S> kind, S value):
-    """
-    @fields(value)@
-    """
-
-gen<T, Int N, Int C> emit(Grid<T[N], C> kind, T[N] value):
-    """
-    @grid(value, C)@
     """

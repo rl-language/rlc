@@ -7,58 +7,91 @@ random legal actions are played:
 rlc-pygame game.rl --move-every 15
 ```
 
-The window is described by generators in `stdlib/ui/pygame.rl`. They run in
-the interpreter, with `ui/pygame_entry.rl` added to the command line, and
-write a Python module whose `build()` returns the widgets of
-`rlc.pygame_ui`. Each frame the root widget receives the game, and every
-container passes each child the part of the game it shows.
+`--screenshot shot.png` saves the last frame, which together with
+`--frames` is handy without a display (`SDL_VIDEODRIVER=dummy`).
+
+The window is described by types. `stdlib/ui/pygame.rl` maps each type of
+the game to a widget kind with the `map to_pygame` rules, and the
+interpreter, with `ui/pygame_entry.rl` added to the command line, writes a
+Python module whose `build()` returns the widgets of `rlc.pygame_ui`. Each
+frame the root widget receives the game, and every container passes each
+child the part of the game it shows.
 
 ## Defaults
 
 Without any customization:
 
-* structs become a `Fields` column with one entry per field, without
+* structs become `Fields`, with one entry per field, without
   `resume_index`;
 * arrays become a `Grid` with as many columns as elements;
 * `Int`, `Float`, `Bool` and `String` become a `Label` with their text.
 
-The defaults are chosen by the `map to_pygame` rules in `ui/pygame.rl`.
+## Customizing
 
-## Customizing a type
-
-A file that imports the game can write a `py` generator for any type. It
-replaces the default for that type wherever it appears. The library
-generators write the Python of each widget:
+A file that imports the game adds rules for the types it wants to show
+differently. The most specific rule wins, so these replace the defaults:
 
 ```rl
 import tic_tac_toe
 import ui.pygame
 
-gen py(BInt<0, 3> slot):
-    """
-    @cell(["", "X", "O"], [no_color(), rgb(230, 120, 120), rgb(120, 150, 230)])@
-    """
+using Mark = Cell3<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
+using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
-gen py(Board board):
-    """
-    @column([label("f'player {int(v.playerTurn) + 1}'"), field("slots", grid(board.slots, 3))])@
-    """
+map to_pygame:
+    BInt<0, 3> -> Mark
+    BInt<0, 3>[9] -> Grid<3>
+    Board -> Column<Turn, Field<"slots">>
 ```
 
-Then run `rlc-pygame game_ui.rl`.
+Then run `rlc-pygame game_ui.rl`. The kinds are configured by their
+template arguments, which are values written as literals (see
+[value template arguments](value_template_arguments.md)), so the whole
+interface is a type that can be printed:
 
-| Generator | Widget |
+```rl
+fun show() -> Int:
+    static_print(to_pygame(Game))
+    return 0
+```
+
+```text
+Fields<Label<Text{}>, Column<Label<Text{prefix: "player ", method: "current_player"}>, Field<"slots">>, Label<Text{}>>
+```
+
+The first entry is the hidden `resume_index` of the action frame.
+
+| Kind | Widget |
 | --- | --- |
-| `label(text)` | text from a Python expression of the value `v` |
-| `cell(texts, colors)` | a square whose text and color are indexed by `v.value` |
-| `column(children)`, `row(children)` | children stacked vertically or horizontally, each showing the same value |
-| `field(name, child)` | the child showing the field `name` of the value |
-| `fields(value)` | every field with its default widget |
-| `only(value, names)` | only the named fields |
-| `grid(array, columns)` | the elements in rows of `columns` |
-| `widget(value)` | the default, or custom, widget of a value |
+| `Label<Text{prefix, method, suffix}>` | the value, or what its method `method` returns, between `prefix` and `suffix` |
+| `Cell2<faces>`, `Cell3<faces>`, `Cell4<faces>` | a square showing the face at the index `value.value`, as bounded integers and enums have |
+| `Grid<columns>` | the elements of an array in rows of `columns` |
+| `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
+| `Field<"name">` | the field `name` of the value, shown with the kind of its type |
+| `Fields<kinds...>` | every field, each with the kind of its type |
 
-`rgb(r, g, b)` and `no_color()` give the colors of `cell`. `no_color()`
-uses the color of the theme.
+A `Face{text, color}` gives the text of a cell and its color: a `Palette`
+member such as `red` or `blue`, `Rgb{r, g, b}`, or `none` for the color of
+the theme. Omitted fields keep their default, so `Face{}` is an empty cell
+in the color of the theme.
+
+The number of faces is part of the name of the cell kinds until template
+parameters can take arrays of any length.
+
+## New kinds
+
+A kind is a class with a generator `emit(kind, value)` that returns the
+Python of its widget. Any class that has one can appear in a rule:
+
+```rl
+cls<StringLiteral Expression> PyLabel:
+    Bool unused
+
+fun<StringLiteral Expression, V> emit(PyLabel<Expression> kind, V value) -> String:
+    return "Label(lambda v: "s + s(Expression) + ")"s
+```
+
+`widget(value)` returns the widget of a value with the kind its type maps
+to, which kinds that contain others use for their children.
 
 Events are not handled yet.

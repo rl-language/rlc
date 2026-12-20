@@ -6,7 +6,7 @@ import pytest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 pygame = pytest.importorskip("pygame")
 
-from rlc.pygame_ui import Cell, Column, Fields, Grid, Label, Row, Theme, Context, draw
+from rlc.pygame_ui import Cell, Column, Fields, Grid, Label, Row, Theme, Context, draw, text
 
 
 @pytest.fixture
@@ -59,3 +59,24 @@ def test_cell_colors_come_from_the_value(ctx):
     assert surface.get_at((5, 5))[:3] == (200, 0, 0)
     cell.draw(surface, slot(0), ctx)
     assert surface.get_at((5, 5))[:3] == ctx.theme.cell
+
+
+def test_text_calls_the_method_between_prefix_and_suffix():
+    board = SimpleNamespace(current_player=lambda: 2)
+    assert text("player ", "current_player", "!")(board) == "player 2!"
+    assert text()(7) == "7"
+
+
+def test_cell_of_indexes_faces_by_value(ctx):
+    assert Cell.of([("", None), ("X", "red")]).text(slot(1)) == "X"
+    # without texts, which would cover the small cell
+    cell = Cell.of([("", None), ("", "red"), ("", (120, 150, 230))])
+    surface = pygame.Surface((30, 30))
+    cell.measure(slot(2), ctx)
+    cell.place(pygame.Rect(0, 0, 10, 10))
+    cell.draw(surface, slot(2), ctx)
+    assert surface.get_at((1, 1))[:3] == (120, 150, 230)
+    cell.draw(surface, slot(1), ctx)
+    assert surface.get_at((1, 1))[:3] == (255, 0, 0)
+    cell.draw(surface, slot(0), ctx)
+    assert surface.get_at((1, 1))[:3] == ctx.theme.cell

@@ -1,0 +1,100 @@
+# Value template arguments
+
+A template parameter declared with a type in place of a trait receives a
+value of that type instead of a type:
+
+```rl
+enum Palette:
+    none
+    red
+    blue
+
+cls Rgb:
+    Int r
+    Int g
+    Int b
+
+cls Face:
+    StringLiteral text
+    Palette | Rgb color
+
+cls<Face[3] Faces> Cell:
+    Bool unused
+
+cls<Float F> Scale:
+    Bool unused
+
+cls<Palette P> Tint:
+    Bool unused
+```
+
+`Int`, `Float`, `Bool`, `Byte`, `StringLiteral`, enums, classes whose
+fields are themselves such types, alternatives of them, named with
+`using`, and arrays of fixed size can be value parameters. `Int`
+parameters, as in `cls<Int N>`, work as before.
+
+## Literals
+
+Arguments are written as literals:
+
+```rl
+using Mark = Cell<[
+    Face{},
+    Face{text: "X", color: red},
+    Face{"O", Rgb{120, 150, 230}}
+]>
+
+let s : Scale<0.5>
+let t : Tint<Palette::blue>
+```
+
+* numbers, with a leading `-` for negative ones, strings and `true` or
+  `false`;
+* `[a, b, c]` for arrays, which must have exactly the size of the array
+  type;
+* an enum member, alone as `blue` or qualified as `Palette::blue`;
+* `Name{...}` for a class, where `Name` must name the class of the
+  parameter or an alias of it. Fields are given either all in order or all
+  by name, and fields that are left out keep their default value: `0`,
+  `0.0`, `false`, `""`, the first member of an enum, the first type of an
+  alternative;
+* for an alternative, a literal of one of its types. A literal that fits
+  more than one type, such as a member name that two enums share, is an
+  error; qualify it instead.
+
+Template arguments, values included, can span several lines.
+
+## Using the values
+
+Inside a function, a value parameter is a constant of its type:
+
+```rl
+fun<Face[3] Faces> second(Cell<Faces> cell) -> StringLiteral:
+    return Faces[1].text
+
+fun<Palette P> tint(Tint<P> t) -> Int:
+    return as_int(P)
+```
+
+As with `Int` parameters, the values are deduced from the arguments of a
+call. A value parameter cannot be the type of a value: `fun<Int N> f(N x)`
+is an error.
+
+## Values are part of the type
+
+Two types are the same when their values are equal, however they were
+written: `Tint<blue>` and `Tint<Palette::blue>` are one type. Types print
+their values leaving out fields that hold their default value, both in
+`static_print` and in errors and the formatter:
+
+```text
+Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
+```
+
+This makes types usable as data that the compiler checks, as the pygame
+interfaces do (see [pygame_ui.md](pygame_ui.md)).
+
+## Not yet supported
+
+* array parameters of any length, as in `cls<Face[] Faces>`;
+* constant values from `const` declarations as arguments.

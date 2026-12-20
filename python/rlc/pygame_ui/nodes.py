@@ -44,6 +44,17 @@ def same(value):
     return value
 
 
+def text(prefix="", method="", suffix=""):
+    """The text of a label: the value, or the result of calling its method
+    named method, between prefix and suffix."""
+
+    def compute(value):
+        shown = getattr(value, method)() if method else value
+        return prefix + as_text(shown) + suffix
+
+    return compute
+
+
 class Node:
     """Measures and draws the value its parent gives it."""
 
@@ -80,6 +91,14 @@ class Cell(Node):
     def __init__(self, text=as_text, color=None):
         self.text = text
         self.color = color
+
+    @classmethod
+    def of(cls, faces):
+        """A cell showing the (text, color) pair at the index value.value;
+        a color is a pygame color name, an (r, g, b) tuple or None."""
+        texts = [text for text, _ in faces]
+        colors = [None if color is None else pygame.Color(color) for _, color in faces]
+        return cls(text=lambda v: texts[v.value], color=lambda v: colors[v.value])
 
     def measure(self, value, ctx):
         return (ctx.theme.cell_size, ctx.theme.cell_size)
