@@ -1500,6 +1500,23 @@ def RLC_IntegerLiteralUse : RLC_Dialect<"integer_literal_use", [DeclareOpInterfa
   }];
 }
 
+def RLC_ValueLiteralUse : RLC_Dialect<"value_literal_use", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "the value received by a value template parameter";
+  let description = [{
+    The name of a template parameter such as Text T used as a value. Its
+    input type is the parameter, replaced by the ValueLiteralType of the
+    argument when the template is instantiated. Int parameters use
+    IntegerLiteralUse.
+  }];
+
+  let arguments = (ins TypeAttrOf<AnyType>:$input_type);
+  let results = (outs AnyType:$result);
+
+  let assemblyFormat = [{
+	$input_type `:` type($result) attr-dict
+  }];
+}
+
 def RLC_Constant : RLC_Dialect<"constant", [DeclareOpInterfaceMethods<CompileTimeEvaluable, ["isCompileTimeEvaluable"]>, DeclareOpInterfaceMethods<TypeCheckable>, ConstantLike, Pure, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "constant.";
 

@@ -22,6 +22,7 @@ limitations under the License.
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/Types.hpp"
+#include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/parser/MultiFileParser.hpp"
 #include "rlc/utils/Error.hpp"
 
@@ -1190,6 +1191,28 @@ static mlir::rlc::RLCSerializable rewrittenType(
 														casted.getName(),
 														arguments,
 														casted.getResult()),
+												mlir::WalkResult::skip() };
+		}
+
+		// values name classes and enums by text, rename them there
+		if (mlir::isa<
+						mlir::rlc::ValueLiteralType,
+						mlir::rlc::UncheckedValueLiteralType>(current))
+		{
+			auto oldName = mlir::rlc::prettyType(typeEditedByUser);
+			auto newName = mlir::rlc::prettyType(newTypeToBeWritten);
+			mlir::Attribute literal;
+			if (auto checked = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(current))
+				literal = mlir::rlc::valueToLiteral(
+						checked.getValueType(), checked.getValue(), true, true);
+			else
+				literal =
+						mlir::cast<mlir::rlc::UncheckedValueLiteralType>(current).getLiteral();
+			auto renamed = mlir::rlc::renameInLiteral(literal, oldName, newName);
+			if (renamed == literal)
+				return std::pair{ current, mlir::WalkResult::skip() };
+			return std::pair{ mlir::rlc::UncheckedValueLiteralType::get(
+														current.getContext(), renamed),
 												mlir::WalkResult::skip() };
 		}
 

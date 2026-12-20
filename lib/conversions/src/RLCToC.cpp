@@ -49,6 +49,9 @@ static std::string nonArrayTypeToString(
 			.Case<mlir::rlc::VoidType>([&](mlir::rlc::VoidType) { OS << "void"; })
 			.Case<mlir::rlc::IntegerLiteralType>(
 					[&](mlir::rlc::IntegerLiteralType t) { OS << t.getValue(); })
+			.Case<mlir::rlc::ValueLiteralType>([&](mlir::rlc::ValueLiteralType t) {
+				OS << mlir::rlc::typeToMangled(t);
+			})
 			.Default([](auto type) {
 				type.dump();
 				llvm_unreachable(
@@ -486,6 +489,7 @@ static void printTypeDecl(mlir::Type type, llvm::raw_ostream& OS)
 					mlir::rlc::OwningPtrType,
 					mlir::rlc::ReferenceType,
 					mlir::rlc::IntegerLiteralType,
+					mlir::rlc::ValueLiteralType,
 					mlir::rlc::ArrayType,
 					mlir::rlc::VoidType,
 					mlir::FunctionType>([&](auto) {	 // Pass, already defined by C
@@ -611,6 +615,7 @@ static void printTypeDefinition(
 					mlir::rlc::OwningPtrType,
 					mlir::rlc::ReferenceType,
 					mlir::rlc::IntegerLiteralType,
+					mlir::rlc::ValueLiteralType,
 					mlir::rlc::ArrayType,
 					mlir::rlc::VoidType,
 					mlir::FunctionType>([&](auto) {	 // Pass, already defined by C

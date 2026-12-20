@@ -28,6 +28,25 @@ namespace mlir::rlc
 	class SymbolTable;
 }
 
+namespace mlir::rlc
+{
+	// The value held by a ValueLiteralType. It is not a sub element of the type,
+	// so that passes walking types do not meet the builtin types of its
+	// attributes. Values never hold template parameters.
+	struct ConstantValue
+	{
+		mlir::Attribute attribute;
+		bool operator==(const ConstantValue& other) const
+		{
+			return attribute == other.attribute;
+		}
+	};
+	inline llvm::hash_code hash_value(const ConstantValue& value)
+	{
+		return mlir::hash_value(value.attribute);
+	}
+}	 // namespace mlir::rlc
+
 #define GET_TYPEDEF_CLASSES
 #include "rlc/dialect/TypeStorage.hpp"
 #include "rlc/dialect/Types.inc"
@@ -36,6 +55,16 @@ namespace mlir::rlc
 {
 	template<typename T>
 	class SymbolTable;
+
+	// a value used as a template argument, such as the 3 of Grid<3>, rather
+	// than a type
+	inline bool isLiteralType(mlir::Type type)
+	{
+		return mlir::isa<
+				IntegerLiteralType,
+				ValueLiteralType,
+				UncheckedValueLiteralType>(type);
+	}
 
 	std::string mangledName(
 			llvm::StringRef functionName,

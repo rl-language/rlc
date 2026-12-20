@@ -134,7 +134,7 @@ namespace mlir::rlc
 					return;
 				if (mlir::isa<mlir::rlc::VoidType>(subtype))
 					return;
-				if (mlir::isa<mlir::rlc::IntegerLiteralType>(subtype))
+				if (mlir::rlc::isLiteralType(subtype))
 					return;
 
 				auto toCall = declareImplicitInit(rewriter, table, op, subtype);

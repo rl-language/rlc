@@ -175,6 +175,7 @@ namespace mlir::rlc
 						VoidType,
 						mlir::FunctionType,
 						IntegerLiteralType,
+						ValueLiteralType,
 						OwningPtrType,
 						ContextType,
 						FrameType,

@@ -28,6 +28,7 @@ limitations under the License.
 #include "rlc/dialect/OverloadResolver.hpp"
 #include "rlc/dialect/SymbolTable.h"
 #include "rlc/dialect/TypeStorage.hpp"
+#include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/utils/IRange.hpp"
 
 #define GET_TYPEDEF_CLASSES
@@ -487,6 +488,18 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 		return;
 	}
 
+	if (auto maybeType = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(t))
+	{
+		printValue(OS, maybeType.getValueType(), maybeType.getValue());
+		return;
+	}
+
+	if (auto maybeType = mlir::dyn_cast<mlir::rlc::UncheckedValueLiteralType>(t))
+	{
+		printLiteral(OS, maybeType.getLiteral());
+		return;
+	}
+
 	if (auto maybeType = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(t))
 	{
 		OS << maybeType.getName();
@@ -699,6 +712,11 @@ namespace mlir::rlc
 		if (auto casted = mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(t))
 		{
 			OS << casted.getValue();
+			return;
+		}
+		if (auto casted = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(t))
+		{
+			mangleValue(OS, casted.getValueType(), casted.getValue());
 			return;
 		}
 
@@ -1059,7 +1077,10 @@ mlir::LogicalResult mlir::rlc::isTemplateType(
 		return success;
 	}
 
-	if (auto casted = mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(type))
+	if (mlir::isa<
+					mlir::rlc::IntegerLiteralType,
+					mlir::rlc::ValueLiteralType,
+					mlir::rlc::UncheckedValueLiteralType>(type))
 	{
 		table[type] = false;
 		return mlir::failure();
@@ -1276,6 +1297,18 @@ void mlir::rlc::FrameType::rlc_serialize(
 	OS << "frm ";
 	mlir::cast<mlir::rlc::RLCSerializable>(getUnderlying())
 			.rlc_serialize(OS, ctx);
+}
+
+void mlir::rlc::ValueLiteralType::rlc_serialize(
+		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
+{
+	printValue(OS, getValueType(), getValue(), /*omitDefaults=*/true);
+}
+
+void mlir::rlc::UncheckedValueLiteralType::rlc_serialize(
+		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
+{
+	printLiteral(OS, getLiteral());
 }
 
 void mlir::rlc::IntegerLiteralType::rlc_serialize(

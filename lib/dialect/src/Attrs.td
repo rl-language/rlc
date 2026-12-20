@@ -31,6 +31,38 @@ def RLC_SourceRangeAttr : RLC_Attr<"SourceRange", "source_range_attr"> {
 
 }
 
+// The literals written in template arguments, before they are checked
+// against the type of the parameter that receives them. Numbers, strings,
+// booleans and lists are builtin attributes.
+
+def RLC_StructLiteralAttr : RLC_Attr<"StructLiteral", "struct_literal"> {
+  let summary = "a value of a class written as Name{...} in a template argument";
+  let description = [{
+    names holds, for each value, the name of the field it initializes, or an
+    empty string when the fields are given in order. Fields that are not
+    written keep their default value.
+  }];
+  let parameters = (ins "mlir::StringAttr":$type_name, "mlir::ArrayAttr":$names, "mlir::ArrayAttr":$values);
+  let assemblyFormat = "`<` $type_name `,` $names `,` $values `>`";
+}
+
+def RLC_NameLiteralAttr : RLC_Attr<"NameLiteral", "name_literal"> {
+  let summary = "an enum member, written as Enum::member or as member alone";
+  let description = [{
+    A member without the name of its enum is looked up in the enum the
+    parameter or field expects.
+  }];
+  let parameters = (ins "mlir::StringAttr":$enum_name, "mlir::StringAttr":$name);
+  let assemblyFormat = "`<` $enum_name `,` $name `>`";
+}
+
+// a member of an enum in a checked value
+def RLC_EnumValueAttr : RLC_Attr<"EnumValue", "enum_value"> {
+  let summary = "a member of an enum, held by a value template argument";
+  let parameters = (ins "mlir::StringAttr":$name, "int64_t":$index);
+  let assemblyFormat = "`<` $name `,` $index `>`";
+}
+
 def RLC_ShugarizedTypeAttr : RLC_Attr<"ShugarizedType", "shugarized_type"> {
   let summary = "AST info about a place in the source program where there was a hand written type";
   let description = [{

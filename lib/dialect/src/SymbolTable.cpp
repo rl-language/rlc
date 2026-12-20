@@ -21,6 +21,7 @@ limitations under the License.
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
+#include "rlc/dialect/ValueLiterals.hpp"
 
 static void makeValueTable(mlir::ModuleOp op, mlir::rlc::ValueTable& table)
 {
@@ -144,15 +145,95 @@ mlir::rlc::TypeTable mlir::rlc::makeTypeTable(mlir::ModuleOp mod)
 	return table;
 }
 
-// the types of the values template parameters can receive
-static bool isValueParameterType(mlir::Type type)
+// what checking the values passed to templates needs to know
+static mlir::rlc::LiteralLookup makeLiteralLookup(
+		mlir::rlc::TypeTable& types, mlir::ModuleOp module)
 {
-	auto integer = mlir::dyn_cast<mlir::rlc::IntegerType>(type);
-	return integer and integer.getSize() == 64;
+	mlir::rlc::LiteralLookup lookup;
+	lookup.type = [&types](llvm::StringRef name) { return types.getOne(name); };
+	lookup.enumMembers = [module](mlir::rlc::ClassType cls)
+			-> std::optional<llvm::SmallVector<llvm::StringRef, 4>> {
+		if (not cls.getExplicitTemplateParameters().empty())
+			return std::nullopt;
+		mlir::ModuleOp program = module;
+		for (auto declaration : program.getOps<mlir::rlc::EnumDeclarationOp>())
+		{
+			if (declaration.getName() != cls.getName())
+				continue;
+			llvm::SmallVector<llvm::StringRef, 4> members;
+			for (auto field : declaration.getRegion()
+														.front()
+														.getOps<mlir::rlc::EnumFieldDeclarationOp>())
+				members.push_back(field.getName());
+			return members;
+		}
+		return std::nullopt;
+	};
+	return lookup;
+}
+
+// checks the arguments of the value parameters of a template class and
+// replaces the literals written for them with the values they hold
+static mlir::LogicalResult checkValueArguments(
+		mlir::rlc::ClassType cls,
+		llvm::ArrayRef<mlir::Type> parameters,
+		llvm::MutableArrayRef<mlir::Type> bindings,
+		mlir::Location errorPoint,
+		const mlir::rlc::LiteralLookup& lookup)
+{
+	for (auto [parameter, binding] : llvm::zip(parameters, bindings))
+	{
+		auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(parameter);
+		if (not casted or casted.getIsPack())
+			continue;
+		bool isValue = mlir::isa<
+				mlir::rlc::IntegerLiteralType,
+				mlir::rlc::ValueLiteralType,
+				mlir::rlc::UncheckedValueLiteralType>(binding);
+		if (not casted.isValueParameter())
+		{
+			if (isValue and not mlir::isa<mlir::rlc::IntegerLiteralType>(binding))
+				return mlir::emitError(errorPoint)
+							 << "the parameter " << casted.getName() << " of "
+							 << cls.getName() << " expects a type, not the value "
+							 << mlir::rlc::prettyType(binding);
+			continue;
+		}
+		// a value parameter of an enclosing template, as in Label<T>
+		if (auto forwarded =
+						mlir::dyn_cast<mlir::rlc::TemplateParameterType>(binding))
+		{
+			if (forwarded.getValueType() == casted.getValueType())
+				continue;
+			return mlir::emitError(errorPoint)
+						 << "the parameter " << casted.getName() << " of "
+						 << cls.getName() << " expects a value of type "
+						 << mlir::rlc::prettyType(casted.getValueType()) << ", not "
+						 << forwarded.getName();
+		}
+		// evaluated later, as in Grid<size(T)>
+		if (mlir::isa<mlir::rlc::TypeCallType>(binding))
+			continue;
+		if (not isValue)
+			return mlir::emitError(errorPoint)
+						 << "the parameter " << casted.getName() << " of "
+						 << cls.getName() << " expects a value of type "
+						 << mlir::rlc::prettyType(casted.getValueType())
+						 << ", not the type " << mlir::rlc::prettyType(binding);
+		auto checked = mlir::rlc::checkValueLiteral(
+				errorPoint, casted.getValueType(), binding, lookup);
+		if (mlir::failed(checked))
+			return mlir::failure();
+		binding = *checked;
+	}
+	return mlir::success();
 }
 
 static mlir::Type instantiateTemplate(
-		mlir::Type type, mlir::TypeRange values, mlir::Location errorPoint)
+		mlir::Type type,
+		mlir::TypeRange values,
+		mlir::Location errorPoint,
+		const mlir::rlc::LiteralLookup& lookup)
 {
 	auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
 	bool emptyPack =
@@ -216,6 +297,10 @@ static mlir::Type instantiateTemplate(
 						" were provided.");
 		return nullptr;
 	}
+
+	if (mlir::failed(checkValueArguments(
+					cls, parameters, bindings, errorPoint, lookup)))
+		return nullptr;
 
 	mlir::rlc::TypeSubstitution substitution(parameters, bindings);
 	return substitution.apply(cls);
@@ -316,9 +401,43 @@ static void registerConversions(
 							use.getContext(), convertedUnderlying, convertedSize);
 				}
 
+				// a name that is not a type, given to a value parameter, is a member
+				// of the enum the parameter expects, as in Tint<red>
+				auto valueParameters = [&]() {
+					llvm::SmallVector<bool, 4> isValue;
+					auto declared = types.getOne(use.getReadType());
+					if (auto cls = mlir::dyn_cast_or_null<mlir::rlc::ClassType>(declared))
+						for (auto parameter : cls.getExplicitTemplateParameters())
+						{
+							auto casted =
+									mlir::dyn_cast<mlir::rlc::TemplateParameterType>(parameter);
+							isValue.push_back(casted and casted.isValueParameter());
+						}
+					return isValue;
+				}();
 				llvm::SmallVector<mlir::Type> explicitTemplateParameters;
-				for (auto templateParameter : use.getExplicitTemplateParameters())
+				for (auto [index, templateParameter] :
+						 llvm::enumerate(use.getExplicitTemplateParameters()))
 				{
+					if (auto name =
+									mlir::dyn_cast<mlir::rlc::ScalarUseType>(templateParameter);
+							name and index < valueParameters.size() and
+							valueParameters[index] and name.getUnderlying() == nullptr and
+							name.getExplicitTemplateParameters().empty() and
+							name.getSize() ==
+									mlir::rlc::IntegerLiteralType::get(name.getContext(), 0) and
+							types.getOne(name.getReadType()) == nullptr)
+					{
+						auto *context = name.getContext();
+						explicitTemplateParameters.push_back(
+								mlir::rlc::UncheckedValueLiteralType::get(
+										context,
+										mlir::rlc::NameLiteralAttr::get(
+												context,
+												mlir::StringAttr::get(context, ""),
+												mlir::StringAttr::get(context, name.getReadType()))));
+						continue;
+					}
 					auto parameter = converter.convertType(templateParameter);
 					if (not parameter)
 						return std::nullopt;
@@ -372,7 +491,10 @@ static void registerConversions(
 					maybeType = casted.getUnderlying();
 				}
 				maybeType = instantiateTemplate(
-						maybeType, explicitTemplateParameters, errorPoint);
+						maybeType,
+						explicitTemplateParameters,
+						errorPoint,
+						makeLiteralLookup(types, module));
 				if (maybeType == nullptr)
 				{
 					return std::nullopt;
@@ -459,6 +581,9 @@ static void registerConversions(
 	converter.addConversion([](mlir::rlc::BoolType t) { return t; });
 	converter.addConversion([](mlir::rlc::FloatType t) { return t; });
 	converter.addConversion([](mlir::rlc::IntegerLiteralType t) { return t; });
+	converter.addConversion([](mlir::rlc::ValueLiteralType t) { return t; });
+	converter.addConversion(
+			[](mlir::rlc::UncheckedValueLiteralType t) { return t; });
 	converter.addConversion([&](mlir::rlc::OwningPtrType t) -> mlir::Type {
 		auto converted = converter.convertType(t.getUnderlying());
 		if (converted == nullptr)
@@ -489,6 +614,23 @@ static void registerConversions(
 	converter.addConversion(
 			[&](mlir::rlc::UncheckedTemplateParameterType t)
 					-> std::optional<mlir::Type> {
+				if (auto written = t.getValueType())
+				{
+					auto type = converter.convertType(written);
+					if (not type)
+						return std::nullopt;
+					if (not mlir::rlc::isValueLiteralType(
+									type, makeLiteralLookup(types, module)))
+					{
+						mlir::emitError(errorPoint)
+								<< "template parameters cannot receive values of type "
+								<< mlir::rlc::prettyType(type);
+						return std::nullopt;
+					}
+					return mlir::rlc::TemplateParameterType::get(
+							t.getContext(), t.getName(), nullptr, type);
+				}
+
 				if (t.getTrait() == "")
 					return mlir::rlc::TemplateParameterType::get(
 							t.getContext(), t.getName(), nullptr, mlir::Type(), t.getIsPack());
@@ -501,7 +643,8 @@ static void registerConversions(
 
 					// a type in place of a trait declares a parameter that receives a
 					// value of that type
-					if (isValueParameterType(maybeType))
+					if (mlir::rlc::isValueLiteralType(
+									maybeType, makeLiteralLookup(types, module)))
 						return mlir::rlc::TemplateParameterType::get(
 								t.getContext(), t.getName(), nullptr, maybeType);
 

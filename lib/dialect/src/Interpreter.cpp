@@ -71,6 +71,45 @@ CtValue mlir::rlc::makeUninitialized(mlir::Type type)
 	return CtValue::uninitialized();
 }
 
+// the value held by a value template argument
+static CtValue valueFromLiteral(mlir::Type type, mlir::Attribute value)
+{
+	if (auto alias = mlir::dyn_cast<AliasType>(type))
+		return valueFromLiteral(alias.getUnderlying(), value);
+	if (auto member = mlir::dyn_cast<EnumValueAttr>(value))
+	{
+		auto result = makeUninitialized(type);
+		result.getComposite()->fields.front() =
+				CtValue::integer(member.getIndex(), 64);
+		return result;
+	}
+	auto elements = mlir::dyn_cast<mlir::ArrayAttr>(value);
+	if (not elements)
+		return CtValue(value);
+
+	auto result = makeUninitialized(type);
+	auto* composite = result.getComposite();
+	if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
+	{
+		auto index = mlir::cast<mlir::IntegerAttr>(elements[0]).getInt();
+		composite->active = index;
+		composite->fields[index] =
+				valueFromLiteral(alternative.getUnderlying()[index], elements[1]);
+		return result;
+	}
+	if (auto array = mlir::dyn_cast<ArrayType>(type))
+	{
+		for (auto [field, element] : llvm::zip(composite->fields, elements))
+			field = valueFromLiteral(array.getUnderlying(), element);
+		return result;
+	}
+	auto cls = mlir::cast<ClassType>(type);
+	for (auto [field, member, element] :
+			 llvm::zip(composite->fields, cls.getMembers(), elements))
+		field = valueFromLiteral(member.getType(), element);
+	return result;
+}
+
 mlir::FailureOr<CtValue> mlir::rlc::makeZero(
 		mlir::Type type, mlir::Location location)
 {
@@ -1488,6 +1527,20 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 				evaluator.setValue(
 						op.getResult(),
 						CtValue::integer(literal.getValue(), type.getSize()));
+				return mlir::success();
+			})
+			.Case([&](ValueLiteralUse op) -> Result {
+				auto input = evaluator.instantiate(op.getInputType(), op.getLoc());
+				if (mlir::failed(input))
+					return mlir::failure();
+				auto literal = mlir::dyn_cast<ValueLiteralType>(*input);
+				if (not literal)
+					return mlir::emitError(op.getLoc())
+								 << "internal error: the value parameter "
+								 << prettyType(op.getInputType()) << " is not known";
+				evaluator.setValue(
+						op.getResult(),
+						valueFromLiteral(literal.getValueType(), literal.getValue()));
 				return mlir::success();
 			})
 			.Case([&](EnumUse op) {

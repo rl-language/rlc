@@ -1832,7 +1832,104 @@ Expected<mlir::rlc::FunctionUseType> Parser::functionTypeUse()
 }
 
 /**
- * templateArgument : int64 | singleTypeUse ["..."]
+ * valueLiteral : ["-"] int64 | ["-"] double | string | "true" | "false"
+ *   | "[" [valueLiteral ("," valueLiteral)*] "]"
+ *   | ident ["::" ident]
+ *   | ident "{" [[ident ":"] valueLiteral ("," [ident ":"] valueLiteral)*] "}"
+ *
+ * a value written as a template argument. It is checked once the type of the
+ * parameter that receives it is known.
+ */
+Expected<mlir::Attribute> Parser::valueLiteral()
+{
+	auto i64 = builder.getIntegerType(64);
+	if (accept<Token::Minus>())
+	{
+		if (accept<Token::Int64>())
+			return mlir::Attribute(builder.getIntegerAttr(i64, -lInt64));
+		EXPECT(Token::Double);
+		return mlir::Attribute(builder.getF64FloatAttr(-lDouble));
+	}
+	if (accept<Token::Int64>())
+		return mlir::Attribute(builder.getIntegerAttr(i64, lInt64));
+	if (accept<Token::Double>())
+		return mlir::Attribute(builder.getF64FloatAttr(lDouble));
+	if (accept<Token::String>())
+		return mlir::Attribute(builder.getStringAttr(lString));
+	if (accept<Token::KeywordTrue>())
+		return mlir::Attribute(builder.getBoolAttr(true));
+	if (accept<Token::KeywordFalse>())
+		return mlir::Attribute(builder.getBoolAttr(false));
+	if (accept<Token::LSquare>())
+	{
+		llvm::SmallVector<mlir::Attribute, 4> elements;
+		if (not accept<Token::RSquare>())
+		{
+			do
+			{
+				TRY(element, valueLiteral());
+				elements.push_back(*element);
+			} while (accept<Token::Comma>());
+			EXPECT(Token::RSquare);
+		}
+		return mlir::Attribute(builder.getArrayAttr(elements));
+	}
+	EXPECT(Token::Identifier);
+	return valueLiteralAfterName(lIdent);
+}
+
+// the rest of a value literal that starts with a name: a member of an enum or
+// a value of a class
+Expected<mlir::Attribute> Parser::valueLiteralAfterName(std::string name)
+{
+	auto empty = builder.getStringAttr("");
+	if (accept<Token::ColonsColons>())
+	{
+		EXPECT(Token::Identifier);
+		return mlir::Attribute(mlir::rlc::NameLiteralAttr::get(
+				ctx, builder.getStringAttr(name), builder.getStringAttr(lIdent)));
+	}
+	if (not accept<Token::LBracket>())
+		return mlir::Attribute(mlir::rlc::NameLiteralAttr::get(
+				ctx, empty, builder.getStringAttr(name)));
+
+	llvm::SmallVector<mlir::Attribute, 4> names;
+	llvm::SmallVector<mlir::Attribute, 4> values;
+	if (not accept<Token::RBracket>())
+	{
+		do
+		{
+			// a name followed by : names the field, otherwise it starts the value
+			if (accept<Token::Identifier>())
+			{
+				std::string first = lIdent;
+				if (accept<Token::Colons>())
+				{
+					names.push_back(builder.getStringAttr(first));
+					TRY(value, valueLiteral());
+					values.push_back(*value);
+					continue;
+				}
+				names.push_back(empty);
+				TRY(value, valueLiteralAfterName(first));
+				values.push_back(*value);
+				continue;
+			}
+			names.push_back(empty);
+			TRY(value, valueLiteral());
+			values.push_back(*value);
+		} while (accept<Token::Comma>());
+		EXPECT(Token::RBracket);
+	}
+	return mlir::Attribute(mlir::rlc::StructLiteralAttr::get(
+			ctx,
+			builder.getStringAttr(name),
+			builder.getArrayAttr(names),
+			builder.getArrayAttr(values)));
+}
+
+/**
+ * templateArgument : int64 | valueLiteral | singleTypeUse ["..."]
  *
  * an argument of a template type, or of a call in a type position
  */
@@ -1841,6 +1938,17 @@ Expected<mlir::Type> Parser::templateArgument(bool allowExpansion)
 	if (accept<Token::Int64>())
 		return mlir::rlc::IntegerLiteralType::get(ctx, lInt64);
 
+	// the values that cannot start a type
+	if (current == Token::Minus or current == Token::Double or
+			current == Token::String or current == Token::KeywordTrue or
+			current == Token::KeywordFalse or current == Token::LSquare)
+	{
+		TRY(literal, valueLiteral());
+		return mlir::rlc::UncheckedValueLiteralType::get(ctx, *literal);
+	}
+
+	// a name may also start a value, as in Text{...} or Color::red
+	valueLiteralAllowed = true;
 	TRY(templateParameter, singleTypeUse());
 	mlir::Type argument = templateParameter->getType();
 	if (allowExpansion and accept<Token::Dot>())
@@ -1858,6 +1966,8 @@ Expected<mlir::Type> Parser::templateArgument(bool allowExpansion)
  */
 Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 {
+	// only the start of a template argument may be a value
+	bool allowValue = std::exchange(valueLiteralAllowed, false);
 	if (accept<Token::LPar>())
 	{
 		TRY(fType, functionTypeUse());
@@ -1880,6 +1990,13 @@ Expected<mlir::rlc::ScalarUseType> Parser::singleNonArrayTypeUse()
 
 	EXPECT(Token::Identifier);
 	auto nm = lIdent;
+	if (allowValue and
+			(current == Token::LBracket or current == Token::ColonsColons))
+	{
+		TRY(literal, valueLiteralAfterName(nm));
+		return mlir::rlc::ScalarUseType::get(
+				ctx, mlir::rlc::UncheckedValueLiteralType::get(ctx, *literal));
+	}
 	if (accept<Token::LPar>())
 	{
 		llvm::SmallVector<mlir::Type, 2> arguments;
@@ -2031,7 +2148,8 @@ Parser::functionArguments()
 }
 
 /**
- * templateArguments: "<" ident ident? ("," ident ident?)* ">"
+ * templateArguments: "<" parameter ("," parameter)* ">"
+ * parameter: ident ident? | ident ("[" int64 "]")+ ident | ident "..."
  */
 Expected<llvm::SmallVector<mlir::rlc::UncheckedTemplateParameterType, 2>>
 Parser::templateArguments()
@@ -2043,6 +2161,27 @@ Parser::templateArguments()
 	{
 		EXPECT(Token::Identifier);
 		auto first = lIdent;
+		// a value parameter of an array type, as in Face[3] Faces
+		if (current == Token::LSquare)
+		{
+			mlir::Type type = mlir::rlc::ScalarUseType::get(ctx, first);
+			while (accept<Token::LSquare>())
+			{
+				EXPECT(Token::Int64);
+				type = mlir::rlc::ScalarUseType::get(
+						ctx,
+						type,
+						"",
+						mlir::rlc::IntegerLiteralType::get(ctx, lInt64),
+						{});
+				EXPECT(Token::RSquare);
+			}
+			EXPECT(Token::Identifier);
+			toReturn.push_back(
+					mlir::rlc::UncheckedTemplateParameterType::get(
+							ctx, lIdent, builder.getStringAttr(""), false, type));
+			continue;
+		}
 		if (accept<Token::Identifier>())
 		{
 			auto second = lIdent;

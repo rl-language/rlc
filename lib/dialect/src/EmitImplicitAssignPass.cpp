@@ -103,7 +103,7 @@ namespace mlir::rlc
 				if (!visited.insert(subtype).second or isCopiedScalar(subtype) or
 						mlir::isa<mlir::rlc::OwningPtrType>(subtype) or
 						builder.isTemplateType(subtype) or
-						mlir::isa<mlir::rlc::IntegerLiteralType>(subtype) or
+						mlir::rlc::isLiteralType(subtype) or
 						mlir::isa<mlir::rlc::TraitMetaType>(subtype) or
 						mlir::isa<mlir::rlc::VoidType>(subtype))
 					return;

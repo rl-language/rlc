@@ -115,6 +115,11 @@ namespace rlc
 		llvm::Expected<mlir::rlc::ShugarizedTypeAttr> singleTypeUse();
 		llvm::Expected<mlir::rlc::ScalarUseType> singleNonArrayTypeUse();
 		llvm::Expected<mlir::Type> templateArgument(bool allowExpansion);
+		llvm::Expected<mlir::Attribute> valueLiteral();
+		llvm::Expected<mlir::Attribute> valueLiteralAfterName(std::string name);
+		// set while parsing a template argument, which may be a value starting
+		// with a name
+		bool valueLiteralAllowed{ false };
 		llvm::Expected<mlir::rlc::FunctionUseType> functionTypeUse();
 		llvm::Expected<mlir::Operation*> mapDeclaration();
 		llvm::Expected<mlir::Operation*> functionDefinition(

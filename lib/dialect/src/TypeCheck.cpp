@@ -25,6 +25,7 @@ limitations under the License.
 #include "rlc/dialect/FunctionTypeChecker.hpp"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 static void f(mlir::ModuleOp op, mlir::Value lhs, mlir::Value rhs)
@@ -99,6 +100,15 @@ static void collectClassUsedTyepNames(
 	// a literal and a field holding a type, such as `type last`, name no class
 	if (mlir::isa<mlir::rlc::IntegerLiteralType, mlir::rlc::TypeType>(type))
 		return;
+	// a written value names the classes of its fields and the enums of its
+	// members
+	if (auto casted = mlir::dyn_cast<mlir::rlc::UncheckedValueLiteralType>(type))
+	{
+		mlir::rlc::collectLiteralTypeNames(casted.getLiteral(), out);
+		return;
+	}
+	if (mlir::isa<mlir::rlc::ValueLiteralType>(type))
+		return;
 	if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(type))
 	{
 		for (auto argument : casted.getArguments())
@@ -123,6 +133,18 @@ static mlir::LogicalResult getClassDeclarationSortedByDependencies(
 		llvm::SmallVector<mlir::StringRef, 2> names;
 		for (auto field : classDecl.getMemberFields())
 			collectClassUsedTyepNames(field.getDeshugarizedType(), names);
+
+		// the types of the values received by template parameters, as Palette
+		// in cls<Palette P>
+		for (auto parameter : classDecl.getTemplateParameters())
+		{
+			auto unchecked = mlir::cast<mlir::rlc::UncheckedTemplateParameterType>(
+					mlir::cast<mlir::TypeAttr>(parameter).getValue());
+			if (auto written = unchecked.getValueType())
+				collectClassUsedTyepNames(written, names);
+			else if (not unchecked.getTrait().getValue().empty())
+				names.push_back(unchecked.getTrait().getValue());
+		}
 
 		// remove the use of names that refer to the template parameters
 		for (auto parameter : classDecl.getTemplateParameters())
@@ -572,6 +594,16 @@ static mlir::LogicalResult typeCheckFunctionBody(
 							casted);
 			mlir::rlc::markSynthetic(integerLiteral);
 			builder.getSymbolTable().add(casted.getName(), integerLiteral);
+		}
+		else if (casted.isValueParameter())
+		{
+			builder.getRewriter().setInsertionPoint(&fun.getBody().front().front());
+			auto value = builder.getRewriter().create<mlir::rlc::ValueLiteralUse>(
+					fun->getParentOfType<mlir::ModuleOp>().getLoc(),
+					casted.getValueType(),
+					casted);
+			mlir::rlc::markSynthetic(value);
+			builder.getSymbolTable().add(casted.getName(), value);
 		}
 		else
 		{

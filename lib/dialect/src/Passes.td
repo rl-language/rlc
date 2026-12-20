@@ -114,6 +114,16 @@ def InstantiateTemplatesPass : Pass<"rlc-instantiate-templates", "mlir::ModuleOp
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
+def LowerValueLiteralUsesPass : Pass<"rlc-lower-value-literal-uses", "mlir::ModuleOp"> {
+  let summary = "builds the values received by value template parameters";
+  let description = [{
+    Once templates are instantiated, each use of a value parameter becomes a
+    variable whose fields and elements are assigned the value of the
+    argument.
+  }];
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
 def EmitImplicitAssignPass : Pass<"rlc-emit-implicit-assign-pass", "mlir::ModuleOp"> {
   let summary = "emit implicit assign pass";
   let dependentDialects = ["rlc::RLCDialect"];

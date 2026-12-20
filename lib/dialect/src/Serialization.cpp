@@ -771,6 +771,12 @@ void mlir::rlc::InplaceInitializeOp::serialize(
 	OS << ")";
 }
 
+void mlir::rlc::ValueLiteralUse::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	serializeType(getInputType(), OS, ctx);
+}
+
 void mlir::rlc::IntegerLiteralUse::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {

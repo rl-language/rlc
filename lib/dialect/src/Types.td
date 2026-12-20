@@ -212,10 +212,14 @@ def RLC_UncheckedTemplateParameterType : RLC_Type<"UncheckedTemplateParameter", 
   let description = [{
 	 rapresents template parameter before typecheckng
   }];
-  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::StringAttr", "\"\"">:$trait, "bool":$is_pack);
-  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_pack) `>`";
+  // value_type is the type written before the name when it is more than a
+  // name, as in Face[3] Faces
+  let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::StringAttr", "\"\"">:$trait, "bool":$is_pack, OptionalParameter<"mlir::Type">:$value_type);
+  let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_pack, $value_type) `>`";
   let builders = [TypeBuilder<(ins "llvm::StringRef":$name, "mlir::StringAttr":$trait), [{
-    return $_get($_ctxt, name, trait, false);
+    return $_get($_ctxt, name, trait, false, mlir::Type());
+  }]>, TypeBuilder<(ins "llvm::StringRef":$name, "mlir::StringAttr":$trait, "bool":$is_pack), [{
+    return $_get($_ctxt, name, trait, is_pack, mlir::Type());
   }]>];
 }
 
@@ -340,6 +344,47 @@ def RLC_ProxyType : RLC_Type<"Proxy", "proxy"> {
   ];
 }
 
+
+def RLC_ConstantValueParameter : TypeParameter<"::mlir::rlc::ConstantValue", "a constant value"> {
+  let printer = "$_printer << $_self.attribute";
+  let parser = [{ [&]() -> ::mlir::FailureOr<::mlir::rlc::ConstantValue> {
+    ::mlir::Attribute attribute;
+    if ($_parser.parseAttribute(attribute))
+      return ::mlir::failure();
+    return ::mlir::rlc::ConstantValue{ attribute };
+  }() }];
+}
+
+def RLC_ValueLiteralType : RLC_Type<"ValueLiteral", "value_literal", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
+  let summary = "a constant value used as a template argument";
+  let description = [{
+    Integers are IntegerLiteralType. Floats, booleans and strings are builtin
+    attributes, instances of classes and arrays are array attributes with one
+    element for each field or element, members of enums are EnumValueAttr and
+    alternatives are an array attribute holding the index of the active type
+    and its value. Types are uniqued, so two arguments are the same type
+    exactly when they hold the same value.
+  }];
+  let parameters = (ins "mlir::Type":$value_type, RLC_ConstantValueParameter:$constant);
+  let assemblyFormat = "`<` $value_type `,` $constant `>`";
+  let builders = [TypeBuilder<(ins "mlir::Type":$value_type, "mlir::Attribute":$value), [{
+    return $_get($_ctxt, value_type, ::mlir::rlc::ConstantValue{ value });
+  }]>];
+  let extraClassDeclaration = [{
+    mlir::Attribute getValue() const { return getConstant().attribute; }
+  }];
+}
+
+def RLC_UncheckedValueLiteralType : RLC_Type<"UncheckedValueLiteral", "unchecked_value_literal", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
+  let summary = "a literal written as a template argument";
+  let description = [{
+    Keeps the literal as written until the template it is passed to says
+    which type it has. It is then replaced by a ValueLiteralType, or by an
+    IntegerLiteralType for integers.
+  }];
+  let parameters = (ins "mlir::Attribute":$literal);
+  let assemblyFormat = "`<` $literal `>`";
+}
 
 def RLC_IntegerLiteralType : RLC_Type<"IntegerLiteral", "int_literal", [DeclareTypeInterfaceMethods<RLC_RLCSerializable>]> {
   let summary = "RLC integer known at compile time";

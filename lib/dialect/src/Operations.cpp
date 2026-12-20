@@ -3113,6 +3113,17 @@ mlir::LogicalResult mlir::rlc::MemberAccess::typeCheck(
 	return mlir::success();
 }
 
+mlir::LogicalResult mlir::rlc::ValueLiteralUse::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
+	auto parameter =
+			mlir::dyn_cast<mlir::rlc::TemplateParameterType>(getInputType());
+	if (not parameter or not parameter.isValueParameter())
+		return logError(
+				*this, "Input type of a value use must be a value template parameter");
+	return mlir::success();
+}
+
 mlir::LogicalResult mlir::rlc::IntegerLiteralUse::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
@@ -3246,6 +3257,22 @@ mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 	auto fType = mlir::cast<mlir::FunctionType>(deducedType);
 	if (hasUnexpandedPack(fType))
 		return logError(*this, "a type pack cannot be used as a single type");
+	// a template parameter declared with a type, as in fun<Int N> or
+	// fun<Text T>, holds a value and cannot be the type of a value
+	llvm::SmallVector<mlir::Type, 4> signature(fType.getInputs());
+	llvm::append_range(signature, fType.getResults());
+	for (auto type : signature)
+	{
+		while (auto array = mlir::dyn_cast<mlir::rlc::ArrayType>(type))
+			type = array.getUnderlying();
+		if (auto parameter = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
+				parameter and parameter.isValueParameter())
+			return logError(
+					*this,
+					parameter.getName().str() +
+							" is a value of type " + prettyType(parameter.getValueType()) +
+							", it cannot be used as a type");
+	}
 	for (auto type : fType.getInputs())
 	{
 		if (mlir::isa<mlir::rlc::FrameType>(type) or
