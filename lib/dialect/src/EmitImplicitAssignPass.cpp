@@ -285,18 +285,13 @@ namespace mlir::rlc
 				fun.getLoc(), block->getArgument(0), outputResultingIndex);
 		if (not isCopiedScalar(toAssignType))
 		{
+			// the old member was destroyed, initialize the new one where it is,
+			// so that the assignment below copies into an initialized value. A
+			// temporary initialized and copied here would never be destroyed.
 			auto casted = rewriter.create<mlir::rlc::ValueUpcastOp>(
 					fun.getLoc(), toAssignType, block->getArgument(0));
-			auto contructed = rewriter.create<mlir::rlc::ConstructOp>(
-					fun.getLoc(), casted.getResult().getType());
-			assert(!builder.isTemplateType(contructed.getType()));
-			auto* call = builder.emitCall(
-					fun,
-					true,
-					mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(),
-					mlir::ValueRange({ casted, contructed }));
-			if (call == nullptr)
-				abort();
+			assert(!builder.isTemplateType(casted.getResult().getType()));
+			rewriter.create<mlir::rlc::InplaceInitializeOp>(fun.getLoc(), casted);
 		}
 
 		rewriter.create<mlir::rlc::Yield>(fun.getLoc());
