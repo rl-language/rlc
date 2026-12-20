@@ -59,9 +59,6 @@ if lit_config.params.get("interpret", "0") not in ("0", ""):
     config.test_exec_root = os.path.join(config.rlc_obj_root, "test-interpret")
     real_rlc = lit.util.which("rlc", config.rlc_tool_dir)
     wrapper = os.path.join(os.path.dirname(__file__), "interpret_wrapper.py")
-    # temporary: -Dinterpret=early interprets right after type checking
-    if lit_config.params.get("interpret") == "early":
-        config.environment["RLC_INTERPRET_EARLY"] = "1"
     config.environment["RLC_INTERPRET_COMPILER"] = real_rlc
     tools = ["clang", ToolSubst("rlc", command=wrapper), "rlc-opt"]
 

@@ -197,16 +197,19 @@ namespace mlir::rlc
 		// loops longer than this and calls nested deeper than this fail
 		int64_t maxLoopIterations = 1000000;
 		int64_t maxCallDepth = 128;
-		// the interpreted module has just been type checked: constructs,
-		// assignments, destructions and templates have not been lowered, so
-		// the interpreter follows the rules of Lifecycle.hpp itself
-		bool typeChecked = false;
-
-		// state of the lifecycle rules while a type checked module is
-		// interpreted, created on first use
+		// the interpreter runs programs right after type checking: constructs,
+		// assignments, destructions and templates are not lowered yet, so it
+		// follows the rules of Lifecycle.hpp itself. Their state is created on
+		// first use.
 		ModuleBuilder& getBuilder(mlir::ModuleOp module);
 		TrivialCopyAnalysis& getCopies(mlir::ModuleOp module);
 		DestructorAnalysis& getDestructors() { return destructors; }
+		// the values of function that stop living at each point, see
+		// LifetimeAnalysis
+		using LifetimeEnds =
+				llvm::DenseMap<mlir::Operation*, llvm::SmallVector<mlir::Value, 2>>;
+		const LifetimeEnds& getLifetimeEnds(
+				mlir::ModuleOp module, mlir::Operation* function);
 		// the init, assign or drop function the program defines for
 		// arguments, with the signature of its instance when it is a template
 		struct LifecycleFunction
@@ -237,6 +240,8 @@ namespace mlir::rlc
 		DestructorAnalysis destructors;
 		std::map<std::pair<std::string, const void*>, LifecycleFunction>
 				lifecycleFunctions;
+		llvm::DenseMap<mlir::Operation*, std::unique_ptr<LifetimeEnds>>
+				lifetimeEnds;
 	};
 
 	// Makes a session available to the evaluations created while it lives:
@@ -347,14 +352,6 @@ namespace mlir::rlc
 						 not mlir::isa_and_nonnull<CompileTimeFunctionOp>(fun);
 		}
 
-		// whether this call runs a function of a type checked program, rather
-		// than a compile time function, which keeps its own rules even when
-		// a program calls it
-		bool runsTypeCheckedProgram()
-		{
-			return getSession().typeChecked and fun != nullptr and
-						 not mlir::isa<CompileTimeFunctionOp>(fun);
-		}
 		// Returns the type a value of kind type stands for: a type argument, a
 		// type parameter, a local variable holding a type or an element of a
 		// list of types.
@@ -385,6 +382,13 @@ namespace mlir::rlc
 			continueLoop
 		};
 		void setJump(Jump value) { jump = value; }
+
+		// Destroys the values of a type checked program that stop living at
+		// point, a yield. The values of a yield that passes values on to the
+		// operation containing it are destroyed once that operation has read
+		// them, by flushLifetimeEnds.
+		mlir::LogicalResult endLifetimes(mlir::Operation* point);
+		mlir::LogicalResult flushLifetimeEnds(mlir::Operation* reader);
 		// returns the pending jump and clears it
 		Jump takeJump()
 		{
@@ -424,6 +428,8 @@ namespace mlir::rlc
 		std::optional<CtValue> returned;
 		CtValue* returnedSlot = nullptr;
 		Jump jump = Jump::none;
+		// values whose destruction waits for the operation that reads a yield
+		llvm::SmallVector<std::pair<mlir::Operation*, mlir::Value>, 2> pendingEnds;
 		// the operation being evaluated, errors about its operands point to it
 		mlir::Operation* current = nullptr;
 		std::unique_ptr<mlir::rlc::ModuleBuilder> builder;
@@ -491,7 +497,7 @@ namespace mlir::rlc
 	// Runs the main function of module, writing what it prints on output.
 	// Returns the value main returned, or fails after emitting an error.
 	mlir::FailureOr<int64_t> interpretMain(
-			mlir::ModuleOp module, llvm::raw_ostream& output, bool typeChecked);
+			mlir::ModuleOp module, llvm::raw_ostream& output);
 
 	// Prints a value as written in source code. Strings are quoted when quoted
 	// is true.

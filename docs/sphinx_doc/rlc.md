@@ -140,15 +140,18 @@ flag.
 
 `rlc --interpret file.rl` runs `main` without compiling the program. What the
 program prints goes to standard output and the exit code is the value `main`
-returns. The interpreter is the one that evaluates compile time functions. It
-runs the program after templates, implicit functions and preconditions have
-been lowered, so it executes the same operations the compiled program does.
-Bound checks and precondition checks print the same messages as the compiled
-program. The flags `--emit-bound-checks` and `--emit-precondition-checks`
-control them in the same way.
+returns. The interpreter is the one that evaluates compile time functions,
+and it runs the program right after type checking. It initializes, copies
+and destroys values with the same rules the compiler uses to generate the
+implicit `init`, `assign` and `drop` functions, destroys values at the same
+points as the compiled program, and runs template functions with the types
+of each call. Preconditions are always checked and print the same message as
+the compiled program, while `--emit-bound-checks` and
+`--emit-precondition-checks` have no effect.
 
 The interpreter reports errors that a compiled program would not detect:
 
+* indexing an array outside of its bounds,
 * reading a value that was never initialized, such as memory returned by
   `__builtin_malloc_do_not_use` before it is constructed,
 * accessing memory outside of an allocation, or after it was freed,

@@ -367,14 +367,6 @@ static cl::opt<bool> interpretProgram(
 		cl::init(false),
 		cl::cat(astDumperCategory));
 
-// temporary, until the interpreter always runs right after type checking
-static cl::opt<bool> interpretEarly(
-		"interpret-early",
-		cl::desc("with --interpret, run the program right after type checking"),
-		cl::init(false),
-		cl::Hidden,
-		cl::cat(astDumperCategory));
-
 // the value returned by main when the program is interpreted
 static int64_t interpretExitCode = 0;
 
@@ -579,7 +571,6 @@ static mlir::rlc::Driver configureDriver(
 	driver.setGraphRegexFilter(graphRegexFilter);
 	driver.setMutationInstrumentation(instrumentMutation);
 	driver.setInterpretExitCode(&interpretExitCode);
-	driver.setInterpretEarly(interpretEarly);
 
 	return driver;
 }

@@ -14,13 +14,15 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Runs a whole program with the compile time evaluator. The program is
-// interpreted after its implicit functions, templates and preconditions have
-// been lowered, so most operations are calls, assignments, constructions and
-// accesses to storage. Values follow the storage of the compiled program:
-// every operation that produces storage, such as a construction or a
-// constant, owns a slot, and accesses to fields, elements, alternatives and
-// references bind their result to the slot they designate.
+// Runs a whole program with the compile time evaluator, right after type
+// checking, so the program is the one the formatter prints. Nothing has been
+// lowered: the interpreter applies the implicit lifecycle rules of
+// Lifecycle.hpp, destroys values where LifetimeAnalysis says they stop
+// living, checks preconditions on each call and runs template functions
+// with the substitution of their instance. Values follow the storage of the
+// compiled program: every operation that produces storage, such as a
+// construction or a constant, owns a slot, and accesses to fields, elements,
+// alternatives and references bind their result to the slot they designate.
 
 #include <cctype>
 #include <cinttypes>
@@ -479,20 +481,16 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 	CompileTimeEvaluator evaluator(module, fun, arguments, callLocation);
 	if (instance != nullptr)
 		evaluator.setInstance(instance);
-	// once lowered, functions check their own precondition
-	if (session.typeChecked)
-	{
-		auto respected = evaluator.runPrecondition();
-		if (mlir::failed(respected))
-			return mlir::failure();
-		if (not *respected)
-			return reportAbort(
-					fun->getLoc(),
-					("function " + mlir::cast<FunctionOp>(fun).getUnmangledName() +
-					 " called without respecting precondition.")
-							.str(),
-					session);
-	}
+	auto respected = evaluator.runPrecondition();
+	if (mlir::failed(respected))
+		return mlir::failure();
+	if (not *respected)
+		return reportAbort(
+				fun->getLoc(),
+				("function " + mlir::cast<FunctionOp>(fun).getUnmangledName() +
+				 " called without respecting precondition.")
+						.str(),
+				session);
 	auto result = evaluator.run();
 	if (returnedSlot != nullptr)
 		*returnedSlot = evaluator.getReturnedSlot();
@@ -766,6 +764,53 @@ mlir::LogicalResult mlir::rlc::destroyValue(
 	return mlir::success();
 }
 
+static mlir::LogicalResult destroyAtEnd(
+		CompileTimeEvaluator& evaluator, mlir::Value value, mlir::Location location)
+{
+	auto* slot = evaluator.lookUpSlot(value);
+	if (slot == nullptr or not slot->isInitialized())
+		return mlir::success();
+	auto type = evaluator.instantiate(value.getType(), location);
+	if (mlir::failed(type))
+		return mlir::failure();
+	return destroyValue(evaluator, slot, *type, location);
+}
+
+mlir::LogicalResult CompileTimeEvaluator::endLifetimes(mlir::Operation* point)
+{
+	auto& ends = getSession().getLifetimeEnds(module, fun);
+	auto found = ends.find(point);
+	if (found == ends.end())
+		return mlir::success();
+	// the operation reading the yielded values destroys the others after it
+	if (point->getNumOperands() != 0)
+	{
+		for (auto value : found->second)
+			pendingEnds.emplace_back(point->getParentOp(), value);
+		return mlir::success();
+	}
+	for (auto value : found->second)
+		if (mlir::failed(destroyAtEnd(*this, value, point->getLoc())))
+			return mlir::failure();
+	return mlir::success();
+}
+
+mlir::LogicalResult CompileTimeEvaluator::flushLifetimeEnds(
+		mlir::Operation* reader)
+{
+	llvm::SmallVector<mlir::Value, 2> values;
+	llvm::erase_if(pendingEnds, [&](auto& pending) {
+		if (pending.first != reader)
+			return false;
+		values.push_back(pending.second);
+		return true;
+	});
+	for (auto value : values)
+		if (mlir::failed(destroyAtEnd(*this, value, reader->getLoc())))
+			return mlir::failure();
+	return mlir::success();
+}
+
 // operations
 
 namespace
@@ -777,8 +822,6 @@ namespace
 	mlir::Type typeOf(Evaluator& evaluator, mlir::Value value)
 	{
 		auto type = value.getType();
-		if (not evaluator.getSession().typeChecked)
-			return type;
 		auto instantiated =
 				evaluator.instantiate(type, evaluator.currentLocation());
 		return mlir::succeeded(instantiated) ? *instantiated : type;
@@ -1416,59 +1459,12 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 			.Case([&](BuiltinAssignOp op) {
 				return interpretAssign(op.getLhs(), op.getRhs(), evaluator);
 			})
-			.Case([&](MemMove op) {
-				return interpretAssign(op.getDest(), op.getSource(), evaluator);
-			})
-			.Case([&](MemSetZero op) -> Result {
-				auto slot = evaluator.getSlot(op.getDest());
-				if (mlir::failed(slot))
-					return mlir::failure();
-				auto zero = makeZero(typeOf(evaluator, op.getDest()), op.getLoc());
-				if (mlir::failed(zero))
-					return mlir::failure();
-				evaluator.assign(*slot, *zero);
-				return mlir::success();
-			})
-			.Case([&](UninitializedConstruct op) {
-				evaluator.setValue(
-						op.getResult(),
-						makeUninitialized(typeOf(evaluator, op.getResult())));
-				return mlir::success();
-			})
-			.Case([&](ExplicitConstructOp op) -> Result {
-				evaluator.setValue(
-						op.getResult(),
-						makeUninitialized(typeOf(evaluator, op.getResult())));
-				auto initializer = evaluator.getInitialized(op.getInitializer());
-				if (mlir::failed(initializer))
-					return mlir::failure();
-				auto* fun = (*initializer)->getFunction();
-				if (fun == nullptr)
-					return mlir::emitError(op.getLoc())
-								 << "internal error: the initializer is not a function";
-				CtValue* slot = evaluator.lookUpSlot(op.getResult());
-				return mlir::failure(
-						mlir::failed(callFunction(
-								evaluator.getModule(), fun, { slot }, op.getLoc())));
-			})
 			.Case([&](Constant op) -> Result {
 				auto value = fromAttribute(
 						op.getValue(), typeOf(evaluator, op.getResult()), op.getLoc());
 				if (mlir::failed(value))
 					return mlir::failure();
 				evaluator.setValue(op.getResult(), std::move(*value));
-				return mlir::success();
-			})
-			.Case([&](SetActiveEntryOp op) -> Result {
-				auto slot = evaluator.getSlot(op.getToSet());
-				if (mlir::failed(slot))
-					return mlir::failure();
-				auto* composite = (*slot)->getComposite();
-				if (composite == nullptr)
-					return mlir::emitError(op.getLoc())
-								 << "internal error: setting the member of a value that is "
-										"not an alternative";
-				composite->active = op.getNewActive();
 				return mlir::success();
 			})
 			.Case([&](AssertOp op) -> Result {
@@ -1566,26 +1562,10 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 										typeToMangled(typeOf(evaluator, op.getValue())))));
 				return mlir::success();
 			})
-			.Case([&](NullOp op) {
-				evaluator.setValue(op.getResult(), CtValue::pointer(nullptr));
-				return mlir::success();
-			})
 			.Case(
 					[&](AsByteArrayOp op) { return interpretAsByteArray(op, evaluator); })
 			.Case([&](FromByteArrayOp op) {
 				return interpretFromByteArray(op, evaluator);
-			})
-			.Case<MakeRefOp, DerefOp>([&](mlir::Operation* op) -> Result {
-				auto slot = evaluator.getSlot(op->getOperand(0));
-				if (mlir::failed(slot))
-					return mlir::failure();
-				evaluator.bind(op->getResult(0), *slot);
-				return mlir::success();
-			})
-			.Case([&](AbortOp op) {
-				evaluator.getSession().getOutput() << op.getMessage();
-				evaluator.getSession().getOutput().flush();
-				return mlir::emitError(op.getLoc()) << "the program aborted";
 			})
 			// declarations nested in functions have no effect at run time
 			.Case<
@@ -1653,7 +1633,7 @@ namespace
 }	 // namespace
 
 mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
-		mlir::ModuleOp module, llvm::raw_ostream& output, bool typeChecked)
+		mlir::ModuleOp module, llvm::raw_ostream& output)
 {
 	CtSessionScope scope(CtSession::Mode::interpret);
 	auto& session = scope.get();
@@ -1668,7 +1648,6 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 				return mlir::failure();
 			});
 	session.maxCallDepth = 20000;
-	session.typeChecked = typeChecked;
 
 	FunctionOp main = nullptr;
 	for (auto fun : module.getOps<FunctionOp>())
@@ -1708,7 +1687,7 @@ namespace mlir::rlc
 			// runs on a thread with a large stack
 			llvm::thread runner(
 					std::optional<unsigned>(1024u * 1024u * 1024u),
-					[&]() { result = interpretMain(module, *stream, type_checked); });
+					[&]() { result = interpretMain(module, *stream); });
 			runner.join();
 			if (mlir::failed(result))
 			{

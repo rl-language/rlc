@@ -35,7 +35,7 @@
 # LIBRARY-NOT: note
 # LIBRARY: library.rl:13:12: note: called from main
 # LIBRARY-NOT: note
-# ARRAY: array.rl:4:18 error: Out of bounds array access.
+# ARRAY: array.rl:4:18: error: index 3 is out of bounds of an array of 3 elements
 
 #--- bounds.rl
 fun main() -> Int:

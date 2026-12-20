@@ -23,6 +23,8 @@ cls<KeyType, ValueType> Entry:
     KeyType key
     ValueType value
 
+# every entry of _entries is constructed, including those that are not
+# occupied, so all of them can be assigned and destroyed
 cls<KeyType, ValueType> Dict:
     OwningPtr<Entry<KeyType, ValueType>> _entries
     Int _size
@@ -36,6 +38,7 @@ cls<KeyType, ValueType> Dict:
         self._entries = __builtin_malloc_do_not_use<Entry<KeyType, ValueType>>(self._capacity)
         let counter = 0
         while counter < self._capacity:
+            __builtin_construct_do_not_use(self._entries[counter])
             self._entries[counter].occupied = false
             counter = counter + 1
     
@@ -67,7 +70,6 @@ cls<KeyType, ValueType> Dict:
             
             
             if !entries[index].occupied:
-                __builtin_construct_do_not_use(entries[index])
                 let entry = entries[index]
                 entry.occupied = true
                 entry.hash = current_hash
@@ -263,6 +265,7 @@ cls<KeyType, ValueType> Dict:
         self._entries = __builtin_malloc_do_not_use<Entry<KeyType, ValueType>>(self._capacity)
         counter = 0
         while counter < self._capacity:
+            __builtin_construct_do_not_use(self._entries[counter])
             self._entries[counter].occupied = false
             counter = counter + 1
 
@@ -279,6 +282,7 @@ cls<KeyType, ValueType> Dict:
         # Initialize new entries
         let counter = 0
         while counter < self._capacity:
+            __builtin_construct_do_not_use(self._entries[counter])
             self._entries[counter].occupied = false
             counter = counter + 1
 

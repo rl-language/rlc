@@ -20,6 +20,7 @@ limitations under the License.
 #include "llvm/Support/MathExtras.h"
 #include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/Diagnostics.h"
+#include "rlc/dialect/Lifetimes.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/SymbolTable.h"
 
@@ -380,6 +381,20 @@ TrivialCopyAnalysis& CtSession::getCopies(mlir::ModuleOp module)
 	return *copies;
 }
 
+const CtSession::LifetimeEnds& CtSession::getLifetimeEnds(
+		mlir::ModuleOp module, mlir::Operation* function)
+{
+	auto& ends = lifetimeEnds[function];
+	if (ends != nullptr)
+		return *ends;
+	ends = std::make_unique<LifetimeEnds>();
+	LifetimeAnalysis analysis(
+			function, getBuilder(module).getSymbolTable(), destructors);
+	for (auto end : analysis.getEnds())
+		(*ends)[end.point].push_back(end.value);
+	return *ends;
+}
+
 CtSession::LifecycleFunction CtSession::lookUpLifecycleFunction(
 		mlir::ModuleOp module, llvm::StringRef name, mlir::TypeRange arguments)
 {
@@ -480,11 +495,6 @@ mlir::FailureOr<CtValue> CompileTimeEvaluator::run()
 		return std::move(*returned);
 	if (returnedSlot != nullptr)
 		return CtValue();
-	// the precondition functions extracted from functions yield their result
-	auto& body = getFunctionBody(fun);
-	if (auto yield = mlir::dyn_cast<Yield>(body.front().back());
-			isInterpreting() and yield and yield.getArguments().size() == 1)
-		return getValue(yield.getArguments().front());
 	// functions that return nothing can reach their end
 	auto type = getFunctionType(fun);
 	if (type.getNumResults() == 0 or mlir::isa<VoidType>(type.getResult(0)))
@@ -542,11 +552,15 @@ mlir::LogicalResult CompileTimeEvaluator::runRegion(mlir::Region& region)
 		{
 			if (mlir::failed(evaluable.evaluate(*this)))
 				return mlir::failure();
-			continue;
 		}
-		if (not isInterpreting())
-			return unsupported(&op);
-		if (mlir::failed(interpretOperation(&op, *this)))
+		else
+		{
+			if (not isInterpreting())
+				return unsupported(&op);
+			if (mlir::failed(interpretOperation(&op, *this)))
+				return mlir::failure();
+		}
+		if (not pendingEnds.empty() and mlir::failed(flushLifetimeEnds(&op)))
 			return mlir::failure();
 	}
 	return mlir::success();
@@ -579,7 +593,11 @@ mlir::FailureOr<bool> CompileTimeEvaluator::runCondition(mlir::Region& region)
 	auto value = runExpression(region);
 	if (mlir::failed(value))
 		return mlir::failure();
-	return getBool(*value);
+	auto result = getBool(*value);
+	if (mlir::failed(result) or
+			mlir::failed(flushLifetimeEnds(region.getParentOp())))
+		return mlir::failure();
+	return result;
 }
 
 mlir::FailureOr<std::string> CompileTimeEvaluator::print(
@@ -961,7 +979,7 @@ static mlir::FailureOr<CtValue> defaultValue(
 
 mlir::LogicalResult ConstructOp::evaluate(CompileTimeEvaluator& evaluator)
 {
-	if (evaluator.runsTypeCheckedProgram())
+	if (evaluator.isInterpreting())
 		return interpretOperation(getOperation(), evaluator);
 	auto type = evaluator.instantiate(getResult().getType(), getLoc());
 	if (mlir::failed(type))
@@ -975,7 +993,7 @@ mlir::LogicalResult ConstructOp::evaluate(CompileTimeEvaluator& evaluator)
 
 mlir::LogicalResult ImplicitAssignOp::evaluate(CompileTimeEvaluator& evaluator)
 {
-	if (evaluator.runsTypeCheckedProgram())
+	if (evaluator.isInterpreting())
 		return interpretOperation(getOperation(), evaluator);
 	auto* slot = evaluator.lookUpSlot(getLhs());
 	auto* defining = getLhs().getDefiningOp();
@@ -1098,8 +1116,7 @@ mlir::LogicalResult ForLoopStatement::evaluate(CompileTimeEvaluator& evaluator)
 	auto range = evaluator.runExpression(getRangeExpression());
 	if (mlir::failed(range))
 		return mlir::failure();
-	if (evaluator.runsTypeCheckedProgram() and
-			not isCompileTimeList(range->getType()))
+	if (evaluator.isInterpreting() and not isCompileTimeList(range->getType()))
 		return iterateContainer(*this, evaluator, *range);
 	auto list = evaluator.getAttribute(*range);
 	if (mlir::failed(list))
@@ -1131,12 +1148,20 @@ mlir::LogicalResult ForLoopVarDeclOp::evaluate(CompileTimeEvaluator&)
 
 mlir::LogicalResult BreakStatement::evaluate(CompileTimeEvaluator& evaluator)
 {
+	// the values that stop living here are destroyed by its yield
+	if (evaluator.isInterpreting() and
+			mlir::failed(evaluator.runRegion(getRegion())))
+		return mlir::failure();
 	evaluator.setJump(CompileTimeEvaluator::Jump::breakLoop);
 	return mlir::success();
 }
 
 mlir::LogicalResult ContinueStatement::evaluate(CompileTimeEvaluator& evaluator)
 {
+	// the values that stop living here are destroyed by its yield
+	if (evaluator.isInterpreting() and
+			mlir::failed(evaluator.runRegion(getRegion())))
+		return mlir::failure();
 	evaluator.setJump(CompileTimeEvaluator::Jump::continueLoop);
 	return mlir::success();
 }
@@ -1281,6 +1306,8 @@ mlir::LogicalResult CompileTimeCallOp::evaluate(CompileTimeEvaluator& evaluator)
 mlir::LogicalResult Yield::evaluate(CompileTimeEvaluator& evaluator)
 {
 	evaluator.setYielded(getArguments());
+	if (evaluator.isInterpreting())
+		return evaluator.endLifetimes(getOperation());
 	return mlir::success();
 }
 
@@ -1301,7 +1328,7 @@ mlir::LogicalResult ValueUpcastOp::evaluate(CompileTimeEvaluator& evaluator)
 mlir::LogicalResult TemplateInstantiationOp::evaluate(
 		CompileTimeEvaluator& evaluator)
 {
-	if (evaluator.runsTypeCheckedProgram())
+	if (evaluator.isInterpreting())
 		return interpretOperation(getOperation(), evaluator);
 	return mlir::success();
 }
@@ -1309,7 +1336,7 @@ mlir::LogicalResult TemplateInstantiationOp::evaluate(
 mlir::LogicalResult StaticPrintOp::evaluate(CompileTimeEvaluator& evaluator)
 {
 	// the compiler printed it already, programs do not print it when they run
-	if (evaluator.runsTypeCheckedProgram())
+	if (evaluator.isInterpreting())
 		return mlir::success();
 	std::string text;
 	if (getPrintedType().has_value())

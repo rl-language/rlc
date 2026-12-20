@@ -184,27 +184,20 @@ Each step is usable and tested on its own:
 2. `@if`, `@elif`, `@else` and `@for` blocks.
 3. `join` in the standard library.
 4. `gen`.
-5. Calling generators at compile time, which needs the interpreter to run
-   right after type checking (below).
+5. Calling generators at compile time, now that the interpreter runs right
+   after type checking (below).
 
 Steps 1 to 4 do not depend on the interpreter.
 
-## Related plan: the interpreter after type checking
+## The interpreter after type checking
 
-Compile time functions and the interpreter are to be the same thing, running
-right after type checking. The preparatory refactors are done:
-`Lifecycle.hpp` (how values are initialized, copied and destroyed),
-`Lifetimes.hpp` (where owned values die), `FunctionTypeChecker` (one entry
-point for checking a function body) and
-`OverloadResolver::deduceInstantiation` (the template mapping of a frame).
-
-Stages:
-
-1. Interpret non-template code before lowering: constructs, assignments,
-   loops and preconditions.
-2. Destruction at the end points given by `LifetimeAnalysis`.
-3. Templates and traits, with one type substitution per frame.
-4. Run `--interpret` right after type checking and remove the late path.
+Compile time functions and the interpreter are the same thing: `--interpret`
+runs the program right after type checking. The interpreter applies the
+rules of `Lifecycle.hpp` (how values are initialized, copied and destroyed),
+destroys values at the end points of `Lifetimes.hpp`, checks preconditions on
+every call and runs template functions and trait calls with one type
+substitution per frame, deduced by `OverloadResolver::deduceInstantiation`.
+Compile time functions keep their own rules when a program calls them.
 
 Action functions stay unsupported by the interpreter for now.
 
