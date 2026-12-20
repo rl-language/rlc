@@ -122,10 +122,18 @@ A line that holds only a directive opens, continues or closes a block:
 @else if cond:
 @else:
 @for x in xs:
+@for name, field of value:
 @end
 ```
 
-Only the regular `for` over a list is supported for now.
+`@for` takes the two forms of the `for` statement. `@for x in xs:` iterates
+over a list. `@for name, field of value:` iterates over the fields of a
+class, or the members of an alternative, with the same rules as the
+statement: one variable for each value after `of`, and optionally a first
+one that holds the name of the field as a `StringLiteral`. Several values
+are iterated together, as in `@for a, b of left, right:`. The body is
+checked for the type of each field, so it can call a generator chosen by
+that type or test it with `@if field is Point:`.
 
 * A directive line produces no output, not even its newline.
 * A block runs from its directive to the matching `@else if`, `@else` or
@@ -140,7 +148,7 @@ Only the regular `for` over a list is supported for now.
   the first one, or a first body line indented less than the directive, is
   an error.
 * Blocks cannot be written on one line.
-* The name bound by `@for` is visible only inside its body. Conditions and
+* The names bound by `@for` are visible only inside its body. Conditions and
   loop lists can use everything around them: function arguments and the
   variables of enclosing `@for`s.
 

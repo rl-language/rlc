@@ -176,6 +176,9 @@ namespace rlc
 		mlir::Location sourceLocation(size_t line, size_t column) const;
 		llvm::Expected<mlir::Value> parseEmbeddedExpression(
 				llvm::StringRef text, size_t line, size_t column);
+		// a comma separated list of expressions, as after the of of a for
+		llvm::Expected<llvm::SmallVector<mlir::Value, 2>> parseEmbeddedExpressions(
+				llvm::StringRef text, size_t line, size_t column);
 		llvm::Expected<mlir::rlc::ShugarizedTypeAttr> parseEmbeddedType(
 				llvm::StringRef text, size_t line, size_t column);
 		friend class FormatStringParser;

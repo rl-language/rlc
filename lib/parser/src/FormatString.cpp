@@ -102,6 +102,15 @@ namespace rlc
 				size_t& index, size_t minIndent, size_t strip, bool top);
 		llvm::Error emitIf(size_t& index, size_t strip);
 		llvm::Error emitFor(size_t& index, size_t strip);
+		llvm::Error emitForField(
+				size_t& index,
+				size_t strip,
+				llvm::ArrayRef<std::string> names,
+				llvm::StringRef rest,
+				size_t restColumn);
+		// the body of a block directive up to its end, which it consumes
+		llvm::Error emitBlockUntilEnd(
+				size_t& index, size_t strip, llvm::StringRef directiveName);
 		llvm::Error emitBlockBody(
 				size_t& index,
 				size_t directiveIndent,
@@ -600,12 +609,52 @@ llvm::Error FormatStringParser::emitFor(size_t& index, size_t strip)
 	auto varName = payload.take_front(nameEnd).str();
 	llvm::StringRef rest = payload.drop_front(nameEnd);
 	size_t restColumn = directive->payloadColumn + nameEnd;
-	size_t skipped = rest.size() - rest.ltrim().size();
-	rest = rest.ltrim();
-	restColumn += skipped;
+	auto skipBlanks = [&]() {
+		size_t skipped = rest.size() - rest.ltrim().size();
+		rest = rest.ltrim();
+		restColumn += skipped;
+	};
+	skipBlanks();
+
+	// for name, field of value: iterates over fields, as the statement does
+	std::vector<std::string> names{ varName };
+	while (rest.starts_with(","))
+	{
+		rest = rest.drop_front(1);
+		restColumn += 1;
+		skipBlanks();
+		size_t end = 0;
+		while (end < rest.size() and isIdentifierChar(rest[end]))
+			end++;
+		auto name = rest.take_front(end);
+		if (rest.empty() or not isIdentifierStart(rest[0]) or name == "of" or
+				name == "in")
+			return error(
+					"expected the name of a loop variable after ','",
+					line.line,
+					restColumn);
+		names.push_back(name.str());
+		rest = rest.drop_front(end);
+		restColumn += end;
+		skipBlanks();
+	}
+	if (rest.starts_with("of ") or rest.starts_with("of\t"))
+	{
+		rest = rest.drop_front(2);
+		restColumn += 2;
+		skipBlanks();
+		return emitForField(index, strip, names, rest, restColumn);
+	}
+	if (names.size() != 1)
+		return error(
+				"expected 'of' after the loop variables, only loops over fields "
+				"declare more than one",
+				line.line,
+				restColumn);
 	if (not rest.starts_with("in ") and not rest.starts_with("in\t"))
 		return error(
-				"expected 'in' after the loop variable", line.line, restColumn);
+				"expected 'in' or 'of' after the loop variable", line.line, restColumn);
+	size_t skipped = 0;
 	rest = rest.drop_front(2);
 	restColumn += 2;
 	skipped = rest.size() - rest.ltrim().size();
@@ -645,34 +694,90 @@ llvm::Error FormatStringParser::emitFor(size_t& index, size_t strip)
 	builder.createForLoopVarDeclOp(
 			location, mlir::rlc::UnknownType::get(builder.getContext()), varName);
 
-	size_t directiveIndent = line.indent;
-	size_t directiveLine = line.line;
+	auto e = emitBlockUntilEnd(index, strip, "for");
+	finish();
+	return e;
+}
+
+llvm::Error FormatStringParser::emitBlockUntilEnd(
+		size_t& index, size_t strip, llvm::StringRef directiveName)
+{
+	size_t directiveIndent = lines[index].indent;
+	size_t directiveLine = lines[index].line;
 	index++;
-	if (auto e =
-					emitBlockBody(index, directiveIndent, strip, "for", directiveLine))
-	{
-		finish();
+	if (auto e = emitBlockBody(
+					index, directiveIndent, strip, directiveName, directiveLine))
 		return e;
-	}
 
 	auto closing = classify(lines[index]);
 	if (!closing)
-	{
-		finish();
 		return closing.takeError();
-	}
 	if (closing->kind != Kind::endDirective)
-	{
-		finish();
 		return error(
 				"expected " + llvm::Twine(leader) + "end after the body of " +
-						llvm::Twine(leader) + "for",
+						llvm::Twine(leader) + directiveName,
 				lines[index].line,
 				lines[index].column + lines[index].indent);
-	}
 	index++;
-	finish();
 	return llvm::Error::success();
+}
+
+llvm::Error FormatStringParser::emitForField(
+		size_t& index,
+		size_t strip,
+		llvm::ArrayRef<std::string> names,
+		llvm::StringRef rest,
+		size_t restColumn)
+{
+	const auto& line = lines[index];
+	auto location = loc(line.line, line.column + line.indent);
+
+	llvm::SmallVector<llvm::StringRef, 2> nameRefs(names.begin(), names.end());
+	auto statement = builder.create<mlir::rlc::ForFieldStatement>(
+			location, builder.getStrArrayAttr(nameRefs));
+	auto insertionPoint = builder.saveInsertionPoint();
+
+	// each loop variable has its own type in each iteration, as in the
+	// statement written outside of format strings
+	llvm::SmallVector<mlir::Type, 2> types;
+	llvm::SmallVector<mlir::Location, 2> locations;
+	for (size_t i = 0; i != names.size(); i++)
+	{
+		types.push_back(mlir::rlc::TemplateParameterType::get(
+				builder.getContext(),
+				("implicit_template_" +
+				 llvm::Twine(parser.currentTemplateTypeIndex++))
+						.str(),
+				nullptr,
+				false));
+		locations.push_back(location);
+	}
+	auto* body = builder.createBlock(
+			&statement.getBody(), statement.getBody().end(), types, locations);
+	auto* condition = builder.createBlock(&statement.getCondition());
+
+	llvm::SmallVector<mlir::Value, 2> values;
+	auto finish = [&]() {
+		builder.setInsertionPointToEnd(condition);
+		builder.create<mlir::rlc::Yield>(location, values);
+		builder.setInsertionPointToEnd(body);
+		parser.emitYieldIfNeeded(location);
+		builder.restoreInsertionPoint(insertionPoint);
+	};
+
+	builder.setInsertionPointToStart(condition);
+	auto iterated = parser.parseEmbeddedExpressions(rest, line.line, restColumn);
+	if (!iterated)
+	{
+		finish();
+		return iterated.takeError();
+	}
+	values = *iterated;
+
+	builder.setInsertionPointToStart(body);
+	auto e = emitBlockUntilEnd(index, strip, "for");
+	finish();
+	return e;
 }
 
 llvm::Error FormatStringParser::emitLines(
@@ -780,6 +885,30 @@ llvm::Expected<mlir::Value> Parser::parseEmbeddedExpression(
 				RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
 				nested.getCurrentSourcePos());
 	return result;
+}
+
+llvm::Expected<llvm::SmallVector<mlir::Value, 2>>
+Parser::parseEmbeddedExpressions(llvm::StringRef text, size_t line, size_t column)
+{
+	Parser nested(ctx, text.str(), fileName, false, line - 1, column - 1);
+	nested.builder.setInsertionPoint(
+			builder.getInsertionBlock(), builder.getInsertionPoint());
+	llvm::SmallVector<mlir::Value, 2> values;
+	do
+	{
+		auto result = nested.expression();
+		if (!result)
+			return result.takeError();
+		values.push_back(*result);
+	} while (nested.accept<Token::Comma>());
+	while (nested.accept<Token::Newline>())
+		;
+	if (nested.current != Token::End)
+		return llvm::make_error<RlcError>(
+				"unexpected text after the iterated expressions",
+				RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+				nested.getCurrentSourcePos());
+	return values;
 }
 
 llvm::Expected<mlir::rlc::ShugarizedTypeAttr> Parser::parseEmbeddedType(

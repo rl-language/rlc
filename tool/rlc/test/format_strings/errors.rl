@@ -12,6 +12,9 @@
 # RUN: not rlc %t/colon.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=COLON
 # RUN: not rlc %t/expression.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=EXPRESSION
 # RUN: not rlc %t/gen.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=GEN
+# RUN: not rlc %t/two_names_in.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=TWOIN
+# RUN: not rlc %t/missing_name.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=NAME
+# RUN: not rlc %t/missing_keyword.rl -i %stdlib -o %t.out 2>&1 | FileCheck %s --check-prefix=KEYWORD
 
 # MARGIN: margin.rl:4:3: error: this line is indented less than the closing """ of its format string
 # BLANK: blank.rl:5:1: error: a blank line of a format string must be empty, without spaces or tabs
@@ -26,6 +29,9 @@
 # COLON: colon.rl:4:9: error: missing ':' at the end of @if
 # EXPRESSION: expression.rl:4:14: error: unexpected text after the inserted expression
 # GEN: gen.rl:3:5: error: the body of a gen must be a single format string
+# TWOIN: two_names_in.rl:4:19: error: expected 'of' after the loop variables, only loops over fields declare more than one
+# NAME: missing_name.rl:4:17: error: expected the name of a loop variable after ','
+# KEYWORD: missing_keyword.rl:4:16: error: expected 'in' or 'of' after the loop variable
 
 #--- margin.rl
 import string
@@ -107,3 +113,27 @@ import string
 gen f():
     let x = 0
     return x
+#--- two_names_in.rl
+import string
+fun f(Int[2] xs) -> String:
+    return """
+        @for a, b in xs:
+        @a@
+        @end
+        """
+#--- missing_name.rl
+import string
+fun f(Int[2] xs) -> String:
+    return """
+        @for a, of xs:
+        @a@
+        @end
+        """
+#--- missing_keyword.rl
+import string
+fun f(Int[2] xs) -> String:
+    return """
+        @for a xs:
+        @a@
+        @end
+        """
