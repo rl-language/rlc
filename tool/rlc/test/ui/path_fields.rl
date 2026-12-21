@@ -17,6 +17,7 @@ act play() -> Game:
     act select(Int x, Int y)
 
 map to_scene:
+    Game.squads -> Grid2D
     Stats.health -> Button<"health">
     Stats.ammo -> Button<"ammo">
     Game.stats.health -> Button<"player">
@@ -27,7 +28,7 @@ map simulation_events:
 
 # CHECK: "health": Button("player")
 # CHECK: "ammo": Button("ammo")
-# CHECK: Grid(2, 2, lambda: Grid(3, 3, lambda: Field("health", Interactive(Button("unit")
+# CHECK: Grid(1, 2, lambda: Grid(3, 3, lambda: Field("health", Interactive(Button("unit")
 # CHECK-SAME: Click(1, "GameSelect", (Binding((ReadIndex(1),)), Binding((ReadIndex(0),)),
 
 fun inspect_paths() -> Int:

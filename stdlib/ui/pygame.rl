@@ -404,3 +404,6 @@ gen<Ctx, G, P, V, F> emit_fields(V value, F paths, UIScope<G> scope, Cursor<Ctx,
         @end
     })
     """
+
+fun<Ctx, G, P, T, Int Columns, Int Rows> emit(Grid2D kind, T[Columns][Rows] value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
+    return emit(matrix_layout(value), value, scope, pending)

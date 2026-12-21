@@ -132,3 +132,6 @@ fun<G> resolve_scene(G game) -> Vector<SceneTarget>:
     let inspector : SceneInspector<G>
     inspect_value(inspector, game)
     return inspector.targets
+
+fun<Ctx, G, P, T, Int Columns, Int Rows> inspect_children(SceneInspector<G> inspector, Grid2D kind, T[Columns][Rows] value, Cursor<Ctx, P> pending):
+    inspect_children(inspector, matrix_layout(value), value, pending)

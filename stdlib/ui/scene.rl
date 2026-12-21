@@ -239,3 +239,12 @@ map behaviours:
     for<T> T -> PassiveWidget
     for<StringLiteral Title, Handlers...> Button<Title, Handlers...> -> ClickTarget
     for<Int N, Face[N] Faces> Cell<N, Faces> -> ClickTarget
+
+# A matrix is an outer array of rows. Keep both simulation steps so
+# row-level events and cell paths work just as in two explicit grids.
+cls Grid2D:
+    Bool unused
+
+fun<T, Int Columns, Int Rows> matrix_layout(T[Columns][Rows] matrix) -> Grid<1, Grid<Columns>>:
+    let layout : Grid<1, Grid<Columns>>
+    return layout
