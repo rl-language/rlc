@@ -280,3 +280,21 @@ draw, including after a reset or a change in collection order.
 
 `Constant<N>` supplies an integer and `Add<A, B>` sums two expressions.
 They can be nested and work with both actions and function callbacks.
+
+## Checking interactions without a renderer
+
+Import `ui.inspect` and call `resolve_scene(game)` from an interpreter
+entry point. It walks the built-in scene containers in tree order and
+returns a vector of interactive targets. Each target records its widget
+type name, the enclosing index names and the resolved clicks. A collection
+is visited once with a representative element, even for an empty vector.
+A custom container can implement `inspect_children` and call `inspect_kind`
+or `inspect_value` for its children. Other custom widgets are leaves.
+
+Backends that already walk the tree can use `ui.bindings` directly.
+For a collection, save `scope.names.size()`, call
+`bind_indices(kind, scope, limit, element)`, visit the element, then call
+`unbind_indices(scope, start)`. Use `kind_events(scope, kind)` for the
+events map and `resolve_events(scope, handlers)` for inline handlers.
+The pygame generator uses this API as it visits each branch. The results
+contain integer expressions and argument bounds independent of Python.
