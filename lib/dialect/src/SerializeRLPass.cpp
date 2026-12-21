@@ -152,8 +152,22 @@ namespace mlir::rlc
 					auto* next = op.getNextNode();
 					while (next && next->hasAttr("map_extra"))
 						next = next->getNextNode();
-					if (next == nullptr or
-							not areConsecutive(casted.getLoc(), next->getLoc()))
+					// Wrapping a type must not introduce a blank line on the next
+					// format pass. Measure the gap from the end of the written type.
+					mlir::Location end = casted.getLoc();
+					if (auto alias = mlir::dyn_cast<TypeAliasOp>(op))
+					{
+						if (auto type = alias.getShugarizedType())
+							end = type->getLocation().getEnd();
+					}
+					if (auto fun = mlir::dyn_cast<CompileTimeFunctionOp>(op);
+							fun and op.hasAttr("map_row"))
+					{
+						auto result = mlir::cast<ReturnTypeStatement>(
+								fun.getBody().front().front());
+						end = result.getShugarizedType().getLocation().getEnd();
+					}
+					if (next == nullptr or not areConsecutive(end, next->getLoc()))
 						*OS << "\n";
 				}
 			}
