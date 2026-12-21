@@ -1,7 +1,8 @@
 # Showing games with pygame
 
-`rlc-pygame` opens a pygame window that shows the state of a game while
-random legal actions are played:
+`rlc-pygame` opens a game window. Interactive scenes wait for clicks.
+Scenes without handlers play a random legal action every 15 frames.
+To enable autoplay explicitly, run
 
 ```bash
 rlc-pygame game.rl --move-every 15
@@ -50,13 +51,18 @@ differently. The most specific rule wins, so these replace the defaults:
 import tic_tac_toe
 import ui.scene
 
+using X = Index<"x">
+using Y = Index<"y">
 using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
 map to_scene:
     BInt<0, 3> -> Mark
-    BInt<0, 3>[9] -> Grid<3>
+    BInt<0, 3>[9] -> Grid<3, X, Y>
     Board -> Column<Turn, Field<"slots">>
+
+map events:
+    Mark -> OnClick<GameMark, X, Y>
 ```
 
 Then run `rlc-pygame game_ui.rl`. The kinds are configured by their
@@ -122,6 +128,49 @@ in the color of the theme.
 `Cell` is declared as `cls<Int Count, Face[Count] Faces> Cell`, and `Count`
 is deduced from the faces given, so it prints as `Cell<3, [...]>`.
 
+## Click handlers
+
+Try the example with
+`rlc-pygame tool/rlc/test/ui/tic_tac_toe_ui.rl -i tool/rlc/test`.
+The first map chooses the widget. The second matches the resulting widget
+type. Aliases for the same type share handlers. Use distinct widget types
+or attach a handler to one occurrence with `WithEvents`.
+
+* `Grid<3, X, Y>` supplies zero-based column and row. With one index it
+  supplies the flat element number. Without indices it binds nothing.
+* `List<I>` and `Scatter<"x", "y", I>` supply the element number.
+  The two strings tell Scatter where to draw each piece.
+* An explicit child kind follows the indices, as in `Grid<3, X, Y, Mark>`.
+  Descendants can use bindings from enclosing containers.
+* `OnClick<GameMark, X, Y>` passes the column first and the row second.
+  Argument names in the game do not matter. Use `Events<OnClick<...>,
+  OnRightClick<...>>` for both buttons or `Button<"Pass">` for a text button.
+
+The compiler resolves generated action types after checking actions.
+When generating the UI, the interpreter checks the action against the game,
+the number of arguments, their types (`Int` or `BInt`), and the available
+indices. At click time the topmost matching widget gets the event.
+Out-of-range arguments and illegal actions leave the game unchanged.
+
+For custom logic, define a function in the UI file and attach it directly
+to a widget. This example uses the same X, Y and Mark as above, omitting
+the events map and replacing the array rule.
+
+```rl
+fun click_tile(Game game, Int row, Int col) {game.score == 10}:
+    game.score = 10 * row + col
+
+using Clickable = WithEvents<Mark, OnRightClick<Callback<"click_tile">, Y, X>>
+
+map to_scene:
+    BInt<0, 3>[9] -> Grid<3, X, Y, Clickable>
+```
+
+The launcher checks the exported function name and signature at startup.
+It must take the game followed by one Int per index and return nothing.
+Dispatch checks the function precondition. Inside the function, check
+each game action with `can` before applying it.
+
 ## Space Hulk
 
 `tool/rlc/test/examples/space_hulk/ui.rl` draws the units of space hulk,
@@ -129,6 +178,9 @@ which the game keeps in a vector with their coordinates, over its map, an
 array of 28 rows of 29 squares:
 
 ```rl
+using MapRow = Index<"row">
+using MapColumn = Index<"column">
+using UnitId = Index<"unit_id">
 using Map = Style<
     Sizes{cell: 22, font: 20, gap: 1},
     Layers<Field<"map">, Field<"units">>
@@ -137,10 +189,14 @@ using Map = Style<
 map to_scene:
     Game -> Field<"board">
     Board -> Row<Map, Status>
-    BInt<0, 5>[29][28] -> Grid<1, Grid<29, Tile>>
-    BoundedVector<Unit, 27> -> Scatter<"x", "y">
+    BInt<0, 5>[29][28] -> Grid<1, MapRow, Grid<29, MapColumn, Tile>>
+    BoundedVector<Unit, 27> -> Scatter<"x", "y", UnitId>
     Unit -> Field<"kind">
     UnitKind -> Piece
+
+map events:
+    Tile -> OnClick<Callback<"place_at">, MapColumn, MapRow>
+    Piece -> Events<OnClick<GameBeginMove, UnitId>, OnRightClick<GameAssault, UnitId>>
 ```
 
 The kind given to the inner `Grid` keeps `Tile` to the squares of the map,
@@ -166,4 +222,6 @@ fun<StringLiteral Expression, V> emit(PyLabel<Expression> kind, V value) -> Stri
 to, which kinds that contain others use for their children. A file that
 declares emit functions imports `ui.pygame`.
 
-Events are not handled yet.
+For a custom container, accept a third parameter `UIScope<G> scope`
+and pass it through to `widget(value, scope)` or `emit_kind(kind, value, scope)`
+so child handlers can use the enclosing indices.
