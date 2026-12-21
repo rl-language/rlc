@@ -1097,7 +1097,7 @@ mlir::LogicalResult mlir::rlc::TypeAliasOp::typeCheck(
 		return mlir::rlc::logError(
 				*this, "right hand of using is not a valid type");
 	}
-	if (getShugarizedType() != nullptr)
+	if (getShugarizedType().has_value())
 	{
 		auto shugarized =
 				builder.getConverter().shugarizedConvertType(getAliased());
@@ -2845,11 +2845,9 @@ mlir::rlc::ClassFieldDeclaration::getShugarizedTypes()
 llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
 mlir::rlc::ConstantGlobalOp::getShugarizedTypes()
 {
-	llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2> toReturn;
-
-	if (getShugarizedType() != nullptr)
-		toReturn.push_back(*getShugarizedType());
-	return toReturn;
+	if (getShugarizedType().has_value())
+		return { *getShugarizedType() };
+	return {};
 }
 
 llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
