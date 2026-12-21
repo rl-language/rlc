@@ -90,7 +90,11 @@ fun<Palette P> tint(Tint<P> t) -> Int:
     return P.as_int()
 
 fun main() -> Int:
-    # CHECK: Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
+    # CHECK: remark: Cell<[
+    # CHECK-NEXT: {{^}}    Face{},
+    # CHECK-NEXT: {{^}}    Face{text: "X", color: red},
+    # CHECK-NEXT: {{^}}    Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}
+    # CHECK-NEXT: {{^}}]>
     static_print(to_ui(Int))
     # CHECK: Misc<-1.5, true, 7>
     static_print(to_ui(Float))

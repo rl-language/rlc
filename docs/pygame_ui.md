@@ -52,12 +52,35 @@ interface is a type that can be printed:
 ```rl
 fun show() -> Int:
     static_print(to_pygame(Game))
+    static_print(type to_pygame(BInt<0, 3>))
     return 0
 ```
 
+A type that does not fit in 80 columns is printed as a tree, one argument
+per line:
+
 ```text
-Fields<Label<Text{}>, Column<Label<Text{prefix: "player ", method: "current_player"}>, Field<"slots">>, Label<Text{}>>
+Fields<
+    Label<Text{}>,
+    Column<
+        Label<Text{prefix: "player ", method: "current_player"}>,
+        Field<"slots">
+    >,
+    Label<Text{}>
+>
+Cell<
+    3,
+    [
+        Face{},
+        Face{text: "X", color: red},
+        Face{text: "O", color: blue}
+    ]
+>
 ```
+
+`Field<"slots">` names the field and not its kind, so the kind of a field
+is printed by its own `static_print`. The `type` form is needed when the
+argument contains a type with `<`, which an expression cannot hold.
 
 The first entry is the hidden `resume_index` of the action frame.
 

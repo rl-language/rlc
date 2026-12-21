@@ -24,7 +24,12 @@ map to_py_ui:
     for<T, Int N> T[N] -> Row<to_py_ui(T), N>
     for<T> T -> Container<T, to_py_ui(field_types(T))...>
 
-# CHECK: remark: Container<Game, {{.*}}Container<Board, Row<Container<BInt<0, 3>, Number>, 9>, Checkbox>, Number>
+# CHECK: remark: Container<
+# CHECK-NEXT: {{^}}    Game,
+# CHECK-NEXT: {{^}}    Number,
+# CHECK-NEXT: {{^}}    Container<Board, Row<Container<BInt<0, 3>, Number>, 9>, Checkbox>,
+# CHECK-NEXT: {{^}}    Number
+# CHECK-NEXT: {{^}}>
 # OUTPUT: 42
 gen render(Number value):
     """

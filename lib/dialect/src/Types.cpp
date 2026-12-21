@@ -16,6 +16,7 @@ limitations under the License.
 #include "rlc/dialect/Types.hpp"
 
 #include "TemplateArguments.hpp"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/AsmParser/AsmParser.h"
 #include "mlir/AsmParser/AsmParserState.h"
@@ -391,6 +392,12 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 		OS << ")";
 		return;
 	}
+	if (auto maybeType = mlir::dyn_cast<mlir::rlc::PackExpansionType>(t))
+	{
+		typeToPretty(OS, maybeType.getPattern());
+		OS << "...";
+		return;
+	}
 	if (mlir::isa<mlir::rlc::TypeType>(t))
 	{
 		OS << "type";
@@ -729,8 +736,11 @@ namespace mlir::rlc
 			return;
 		}
 
-		t.dump();
-		assert(false && "unrechable");
+		// types that exist only before templates are instantiated, as pack
+		// expansions and type calls, are named only when the IR is printed:
+		// their readable name, with what is not an identifier replaced
+		for (char c : prettyType(t))
+			OS << (llvm::isAlnum(c) ? c : '_');
 	}
 }	 // namespace mlir::rlc
 
@@ -1370,4 +1380,113 @@ void mlir::rlc::TypeCallType::rlc_serialize(
 		mlir::cast<mlir::rlc::RLCSerializable>(argument).rlc_serialize(OS, ctx);
 	}
 	OS << ")";
+}
+
+namespace
+{
+
+	bool isOpening(char c) { return c == '<' or c == '[' or c == '{' or c == '('; }
+	bool isClosing(char c) { return c == '>' or c == ']' or c == '}' or c == ')'; }
+
+	// calls visit with each character of text outside of string literals and
+	// of the arrows of function types, with its index and the nesting depth of
+	// brackets before it; visit returns false to stop
+	template<typename Visit>
+	void scanType(llvm::StringRef text, Visit visit)
+	{
+		int depth = 0;
+		for (size_t i = 0; i < text.size(); i++)
+		{
+			char c = text[i];
+			if (c == '"')
+			{
+				for (i++; i < text.size() and text[i] != '"'; i++)
+					if (text[i] == '\\')
+						i++;
+				continue;
+			}
+			if (c == '-' and i + 1 < text.size() and text[i + 1] == '>')
+			{
+				i++;
+				continue;
+			}
+			if (not visit(i, depth))
+				return;
+			if (isOpening(c))
+				depth++;
+			else if (isClosing(c))
+				depth--;
+		}
+	}
+
+	// A type written on one line, broken over several when it does not fit in
+	// maxLineWidth starting at column: the arguments of its first bracket go
+	// one per line, indented by four more than indent, and the bracket closes
+	// on a line of its own. A bracket with a single argument opens and closes
+	// together with it, as in Cell<[ ... ]>.
+	std::string breakLongTypeImpl(llvm::StringRef text, unsigned column, unsigned indent, unsigned maxLineWidth)
+	{
+		if (column + text.size() <= maxLineWidth)
+			return text.str();
+
+		std::optional<size_t> open;
+		std::optional<size_t> close;
+		llvm::SmallVector<size_t, 4> commas;
+		scanType(text, [&](size_t i, int depth) {
+			char c = text[i];
+			if (not open)
+			{
+				if (depth == 0 and isOpening(c))
+					open = i;
+				return true;
+			}
+			if (depth == 1 and isClosing(c))
+			{
+				close = i;
+				return false;
+			}
+			if (depth == 1 and c == ',')
+				commas.push_back(i);
+			return true;
+		});
+		if (not open or not close or *close == *open + 1)
+			return text.str();
+
+		auto prefix = text.take_front(*open + 1);
+		auto suffix = text.drop_front(*close);
+		llvm::SmallVector<llvm::StringRef, 4> elements;
+		size_t start = *open + 1;
+		for (size_t comma : commas)
+		{
+			elements.push_back(text.slice(start, comma).trim());
+			start = comma + 1;
+		}
+		elements.push_back(text.slice(start, *close).trim());
+
+		if (elements.size() == 1)
+			return prefix.str() +
+						 breakLongTypeImpl(elements.front(), column + prefix.size(), indent, maxLineWidth) +
+						 suffix.str();
+
+		std::string out = prefix.str() + "\n";
+		unsigned inner = indent + 4;
+		for (auto [index, element] : llvm::enumerate(elements))
+		{
+			out += std::string(inner, ' ');
+			out += breakLongTypeImpl(element, inner, inner, maxLineWidth);
+			if (index + 1 != elements.size())
+				out += ",";
+			out += "\n";
+		}
+		out += std::string(indent, ' ');
+		out += suffix.str();
+		return out;
+	}
+
+}	 // namespace
+
+std::string mlir::rlc::breakLongType(
+		llvm::StringRef text, unsigned column, unsigned indent, unsigned width)
+{
+	return breakLongTypeImpl(text, column, indent, width);
 }

@@ -41,7 +41,17 @@ act play() -> Game:
     score = score + 1
 
 fun show() -> Int:
-    # TREE: remark: Fields<Label<Text{}>, Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>, Cell<2, [Face{text: "<"}, Face{text: ">", color: gray}]>, Cell<2, [Face{text: "1"}, Face{text: "2"}]>, Label<Text{}>, Label<Text{}>>
+    # TREE: remark: Fields<
+    # TREE-NEXT: {{^}}    Label<Text{}>,
+    # TREE-NEXT: {{^}}    Column<
+    # TREE-NEXT: {{^}}        Label<Text{prefix: "player ", method: "player"}>,
+    # TREE-NEXT: {{^}}        Row<Field<"slots">, Field<"turn">>
+    # TREE-NEXT: {{^}}    >,
+    # TREE-NEXT: {{^}}    Cell<2, [Face{text: "<"}, Face{text: ">", color: gray}]>,
+    # TREE-NEXT: {{^}}    Cell<2, [Face{text: "1"}, Face{text: "2"}]>,
+    # TREE-NEXT: {{^}}    Label<Text{}>,
+    # TREE-NEXT: {{^}}    Label<Text{}>
+    # TREE-NEXT: {{^}}>
     static_print(to_pygame(Game))
     return 0
 

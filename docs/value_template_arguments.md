@@ -111,10 +111,15 @@ is an error.
 Two types are the same when their values are equal, however they were
 written: `Tint<blue>` and `Tint<Palette::blue>` are one type. Types print
 their values leaving out fields that hold their default value in
-`static_print` and in errors:
+`static_print` and in errors, and `static_print` lays out a type that does
+not fit in 80 columns as a tree, one argument per line:
 
 ```text
-Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}]>
+Cell<[
+    Face{},
+    Face{text: "X", color: red},
+    Face{text: "O", color: Rgb{r: 120, g: 150, b: 230}}
+]>
 ```
 
 The formatter instead keeps literals as they were written, and breaks a

@@ -1465,7 +1465,9 @@ mlir::LogicalResult StaticPrintOp::evaluate(CompileTimeEvaluator& evaluator)
 		auto type = evaluator.instantiate(*getPrintedType(), getLoc());
 		if (mlir::failed(type))
 			return mlir::failure();
-		text = prettyType(*type);
+		// a long type is laid out as a tree, one argument per line, so the
+		// result of type maps can be read
+		text = breakLongType(prettyType(*type), 0, 0);
 	}
 	else
 	{
@@ -1476,6 +1478,11 @@ mlir::LogicalResult StaticPrintOp::evaluate(CompileTimeEvaluator& evaluator)
 		if (mlir::failed(printed))
 			return mlir::failure();
 		text = *printed;
+		// an expression that is a type, as the result of a type map
+		auto* slot = evaluator.lookUpSlot(*value);
+		if (slot != nullptr and slot->isAssigned() and
+				mlir::isa_and_nonnull<mlir::TypeAttr>(slot->getAttribute()))
+			text = breakLongType(text, 0, 0);
 	}
 	mlir::emitRemark(getLoc()) << text;
 	return mlir::success();

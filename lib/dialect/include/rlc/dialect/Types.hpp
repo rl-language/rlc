@@ -75,6 +75,16 @@ namespace mlir::rlc
 
 	std::string prettyType(mlir::Type type);
 
+	// text, a type written on one line, broken over several lines when it
+	// does not fit in width columns starting at column: the arguments of a
+	// bracket go one per line, indented by four more than indent, until each
+	// line fits
+	std::string breakLongType(
+			llvm::StringRef text,
+			unsigned column,
+			unsigned indent,
+			unsigned width = 80);
+
 	std::string prettyPrintFunctionTypeWithNameArgs(
 			mlir::FunctionType fType, mlir::rlc::FunctionInfoAttr attr);
 
