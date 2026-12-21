@@ -1,6 +1,5 @@
 # RUN: rlc %s -o %t -i %stdlib
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 import serialization.to_byte_vector
 import string

@@ -1,6 +1,5 @@
 # RUN: rlc %s -o %t -i %stdlib 
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 using Asd = Int | Float
 

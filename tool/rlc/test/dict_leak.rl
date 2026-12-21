@@ -1,6 +1,5 @@
 # RUN: rlc %s -i %stdlib -o %t --sanitize
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 import collections.dictionary
 
 act asd() -> Move:

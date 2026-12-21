@@ -2,7 +2,6 @@
 # RUN: python3 %t.py | FileCheck %s --check-prefix=OUTPUT
 # RUN: rlc %s -i %stdlib -o %t
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 import tic_tac_toe
 

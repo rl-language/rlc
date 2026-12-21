@@ -1,6 +1,5 @@
 # RUN: rlc %s -o %t -i %stdlib --sanitize
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 act vending_machine(frm Int target_cost) -> VendingMachine:
   while target_cost != 0:

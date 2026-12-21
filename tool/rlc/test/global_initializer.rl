@@ -5,7 +5,6 @@
 # RUN: rlc %s -o %t -i %stdlib -O2 -g
 # RUN: %t%exeext | FileCheck %s
 # RUN: rlc %s --ir -g -o - -i %stdlib | FileCheck %s --check-prefix=DEBUG
-# UNSUPPORTED: interpret
 
 import collections.vector
 import serialization.print

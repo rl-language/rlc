@@ -186,9 +186,17 @@ Integers wrap around as in the compiled program, a `Byte` holds the values from
 such as `print_string` and `append_to_string`, are implemented by the
 interpreter as well. Other functions without a body cannot be called.
 
-Action functions cannot be called by the interpreter yet, although their
-types can be used, nor can programs whose `main` is written in another
-language be interpreted.
+Action functions run as in compiled programs. Calling one returns the
+frame of the action, suspended at its first action statement, and calling
+the actions of the frame resumes it. Frames are values: a copy taken in the
+middle of a game resumes on its own. `can`, `is_done`, `subaction`,
+`subaction*`, `actions:` blocks, context arguments and frames that are
+alternatives behave as in compiled programs, and calling an action whose
+precondition does not hold prints the message a compiled program prints.
+Globals initialized by a call, including those initialized by an action,
+are initialized before `main`, each after the globals it reads.
+
+Programs whose `main` is written in another language cannot be interpreted.
 
 ## rlc-lsp and autocomplete
 

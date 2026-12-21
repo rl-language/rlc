@@ -1,5 +1,4 @@
 # RUN: rlc %s -o %t -i %stdlib --sanitize && %t%exeext | FileCheck %s
-# UNSUPPORTED: interpret
 
 # temporaries created by preconditions are destroyed once the condition is
 # computed, both in functions and in action statements

@@ -863,8 +863,11 @@ static void collectReadGlobals(
 	});
 }
 
-// const A = f() is invalid if f reads A, directly or through other globals.
-static mlir::LogicalResult checkGlobalInitializationCycles(mlir::ModuleOp op)
+// Globals initialized by a call run their initializers before main, each
+// after the globals it reads. const A = f() is invalid if f reads A, directly
+// or through other globals.
+mlir::FailureOr<llvm::SmallVector<mlir::rlc::ConstantGlobalOp, 4>>
+mlir::rlc::orderGlobalInitializers(mlir::ModuleOp op)
 {
 	mlir::rlc::ModuleBuilder builder(op);
 	llvm::DenseMap<mlir::Operation*, llvm::SetVector<mlir::rlc::ConstantGlobalOp>>
@@ -880,6 +883,7 @@ static mlir::LogicalResult checkGlobalInitializationCycles(mlir::ModuleOp op)
 			collectReadGlobals(initializer.getDefiningOp(), visited, reads[global]);
 	}
 
+	llvm::SmallVector<mlir::rlc::ConstantGlobalOp, 4> ordered;
 	llvm::DenseMap<mlir::Operation*, int> state;	// 1 = in progress, 2 = done
 	std::function<mlir::LogicalResult(mlir::rlc::ConstantGlobalOp)> visit =
 			[&](mlir::rlc::ConstantGlobalOp global) -> mlir::LogicalResult {
@@ -896,12 +900,18 @@ static mlir::LogicalResult checkGlobalInitializationCycles(mlir::ModuleOp op)
 			if (visit(read).failed())
 				return mlir::failure();
 		state[global] = 2;
+		ordered.push_back(global);
 		return mlir::success();
 	};
 	for (auto global : globals)
 		if (visit(global).failed())
 			return mlir::failure();
-	return mlir::success();
+	return ordered;
+}
+
+static mlir::LogicalResult checkGlobalInitializationCycles(mlir::ModuleOp op)
+{
+	return mlir::success(mlir::succeeded(mlir::rlc::orderGlobalInitializers(op)));
 }
 
 static mlir::LogicalResult areArgumentsEqual(

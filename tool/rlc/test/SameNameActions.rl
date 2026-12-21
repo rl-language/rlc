@@ -1,6 +1,5 @@
 # RUN: rlc %s -o %t -i %stdlib 
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 act action() -> Action:
   frm result = 5

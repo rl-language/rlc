@@ -167,7 +167,8 @@ CtValue::CtValue(const CtValue& other)
 			realValue(other.realValue),
 			attribute(other.attribute),
 			functionValue(other.functionValue),
-			pointerValue(other.pointerValue)
+			pointerValue(other.pointerValue),
+			actionMemberIndex(other.actionMemberIndex)
 {
 	if (other.compositeValue != nullptr)
 		compositeValue = std::make_unique<CtComposite>(*other.compositeValue);
@@ -237,6 +238,20 @@ CtValue CtValue::function(
 CtValue CtValue::precondition(mlir::Operation* function)
 {
 	auto value = CtValue::function(function);
+	value.integerValue = 1;
+	return value;
+}
+
+CtValue CtValue::actionMember(mlir::Operation* action, int64_t member)
+{
+	auto value = CtValue::function(action);
+	value.actionMemberIndex = member;
+	return value;
+}
+
+CtValue CtValue::asPrecondition() const
+{
+	auto value = *this;
 	value.integerValue = 1;
 	return value;
 }
@@ -452,6 +467,8 @@ mlir::Region& mlir::rlc::getFunctionBody(mlir::Operation* fun)
 {
 	if (auto compileTime = mlir::dyn_cast<CompileTimeFunctionOp>(fun))
 		return compileTime.getBody();
+	if (auto action = mlir::dyn_cast<ActionFunction>(fun))
+		return action.getBody();
 	return mlir::cast<FunctionOp>(fun).getBody();
 }
 
@@ -459,6 +476,8 @@ static mlir::FunctionType getFunctionType(mlir::Operation* fun)
 {
 	if (auto compileTime = mlir::dyn_cast<CompileTimeFunctionOp>(fun))
 		return compileTime.getFunctionType();
+	if (auto action = mlir::dyn_cast<ActionFunction>(fun))
+		return action.getMainActionType();
 	return mlir::cast<FunctionOp>(fun).getFunctionType();
 }
 
@@ -466,6 +485,8 @@ static llvm::StringRef getFunctionName(mlir::Operation* fun)
 {
 	if (auto compileTime = mlir::dyn_cast<CompileTimeFunctionOp>(fun))
 		return compileTime.getUnmangledName();
+	if (auto action = mlir::dyn_cast<ActionFunction>(fun))
+		return action.getUnmangledName();
 	return mlir::cast<FunctionOp>(fun).getUnmangledName();
 }
 
@@ -543,27 +564,40 @@ mlir::LogicalResult CompileTimeEvaluator::runRegion(mlir::Region& region)
 {
 	if (region.empty())
 		return mlir::success();
-	for (auto& op : region.front())
+	return runBlockFrom(region.front(), region.front().begin());
+}
+
+mlir::LogicalResult CompileTimeEvaluator::runBlockFrom(
+		mlir::Block& block, mlir::Block::iterator begin)
+{
+	for (auto op = begin; op != block.end(); op++)
 	{
-		if (returned.has_value() or returnedSlot != nullptr or
+		if (returned.has_value() or returnedSlot != nullptr or suspended or
 				jump != Jump::none)
 			return mlir::success();
-		current = &op;
-		if (auto evaluable = mlir::dyn_cast<CompileTimeEvaluable>(op))
-		{
-			if (mlir::failed(evaluable.evaluate(*this)))
-				return mlir::failure();
-		}
-		else
-		{
-			if (not isInterpreting())
-				return unsupported(&op);
-			if (mlir::failed(interpretOperation(&op, *this)))
-				return mlir::failure();
-		}
-		if (not pendingEnds.empty() and mlir::failed(flushLifetimeEnds(&op)))
+		if (mlir::failed(runOperation(*op)))
 			return mlir::failure();
 	}
+	return mlir::success();
+}
+
+mlir::LogicalResult CompileTimeEvaluator::runOperation(mlir::Operation& op)
+{
+	current = &op;
+	if (auto evaluable = mlir::dyn_cast<CompileTimeEvaluable>(op))
+	{
+		if (mlir::failed(evaluable.evaluate(*this)))
+			return mlir::failure();
+	}
+	else
+	{
+		if (not isInterpreting())
+			return unsupported(&op);
+		if (mlir::failed(interpretOperation(&op, *this)))
+			return mlir::failure();
+	}
+	if (not pendingEnds.empty() and mlir::failed(flushLifetimeEnds(&op)))
+		return mlir::failure();
 	return mlir::success();
 }
 
@@ -1046,6 +1080,9 @@ mlir::LogicalResult DeclarationStatement::evaluate(
 		auto slot = evaluator.getSlot(*value);
 		if (mlir::failed(slot))
 			return mlir::failure();
+		// a frm variable lives in the frame of the action
+		if (mlir::isa<FrameType>(getResult().getType()))
+			return declareFrameVariable(*this, *slot, evaluator);
 		evaluator.bind(getResult(), *slot);
 		return mlir::success();
 	}

@@ -85,6 +85,15 @@ namespace mlir::rlc
 		// the precondition of function, which returns whether a call to
 		// function with the same arguments would respect it
 		static CtValue precondition(mlir::Operation* function);
+		// One of the functions an action function defines: the one that starts
+		// it, its is_done function, or the function of its member-th distinct
+		// action statement.
+		static constexpr int64_t notAnActionMember = -3;
+		static constexpr int64_t actionStart = -1;
+		static constexpr int64_t actionIsDone = -2;
+		static CtValue actionMember(mlir::Operation* action, int64_t member);
+		// the same function, called through can
+		CtValue asPrecondition() const;
 		static CtValue pointer(CtHeapBlock* block);
 		static CtValue composite(std::unique_ptr<CtComposite> composite);
 
@@ -122,6 +131,15 @@ namespace mlir::rlc
 		{
 			return kind == Kind::function and integerValue != 0;
 		}
+		// which function of an action function this is, or notAnActionMember
+		int64_t getActionMember() const
+		{
+			return kind == Kind::function ? actionMemberIndex : notAnActionMember;
+		}
+		bool isActionMember() const
+		{
+			return getActionMember() != notAnActionMember;
+		}
 		CtHeapBlock* getPointer() const { return pointerValue; }
 
 		// The value as an attribute, for the parts of the compiler that store
@@ -138,6 +156,7 @@ namespace mlir::rlc
 		std::unique_ptr<CtComposite> compositeValue;
 		mlir::Operation* functionValue = nullptr;
 		CtHeapBlock* pointerValue = nullptr;
+		int64_t actionMemberIndex = notAnActionMember;
 	};
 
 	// An instance of a class, an array or an alternative. A class has a field
@@ -232,6 +251,10 @@ namespace mlir::rlc
 		// the calls being run, the outermost first
 		std::vector<Frame> callStack;
 
+		// what the interpreter knows about the action functions of the module
+		// it runs, see InterpretActions.cpp
+		std::shared_ptr<void> actionState;
+
 		private:
 		Mode mode;
 		llvm::raw_ostream* output = nullptr;
@@ -305,6 +328,12 @@ namespace mlir::rlc
 
 		// Runs the operations of region until one of them returns.
 		mlir::LogicalResult runRegion(mlir::Region& region);
+		// Runs the operations of block from begin to its end, stopping in the
+		// same cases as runRegion.
+		mlir::LogicalResult runBlockFrom(
+				mlir::Block& block, mlir::Block::iterator begin);
+		// Runs op, which is not a terminator of the block being run.
+		mlir::LogicalResult runOperation(mlir::Operation& op);
 		// Runs region and returns the value it yields.
 		mlir::FailureOr<mlir::Value> runExpression(mlir::Region& region);
 		// Runs region and returns the values it yields.
@@ -369,7 +398,15 @@ namespace mlir::rlc
 			returnedSlot = slot;
 			returned = CtValue();
 		}
-		bool hasReturned() const { return returned.has_value(); }
+		// whether a return was evaluated, or the action function being run
+		// suspended at an action statement, which leaves the body the same way
+		bool hasReturned() const { return returned.has_value() or suspended; }
+		// The frame of the action function this call runs, while one is run:
+		// the action stops at an action statement, after setSuspended.
+		CtValue* getActionFrame() const { return actionFrame; }
+		void setActionFrame(CtValue* frame) { actionFrame = frame; }
+		void setSuspended() { suspended = true; }
+		bool isSuspended() const { return suspended; }
 		mlir::Operation* getFunction() const { return fun; }
 		mlir::ModuleOp getModule() const { return module; }
 		// the location of the operation being evaluated, or of the call
@@ -430,6 +467,8 @@ namespace mlir::rlc
 		std::optional<CtValue> returned;
 		CtValue* returnedSlot = nullptr;
 		Jump jump = Jump::none;
+		CtValue* actionFrame = nullptr;
+		bool suspended = false;
 		// values whose destruction waits for the operation that reads a yield
 		llvm::SmallVector<std::pair<mlir::Operation*, mlir::Value>, 2> pendingEnds;
 		// the operation being evaluated, errors about its operands point to it
@@ -451,6 +490,36 @@ namespace mlir::rlc
 			mlir::Location callLocation,
 			CtValue** returnedSlot = nullptr,
 			mlir::FunctionType instance = nullptr);
+
+	// Prints an error the way the compiled program does when it aborts, and
+	// emits it so that the calls that led to it are shown.
+	mlir::LogicalResult reportAbort(
+			mlir::Location location, llvm::StringRef message, CtSession& session);
+
+	// Action functions, while a program is interpreted (InterpretActions.cpp).
+	// The frame of an action holds everything that lives from one action
+	// statement to the next, as in compiled code, so an action resumes by
+	// running its body from the statement its resume_index designates.
+
+	// Calls callee, a function an action function defines, with arguments, or
+	// evaluates its precondition when callee came from can.
+	mlir::FailureOr<CtValue> callActionMember(
+			mlir::ModuleOp module,
+			const CtValue& callee,
+			llvm::ArrayRef<CtValue*> arguments,
+			mlir::Location callLocation);
+	// Stops the action being run at op, an action statement or actions
+	// statement reached while running forward.
+	mlir::LogicalResult suspendAction(
+			mlir::Operation* op, CompileTimeEvaluator& evaluator);
+	// Whether the action whose frame is in slot has ended.
+	mlir::FailureOr<bool> isActionDone(CtValue* frame, mlir::Location location);
+	// Stores the value its initializer computed, in temporary, into the field
+	// of the frame that declaration, a frm variable, stands for.
+	mlir::LogicalResult declareFrameVariable(
+			DeclarationStatement declaration,
+			CtValue* temporary,
+			CompileTimeEvaluator& evaluator);
 
 	// Executes op, which has no compile time semantics, while a program is
 	// interpreted. Defined with the interpreter.
@@ -495,6 +564,13 @@ namespace mlir::rlc
 			mlir::Location location);
 	// Creates a value of type whose scalars are zero, false or empty.
 	mlir::FailureOr<CtValue> makeZero(mlir::Type type, mlir::Location location);
+
+	// Returns the globals of module initialized by a call, each after the
+	// globals its initializer reads: the order in which programs initialize
+	// them before main. Fails after emitting an error if one depends on its
+	// own value.
+	mlir::FailureOr<llvm::SmallVector<ConstantGlobalOp, 4>>
+	orderGlobalInitializers(mlir::ModuleOp module);
 
 	// Runs the function named entry, main by default, of module, writing what
 	// it prints on output. The function takes no arguments. When it returns a

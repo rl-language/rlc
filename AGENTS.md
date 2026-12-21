@@ -168,3 +168,30 @@ is, queries the current CUDA stream, which creates a CUDA context of a few
 hundred megabytes even when every tensor is on the CPU. `hide_cuda_for_cpu`
 in `ml/ppo/train.py` clears `CUDA_VISIBLE_DEVICES` for `--device cpu` in
 rlc-learn, rlc-search and its workers before CUDA is first used.
+
+## Interpreting actions
+
+`rlc --interpret` runs action functions (`lib/dialect/src/InterpretActions.cpp`).
+It runs before LowerSubActionStatements, so it executes `rlc.subaction_info`
+bodies and the synthetic forwarding statements directly. Frames are ordinary
+composites. Field 0 holds the resume index that ActionResumptions
+(`ActionResumptions.hpp`) gives the compiled code, so interpreted and
+compiled frames agree. Starting an action runs its body until an action
+statement suspends it. Calling an action checks the preconditions of the
+statements whose range contains the index, then continues after the first
+such statement by climbing out of the enclosing if, while, actions and list
+statements. Context parameters and context results of statements bind to
+the context arguments of the current call, as the hidden frame does in
+compiled code. For `subaction*` the receiver is the frame tested by the
+loop condition, so it is not computed twice. Globals initialized by a call
+now run before main in the order `orderGlobalInitializers` (TypeCheck.cpp)
+gives.
+
+With `-Dinterpret=1`, 452 lit tests pass. The remaining unsupported ones
+expect a crash, build Python or other foreign libraries, open windows, or
+run for too long (loop_alloca). For 67 test programs with actions and a
+main, stdout and exit codes match the compiled program. The only exceptions
+are aborts, which the interpreter reports as errors with exit code 255.
+`tool/rlc/test/interpret_actions.rl` covers copying a game mid-play and
+precondition failures. Space Hulk and Texas hold'em run under the
+interpreter with the same output as compiled.

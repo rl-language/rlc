@@ -1,6 +1,5 @@
 # RUN: rlc %s -o %t -i %stdlib --sanitize
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 import collections.vector
 import serialization.print

@@ -1,6 +1,5 @@
 # RUN: rlc %s -o %t -i %stdlib 
 # RUN: %t%exeext
-# UNSUPPORTED: interpret
 
 act guess() -> Guess:
   act p1_choise(frm Int secret)

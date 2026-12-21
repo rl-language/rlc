@@ -193,6 +193,8 @@ static mlir::FunctionType functionTypeOf(mlir::Operation* fun)
 {
 	if (auto compileTime = mlir::dyn_cast<CompileTimeFunctionOp>(fun))
 		return compileTime.getFunctionType();
+	if (auto action = mlir::dyn_cast<ActionFunction>(fun))
+		return action.getMainActionType();
 	return mlir::cast<FunctionOp>(fun).getFunctionType();
 }
 
@@ -206,6 +208,16 @@ CtValue* mlir::rlc::interpretModuleValue(
 		return nullptr;
 	if (mlir::isa<FunctionOp>(op))
 		return evaluator.newSlot(CtValue::function(op));
+	// the functions an action function defines: the function starting it,
+	// is_done and one per distinct action statement
+	if (auto action = mlir::dyn_cast<ActionFunction>(op))
+	{
+		auto index = mlir::cast<mlir::OpResult>(value).getResultNumber();
+		int64_t member = index == 0		? CtValue::actionStart
+										 : index == 1 ? CtValue::actionIsDone
+																	: static_cast<int64_t>(index) - 2;
+		return evaluator.newSlot(CtValue::actionMember(action, member));
+	}
 
 	auto global = mlir::dyn_cast<ConstantGlobalOp>(op);
 	if (not global)
@@ -244,6 +256,23 @@ CtValue* mlir::rlc::interpretModuleValue(
 				funType.getNumResults() != 1 or funType.getResult(0) != type)
 			continue;
 		auto result = callFunction(module, fun, {}, global.getLoc());
+		if (mlir::failed(result))
+			return nullptr;
+		*slot = std::move(*result);
+		return slot;
+	}
+	// const NAME = action(): the global is the frame the action returns
+	for (auto action : module.getOps<ActionFunction>())
+	{
+		auto actionType = action.getMainActionType();
+		if (action.getUnmangledName() != initializer.getValue() or
+				actionType.getNumInputs() != 0 or action.getClassType() != type)
+			continue;
+		auto result = callActionMember(
+				module,
+				CtValue::actionMember(action, CtValue::actionStart),
+				{},
+				global.getLoc());
 		if (mlir::failed(result))
 			return nullptr;
 		*slot = std::move(*result);
@@ -476,9 +505,7 @@ namespace
 	}
 }	 // namespace
 
-// Prints an error the way the compiled program does when it aborts, and
-// emits it so that the calls that led to it are shown.
-static mlir::LogicalResult reportAbort(
+mlir::LogicalResult mlir::rlc::reportAbort(
 		mlir::Location location, llvm::StringRef message, CtSession& session)
 {
 	auto& output = session.getOutput();
@@ -901,6 +928,17 @@ namespace
 			if (mlir::failed(slot))
 				return mlir::failure();
 			arguments.push_back(*slot);
+		}
+
+		if ((*callee)->isActionMember())
+		{
+			auto result = callActionMember(
+					evaluator.getModule(), **callee, arguments, op.getLoc());
+			if (mlir::failed(result))
+				return mlir::failure();
+			if (op.getNumResults() != 0)
+				evaluator.setValue(op.getResult(0), std::move(*result));
+			return mlir::success();
 		}
 
 		// can f(args) evaluates the precondition of f
@@ -1452,9 +1490,33 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 				auto callee = evaluator.getInitialized(op.getCallee());
 				if (mlir::failed(callee))
 					return mlir::failure();
+				if ((*callee)->isActionMember())
+				{
+					evaluator.setValue(op.getResult(), (*callee)->asPrecondition());
+					return mlir::success();
+				}
 				evaluator.setValue(
 						op.getResult(), CtValue::precondition((*callee)->getFunction()));
 				return mlir::success();
+			})
+			.Case([&](IsDoneOp op) -> Result {
+				auto frame = evaluator.getSlot(op.getCoroFrame());
+				if (mlir::failed(frame))
+					return mlir::failure();
+				auto done = isActionDone(*frame, op.getLoc());
+				if (mlir::failed(done))
+					return mlir::failure();
+				evaluator.setValue(op.getResult(), CtValue::boolean(*done));
+				return mlir::success();
+			})
+			.Case<ActionStatement, ActionsStatement>(
+					[&](mlir::Operation* op) { return suspendAction(op, evaluator); })
+			// holds the statements a subaction expands to, which run in place
+			.Case([&](SubActionInfo op) -> Result {
+				auto& body = op.getBody();
+				if (body.empty())
+					return mlir::success();
+				return evaluator.runBlockFrom(body.front(), body.front().begin());
 			})
 			.Case([&](InitializerListOp op) -> Result {
 				auto& body = op.getBody();
@@ -1648,6 +1710,8 @@ namespace
 	// give the types of their arguments, as emit(Field<"slots">, Board)
 	std::string nameOf(const CtSession::Frame& frame)
 	{
+		if (auto action = mlir::dyn_cast<ActionFunction>(frame.function))
+			return action.getUnmangledName().str();
 		auto fun = mlir::dyn_cast<FunctionOp>(frame.function);
 		if (not fun)
 			return "function";
@@ -1728,6 +1792,19 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 	if (main == nullptr)
 		return mlir::emitError(module.getLoc())
 					 << "the program has no function " << entry << " without arguments";
+
+	// as compiled programs do, globals initialized by a call are initialized
+	// before main, in dependency order
+	auto globals = orderGlobalInitializers(module);
+	if (mlir::failed(globals))
+		return mlir::failure();
+	CompileTimeEvaluator initializer(module, main.getLoc());
+	for (auto global : *globals)
+		if (interpretModuleValue(global.getResult(), initializer) == nullptr)
+		{
+			output.flush();
+			return mlir::failure();
+		}
 
 	auto result = callFunction(module, main, {}, main.getLoc());
 	if (mlir::failed(result))

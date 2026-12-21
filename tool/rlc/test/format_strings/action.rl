@@ -1,5 +1,4 @@
 # RUN: rlc %s -o %t -i %stdlib --sanitize && %t%exeext | FileCheck %s
-# UNSUPPORTED: interpret
 
 # format strings in action functions, also across action statements
 import string
