@@ -57,53 +57,33 @@ using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: b
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
 map to_scene:
-    BInt<0, 3> -> Mark
-    BInt<0, 3>[9] -> Grid<3, X, Y>
-    Board -> Column<Turn, Field<"slots">>
+    Game.board -> Column<Turn, Field<"slots">>
+    Game.board.slots -> Grid<3, X, Y>
+    Game.board.slots[Int] -> Mark
 
-map events:
-    Mark -> OnClick<GameMark, X, Y>
+map simulation_events:
+    Game.board.slots[Int] -> OnClick<GameMark, X, Y>
 ```
 
 Then run `rlc-pygame game_ui.rl`. The kinds are configured by their
 template arguments, which are values written as literals (see
-[value template arguments](value_template_arguments.md)), so the whole
-interface is a type that can be printed:
+[value template arguments](value_template_arguments.md)), so you can print
+the widget type selected at each path.
 
 ```rl
 fun show() -> Int:
-    static_print(to_scene(Game))
-    static_print(type to_scene(BInt<0, 3>))
+    static_print(type to_scene(Game.board))
+    static_print(type to_scene(Game.board.slots[Int]))
     return 0
 ```
 
-A type that does not fit in 80 columns is printed as a tree, one argument
-per line:
-
 ```text
-Fields<
-    Label<Text{}>,
-    Column<
-        Label<Text{prefix: "player ", method: "current_player"}>,
-        Field<"slots">
-    >,
-    Label<Text{}>
->
-Cell<
-    3,
-    [
-        Face{},
-        Face{text: "X", color: red},
-        Face{text: "O", color: blue}
-    ]
->
+Column<Label<Text{prefix: "player ", method: "current_player"}>, Field<"slots">>
+Cell<3, [Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 ```
 
-`Field<"slots">` names the field and not its kind, so the kind of a field
-is printed by its own `static_print`. The `type` form is needed when the
-argument contains a type with `<`, which an expression cannot hold.
-
-The first entry is the hidden `resume_index` of the action frame.
+`Field<"slots">` delegates widget selection to the field's own path.
+The second call shows the widget for each element of that field.
 
 | Kind | Widget |
 | --- | --- |
@@ -132,9 +112,9 @@ is deduced from the faces given, so it prints as `Cell<3, [...]>`.
 
 Try the example with
 `rlc-pygame tool/rlc/test/ui/tic_tac_toe_ui.rl -i tool/rlc/test`.
-The first map chooses the widget. The second matches the resulting widget
-type. Aliases for the same type share handlers. Use distinct widget types
-or attach a handler to one occurrence with `WithEvents`.
+Both maps select cells by their simulation path. The board stores nine
+slots in a flat array, so `[Int]` matches each slot and the grid supplies
+the two coordinates that `GameMark` expects.
 
 * `Grid<3, X, Y>` supplies zero-based column and row. With one index it
   supplies the flat element number. Without indices it binds nothing.
@@ -166,7 +146,7 @@ When drawing directly from Python, pass the game state wrapper as
 
 For custom logic, define a function in the UI file and attach it directly
 to a widget. This example uses the same X, Y and Mark as above, omitting
-the events map and replacing the array rule.
+the `simulation_events` map and replacing the array rule.
 
 ```rl
 fun click_tile(Game game, Int row, Int col) {game.score == 10}:
@@ -175,7 +155,7 @@ fun click_tile(Game game, Int row, Int col) {game.score == 10}:
 using Clickable = WithEvents<Mark, OnRightClick<Callback<click_tile>, Y, X>>
 
 map to_scene:
-    BInt<0, 3>[9] -> Grid<3, X, Y, Clickable>
+    Game.board.slots -> Grid<3, X, Y, Clickable>
 ```
 
 The compiler resolves the free function named in `Callback<click_tile>`.
@@ -189,7 +169,8 @@ each game action with `can` before applying it.
 
 Use `simulation_events` when the action belongs to a game value and
 should follow changes to its presentation. In the Tic-Tac-Toe example,
-replace the `events` rule for Mark with this rule.
+you can also move the handler from each slot to the board by replacing
+the slot rule in `simulation_events` with this rule.
 
 ```rl
 map simulation_events:

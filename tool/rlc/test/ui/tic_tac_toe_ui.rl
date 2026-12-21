@@ -15,12 +15,12 @@ using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: b
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
 map to_scene:
-    BInt<0, 3> -> Mark
-    BInt<0, 3>[9] -> Grid<3, X, Y>
-    Board -> Column<Turn, Field<"slots">>
+    Game.board -> Column<Turn, Field<"slots">>
+    Game.board.slots -> Grid<3, X, Y>
+    Game.board.slots[Int] -> Mark
 
-map events:
-    Mark -> OnClick<GameMark, X, Y>
+map simulation_events:
+    Game.board.slots[Int] -> OnClick<GameMark, X, Y>
 
 # CHECK: Grid(3, 9, lambda i0, i1: Interactive(Cell.of(
 # CHECK-SAME: Click(1, "GameMark", (i0, i1, ), ((0, 3), (0, 3), ))), bindings=2)
