@@ -188,15 +188,14 @@ namespace mlir::rlc
 	{
 		auto loc = statement.getLoc();
 		auto saved = rewriter.create<MemberAccess>(loc, frame, 0);
-		int64_t first = statement.getResumptionPoint();
-		auto begin = rewriter.create<Constant>(loc, first);
-		auto width = ranges.siteWidth(statement);
+		auto range = ranges.range(statement);
+		auto begin = rewriter.create<Constant>(loc, range.begin);
 		mlir::Value matches;
-		if (width == 1)
+		if (range.width() == 1)
 			matches = rewriter.create<EqualOp>(loc, saved, begin);
 		else
 		{
-			auto end = rewriter.create<Constant>(loc, first + width);
+			auto end = rewriter.create<Constant>(loc, range.end);
 			auto lower = rewriter.create<GreaterEqualOp>(loc, saved, begin);
 			auto upper = rewriter.create<LessOp>(loc, saved, end);
 			matches = rewriter.create<AndOp>(loc, lower, upper);
@@ -665,6 +664,8 @@ namespace mlir::rlc
 		return mapping.lookupOrDefault(receiver);
 	}
 
+	// Emits, before each site, the store of the index that
+	// ActionResumptions::indexToStore gives.
 	static void emitResumeStores(
 			ActionFunction action, ActionResumptions& ranges, mlir::IRRewriter& rewriter)
 	{
@@ -679,7 +680,7 @@ namespace mlir::rlc
 			auto loc = statement.getLoc();
 			int64_t point = statement.getResumptionPoint();
 			mlir::Value awaited;
-			if (ranges.siteWidth(statement) > 1)
+			if (ranges.forwardsChild(statement))
 			{
 				// For subaction* the condition already evaluates the frame
 				// on every iteration. Use it there, before the condition yields.
@@ -704,17 +705,18 @@ namespace mlir::rlc
 				return;
 			}
 
-			// A one-shot subaction may await an already completed frame.
-			// Keep the site base for sentinel values, otherwise adding the
-			// offset could accidentally enable an unrelated continuation.
+			// A one-shot subaction may await an already completed frame,
+			// which ActionResumptions::childIsWaiting rules out.
 			auto index = rewriter.create<MemberAccess>(loc, awaited, 0);
 			auto live = rewriter.create<IfStatement>(loc);
 			rewriter.createBlock(&live.getCondition());
-			auto zero = rewriter.create<Constant>(loc, int64_t(0));
-			auto positive = rewriter.create<GreaterOp>(loc, index, zero);
-			rewriter.create<Yield>(loc, mlir::ValueRange{ positive });
+			auto beforeFirst = rewriter.create<Constant>(
+					loc, ActionResumptions::firstPoint - 1);
+			auto waiting = rewriter.create<GreaterOp>(loc, index, beforeFirst);
+			rewriter.create<Yield>(loc, mlir::ValueRange{ waiting });
 			rewriter.createBlock(&live.getTrueBranch());
-			auto offset = rewriter.create<Constant>(loc, point - 1);
+			auto offset = rewriter.create<Constant>(
+					loc, ActionResumptions::childOffset(statement));
 			auto mapped = rewriter.create<AddOp>(loc, index, offset);
 			rewriter.create<BuiltinAssignOp>(loc, target, mapped);
 			rewriter.create<Yield>(loc);
@@ -796,7 +798,7 @@ namespace mlir::rlc
 				auto index = rewriter.create<mlir::rlc::MemberAccess>(
 						action.getLoc(), block->getArgument(0), 0);
 				auto constant = rewriter.create<mlir::rlc::Constant>(
-						action.getLoc(), static_cast<int64_t>(-1));
+						action.getLoc(), ActionResumptions::doneIndex);
 				auto toReturn = rewriter.create<mlir::rlc::EqualOp>(
 						action.getLoc(), index, constant);
 				auto retStatement = rewriter.create<mlir::rlc::ReturnStatement>(

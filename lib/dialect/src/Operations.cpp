@@ -47,10 +47,10 @@ static mlir::LogicalResult assignActionIndices(
 {
 	using namespace mlir::rlc;
 	ActionResumptions ranges(builder);
-	// Both namespaces are local to the frame. Zero is the entry point
-	// and -1 marks completion. Live point p occupies group slot p - 1.
+	// Both namespaces are local to the frame, see ActionResumptions for the
+	// points. Live point p occupies group slot p - 1.
 	int64_t nextId = 1;
-	int64_t nextPoint = 1;
+	int64_t nextPoint = ActionResumptions::firstPoint;
 	llvm::DenseMap<ActionsStatement, int64_t> groups;
 
 	auto result = fun.walk([&](ActionStatement statement) {
@@ -837,8 +837,9 @@ static void defineResumptionGroupFunctions(
 			emitReturn([&]() -> mlir::Value {
 				if (site.width == 1)
 					return rewriter.create<mlir::rlc::Constant>(loc, site.group);
-				// The child numbers its own points from one.
-				auto offset = rewriter.create<mlir::rlc::Constant>(loc, site.point - 1);
+				// The child numbers its own points, see ActionResumptions::childIndex.
+				auto offset = rewriter.create<mlir::rlc::Constant>(
+						loc, mlir::rlc::ActionResumptions::childOffset(site.point));
 				auto local = rewriter.create<mlir::rlc::SubOp>(loc, index, offset);
 				auto callee = functions[site.child.getOperation()];
 				auto call = rewriter.create<mlir::rlc::CallOp>(

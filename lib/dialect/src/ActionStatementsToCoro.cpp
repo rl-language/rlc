@@ -19,6 +19,7 @@ limitations under the License.
 #include "mlir/IR/Verifier.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
+#include "ActionResumptions.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 // insert a store of -1 to the resumption index after every yield and every
@@ -40,7 +41,7 @@ static void insertTerminatorResumptionIndexStore(
 
 		rewriter.setInsertionPoint(operation);
 		auto newResumeIndexValue = rewriter.create<mlir::rlc::Constant>(
-				fun.getLoc(), static_cast<int64_t>(-1));
+				fun.getLoc(), mlir::rlc::ActionResumptions::doneIndex);
 
 		rewriter.create<mlir::rlc::BuiltinAssignOp>(
 				fun.getLoc(), resumeIndex, newResumeIndexValue);
@@ -201,7 +202,8 @@ static mlir::LogicalResult actionsToBraches(mlir::rlc::FlatFunctionOp fun)
 
 	insertTerminatorResumptionIndexStore(fun, rewriter, routineIndex);
 	auto resumePoints = splitActionBlocks(fun, rewriter);
-	resumePoints[0] = everythingElse;
+	// the entry has id 0, as the index of a frame that has not started
+	resumePoints[mlir::rlc::ActionResumptions::entryIndex] = everythingElse;
 	llvm::SmallVector<mlir::Block*, 2> sortedResumePoints(resumePoints.size());
 	llvm::SmallVector<int64_t, 2> resumptionIndexes(resumePoints.size());
 
