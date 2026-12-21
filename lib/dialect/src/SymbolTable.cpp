@@ -208,7 +208,7 @@ static mlir::LogicalResult checkValueArguments(
 				mlir::rlc::UncheckedValueLiteralType>(value);
 		if (not casted.isValueParameter())
 		{
-			if (isValue and not mlir::isa<mlir::rlc::IntegerLiteralType>(binding))
+			if (isValue and not mlir::isa<mlir::rlc::IntegerLiteralType>(value))
 				return mlir::emitError(errorPoint)
 							 << "the parameter " << casted.getName() << " of "
 							 << cls.getName() << " expects a type, not the value "
