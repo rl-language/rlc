@@ -11,6 +11,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -49,6 +50,16 @@ def main():
         '#include "game.h"',
         "int main() {",
     ]
+    # the header only declares the types some declaration of the program
+    # uses, such as types that only appear in action signatures
+    with open(os.path.join(outdir, "game.h")) as file:
+        header = file.read()
+    defined = lambda name: re.search(rf"(union|struct) {re.escape(name)}\s*\{{", header)
+    skipped = [type["name"] for type in types if not defined(type["name"])]
+    types = [type for type in types if defined(type["name"])]
+    if skipped:
+        print(f"not in the C header: {' '.join(skipped)}")
+
     expected = []
     for type in types:
         name = type["name"]
