@@ -127,7 +127,10 @@ namespace
 		{
 			if (casted.isValueParameter())
 			{
-				serializeType(casted.getValueType(), OS, ctx);
+				if (mlir::isa<mlir::FunctionType>(casted.getValueType()))
+					OS << "Function";
+				else
+					serializeType(casted.getValueType(), OS, ctx);
 				OS << " ";
 			}
 			if (casted.getTrait() != nullptr)

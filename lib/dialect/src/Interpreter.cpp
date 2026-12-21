@@ -422,6 +422,25 @@ namespace
 			return integer and integer.getSize() == 8;
 		};
 
+		if (name == "error_at" and arguments.size() == 2 and
+				mlir::isa<StringLiteralType>(inputs[0]))
+		{
+			auto source = mlir::cast<mlir::StringAttr>(arguments[0]->getAttribute());
+			auto [prefix, columnText] = source.getValue().rsplit(':');
+			auto [file, lineText] = prefix.rsplit(':');
+			unsigned line, column;
+			if (file.empty() or lineText.getAsInteger(10, line) or
+					columnText.getAsInteger(10, column) or not line or not column)
+				return mlir::emitError(location, "invalid source location");
+			auto target = mlir::FileLineColLoc::get(fun.getContext(), file, line, column);
+			if (mlir::isa<StringLiteralType>(inputs[1]))
+				return mlir::emitError(target)
+							 << mlir::cast<mlir::StringAttr>(arguments[1]->getAttribute()).getValue();
+			auto message = readString(*arguments[1], 0, location);
+			if (mlir::failed(message))
+				return mlir::failure();
+			return mlir::emitError(target, *message);
+		}
 		if (name == "print_string" and arguments.size() == 1)
 		{
 			auto text = readString(*arguments[0], 0, location);

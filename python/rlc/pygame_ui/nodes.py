@@ -7,6 +7,7 @@ that value, are placed in a rectangle, and draw it.
 import ctypes
 from dataclasses import dataclass, replace
 from operator import attrgetter, itemgetter
+from weakref import WeakKeyDictionary
 
 import pygame
 
@@ -20,11 +21,17 @@ class Theme:
     cell_size: int = 64
     gap: int = 6
     padding: int = 8
+    active: tuple = (0, 125, 96)
+    secondary: tuple = (102, 55, 180)
+    hover: tuple = (0, 156, 234)
 
 
 class Context:
     def __init__(self, theme):
         self.theme = theme
+        self.targets = []
+        self.elements = []
+        self.state = None
         self.font = pygame.font.Font(None, theme.font_size)
 
     def render(self, text):
@@ -198,14 +205,38 @@ class Fields(Column):
         )
 
 
+def draw_item(node, surface, item, ctx, bindings):
+    """Each index introduced by this container refers to the same element."""
+    if not bindings:
+        node.draw(surface, item, ctx)
+        return
+    start = len(ctx.elements)
+    ctx.elements.extend([item] * bindings)
+    try:
+        node.draw(surface, item, ctx)
+    finally:
+        del ctx.elements[start:]
+
+
 class Grid(Container):
     """The elements of an array in rows of the given number of columns, all
     of the size of the largest."""
 
-    def __init__(self, columns, count, make_cell):
-        super().__init__([(itemgetter(i), make_cell()) for i in range(count)])
+    def __init__(self, columns, count, make_cell, bindings=0):
+        self.bindings = bindings
         self.columns = max(1, columns)
+
+        def cell(i):
+            if bindings == 2:
+                return make_cell(i % self.columns, i // self.columns)
+            return make_cell(i) if bindings else make_cell()
+
+        super().__init__([(itemgetter(i), cell(i)) for i in range(count)])
         self.cell = (0, 0)
+
+    def draw(self, surface, value, ctx):
+        for get, node in self.children:
+            draw_item(node, surface, get(value), ctx, self.bindings)
 
     def arrange_size(self):
         self.cell = tuple(
@@ -264,16 +295,17 @@ class Scatter(Node):
     returns. It takes no space of its own, to be drawn in Layers over a
     grid of squares of the size of the theme."""
 
-    def __init__(self, x, y, make_piece):
+    def __init__(self, x, y, make_piece, bindings=0):
         self.x = attrgetter(x)
         self.y = attrgetter(y)
-        self.make_piece = make_piece
+        self.bindings = bindings
+        self.make_piece = make_piece if bindings else lambda i: make_piece()
         self.pieces = []
 
     def draw(self, surface, value, ctx):
         items = elements(value)
         while len(self.pieces) < len(items):
-            self.pieces.append(self.make_piece())
+            self.pieces.append(self.make_piece(len(self.pieces)))
         side = ctx.theme.cell_size
         pitch = side + ctx.theme.gap
         for piece, item in zip(self.pieces, items):
@@ -282,7 +314,7 @@ class Scatter(Node):
                 (self.rect.x + as_number(self.x(item)) * pitch,
                  self.rect.y + as_number(self.y(item)) * pitch, side, side)
             )
-            piece.draw(surface, item, ctx)
+            draw_item(piece, surface, item, ctx, self.bindings)
 
 
 class Style(Node):
@@ -291,13 +323,16 @@ class Style(Node):
     def __init__(self, child, cell=None, font=None, gap=None):
         self.child = child
         self.sizes = {"cell_size": cell, "font_size": font, "gap": gap}
-        self.contexts = {}
+        self.contexts = WeakKeyDictionary()
 
     def context(self, ctx):
-        if id(ctx) not in self.contexts:
+        if ctx not in self.contexts:
             changed = {name: size for name, size in self.sizes.items() if size is not None}
-            self.contexts[id(ctx)] = Context(replace(ctx.theme, **changed))
-        return self.contexts[id(ctx)]
+            self.contexts[ctx] = Context(replace(ctx.theme, **changed))
+        self.contexts[ctx].targets = ctx.targets
+        self.contexts[ctx].elements = ctx.elements
+        self.contexts[ctx].state = ctx.state
+        return self.contexts[ctx]
 
     def measure(self, value, ctx):
         return self.child.measure(value, self.context(ctx))
@@ -314,15 +349,16 @@ class List(Node):
     """The elements of a vector or an array stacked vertically, each shown by
     a widget make_item returns."""
 
-    def __init__(self, make_item):
-        self.make_item = make_item
+    def __init__(self, make_item, bindings=0):
+        self.bindings = bindings
+        self.make_item = make_item if bindings else lambda i: make_item()
         self.items = []
         self.sizes = []
         self.gap = 0
 
     def nodes_for(self, count):
         while len(self.items) < count:
-            self.items.append(self.make_item())
+            self.items.append(self.make_item(len(self.items)))
         return self.items[:count]
 
     def measure(self, value, ctx):
@@ -342,4 +378,19 @@ class List(Node):
     def draw(self, surface, value, ctx):
         values = elements(value)
         for node, item in zip(self.nodes_for(len(values)), values):
-            node.draw(surface, item, ctx)
+            draw_item(node, surface, item, ctx, self.bindings)
+
+
+class Button(Node):
+    """A fixed caption with a padded hit rectangle."""
+
+    def __init__(self, title):
+        self.title = title
+
+    def measure(self, value, ctx):
+        return tuple(n + 2 * ctx.theme.padding for n in ctx.font.size(self.title))
+
+    def draw(self, surface, value, ctx):
+        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        image = ctx.render(self.title)
+        surface.blit(image, image.get_rect(center=self.rect.center))

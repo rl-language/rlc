@@ -8,7 +8,7 @@
 # You should have received a copy of the GNU General Public License along with RLC. If not, see <https://www.gnu.org/licenses/>.
 #
 """Shows a game in a pygame window, laid out by the generators of
-stdlib/ui/pygame.rl, while random legal actions are played."""
+stdlib/ui/pygame.rl, with clicks or random legal actions."""
 import random
 
 from command_line import load_program_from_args, make_rlc_argparse
@@ -27,7 +27,9 @@ def build_ui(args):
         rlc_includes=list(args.include),
         stdlib=args.stdlib,
     )
-    return module.build()
+    root = module.build()
+    root.callbacks = getattr(module.build, "callbacks", None)
+    return root
 
 
 class RandomPlayer:
@@ -57,8 +59,8 @@ def main():
     parser.add_argument(
         "--move-every",
         type=int,
-        default=15,
-        help="frames between random actions, 0 to never act",
+        default=None,
+        help="frames between random actions (default 0 with handlers, otherwise 15)",
     )
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--seed", type=int, default=None)
@@ -73,6 +75,7 @@ def main():
     # pygame is not a dependency of the rlc packages
     try:
         from rlc.pygame_ui import run
+        from rlc.pygame_ui.events import validate_callbacks
     except ModuleNotFoundError as error:
         if error.name != "pygame":
             raise
@@ -80,6 +83,10 @@ def main():
 
     root = build_ui(args)
     with load_program_from_args(args, optimize=True) as program:
+        if root.callbacks is not None:
+            validate_callbacks(program.module, root.callbacks)
+        if args.move_every is None:
+            args.move_every = 0 if root.callbacks is not None else 15
         state = program.start()
         step = None
         if args.move_every > 0:
@@ -88,6 +95,7 @@ def main():
             root,
             lambda: state.state,
             step=step,
+            state=state,
             title=args.source_file,
             fps=args.fps,
             frames=args.frames,

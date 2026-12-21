@@ -20,6 +20,10 @@ fun countable(type T) -> Bool:
     let value : T
     return value is Countable
 
+fun is_string(type T) -> Bool:
+    let value : T
+    return value is StringLiteral
+
 fun main() -> Int:
     # CHECK: remark: true
     static_print(is_enumeration(Dir))
@@ -33,4 +37,8 @@ fun main() -> Int:
     static_print(countable(Point))
     # CHECK: remark: false
     static_print(countable(Bool))
+    # CHECK: remark: true
+    static_print(is_string(StringLiteral))
+    # CHECK: remark: false
+    static_print(is_string(Int))
     return 0

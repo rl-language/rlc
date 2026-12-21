@@ -179,7 +179,8 @@ static mlir::LogicalResult checkValueArguments(
 		llvm::ArrayRef<mlir::Type> parameters,
 		llvm::MutableArrayRef<mlir::Type> bindings,
 		mlir::Location errorPoint,
-		const mlir::rlc::LiteralLookup& lookup)
+		const mlir::rlc::LiteralLookup& lookup,
+		mlir::ModuleOp module)
 {
 	for (auto [index, pair] : llvm::enumerate(llvm::zip(parameters, bindings)))
 	{
@@ -236,6 +237,34 @@ static mlir::LogicalResult checkValueArguments(
 						 << cls.getName() << " expects a value of type "
 						 << mlir::rlc::prettyType(valueType)
 						 << ", not the type " << mlir::rlc::prettyType(binding);
+		if (mlir::isa<mlir::FunctionType>(valueType))
+		{
+			auto raw = mlir::dyn_cast<mlir::rlc::UncheckedValueLiteralType>(value);
+			auto name = raw ? mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(raw.getLiteral())
+											: mlir::rlc::NameLiteralAttr();
+			if (not name or not name.getEnumName().getValue().empty())
+				return mlir::emitError(errorPoint, "expected a free function name");
+			auto symbol = name.getName().getValue();
+			mlir::rlc::FunctionOp target;
+			for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
+			{
+				if (fun.getIsMemberFunction() or fun.getUnmangledName() != symbol)
+					continue;
+				if (target)
+					return mlir::emitError(errorPoint) << "overloaded function " << symbol
+								 << " cannot be a template argument";
+				target = fun;
+			}
+			if (not target)
+				return mlir::emitError(errorPoint) << "unknown free function " << symbol;
+			if (not target.getTemplateParameters().empty())
+				return mlir::emitError(errorPoint) << "template function " << symbol
+							 << " cannot be a template argument";
+			// A unique free name identifies the function even before its signature
+			// is resolved. Preserve the identifier for formatting and mangling.
+			binding = mlir::rlc::ValueLiteralType::get(valueType.getContext(), valueType, name);
+			continue;
+		}
 		auto checked = mlir::rlc::checkValueLiteral(
 				errorPoint, valueType, value, lookup);
 		if (mlir::failed(checked))
@@ -331,7 +360,8 @@ static mlir::Type instantiateTemplate(
 		mlir::Type type,
 		mlir::TypeRange values,
 		mlir::Location errorPoint,
-		const mlir::rlc::LiteralLookup& lookup)
+		const mlir::rlc::LiteralLookup& lookup,
+		mlir::ModuleOp module)
 {
 	auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
 	bool emptyPack =
@@ -406,7 +436,7 @@ static mlir::Type instantiateTemplate(
 	}
 
 	if (mlir::failed(checkValueArguments(
-					cls, parameters, bindings, errorPoint, lookup)))
+					cls, parameters, bindings, errorPoint, lookup, module)))
 		return nullptr;
 
 	mlir::rlc::TypeSubstitution substitution(parameters, bindings);
@@ -601,7 +631,7 @@ static void registerConversions(
 						maybeType,
 						explicitTemplateParameters,
 						errorPoint,
-						makeLiteralLookup(types, module));
+						makeLiteralLookup(types, module), module);
 				if (maybeType == nullptr)
 				{
 					return std::nullopt;
@@ -738,6 +768,11 @@ static void registerConversions(
 							t.getContext(), t.getName(), nullptr, type);
 				}
 
+				// Function denotes a compile-time reference with no prescribed signature.
+				if (t.getTrait() == "Function")
+					return mlir::rlc::TemplateParameterType::get(
+							t.getContext(), t.getName(), nullptr,
+							mlir::FunctionType::get(t.getContext(), {}, {}));
 				if (t.getTrait() == "")
 					return mlir::rlc::TemplateParameterType::get(
 							t.getContext(), t.getName(), nullptr, mlir::Type(), t.getIsPack());

@@ -41,6 +41,19 @@ namespace mlir::rlc
 							mlir::cast<mlir::FlatSymbolRefAttr>(constant.getValues())
 									.getValue());
 
+			llvm::StringSet<> referenced;
+			getOperation().walk([&](mlir::rlc::TypeUser user) {
+				for (auto use : user.getShugarizedTypes())
+				{
+					if (not use)
+						continue;
+					use.getType().walk([&](mlir::rlc::ValueLiteralType value) {
+						if (auto id = mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(value.getValue()))
+							referenced.insert(id.getName().getValue());
+					});
+				}
+			});
+
 			// a trait finds the functions it requires by name when a template
 			// checks that a type respects it, which is not a use of them
 			llvm::StringSet<> traitRequirements;
@@ -51,6 +64,9 @@ namespace mlir::rlc
 			for (auto& global : getOperation().getBodyRegion().front())
 			{
 				if (not llvm::isa<mlir::rlc::FunctionOp>(global))
+					continue;
+				auto fun = llvm::cast<mlir::rlc::FunctionOp>(global);
+				if (not fun.getIsMemberFunction() and referenced.contains(fun.getUnmangledName()))
 					continue;
 				if (isSynthetic(&global))
 					continue;

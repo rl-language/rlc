@@ -130,7 +130,7 @@ namespace mlir::rlc
 					return;
 				if (isTemplateType(subtype).succeeded())
 					return;
-				if (mlir::isa<mlir::rlc::TraitMetaType>(subtype))
+				if (mlir::isa<mlir::rlc::TraitMetaType, mlir::FunctionType>(subtype))
 					return;
 				if (mlir::isa<mlir::rlc::VoidType>(subtype))
 					return;

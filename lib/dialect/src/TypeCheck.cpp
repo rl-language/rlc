@@ -597,6 +597,9 @@ static mlir::LogicalResult typeCheckFunctionBody(
 		}
 		else if (casted.isValueParameter())
 		{
+			// Function references are reflected at compile time, never materialized.
+			if (mlir::isa<mlir::FunctionType>(casted.getValueType()))
+				continue;
 			builder.getRewriter().setInsertionPoint(&fun.getBody().front().front());
 			auto value = builder.getRewriter().create<mlir::rlc::ValueLiteralUse>(
 					fun->getParentOfType<mlir::ModuleOp>().getLoc(),
@@ -1303,7 +1306,19 @@ static mlir::LogicalResult typeCheckCompileTimeFunctions(mlir::ModuleOp op)
 	}
 	mlir::rlc::FunctionTypeChecker checker(builder);
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
-		if (checker.check(fun).failed())
+		if (not fun->hasAttr("type_patterns") and checker.check(fun).failed())
+			return mlir::failure();
+	return mlir::success();
+}
+
+// Register patterns early so compile-time functions can refer to maps.
+// Their results can name classes synthesized while checking actions.
+static mlir::LogicalResult typeCheckMapBodies(mlir::ModuleOp op)
+{
+	mlir::rlc::ModuleBuilder builder(op);
+	mlir::rlc::FunctionTypeChecker checker(builder);
+	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
+		if (fun->hasAttr("type_patterns") and checker.check(fun).failed())
 			return mlir::failure();
 	return mlir::success();
 }
@@ -1521,6 +1536,11 @@ static mlir::LogicalResult checkNoCompileTimeValuesAtRunTime(mlir::ModuleOp op)
 		if (mlir::isa<mlir::rlc::CompileTimeFunctionOp, mlir::rlc::StaticPrintOp>(
 						current))
 			return mlir::WalkResult::skip();
+		// Nested type calls consumed by source_location disappear together
+		// with their enclosing compile-time expression.
+		if (auto call = mlir::dyn_cast<mlir::rlc::CompileTimeCallOp>(current))
+			if (mlir::isa<mlir::rlc::TypeType>(call.getResult().getType()))
+				return mlir::WalkResult::skip();
 		auto check = [&](mlir::Type type) {
 			if (offender != nullptr or not mlir::rlc::isCompileTimeOnlyType(type))
 				return;
@@ -1623,6 +1643,7 @@ namespace mlir::rlc
 				deduceActionsMainFunctionType,
 				deduceGlobalTypesBeforeActions,
 				typeCheckActions,
+				typeCheckMapBodies,
 				resolveRemainingSignatures,
 				checkSignaturesHaveNoDependentCalls,
 				deduceRemainingGlobalTypes,

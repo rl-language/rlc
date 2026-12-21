@@ -175,3 +175,46 @@ fun<R> has_field(R value, StringLiteral wanted) -> Bool:
         if s(name) == s(wanted):
             return true
     return false
+
+# ---- input
+
+# A collection supplies integer bindings to its descendants. One index is
+# the flat position, two on a Grid are column and row respectively.
+cls<StringLiteral Name> Index:
+    Bool unused
+
+cls<Action, Args...> OnClick:
+    Args args...
+
+cls<Action, Args...> OnRightClick:
+    Args args...
+
+cls<Handlers...> Events:
+    Handlers handlers...
+
+# An exported function taking the game followed by Int arguments.
+cls<Function F> Callback:
+    Bool unused
+
+cls<StringLiteral Title, Handlers...> Button:
+    Handlers handlers...
+
+map events:
+    for<T> T -> Events<>
+
+# Inline handlers for a particular occurrence of a widget.
+cls<K, Handlers...> WithEvents:
+    K child
+    Handlers handlers...
+
+# Integer expressions in positional event arguments.
+cls<Int N> Constant:
+    Bool unused
+
+cls<L, R> Add:
+    L left
+    R right
+
+# The collection element corresponding to I, even inside a child widget.
+cls<I, StringLiteral Name> Get:
+    I index

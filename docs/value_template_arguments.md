@@ -135,3 +135,27 @@ interfaces do (see [pygame_ui.md](pygame_ui.md)).
 ## Not yet supported
 
 * constant values from `const` declarations as arguments.
+
+## Function references
+
+A generator can take a unique, non-template free function as a template
+argument. Write its name without quotes.
+
+```rl
+cls<Function F> Handler:
+    Bool unused
+
+fun increment(Int n) -> Int:
+    return n + 1
+
+using Next = Handler<increment>
+
+fun<Function F> handler_name(Handler<F> handler) -> StringLiteral:
+    return function_name(F)
+```
+
+The function name contributes to the identity of the specialization.
+Compile-time code can inspect `function_inputs(F)` in declaration order
+and `function_result(F)` for the return type. The reference supplies
+metadata for generation and has no runtime storage. Direct calls through
+an unconstrained F are unsupported.
