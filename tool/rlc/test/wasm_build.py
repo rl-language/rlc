@@ -47,6 +47,10 @@ def main():
 
     run(rlc + target + ["--compile", "-o", out("game.o")])
     run(rlc + ["--javascript", "-o", out("game.js")])
+    # game.js is an ES module; node before 22.7 only loads it as one when the
+    # package says so
+    with open(out("package.json"), "w") as file:
+        file.write('{ "type": "module" }\n')
     run(rlc + ["--typescript", "-o", out("game.d.ts")])
 
     runtime = out("runtime.o")

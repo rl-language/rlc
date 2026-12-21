@@ -327,7 +327,9 @@ rlc file.rl --typescript -o game.d.ts
 The wrapper must be generated for the same target as the object file,
 because it reads the values of the program from the memory of the module
 at the offsets that target gives them. `-sEXPORT_ALL -Wl,--export-all`
-keeps the functions of the program in the module.
+keeps the functions of the program in the module. `game.js` is an ES module.
+Node versions before 22.7 only load a `.js` file as one when the nearest
+`package.json` contains `"type": "module"`.
 
 ```javascript
 import createModule from "./module.mjs";
