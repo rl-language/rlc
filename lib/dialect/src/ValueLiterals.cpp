@@ -97,11 +97,18 @@ namespace
 				auto elements = mlir::dyn_cast<mlir::ArrayAttr>(literal);
 				if (not elements)
 					return error();
-				if (int64_t(elements.size()) != array.getArraySize())
+				// Named constants retain their aliases during source-level type checking.
+				auto size = array.getSize();
+				while (auto alias = mlir::dyn_cast<AliasType>(size))
+					size = alias.getUnderlying();
+				auto length = mlir::dyn_cast<IntegerLiteralType>(size);
+				if (not length)
+					return error();
+				if (int64_t(elements.size()) != length.getValue())
 				{
 					if (report)
 						mlir::emitError(location)
-								<< "expected " << array.getArraySize() << " elements for "
+								<< "expected " << length.getValue() << " elements for "
 								<< prettyType(expected) << ", but " << elements.size()
 								<< " were given";
 					return mlir::failure();

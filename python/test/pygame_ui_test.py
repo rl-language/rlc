@@ -1,4 +1,6 @@
+import gc
 import os
+import weakref
 from types import SimpleNamespace
 
 import pytest
@@ -127,6 +129,17 @@ def test_style_changes_the_sizes_of_its_child(ctx):
     kept = Style(Grid(2, 2, lambda: Cell()), cell=4)
     assert kept.measure([slot(0)] * 2, ctx) == (10, 4)
     assert Grid(2, 2, lambda: Cell()).measure([slot(0)] * 2, ctx) == (22, 10)
+
+
+def test_style_releases_derived_context_when_parent_expires(ctx):
+    styled = Style(Cell(), gap=0)
+    parent = Context(Theme(cell_size=23))
+    derived = weakref.ref(styled.context(parent))
+    assert styled.measure(None, parent) == (23, 23)
+    del parent
+    gc.collect()
+    assert derived() is None
+    assert styled.measure(None, ctx) == (10, 10)
 
 
 def test_list_shows_every_element_of_a_vector(ctx):

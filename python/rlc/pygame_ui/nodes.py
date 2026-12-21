@@ -7,6 +7,7 @@ that value, are placed in a rectangle, and draw it.
 import ctypes
 from dataclasses import dataclass, replace
 from operator import attrgetter, itemgetter
+from weakref import WeakKeyDictionary
 
 import pygame
 
@@ -291,13 +292,13 @@ class Style(Node):
     def __init__(self, child, cell=None, font=None, gap=None):
         self.child = child
         self.sizes = {"cell_size": cell, "font_size": font, "gap": gap}
-        self.contexts = {}
+        self.contexts = WeakKeyDictionary()
 
     def context(self, ctx):
-        if id(ctx) not in self.contexts:
+        if ctx not in self.contexts:
             changed = {name: size for name, size in self.sizes.items() if size is not None}
-            self.contexts[id(ctx)] = Context(replace(ctx.theme, **changed))
-        return self.contexts[id(ctx)]
+            self.contexts[ctx] = Context(replace(ctx.theme, **changed))
+        return self.contexts[ctx]
 
     def measure(self, value, ctx):
         return self.child.measure(value, self.context(ctx))

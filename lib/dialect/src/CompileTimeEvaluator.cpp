@@ -1553,10 +1553,11 @@ static mlir::Type typeOfHeldValue(
 		CompileTimeEvaluator& evaluator, mlir::Value value)
 {
 	auto* slot = evaluator.lookUpSlot(value);
-	if (slot == nullptr or not slot->isAssigned() or
-			slot->getAttribute() != nullptr)
+	if (slot == nullptr or not slot->isAssigned())
 		return nullptr;
 	auto* context = value.getContext();
+	if (mlir::isa_and_nonnull<mlir::StringAttr>(slot->getAttribute()))
+		return StringLiteralType::get(context);
 	switch (slot->getKind())
 	{
 		case CtValue::Kind::composite:
