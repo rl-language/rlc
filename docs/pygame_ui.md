@@ -185,6 +185,44 @@ It must take the game followed by one Int per index and return nothing.
 Dispatch checks the function precondition. Inside the function, check
 each game action with `can` before applying it.
 
+## Events on simulation types
+
+Use `simulation_events` when the action belongs to a game value and
+should follow changes to its presentation. In the Tic-Tac-Toe example,
+replace the `events` rule for Mark with this rule.
+
+```rl
+map simulation_events:
+    Board -> OnClick<GameMark, X, Y>
+```
+
+The board introduces the handler. Its column contains a passive turn
+label and a field showing the slots. The grid binds X and Y before the
+handler reaches the cell. The generator visits the element type once,
+so nine cells count as one target.
+
+A simulation node is entered at the root, at each displayed field and
+at each collection element, including children with an explicit widget
+type. Layout and styling keep the same simulation value. Each branch
+stops forwarding the handler at its first compatible widget. If zero
+or multiple branches accept the handler, generation reports an error
+at the simulation rule. Use a direct `events` rule to select one widget
+in an ambiguous layout.
+
+Cells and buttons accept both mouse buttons by default. `WithEvents`
+inherits its child's behaviour. To change the defaults for a particular
+widget type, add a more specific rule.
+
+```rl
+map behaviours:
+    Portrait -> ClickTarget
+    HealthBar -> PassiveWidget
+```
+
+Direct widget handlers and simulation handlers can coexist on the same
+widget when they use different mouse buttons. Duplicate handlers for a
+mouse button are an error.
+
 ## Space Hulk
 
 `tool/rlc/test/examples/space_hulk/ui.rl` draws the units of space hulk,
@@ -210,8 +248,15 @@ map to_scene:
 
 map events:
     Tile -> OnClick<Callback<place_at>, MapColumn, MapRow>
-    Piece -> Events<OnClick<GameBeginMove, UnitId>, OnRightClick<GameAssault, UnitId>>
+    Piece -> OnRightClick<GameAssault, UnitId>
+
+map simulation_events:
+    Unit -> OnClick<GameBeginMove, UnitId>
 ```
+
+The left click follows `Unit` through the `kind` field to the piece.
+The right click attaches directly to `Piece`. Both use the enclosing
+scatter index.
 
 The kind given to the inner `Grid` keeps `Tile` to the squares of the map,
 while other fields of type `BInt<0, 5>` keep their default.
@@ -236,9 +281,12 @@ fun<StringLiteral Expression, V> emit(PyLabel<Expression> kind, V value) -> Stri
 to, which kinds that contain others use for their children. A file that
 declares emit functions imports `ui.pygame`.
 
-For a custom container, accept a third parameter `UIScope<G> scope`
-and pass it through to `widget(value, scope)` or `emit_kind(kind, value, scope)`
-so child handlers can use the enclosing indices.
+Custom containers can take `UIScope<G> scope` and a fourth template-typed
+argument `P pending`. Pass both to `emit_kind(child, value, scope, pending)`
+for a layout child showing the same value. For a new simulation value,
+call `widget(value, scope, pending)` or, with an explicit kind,
+`simulation_widget(kind, value, scope, pending)`. The older three-argument
+emitters still receive indices, but cannot forward pending handlers.
 
 ## Reporting errors in a generator
 
@@ -288,13 +336,18 @@ entry point. It walks the built-in scene containers in tree order and
 returns a vector of interactive targets. Each target records its widget
 type name, the enclosing index names and the resolved clicks. A collection
 is visited once with a representative element, even for an empty vector.
-A custom container can implement `inspect_children` and call `inspect_kind`
-or `inspect_value` for its children. Other custom widgets are leaves.
+Custom containers can implement `inspect_children(inspector, kind, value,
+pending)` and pass the pending handlers to `inspect_kind` for layout
+children or `inspect_value` for new simulation values. Other custom widgets
+are leaves.
 
 Backends that already walk the tree can use `ui.bindings` directly.
 For a collection, save `scope.names.size()`, call
 `bind_indices(kind, scope, limit, element)`, visit the element, then call
-`unbind_indices(scope, start)`. Use `kind_events(scope, kind)` for the
-events map and `resolve_events(scope, handlers)` for inline handlers.
-The pygame generator uses this API as it visits each branch. The results
+`unbind_indices(scope, start)`. Start with an empty `Events<>` pack.
+Bracket simulation nodes with `enter_simulation` and `leave_simulation`.
+Use `pending_events(V, P)` to extend the pack, `kind_events(scope, kind,
+pending)` to resolve all handlers and `child_events(K, P)` to select the
+pack forwarded to layout children. The pygame generator uses this API as
+it visits each branch. The results
 contain integer expressions and argument bounds independent of Python.

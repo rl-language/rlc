@@ -89,7 +89,10 @@ map events:
     Button<"End move"> -> OnClick<GameEndMove>
     Button<"Do nothing"> -> OnClick<GameDoNothing>
     Button<"Pass turn"> -> OnClick<GamePassTurn>
-    Piece -> Events<OnClick<GameBeginMove, UnitId>, OnRightClick<GameAssault, UnitId>>
+    Piece -> OnRightClick<GameAssault, UnitId>
+
+map simulation_events:
+    Unit -> OnClick<GameBeginMove, UnitId>
 
 fun show() -> Int:
     static_print(type to_scene(Board))
@@ -107,8 +110,8 @@ fun show() -> Int:
 # CHECK-NEXT: Field("map", Grid(1, 28, lambda i0: Grid(29, 29, lambda i1: Interactive(Cell.of(
 # CHECK-SAME: Click(1, "place_at", (i1, i0, ))
 # CHECK-NEXT: Field("units", Scatter("x", "y", lambda i0: Field("kind", Interactive(Cell.of(
-# CHECK-SAME: Click(1, "GameBeginMove", (i0, )
 # CHECK-SAME: Click(3, "GameAssault", (i0, )
+# CHECK-SAME: Click(1, "GameBeginMove", (i0, )
 # CHECK-SAME: bindings=1)),
 # CHECK-NEXT: ), cell=22, font=20, gap=1),
 # CHECK-NEXT: Column(
