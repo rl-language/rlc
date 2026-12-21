@@ -105,7 +105,7 @@ setup(
     version=version,
     author="Massimo Fioravanti",
     author_email="massimo.fioravanti@polimi.it",
-    packages=find_packages(),
+    packages=find_packages(exclude=["test", "test.*"]),
     include_package_data=True,
     data_files=extra_files_bin
     + extra_files_lib
