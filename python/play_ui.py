@@ -70,7 +70,13 @@ def main():
     )
     args = parser.parse_args()
 
-    from rlc.pygame_ui import run
+    # pygame is not a dependency of the rlc packages
+    try:
+        from rlc.pygame_ui import run
+    except ModuleNotFoundError as error:
+        if error.name != "pygame":
+            raise
+        parser.exit(1, "rlc-pygame needs pygame, install it with: pip install pygame\n")
 
     root = build_ui(args)
     with load_program_from_args(args, optimize=True) as program:

@@ -7,6 +7,9 @@ random legal actions are played:
 rlc-pygame game.rl --move-every 15
 ```
 
+pygame is not installed with the rlc packages: install it with
+`pip install pygame` before running `rlc-pygame`.
+
 `--screenshot shot.png` saves the last frame, which together with
 `--frames` is handy without a display (`SDL_VIDEODRIVER=dummy`).
 
