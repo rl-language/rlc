@@ -78,6 +78,12 @@ namespace
 			llvm::raw_ostream& OS,
 			mlir::rlc::SerializationContext& ctx)
 	{
+		// Void can be written explicitly in a reflected return type check.
+		if (mlir::isa<mlir::rlc::VoidType>(type))
+		{
+			OS << "Void";
+			return;
+		}
 		if (auto casted = dyn_cast<mlir::rlc::TemplateParameterType>(type))
 		{
 			if (casted.getName().starts_with("TraitType"))
