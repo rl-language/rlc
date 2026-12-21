@@ -152,6 +152,18 @@ the number of arguments, their types (`Int` or `BInt`), and the available
 indices. At click time the topmost matching widget gets the event.
 Out-of-range arguments and illegal actions leave the game unchanged.
 
+A green outline marks legal left clicks. An inset purple outline marks
+legal right clicks. Hovering over an enabled target shows a blue outline
+and a hand cursor on supported displays. Buttons with no legal handler
+are dimmed. The UI checks legality again when you click.
+
+The renderer evaluates callback preconditions while drawing. Keep them
+free of side effects and include any conditions that should disable the
+target. A callback without a precondition stays available until the game
+ends. The renderer cannot infer legality from checks inside its body.
+When drawing directly from Python, pass the game state wrapper as
+`draw(surface, root, state.state, ctx, state)` to enable feedback.
+
 For custom logic, define a function in the UI file and attach it directly
 to a widget. This example uses the same X, Y and Mark as above, omitting
 the events map and replacing the array rule.

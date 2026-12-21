@@ -2,7 +2,9 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from .nodes import Node
+import pygame
+
+from .nodes import Button, Node
 
 
 def validate_callbacks(module, callbacks):
@@ -21,29 +23,40 @@ class Click:
     # One entry per action field. None here identifies a function callback.
     bounds: Optional[tuple] = None
 
-    def dispatch(self, state):
+    def _prepare(self, state):
+        """Return a legal action or callback without applying it."""
         if state.is_done():
-            return False
+            return None
         module = state.module
         if self.bounds is None:
-            args = (state.state, *self.args)
             precondition = getattr(module, "can_" + self.name, None)
-            if precondition is not None and not precondition(*args):
-                return False
-            getattr(module, self.name)(*args)
+            if precondition is not None and not precondition(state.state, *self.args):
+                return None
+            return getattr(module, self.name)
+        action = getattr(module, self.name)()
+        if len(action._fields_) != len(self.args) or len(self.args) != len(self.bounds):
+            raise ValueError(f"wrong argument count for {self.name}")
+        for (field, _), value, limit in zip(action._fields_, self.args, self.bounds):
+            if limit is None:
+                setattr(action, field, value)
+            else:
+                if not limit[0] <= value < limit[1]:
+                    return None
+                getattr(action, field).value = value
+        if not state.can_apply(action):
+            return None
+        return action
+
+    def enabled(self, state):
+        return self._prepare(state) is not None
+
+    def dispatch(self, state):
+        action = self._prepare(state)
+        if action is None:
+            return False
+        if self.bounds is None:
+            action(state.state, *self.args)
         else:
-            action = getattr(module, self.name)()
-            if len(action._fields_) != len(self.args) or len(self.args) != len(self.bounds):
-                raise ValueError(f"wrong argument count for {self.name}")
-            for (field, _), value, limit in zip(action._fields_, self.args, self.bounds):
-                if limit is None:
-                    setattr(action, field, value)
-                else:
-                    if not limit[0] <= value < limit[1]:
-                        return False
-                    getattr(action, field).value = value
-            if not state.can_apply(action):
-                return False
             state.step(action)
         return True
 
@@ -66,10 +79,39 @@ class Interactive(Node):
         # Record actual draw order, including overlaid pieces and dynamic lists.
         ctx.targets.append((self.rect, self.handlers))
         self.child.draw(surface, value, ctx)
+        if ctx.state is None:
+            return
+        enabled = {button for button, handler in self.handlers.items()
+                   if handler.enabled(ctx.state)}
+        if not enabled and isinstance(self.child, Button):
+            shade = pygame.Surface(self.rect.size)
+            shade.fill(ctx.theme.background)
+            shade.set_alpha(165)
+            surface.blit(shade, self.rect)
+        if 1 in enabled:
+            pygame.draw.rect(surface, ctx.theme.active, self.rect, 2, border_radius=3)
+        if 3 in enabled:
+            # Keep the second cue visible when both buttons are legal.
+            pygame.draw.rect(surface, ctx.theme.secondary, self.rect.inflate(-4, -4),
+                             2, border_radius=2)
+
+
+def hit(ctx, pos, button):
+    for rect, handlers in reversed(ctx.targets):
+        if rect.collidepoint(pos) and button in handlers:
+            return rect, handlers[button]
+    return None
+
+
+def hover(surface, ctx, pos):
+    for button in (1, 3):
+        target = hit(ctx, pos, button)
+        if target and target[1].enabled(ctx.state):
+            pygame.draw.rect(surface, ctx.theme.hover, target[0], 3, border_radius=3)
+            return True
+    return False
 
 
 def dispatch(ctx, state, event):
-    for rect, handlers in reversed(ctx.targets):
-        if rect.collidepoint(event.pos) and event.button in handlers:
-            return handlers[event.button].dispatch(state)
-    return False
+    target = hit(ctx, event.pos, event.button)
+    return target is not None and target[1].dispatch(state)

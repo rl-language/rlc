@@ -21,12 +21,16 @@ class Theme:
     cell_size: int = 64
     gap: int = 6
     padding: int = 8
+    active: tuple = (0, 125, 96)
+    secondary: tuple = (102, 55, 180)
+    hover: tuple = (0, 156, 234)
 
 
 class Context:
     def __init__(self, theme):
         self.theme = theme
         self.targets = []
+        self.state = None
         self.font = pygame.font.Font(None, theme.font_size)
 
     def render(self, text):
@@ -306,6 +310,7 @@ class Style(Node):
             changed = {name: size for name, size in self.sizes.items() if size is not None}
             self.contexts[ctx] = Context(replace(ctx.theme, **changed))
         self.contexts[ctx].targets = ctx.targets
+        self.contexts[ctx].state = ctx.state
         return self.contexts[ctx]
 
     def measure(self, value, ctx):

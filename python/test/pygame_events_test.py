@@ -89,3 +89,33 @@ def test_run_dispatches_only_one_move_per_layout(monkeypatch):
     monkeypatch.setattr(pygame.event, "get", lambda: [click(10, 10), click(10, 10)])
     run(root, lambda: None, state=state, frames=1, step=lambda: moves.append("step"))
     assert moves == ["click"]
+
+
+def test_feedback_tracks_each_button_and_terminal_state(ctx):
+    from rlc.pygame_ui.events import hover
+
+    moves = []
+    state = SimpleNamespace(
+        is_done=lambda: False, state=None,
+        module=SimpleNamespace(
+            play=lambda game: moves.append("play"), can_play=lambda game: False,
+            skip=lambda game: moves.append("skip"), can_skip=lambda game: True,
+        ),
+    )
+    root = Style(Interactive(Button("play"), Click(1, "play", ()), Click(3, "skip", ())))
+    surface = pygame.Surface((200, 80))
+    draw(surface, root, None, ctx, state)
+    rect = ctx.targets[0][0]
+    assert surface.get_at(rect.midtop)[:3] != ctx.theme.active
+    assert surface.get_at((rect.centerx, 2))[:3] == ctx.theme.secondary
+    assert hover(surface, ctx, rect.center)
+    assert surface.get_at(rect.midtop)[:3] == ctx.theme.hover
+    assert not dispatch(ctx, state, click(*rect.center))
+    assert not moves
+    assert dispatch(ctx, state, click(*rect.center, 3))
+    assert moves == ["skip"]
+    state.is_done = lambda: True
+    draw(surface, root, None, ctx, state)
+    assert not hover(surface, ctx, rect.center)
+    assert surface.get_at((4, 4))[0] > ctx.theme.cell[0]
+    assert not dispatch(ctx, state, click(*rect.center, 3))

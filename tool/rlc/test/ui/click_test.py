@@ -22,13 +22,20 @@ with load_program_from_args(args, optimize=True) as program:
     state = program.start()
     pygame.font.init()
     ctx = Context(Theme())
-    draw(pygame.Surface((800, 800)), root, state.state, ctx)
+    surface = pygame.Surface((800, 800))
+    draw(surface, root, state.state, ctx, state)
     assert len(ctx.targets) == 9
     callback = Path(source).name == "callback.rl"
     button = 3 if callback else 1
     pos = ctx.targets[5][0].center  # column 2, row 1
     click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=button)
+    rect = ctx.targets[5][0]
+    pixel = (rect.centerx, rect.top + (2 if callback else 0))
+    cue = ctx.theme.secondary if callback else ctx.theme.active
+    assert surface.get_at(pixel)[:3] == cue
     assert dispatch(ctx, state, click)
+    draw(surface, root, state.state, ctx, state)
+    assert surface.get_at(pixel)[:3] != cue
     if callback:
         assert state.state.score == 12
     else:
@@ -36,4 +43,6 @@ with load_program_from_args(args, optimize=True) as program:
         assert state.state.score == 9
     assert not dispatch(ctx, state, click)
     state.reset()
+    draw(surface, root, state.state, ctx, state)
+    assert surface.get_at(pixel)[:3] == cue
     assert dispatch(ctx, state, click)
