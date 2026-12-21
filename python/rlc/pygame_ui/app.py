@@ -1,9 +1,10 @@
 import pygame
 
+from .events import dispatch
 from .nodes import Context, Theme
 
 
-def run(root, current, step=None, title="rlc", theme=None, fps=30, frames=None):
+def run(root, current, step=None, title="rlc", theme=None, fps=30, frames=None, state=None):
     """Draws root for the value current() returns, calling step before each
     frame, until the window is closed or, when given, for frames frames."""
     theme = theme or Theme()
@@ -14,11 +15,18 @@ def run(root, current, step=None, title="rlc", theme=None, fps=30, frames=None):
         surface = pygame.display.set_mode(window_size(root, current(), ctx))
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
+        draw(surface, root, current(), ctx)
         frame = 0
         while frames is None or frame < frames:
-            if any(event.type == pygame.QUIT for event in pygame.event.get()):
+            events = pygame.event.get()
+            if any(event.type == pygame.QUIT for event in events):
                 break
-            if step:
+            # After a move the old hit rectangles may no longer be valid.
+            moved = state is not None and any(
+                dispatch(ctx, state, event)
+                for event in events if event.type == pygame.MOUSEBUTTONDOWN
+            )
+            if step and not moved:
                 step()
             # the window follows the size of what it shows, which changes
             # with the length of vectors
@@ -45,5 +53,6 @@ def draw(surface, root, value, ctx):
     """Lays root out for value inside the padding of surface and draws it."""
     pad = ctx.theme.padding
     root.place(pygame.Rect((pad, pad), root.measure(value, ctx)))
+    ctx.targets.clear()
     surface.fill(ctx.theme.background)
     root.draw(surface, value, ctx)

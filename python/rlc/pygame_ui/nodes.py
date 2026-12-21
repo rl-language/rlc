@@ -26,6 +26,7 @@ class Theme:
 class Context:
     def __init__(self, theme):
         self.theme = theme
+        self.targets = []
         self.font = pygame.font.Font(None, theme.font_size)
 
     def render(self, text):
@@ -203,9 +204,15 @@ class Grid(Container):
     """The elements of an array in rows of the given number of columns, all
     of the size of the largest."""
 
-    def __init__(self, columns, count, make_cell):
-        super().__init__([(itemgetter(i), make_cell()) for i in range(count)])
+    def __init__(self, columns, count, make_cell, bindings=0):
         self.columns = max(1, columns)
+
+        def cell(i):
+            if bindings == 2:
+                return make_cell(i % self.columns, i // self.columns)
+            return make_cell(i) if bindings else make_cell()
+
+        super().__init__([(itemgetter(i), cell(i)) for i in range(count)])
         self.cell = (0, 0)
 
     def arrange_size(self):
@@ -265,16 +272,16 @@ class Scatter(Node):
     returns. It takes no space of its own, to be drawn in Layers over a
     grid of squares of the size of the theme."""
 
-    def __init__(self, x, y, make_piece):
+    def __init__(self, x, y, make_piece, bindings=0):
         self.x = attrgetter(x)
         self.y = attrgetter(y)
-        self.make_piece = make_piece
+        self.make_piece = make_piece if bindings else lambda i: make_piece()
         self.pieces = []
 
     def draw(self, surface, value, ctx):
         items = elements(value)
         while len(self.pieces) < len(items):
-            self.pieces.append(self.make_piece())
+            self.pieces.append(self.make_piece(len(self.pieces)))
         side = ctx.theme.cell_size
         pitch = side + ctx.theme.gap
         for piece, item in zip(self.pieces, items):
@@ -298,6 +305,7 @@ class Style(Node):
         if ctx not in self.contexts:
             changed = {name: size for name, size in self.sizes.items() if size is not None}
             self.contexts[ctx] = Context(replace(ctx.theme, **changed))
+        self.contexts[ctx].targets = ctx.targets
         return self.contexts[ctx]
 
     def measure(self, value, ctx):
@@ -315,15 +323,15 @@ class List(Node):
     """The elements of a vector or an array stacked vertically, each shown by
     a widget make_item returns."""
 
-    def __init__(self, make_item):
-        self.make_item = make_item
+    def __init__(self, make_item, bindings=0):
+        self.make_item = make_item if bindings else lambda i: make_item()
         self.items = []
         self.sizes = []
         self.gap = 0
 
     def nodes_for(self, count):
         while len(self.items) < count:
-            self.items.append(self.make_item())
+            self.items.append(self.make_item(len(self.items)))
         return self.items[:count]
 
     def measure(self, value, ctx):
@@ -344,3 +352,18 @@ class List(Node):
         values = elements(value)
         for node, item in zip(self.nodes_for(len(values)), values):
             node.draw(surface, item, ctx)
+
+
+class Button(Node):
+    """A fixed caption with a padded hit rectangle."""
+
+    def __init__(self, title):
+        self.title = title
+
+    def measure(self, value, ctx):
+        return tuple(n + 2 * ctx.theme.padding for n in ctx.font.size(self.title))
+
+    def draw(self, surface, value, ctx):
+        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        image = ctx.render(self.title)
+        surface.blit(image, image.get_rect(center=self.rect.center))
