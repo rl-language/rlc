@@ -9,6 +9,7 @@ import range
 import bounded_arg
 import collections.vector
 import ui.scene
+import action
 
 # ---- dispatch
 
@@ -18,26 +19,181 @@ import ui.scene
 trait<V, K> Kind:
     fun emit(K kind, V value) -> String
 
-# the Python widget that shows value, with the kind its type maps to
-fun<T> widget(T value) -> String:
-    let kind : to_scene(T)
-    return emit_kind(kind, value)
+# The scope belongs to the branch being generated. Python lambda parameters
+# use positions so user-provided index names never become Python source.
+cls<G> UIScope:
+    Vector<String> names
+    Bool interactive
+    String callbacks
 
-# separate from widget, where the type of kind is still to_scene(T)
-fun<V, K> emit_kind(K kind, V value) -> String:
-    if kind is Kind<V>:
-        return emit(kind, value)
+trait<T> UIIndex:
+    fun index_name(T index) -> StringLiteral
+
+fun<StringLiteral Name> index_name(Index<Name> index) -> StringLiteral:
+    return Name
+
+fun<G> lookup_index(UIScope<G> scope, StringLiteral name) -> Int:
+    let i = 0
+    while i < scope.names.size():
+        if scope.names.get(i) == s(name):
+            return i
+        i = i + 1
+    return -1
+
+fun<K, G> bind_indices(K kind, UIScope<G> scope, Int limit) -> String:
+    let params = "lambda"s
+    let start = scope.names.size()
+    for field, child of kind:
+        if child is UIIndex:
+            let name = index_name(child)
+            assert(lookup_index(scope, name) < 0, "duplicate UI index binding")
+            assert(scope.names.size() - start < limit, "too many index bindings for collection")
+            if start == scope.names.size():
+                params.append(" ")
+            else:
+                params.append(", ")
+            params.append("i")
+            params.append(to_string(scope.names.size()))
+            scope.names.append(s(name))
+    params.append(": ")
+    return params
+
+fun<G> end_bindings(UIScope<G> scope, Int start) -> String:
+    let count = scope.names.size() - start
+    scope.names.resize(start)
+    if count == 0:
+        return ""s
+    return ", bindings="s + to_string(count)
+
+trait<T> UIBounded:
+    fun ui_bounds(T value) -> String
+
+fun<Int Lo, Int Hi> ui_bounds(BInt<Lo, Hi> value) -> String:
+    return "("s + to_string(Lo) + ", "s + to_string(Hi) + ")"s
+
+trait<T> UICallback:
+    fun callback_name(T callback) -> StringLiteral
+
+fun<StringLiteral Name> callback_name(Callback<Name> callback) -> StringLiteral:
+    return Name
+
+fun<G, A, E> click_spec(UIScope<G> scope, A action, E event, Int button) -> String:
+    scope.interactive = true
+    let args = "("s
+    let count = 0
+    for field, arg of event:
+        if arg is UIIndex:
+            let position = lookup_index(scope, index_name(arg))
+            assert(position >= 0, "unbound UI index in event")
+            args.append("i")
+            args.append(to_string(position))
+            args.append(", ")
+            count = count + 1
+        else:
+            assert(false, "event arguments must be Index bindings")
+    args.append(")")
+    let out = "Click("s + to_string(button) + ", "s
+    if action is UICallback:
+        let name = py_string(callback_name(action))
+        scope.callbacks.append("("s + name + ", "s + to_string(count) + "), "s)
+        return out + name + ", "s + args + ")"s
+    else:
+        if action is ApplicableTo<G>:
+            let bounds = "("s
+            for name, argument of action:
+                if argument is Int:
+                    bounds.append("None")
+                else:
+                    if argument is UIBounded:
+                        bounds.append(ui_bounds(argument))
+                    else:
+                        assert(false, "UI index requires an Int or BInt action argument")
+                bounds.append(", ")
+                count = count - 1
+            assert(count == 0, "wrong number of UI bindings for action")
+            return out + py_string(type_name(A)) + ", "s + args + ", "s + bounds + "))"s
+        else:
+            assert(false, "UI action cannot be applied to this game")
     return ""s
 
+trait<G, E> UIEvent:
+    fun emit_event(UIScope<G> scope, E handler) -> String
+
+fun<G, E> event_code(UIScope<G> scope, E handler) -> String:
+    if handler is UIEvent<G>:
+        return emit_event(scope, handler)
+    assert(false, "unknown UI event")
+    return ""s
+
+fun<G, A, Args...> emit_event(UIScope<G> scope, OnClick<A, Args...> handler) -> String:
+    let action : A
+    return click_spec(scope, action, handler, 1)
+
+fun<G, A, Args...> emit_event(UIScope<G> scope, OnRightClick<A, Args...> handler) -> String:
+    let action : A
+    return click_spec(scope, action, handler, 3)
+
+fun<G, Handlers...> emit_event(UIScope<G> scope, Events<Handlers...> group) -> String:
+    let out = ""s
+    for name, handler of group:
+        if out.size() != 0:
+            out.append(", ")
+        out.append(event_code(scope, handler))
+    return out
+
+fun interactive_widget(String child, String handlers) -> String:
+    if handlers.size() == 0:
+        return child
+    return "Interactive("s + child + ", "s + handlers + ")"s
+
+trait<G, V, K> ScopedKind:
+    fun emit(K kind, V value, UIScope<G> scope) -> String
+
+fun<T> widget(T value) -> String:
+    let scope : UIScope<T>
+    return widget(value, scope)
+
+fun<T, G> widget(T value, UIScope<G> scope) -> String:
+    let kind : to_scene(T)
+    return emit_kind(kind, value, scope)
+
+fun<V, K, G> emit_kind(K kind, V value, UIScope<G> scope) -> String:
+    let handlers : events(K)
+    let code = event_code(scope, handlers)
+    if kind is ScopedKind<G, V>:
+        return interactive_widget(emit(kind, value, scope), code)
+    else:
+        if kind is Kind<V>:
+            return interactive_widget(emit(kind, value), code)
+    return ""s
+
+fun<V, G, StringLiteral Title, Handlers...> emit(Button<Title, Handlers...> kind, V value, UIScope<G> scope) -> String:
+    let handlers : Events<Handlers...>
+    return interactive_widget("Button("s + py_string(Title) + ")"s, event_code(scope, handlers))
+
+fun<V, G, K, Handlers...> emit(WithEvents<K, Handlers...> kind, V value, UIScope<G> scope) -> String:
+    let handlers : Events<Handlers...>
+    return interactive_widget(emit_kind(kind.child, value, scope), event_code(scope, handlers))
+
 # the module that builds the widgets of game
-gen<G> pygame_tree(G game):
+fun<G> pygame_tree(G game) -> String:
+    let scope : UIScope<G>
+    let tree = widget(game, scope)
+    let out = pygame_module(tree)
+    if scope.interactive:
+        out.append("\n\nbuild.callbacks = [")
+        out.append(scope.callbacks)
+        out.append("]\n")
+    return out
+
+gen pygame_module(String tree):
     """
     from rlc.pygame_ui import *
 
 
     def build():
         return (
-            @widget(game)@
+            @tree@
         )
     """
 
@@ -115,47 +271,53 @@ fun<Int Count, Face[Count] Faces, V> emit(Cell<Count, Faces> kind, V value) -> S
 
 # the widget of element, with the kind given in kind if there is one,
 # otherwise with the kind of its type
-fun<K, T> element_widget(K kind, T element) -> String:
+fun<G, K, T> element_widget(K kind, T element, UIScope<G> scope) -> String:
     let out = ""s
     let given = false
     for name, child of kind:
-        out = emit_kind(child, element)
-        given = true
+        if !(child is UIIndex):
+            assert(!given, "only one element widget can be given")
+            out = emit_kind(child, element, scope)
+            given = true
     if given:
         return out
-    return widget(element)
+    return widget(element, scope)
 
-fun<T, Int N, Int C, Kinds...> emit(Grid<C, Kinds...> kind, T[N] value) -> String:
-    let element = element_widget(kind, value[0])
-    return "Grid("s + to_string(C) + ", "s + to_string(N) + ", lambda: "s + element + ")"s
+fun<G, T, Int N, Int C, Kinds...> emit(Grid<C, Kinds...> kind, T[N] value, UIScope<G> scope) -> String:
+    let start = scope.names.size()
+    let params = bind_indices(kind, scope, 2)
+    let element = element_widget(kind, value[0], scope)
+    return "Grid("s + to_string(C) + ", "s + to_string(N) + ", "s + params + element + end_bindings(scope, start) + ")"s
 
-gen<V, Kinds...> emit(Layers<Kinds...> kind, V value):
+gen<G, V, Kinds...> emit(Layers<Kinds...> kind, V value, UIScope<G> scope):
     """
     Layers(
         @for name, child of kind:
-        @emit_kind(child, value)@,
+        @emit_kind(child, value, scope)@,
         @end
     )
     """
 
-fun<T, StringLiteral X, StringLiteral Y, Kinds...> scatter(Scatter<X, Y, Kinds...> kind, T element) -> String:
+fun<G, T, StringLiteral X, StringLiteral Y, Kinds...> scatter(Scatter<X, Y, Kinds...> kind, T element, UIScope<G> scope) -> String:
     assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
-    let piece = element_widget(kind, element)
-    return "Scatter("s + py_string(X) + ", "s + py_string(Y) + ", lambda: "s + piece + ")"s
+    let start = scope.names.size()
+    let params = bind_indices(kind, scope, 1)
+    let piece = element_widget(kind, element, scope)
+    return "Scatter("s + py_string(X) + ", "s + py_string(Y) + ", "s + params + piece + end_bindings(scope, start) + ")"s
 
-fun<T, Int M, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value) -> String:
+fun<G, T, Int M, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value, UIScope<G> scope) -> String:
     let element : T
-    return scatter(kind, element)
+    return scatter(kind, element, scope)
 
-fun<T, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, Vector<T> value) -> String:
+fun<G, T, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, Vector<T> value, UIScope<G> scope) -> String:
     let element : T
-    return scatter(kind, element)
+    return scatter(kind, element, scope)
 
-fun<T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, T[N] value) -> String:
-    return scatter(kind, value[0])
+fun<G, T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, T[N] value, UIScope<G> scope) -> String:
+    return scatter(kind, value[0], scope)
 
-fun<StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value) -> String:
-    return "Titled("s + py_string(Title) + ", "s + emit_kind(kind.child, value) + ")"s
+fun<G, StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value, UIScope<G> scope) -> String:
+    return "Titled("s + py_string(Title) + ", "s + emit_kind(kind.child, value, scope) + ")"s
 
 # a size as Python: a number, or None for the size of the theme
 fun py_size(Size size) -> String:
@@ -163,9 +325,9 @@ fun py_size(Size size) -> String:
         return to_string(size)
     return "None"s
 
-fun<Sizes S, K, V> emit(Style<S, K> kind, V value) -> String:
+fun<G, Sizes S, K, V> emit(Style<S, K> kind, V value, UIScope<G> scope) -> String:
     let sizes = "cell="s + py_size(S.cell) + ", font="s + py_size(S.font) + ", gap="s + py_size(S.gap)
-    return "Style("s + emit_kind(kind.child, value) + ", "s + sizes + ")"s
+    return "Style("s + emit_kind(kind.child, value, scope) + ", "s + sizes + ")"s
 
 # the functions the compiler declares for each enum
 trait<T> EnumMembers:
@@ -187,57 +349,60 @@ fun<V> emit(EnumLabel kind, V value) -> String:
     out.append("]))")
     return out
 
-fun<T, Kinds...> list_widget(List<Kinds...> kind, T element) -> String:
-    return "List(lambda: "s + element_widget(kind, element) + ")"s
+fun<G, T, Kinds...> list_widget(List<Kinds...> kind, T element, UIScope<G> scope) -> String:
+    let start = scope.names.size()
+    let params = bind_indices(kind, scope, 1)
+    let item = element_widget(kind, element, scope)
+    return "List("s + params + item + end_bindings(scope, start) + ")"s
 
-fun<T, Int M, Kinds...> emit(List<Kinds...> kind, BoundedVector<T, M> value) -> String:
+fun<G, T, Int M, Kinds...> emit(List<Kinds...> kind, BoundedVector<T, M> value, UIScope<G> scope) -> String:
     let element : T
-    return list_widget(kind, element)
+    return list_widget(kind, element, scope)
 
-fun<T, Kinds...> emit(List<Kinds...> kind, Vector<T> value) -> String:
+fun<G, T, Kinds...> emit(List<Kinds...> kind, Vector<T> value, UIScope<G> scope) -> String:
     let element : T
-    return list_widget(kind, element)
+    return list_widget(kind, element, scope)
 
-fun<T, Int N, Kinds...> emit(List<Kinds...> kind, T[N] value) -> String:
-    return list_widget(kind, value[0])
+fun<G, T, Int N, Kinds...> emit(List<Kinds...> kind, T[N] value, UIScope<G> scope) -> String:
+    return list_widget(kind, value[0], scope)
 
-gen<V, Kinds...> emit(Column<Kinds...> kind, V value):
+gen<G, V, Kinds...> emit(Column<Kinds...> kind, V value, UIScope<G> scope):
     """
     Column(
         @for name, child of kind:
-        @emit_kind(child, value)@,
+        @emit_kind(child, value, scope)@,
         @end
     )
     """
 
-gen<V, Kinds...> emit(Row<Kinds...> kind, V value):
+gen<G, V, Kinds...> emit(Row<Kinds...> kind, V value, UIScope<G> scope):
     """
     Row(
         @for name, child of kind:
-        @emit_kind(child, value)@,
+        @emit_kind(child, value, scope)@,
         @end
     )
     """
 
-fun<StringLiteral Name, V, Kinds...> emit(Field<Name, Kinds...> kind, V value) -> String:
+fun<G, StringLiteral Name, V, Kinds...> emit(Field<Name, Kinds...> kind, V value, UIScope<G> scope) -> String:
     assert(has_field(value, Name), "Field names a field the shown type does not have")
-    return field_widget(kind, value, Name)
+    return field_widget(kind, value, Name, scope)
 
 # the widget of the field named wanted, with the kind given in kind if there
 # is one
-fun<K, V> field_widget(K kind, V value, StringLiteral wanted) -> String:
+fun<G, K, V> field_widget(K kind, V value, StringLiteral wanted, UIScope<G> scope) -> String:
     let out = ""s
     for name, f of value:
         if s(name) == s(wanted):
-            out = "Field("s + py_string(name) + ", "s + element_widget(kind, f) + ")"s
+            out = "Field("s + py_string(name) + ", "s + element_widget(kind, f, scope) + ")"s
     return out
 
-gen<V, Kinds...> emit(Fields<Kinds...> kind, V value):
+gen<G, V, Kinds...> emit(Fields<Kinds...> kind, V value, UIScope<G> scope):
     """
     Fields({
         @for name, f of value:
         @if !is_internal(name):
-        "@name@": @widget(f)@,
+        "@name@": @widget(f, scope)@,
         @end
         @end
     })
