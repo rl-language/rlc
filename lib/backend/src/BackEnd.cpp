@@ -530,6 +530,23 @@ static int linkLibraries(
 		argSource.push_back(arg);
 	}
 
+	// On macOS libFuzzer is built with the headers of the libc++ of LLVM, and
+	// uses symbols that the older libc++ of the system may not have. Link the
+	// one installed next to clang, if there is one.
+	if (linkAgainstFuzzer and info.isMacOS())
+	{
+		llvm::SmallString<128> libDir(realPath);
+		llvm::sys::fs::make_absolute(libDir);
+		llvm::sys::path::remove_filename(libDir);
+		llvm::sys::path::append(libDir, "..", "lib");
+		llvm::sys::path::remove_dots(libDir, true);
+		if (llvm::sys::fs::exists(libDir + "/libc++.dylib"))
+		{
+			argSource.push_back(("-L" + libDir).str());
+			argSource.push_back(("-Wl,-rpath," + libDir).str());
+		}
+	}
+
 	for (auto extraObject : extraObjectFiles)
 		argSource.push_back(extraObject);
 

@@ -133,6 +133,25 @@ macro(rlcAddTool target)
 endMacro(rlcAddTool)
 
 ##############################
+###   rlcLinkFuzzerMacro   ###
+##############################
+macro(rlcLinkFuzzer target)
+	target_link_options(${target} PUBLIC -fsanitize=fuzzer)
+
+	# On macOS libFuzzer is built with the headers of the libc++ of LLVM, and
+	# uses symbols that the older libc++ of the system may not have. Link the
+	# one installed with LLVM instead.
+	if (APPLE)
+		find_library(RLC_LLVM_LIBCXX NAMES c++ PATHS ${LLVM_LIBRARY_DIR} NO_DEFAULT_PATH)
+		if (RLC_LLVM_LIBCXX)
+			target_link_options(${target} PUBLIC "-L${LLVM_LIBRARY_DIR}" "-Wl,-rpath,${LLVM_LIBRARY_DIR}")
+		else()
+			message(WARNING "no libc++ in ${LLVM_LIBRARY_DIR}, ${target} may fail to link")
+		endif()
+	endif()
+endmacro(rlcLinkFuzzer)
+
+##############################
 ###  rlcAddToolBench  ###
 ##############################
 macro(rlcAddBenchmark target)

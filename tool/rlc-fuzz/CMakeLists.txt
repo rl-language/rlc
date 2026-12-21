@@ -14,5 +14,5 @@ rlcAddTool(rlc-fuzz
 	${translation_libs}
     )
 
-target_link_options(rlc-fuzz PUBLIC -fsanitize=fuzzer)
+rlcLinkFuzzer(rlc-fuzz)
 ENDIF()
