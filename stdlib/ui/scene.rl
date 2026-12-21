@@ -218,3 +218,19 @@ cls<L, R> Add:
 # The collection element corresponding to I, even inside a child widget.
 cls<I, StringLiteral Name> Get:
     I index
+
+# Simulation events propagate to the first compatible kind on each branch.
+map simulation_events:
+    for<T> T -> Events<>
+
+cls ClickTarget:
+    Bool unused
+
+cls PassiveWidget:
+    Bool unused
+
+map behaviours:
+    for<K, H...> WithEvents<K, H...> -> behaviours(K)
+    for<T> T -> PassiveWidget
+    for<StringLiteral Title, Handlers...> Button<Title, Handlers...> -> ClickTarget
+    for<Int N, Face[N] Faces> Cell<N, Faces> -> ClickTarget

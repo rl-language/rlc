@@ -31,7 +31,14 @@ cls UIScopeCallback:
     StringLiteral name
     Int arity
 
+cls EventMatch:
+    StringLiteral location
+    StringLiteral simulation
+    Bool found
+    StringLiteral first
+
 cls<G> UIScope:
+    Vector<EventMatch> matches
     Vector<String> names
     Vector<Vector<String>> fields
     Bool interactive
@@ -235,22 +242,89 @@ fun<G, Handlers...> resolve_event(UIScope<G> scope, Events<Handlers...> group, V
     for name, handler of group:
         collect_events(scope, handler, out)
 
-fun<G, E> resolve_events(UIScope<G> scope, E handlers) -> Vector<ResolvedClick>:
-    let out : Vector<ResolvedClick>
-    collect_events(scope, handlers, out)
-    let i = 0
-    while i < out.size():
+# The first field is the newest simulation rule. Older rules follow it in
+# reverse stack order. Only the matching metadata needs runtime storage.
+cls<E, Older...> PendingEvents:
+    E newest
+    Older previous...
+
+fun pending_events(type V, type P) -> type:
+    if simulation_events(V) is Events<>:
+        return P
+    return PendingEvents<simulation_events(V), field_types(P)...>
+
+fun child_events(type K, type P) -> type:
+    if behaviours(K) is ClickTarget:
+        return Events<>
+    return P
+
+fun<G, V> enter_simulation(UIScope<G> scope, V value):
+    let handlers : simulation_events(V)
+    if !(handlers is Events<>):
+        let match : EventMatch
+        match.location = source_location(simulation_events(V))
+        match.simulation = type_name(V)
+        scope.matches.append(match)
+
+fun<G, V> leave_simulation(UIScope<G> scope, V value):
+    let handlers : simulation_events(V)
+    if !(handlers is Events<>):
+        let match = scope.matches.back()
+        if !match.found:
+            error_at(match.location, "no clickable target for simulation events on "s + s(match.simulation))
+        scope.matches.drop_back(1)
+
+fun<G, E> append_events(UIScope<G> scope, E handlers, Vector<ResolvedClick> clicks):
+    let start = clicks.size()
+    collect_events(scope, handlers, clicks)
+    let i = start
+    while i < clicks.size():
         let j = 0
         while j < i:
-            if out.get(j).button == out.get(i).button:
+            if clicks.get(j).button == clicks.get(i).button:
                 error_at(scope.event_location, "duplicate event for the same mouse button")
             j = j + 1
         i = i + 1
-    return out
 
-fun<G, K> kind_events(UIScope<G> scope, K kind) -> Vector<ResolvedClick>:
+fun<G, E> resolve_events(UIScope<G> scope, E handlers) -> Vector<ResolvedClick>:
+    let clicks : Vector<ResolvedClick>
+    append_events(scope, handlers, clicks)
+    return clicks
+
+trait<G, K> InlineEvents:
+    fun append_inline(UIScope<G> scope, K kind, Vector<ResolvedClick> clicks)
+
+fun<G, StringLiteral Title, H...> append_inline(UIScope<G> scope, Button<Title, H...> kind, Vector<ResolvedClick> clicks):
+    let handlers : Events<H...>
+    append_events(scope, handlers, clicks)
+
+fun<G, K, H...> append_inline(UIScope<G> scope, WithEvents<K, H...> kind, Vector<ResolvedClick> clicks):
+    let handlers : Events<H...>
+    append_events(scope, handlers, clicks)
+
+fun<G, K, P> kind_events(UIScope<G> scope, K kind, P pending) -> Vector<ResolvedClick>:
     let handlers : events(K)
     scope.event_location = source_location(events(K))
     let clicks = resolve_events(scope, handlers)
     scope.event_location = scope.scene_location
+    if kind is InlineEvents<G>:
+        append_inline(scope, kind, clicks)
+    let behaviour : behaviours(K)
+    if behaviour is ClickTarget:
+        let i = scope.matches.size()
+        for field, event of pending:
+            i = i - 1
+            scope.event_location = scope.matches.get(i).location
+            if scope.matches.get(i).found:
+                let message = "ambiguous clickable target for simulation events on "s + s(scope.matches.get(i).simulation)
+                message.append(": "s + s(scope.matches.get(i).first) + " and "s + s(type_name(K)))
+                error_at(scope.event_location, message)
+            scope.matches.get(i).found = true
+            scope.matches.get(i).first = type_name(K)
+            append_events(scope, event, clicks)
+        scope.event_location = scope.scene_location
     return clicks
+
+fun<G, K> kind_events(UIScope<G> scope, K kind) -> Vector<ResolvedClick>:
+    let empty : Events<>
+    return kind_events(scope, kind, empty)
