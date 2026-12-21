@@ -141,3 +141,19 @@ def test_field_expression_reads_current_ancestors_and_siblings(ctx):
     draw(surface, root, rows, ctx)
     assert [handlers[1].args for _, handlers in ctx.targets] == [(28,), (25,)]
     assert not ctx.elements
+
+
+def test_path_indices_follow_collections_and_ignore_grid_bindings(ctx):
+    from rlc.pygame_ui import Binding, ReadIndex
+
+    args = (Binding((ReadIndex(1),)), Binding((ReadIndex(0),)))
+
+    def row():
+        def cell(x, y):
+            return Interactive(Button("pick"), Click(1, "pick", args + (x, y)))
+        return Style(Grid(2, 4, cell, bindings=2))
+
+    root = List(row)
+    draw(pygame.Surface((500, 500)), root, [[0] * 4, [0] * 4], ctx)
+    assert ctx.targets[7][1][1].args == (3, 1, 1, 1)
+    assert ctx.path_indices == []

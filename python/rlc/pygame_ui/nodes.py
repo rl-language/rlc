@@ -31,6 +31,7 @@ class Context:
         self.theme = theme
         self.targets = []
         self.elements = []
+        self.path_indices = []
         self.state = None
         self.font = pygame.font.Font(None, theme.font_size)
 
@@ -205,17 +206,16 @@ class Fields(Column):
         )
 
 
-def draw_item(node, surface, item, ctx, bindings):
+def draw_item(node, surface, item, ctx, bindings, index):
     """Each index introduced by this container refers to the same element."""
-    if not bindings:
-        node.draw(surface, item, ctx)
-        return
+    ctx.path_indices.append(index)
     start = len(ctx.elements)
     ctx.elements.extend([item] * bindings)
     try:
         node.draw(surface, item, ctx)
     finally:
         del ctx.elements[start:]
+        ctx.path_indices.pop()
 
 
 class Grid(Container):
@@ -235,8 +235,8 @@ class Grid(Container):
         self.cell = (0, 0)
 
     def draw(self, surface, value, ctx):
-        for get, node in self.children:
-            draw_item(node, surface, get(value), ctx, self.bindings)
+        for index, (get, node) in enumerate(self.children):
+            draw_item(node, surface, get(value), ctx, self.bindings, index)
 
     def arrange_size(self):
         self.cell = tuple(
@@ -308,13 +308,13 @@ class Scatter(Node):
             self.pieces.append(self.make_piece(len(self.pieces)))
         side = ctx.theme.cell_size
         pitch = side + ctx.theme.gap
-        for piece, item in zip(self.pieces, items):
+        for index, (piece, item) in enumerate(zip(self.pieces, items)):
             piece.measure(item, ctx)
             piece.place(
                 (self.rect.x + as_number(self.x(item)) * pitch,
                  self.rect.y + as_number(self.y(item)) * pitch, side, side)
             )
-            draw_item(piece, surface, item, ctx, self.bindings)
+            draw_item(piece, surface, item, ctx, self.bindings, index)
 
 
 class Style(Node):
@@ -331,6 +331,7 @@ class Style(Node):
             self.contexts[ctx] = Context(replace(ctx.theme, **changed))
         self.contexts[ctx].targets = ctx.targets
         self.contexts[ctx].elements = ctx.elements
+        self.contexts[ctx].path_indices = ctx.path_indices
         self.contexts[ctx].state = ctx.state
         return self.contexts[ctx]
 
@@ -377,8 +378,8 @@ class List(Node):
 
     def draw(self, surface, value, ctx):
         values = elements(value)
-        for node, item in zip(self.nodes_for(len(values)), values):
-            draw_item(node, surface, item, ctx, self.bindings)
+        for index, (node, item) in enumerate(zip(self.nodes_for(len(values)), values)):
+            draw_item(node, surface, item, ctx, self.bindings, index)
 
 
 class Button(Node):

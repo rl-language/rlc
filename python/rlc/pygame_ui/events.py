@@ -20,16 +20,24 @@ class ReadField:
     position: int
     name: str
 
-    def read(self, elements):
+    def read(self, elements, indices=()):
         return as_number(getattr(elements[self.position], self.name))
+
+
+@dataclass(frozen=True)
+class ReadIndex:
+    position: int
+
+    def read(self, elements, indices):
+        return indices[self.position]
 
 
 @dataclass(frozen=True)
 class Binding:
     terms: tuple
 
-    def read(self, elements):
-        return sum(t.read(elements) if isinstance(t, ReadField) else t for t in self.terms)
+    def read(self, elements, indices=()):
+        return sum(t.read(elements, indices) if isinstance(t, (ReadField, ReadIndex)) else t for t in self.terms)
 
 
 @dataclass(frozen=True)
@@ -40,10 +48,10 @@ class Click:
     # One entry per action field. None here identifies a function callback.
     bounds: Optional[tuple] = None
 
-    def bind(self, elements):
+    def bind(self, elements, indices=()):
         if not any(isinstance(arg, Binding) for arg in self.args):
             return self
-        args = tuple(arg.read(elements) if isinstance(arg, Binding) else arg
+        args = tuple(arg.read(elements, indices) if isinstance(arg, Binding) else arg
                      for arg in self.args)
         return replace(self, args=args)
 
@@ -101,7 +109,7 @@ class Interactive(Node):
 
     def draw(self, surface, value, ctx):
         # Record actual draw order, including overlaid pieces and dynamic lists.
-        handlers = {button: handler.bind(ctx.elements)
+        handlers = {button: handler.bind(ctx.elements, ctx.path_indices)
                     for button, handler in self.handlers.items()}
         ctx.targets.append((self.rect, handlers))
         self.child.draw(surface, value, ctx)
