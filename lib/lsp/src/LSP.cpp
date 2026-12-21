@@ -238,7 +238,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 	// Map results can contain nested class names (including generated actions).
 	// Limit lookup to the types in the checked result under the cursor.
-	mlir::Operation *resultClassAt(const llvm::lsp::Position &pos)
+	mlir::Operation *typeArgumentAt(const llvm::lsp::Position &pos)
 	{
 		auto line = lineOfPosition(pos);
 		line.consume_front("\n");
@@ -250,19 +250,32 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			--start;
 		auto name = line.drop_front(start).take_while(identifier);
 		mlir::Operation *found = nullptr;
-		module.walk([&](mlir::rlc::ReturnTypeStatement result) {
-			if (found or not opIsInSameFile(result))
+		module.walk([&](mlir::rlc::TypeUser user) {
+			if (found or not opIsInSameFile(user.getOperation()))
 				return;
-			auto written = result.getShugarizedType();
-			auto range = written.getLocation();
-			llvm::lsp::Range resultRange(
-					locToPos(range.getStart()), locToPos(range.getEnd()));
-			if (not resultRange.contains(pos))
-				return;
-			written.getType().walk([&](mlir::rlc::ClassType cls) {
-				if (cls.getName() == name)
-					found = findDeclarationOf(cls);
-			});
+			for (auto written : user.getShugarizedTypes())
+			{
+				if (not written or not written.getLocation())
+					continue;
+				auto range = written.getLocation();
+				llvm::lsp::Range resultRange(
+						locToPos(range.getStart()), locToPos(range.getEnd()));
+				if (not resultRange.contains(pos))
+					continue;
+				if (mlir::isa<mlir::rlc::ReturnTypeStatement>(user.getOperation()))
+					written.getType().walk([&](mlir::rlc::ClassType cls) {
+						if (cls.getName() == name)
+							found = findDeclarationOf(cls);
+					});
+				written.getType().walk([&](mlir::rlc::ValueLiteralType literal) {
+					auto ref = mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(literal.getValue());
+					if (not ref or ref.getName().getValue() != name)
+						return;
+					for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
+						if (not fun.getIsMemberFunction() and fun.getUnmangledName() == name)
+							found = fun.getOperation();
+				});
+			}
 		});
 		return found;
 	}
@@ -270,7 +283,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	// zero based positions
 	mlir::Operation *getOperation(const llvm::lsp::Position &pos)
 	{
-		if (auto *decl = resultClassAt(pos))
+		if (auto *decl = typeArgumentAt(pos))
 			return decl;
 		for (const auto &pair :
 				 llvm::make_range(declarations.rbegin(), declarations.rend()))
@@ -780,7 +793,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			const llvm::lsp::Position &defPos,
 			std::vector<llvm::lsp::Location> &locations)
 	{
-		if (auto *decl = resultClassAt(defPos))
+		if (auto *decl = typeArgumentAt(defPos))
 		{
 			auto location = locToLoc(decl->getLoc());
 			if (location)

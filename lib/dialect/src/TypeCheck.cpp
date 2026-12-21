@@ -597,6 +597,9 @@ static mlir::LogicalResult typeCheckFunctionBody(
 		}
 		else if (casted.isValueParameter())
 		{
+			// Function references are reflected at compile time, never materialized.
+			if (mlir::isa<mlir::FunctionType>(casted.getValueType()))
+				continue;
 			builder.getRewriter().setInsertionPoint(&fun.getBody().front().front());
 			auto value = builder.getRewriter().create<mlir::rlc::ValueLiteralUse>(
 					fun->getParentOfType<mlir::ModuleOp>().getLoc(),

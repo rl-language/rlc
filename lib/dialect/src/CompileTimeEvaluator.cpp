@@ -1982,7 +1982,7 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 				TemplateParameterType::get(context, "size", nullptr, mlir::rlc::IntegerType::getInt64(context)));
 	};
 	mlir::Type result;
-	if (name == "field_types" or name == "alternative_types")
+	if (name == "field_types" or name == "alternative_types" or name == "function_inputs")
 		result = list(type);
 	else if (name == "field_names")
 		result = list(StringLiteralType::get(context));
@@ -1990,13 +1990,13 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 			name == "field_count" or name == "array_size" or
 			name == "alternative_count")
 		result = IntegerType::getInt64(context);
-	else if (name == "type_name" or name == "source_location")
+	else if (name == "type_name" or name == "source_location" or name == "function_name")
 		result = StringLiteralType::get(context);
 	else if (
 			name == "is_class" or name == "is_alternative" or name == "is_array" or
 			name == "is_enumeration")
 		result = BoolType::get(context);
-	else if (name == "element_type")
+	else if (name == "element_type" or name == "function_result")
 		result = type;
 	else
 		return nullptr;
@@ -2043,6 +2043,31 @@ static mlir::Attribute evaluateBuiltin(
 		return nullptr;
 	}
 	auto type = typeAttr.getValue();
+	if (name == "function_name" or name == "function_inputs" or name == "function_result")
+	{
+		auto literal = mlir::dyn_cast<ValueLiteralType>(type);
+		if (literal and mlir::isa<mlir::FunctionType>(literal.getValueType()))
+		{
+			auto id = mlir::cast<NameLiteralAttr>(literal.getValue()).getName();
+			if (name == "function_name")
+				return id;
+			for (auto fun : module.getOps<FunctionOp>())
+			{
+				if (fun.getIsMemberFunction() or fun.getUnmangledName() != id.getValue())
+					continue;
+				auto signature = fun.getFunctionType();
+				if (name == "function_result")
+					return mlir::TypeAttr::get(signature.getNumResults() ?
+							signature.getResult(0) : VoidType::get(context));
+				llvm::SmallVector<mlir::Attribute> inputs;
+				for (auto input : signature.getInputs())
+					inputs.push_back(mlir::TypeAttr::get(input));
+				return mlir::ArrayAttr::get(context, inputs);
+			}
+		}
+		mlir::emitError(callLocation) << name << " requires a function reference";
+		return nullptr;
+	}
 	if (name == "type_name")
 		return mlir::StringAttr::get(context, prettyType(type));
 	if (name == "is_class")
