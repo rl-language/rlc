@@ -26,19 +26,31 @@ using MapRow = Index<"row">
 using MapColumn = Index<"column">
 
 # Translate the clicked square into the spawn point number used by play.
-fun place_at(Game game, Int x, Int y) {game.board.is_spawn_point(x, y)}:
+fun spawn_index(Game game, Int x, Int y) -> Int:
+    if !game.board.is_spawn_point(x, y):
+        return -1
     let i = 0
     while i < 6:
         let sx = -1
         let sy = -1
         game.board.get_spawn_point(i, sx, sy)
         if sx == x and sy == y:
-            let index : BInt<0, 6>
-            index.value = i
-            if can game.place_blip(index):
-                game.place_blip(index)
-            return
+            return i
         i = i + 1
+    return -1
+
+fun placement_allowed(Game game, Int x, Int y) -> Bool:
+    let i = spawn_index(game, x, y)
+    if i < 0:
+        return false
+    let index : BInt<0, 6>
+    index.value = i
+    return can game.place_blip(index)
+
+fun place_at(Game game, Int x, Int y) {placement_allowed(game, x, y)}:
+    let index : BInt<0, 6>
+    index.value = spawn_index(game, x, y)
+    game.place_blip(index)
 
 # a unit, by its kind: genestealer, marine or blip
 using Piece = Cell<[
