@@ -95,6 +95,10 @@ flag.
 * `--c-sharp` – emit a C# wrapper and exit.
 * `--python` – emit a Python wrapper and exit.
 * `--godot` – emit a wrapper for Godot and exit.
+* `--javascript` – emit a JavaScript wrapper for the program compiled to
+  WebAssembly and exit. `--typescript` emits its TypeScript declarations.
+  Both default to `--target wasm32-unknown-emscripten`. See
+  [Interop with JavaScript and TypeScript](interoperating.md#interop-with-javascript-and-typescript).
 * `--compile` – generate an object file without linking.
 * `--shared` – produce a shared library instead of an executable.
 * `-o <file>` – path of the output file to generate.

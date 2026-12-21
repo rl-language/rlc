@@ -290,6 +290,112 @@ rlc /tmp/file.rl --python -o /tmp/wrapper.py
 python /tmp/file.py
 ```
 
+## Interop with JavaScript and TypeScript
+
+Programs run in browsers and in node by compiling them to WebAssembly
+with [emscripten](https://emscripten.org). `rlc --javascript` emits an ES
+module, `game.js`, that wraps the compiled module, and `rlc --typescript`
+emits its declarations, `game.d.ts`. The module is plain JavaScript and the
+declarations make it type checked from TypeScript.
+
+```
+# file.rl
+import string
+
+act play() -> Game:
+    frm score = 0
+    while score < 10:
+        act add(Int amount) { amount > 0 }
+            score = score + amount
+
+fun greet(String name) -> String:
+    let result = s("hello ")
+    result.append(name)
+    return result
+```
+
+```bash
+rlc file.rl --compile --target wasm32-unknown-emscripten -o game.o
+emcc -O2 -c lib/runtime/src/Runtime.c -I lib/runtime/include -o runtime.o
+emcc game.o runtime.o -o module.mjs -sMODULARIZE -sEXPORT_ES6 \
+    -sALLOW_MEMORY_GROWTH -sEXPORT_ALL -Wl,--export-all \
+    -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAPU8
+rlc file.rl --javascript -o game.js
+rlc file.rl --typescript -o game.d.ts
+```
+
+The wrapper must be generated for the same target as the object file,
+because it reads the values of the program from the memory of the module
+at the offsets that target gives them. `-sEXPORT_ALL -Wl,--export-all`
+keeps the functions of the program in the module.
+
+```javascript
+import createModule from "./module.mjs";
+import * as rl from "./game.js";
+
+await rl.load(createModule);
+const game = rl.play();
+game.add(3);
+console.log(game.score, game.can_add(0), game.is_done()); // 3 false false
+try {
+  game.add(0);
+} catch (error) {
+  console.log(error instanceof rl.PreconditionError); // true
+}
+console.log(rl.greet("world")); // hello world
+game.dispose();
+```
+
+How values cross between JavaScript and the program:
+
+* `Int` becomes a number. Arguments can also be bigints. Values outside the
+  safe integer range of numbers throw a `RangeError`. `Float` and `Byte` are
+  numbers and `Bool` is a boolean.
+* `String` becomes a JavaScript string, and strings are accepted where the
+  program takes a `String`. Strings are UTF-8 inside the program.
+* Classes, alternatives, enums and vectors become classes of the wrapper,
+  named as in the C header. `new Point()` creates a value initialized as in
+  the program, and `Point.from(value)` converts a JavaScript value: an array
+  to a vector, a member to an alternative, a name or an index to an enum, and
+  a number to a class whose only field is an `Int value`, such as a bounded
+  integer.
+* Fields are properties. Reading a field of a class type gives a view into
+  the value that holds it, and assigning a field copies the value. Views of
+  vector elements follow the vector when it grows, and throw a `RangeError`
+  once the element no longer exists.
+* Arrays are `RLArray` views with `length`, `at`, `set`, iteration and
+  `toArray`. Vectors have the same members, plus the methods the program
+  uses. Methods of templates are in the wrapper only if the program
+  instantiates them.
+* Alternatives have `kind`, the name of the type of the member they hold,
+  `is(kind)` and `as(kind)`. Enums have `name`, and one static factory for
+  each of their values, such as `Color.red()`.
+* Every argument of a function of the program is passed by reference. To
+  read back a number or a boolean that a function changes, such as a context
+  argument of an action, pass an object `{ value }`. For an action
+  `act counter(ctx Int total) -> Counter` with a statement `act step(Int amount)`:
+
+```javascript
+const total = { value: 0 };
+const counter = rl.counter(total);
+counter.step(total, 4);
+console.log(total.value); // 4
+```
+
+Functions with several overloads choose the one whose parameters accept
+the arguments. An integer selects an overload taking an `Int` before one
+taking a `Float`. Actions are methods of their frame class, together with
+their `can_` variants and `is_done`. Programs compiled with `@classes` and
+`import learn` also get the action classes and the machine learning helpers,
+such as `enumerate`, `apply` and `to_observation_tensor`.
+
+Values created from JavaScript own their memory. `dispose()` frees them, as
+does a `using` declaration, and the garbage collector frees the ones that
+are never disposed. A value that was disposed, and the views into it, throw
+a `DisposedError`. Names that are reserved in JavaScript, or that would hide
+a member of the wrapper, get a trailing underscore, such as `typeof_` or
+`dispose_`. Frame variables that share a name are numbered: `bet`, `bet_2`.
+
 ## Interop with Unity and CSharp
 
 We have interoperability with CShpart and thus with Unity. Since unity heavily relies on reloading CSharp every time it changes to provide a scripting language like experience, we have added that ability to the wrapper exported for C# so that when Rulebook changes, the unity editor updates automatically.

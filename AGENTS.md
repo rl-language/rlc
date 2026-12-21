@@ -195,3 +195,23 @@ are aborts, which the interpreter reports as errors with exit code 255.
 `tool/rlc/test/interpret_actions.rl` covers copying a game mid-play and
 precondition failures. Space Hulk and Texas hold'em run under the
 interpreter with the same output as compiled.
+
+## JavaScript and TypeScript wrapper
+
+`rlc --javascript` and `--typescript` (`lib/conversions/src/RLCToJavaScript.cpp`,
+runtime in `JavaScriptRuntime.inc`) wrap a program compiled to WebAssembly
+with emscripten. Offsets come from the target data layout, so the wrapper
+must be generated for the same target as the object file; both flags
+default to wasm32-unknown-emscripten. Views are paths from their root
+value and are resolved on every access, so they survive memory growth and
+vector reallocation. Overload tables and descriptors are emitted in
+dependency order because they are evaluated when the module loads.
+
+The tests are in `tool/rlc/test/wrappers/javascript` and need emcc and node
+(`has_wasm`), tsc (`has_tsc`) and playwright (`has_playwright`) on PATH.
+`wasm_build.py` builds a program and its wrapper, `wasm_layout_check.py`
+compares offsets with the C header compiled by emcc, and `wasm_corpus.py`
+runs the main of programs natively and through the wrapper and compares
+the output. Template methods are only wrapped when the program instantiates
+them. `rlc` links WebAssembly only through emcc, and only emits a C `main`
+when it links an executable, so the corpus calls `main` through the wrapper.

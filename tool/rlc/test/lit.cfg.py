@@ -4,6 +4,7 @@ import sys
 
 import lit.util
 import shutil
+import subprocess
 
 from lit.llvm import llvm_config
 from lit.llvm.subst import ToolSubst
@@ -35,7 +36,7 @@ llvm_config.with_system_environment(
 )
 llvm_config.use_default_substitutions()
 
-config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py"]
+config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py", "wasm_corpus.py"]
 
 llvm_config.with_environment("PATH", config.rlc_tool_dir, append_path=True)
 llvm_config.with_environment("PATH", config.rlc_opt_tool_dir, append_path=True)
@@ -58,6 +59,17 @@ if shutil.which('emcc') and shutil.which('node'):
     config.substitutions.append(
         ("%wasm_layout_check", f"{sys.executable} {os.path.join(os.path.dirname(__file__), 'wasm_layout_check.py')}")
     )
+    config.substitutions.append(
+        ("%wasm_corpus", f"{sys.executable} {os.path.join(os.path.dirname(__file__), 'wasm_corpus.py')} --stdlib {config.rlc_stdlib} --runtime {os.path.abspath(runtime_dir)}")
+    )
+    # a browser for the tests that load the wrapper in a web page, where
+    # node and playwright find their modules and browsers
+    for name in ["NODE_PATH", "PLAYWRIGHT_BROWSERS_PATH"]:
+        if name in os.environ:
+            config.environment[name] = os.environ[name]
+    probe = subprocess.run(["node", "-e", "require('playwright')"], capture_output=True)
+    if probe.returncode == 0:
+        config.available_features.add('has_playwright')
 if shutil.which('tsc'):
     config.available_features.add('has_tsc')
     config.substitutions.append(
