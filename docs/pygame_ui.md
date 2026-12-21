@@ -225,3 +225,21 @@ declares emit functions imports `ui.pygame`.
 For a custom container, accept a third parameter `UIScope<G> scope`
 and pass it through to `widget(value, scope)` or `emit_kind(kind, value, scope)`
 so child handlers can use the enclosing indices.
+
+## Reporting errors in a generator
+
+Import `diagnostics` to report an interpreter error at the rule that
+provided a type. For example, inside a generator with type parameter K,
+use the following when an event is invalid.
+
+```rl
+let location = source_location(events(K))
+error_at(location, "invalid event")
+```
+
+The compile-time builtin `source_location` returns a StringLiteral with
+the file, line and column of the selected result. Two rules returning
+the same type retain separate locations. A bare type such as `Int` has
+no selected return and is rejected. The interpreter accepts a String
+or StringLiteral as the message and stops generation. For inline handlers
+the UI generator points to the enclosing scene rule.

@@ -4,11 +4,15 @@
 # RUN: not rlc %t/wrong.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=WRONG
 # RUN: not rlc %t/owner.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
 # RUN: not rlc %t/duplicate.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=DUP
-# MISSING: error: unbound UI index in event
-# ARITY: error: wrong number of UI bindings for action
-# WRONG: error: UI index requires an Int or BInt action argument
-# OWNER: error: UI action cannot be applied to this game
-# DUP: error: duplicate UI index binding
+# RUN: not rlc %t/inline.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=INLINE
+# MISSING: missing.rl:5:13: error: unbound UI index "y" in GamePick. Available indices: x
+# MISSING-NEXT: Item -> OnClick<GamePick, Y>
+# ARITY: arity.rl:5:13: error: GamePick expects 1 UI binding, received 2
+# ARITY-NEXT: Item -> OnClick<GamePick, X, X>
+# WRONG: wrong.rl:5:13: error: UI index requires an Int or BInt action argument
+# OWNER: owner.rl:5:13: error: UI action cannot be applied to this game
+# DUP: duplicate.rl:3:13: error: duplicate UI index binding "x"
+# INLINE: inline.rl:3:13: error: unbound UI index "y" in GamePick. Available indices: x
 
 #--- base.rl
 import ui.scene
@@ -53,3 +57,8 @@ map events:
 import base
 map to_scene:
     Game -> Field<"values", Grid<3, X, X, Item>>
+
+#--- inline.rl
+import base
+map to_scene:
+    Game -> Field<"values", Grid<3, X, WithEvents<Item, OnClick<GamePick, Y>>>>

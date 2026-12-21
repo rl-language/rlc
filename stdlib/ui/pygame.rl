@@ -5,6 +5,7 @@
 # interpreter runs when rlc-pygame game_ui.rl opens the window.
 
 import string
+import diagnostics
 import range
 import bounded_arg
 import collections.vector
@@ -25,6 +26,8 @@ cls<G> UIScope:
     Vector<String> names
     Bool interactive
     String callbacks
+    StringLiteral scene_location
+    StringLiteral event_location
 
 trait<T> UIIndex:
     fun index_name(T index) -> StringLiteral
@@ -46,8 +49,10 @@ fun<K, G> bind_indices(K kind, UIScope<G> scope, Int limit) -> String:
     for field, child of kind:
         if child is UIIndex:
             let name = index_name(child)
-            assert(lookup_index(scope, name) < 0, "duplicate UI index binding")
-            assert(scope.names.size() - start < limit, "too many index bindings for collection")
+            if lookup_index(scope, name) >= 0:
+                error_at(scope.scene_location, "duplicate UI index binding "s + py_string(name))
+            if scope.names.size() - start >= limit:
+                error_at(scope.scene_location, "too many index bindings for collection")
             if start == scope.names.size():
                 params.append(" ")
             else:
@@ -84,13 +89,24 @@ fun<G, A, E> click_spec(UIScope<G> scope, A action, E event, Int button) -> Stri
     for field, arg of event:
         if arg is UIIndex:
             let position = lookup_index(scope, index_name(arg))
-            assert(position >= 0, "unbound UI index in event")
+            if position < 0:
+                let message = "unbound UI index "s + py_string(index_name(arg)) + " in "s + s(type_name(A))
+                message.append(". Available indices: ")
+                if scope.names.size() == 0:
+                    message.append("none")
+                let i = 0
+                while i < scope.names.size():
+                    if i != 0:
+                        message.append(", ")
+                    message.append(scope.names.get(i))
+                    i = i + 1
+                error_at(scope.event_location, message)
             args.append("i")
             args.append(to_string(position))
             args.append(", ")
             count = count + 1
         else:
-            assert(false, "event arguments must be Index bindings")
+            error_at(scope.event_location, "event arguments must be Index bindings")
     args.append(")")
     let out = "Click("s + to_string(button) + ", "s
     if action is UICallback:
@@ -100,6 +116,7 @@ fun<G, A, E> click_spec(UIScope<G> scope, A action, E event, Int button) -> Stri
     else:
         if action is ApplicableTo<G>:
             let bounds = "("s
+            let expected = 0
             for name, argument of action:
                 if argument is Int:
                     bounds.append("None")
@@ -107,13 +124,20 @@ fun<G, A, E> click_spec(UIScope<G> scope, A action, E event, Int button) -> Stri
                     if argument is UIBounded:
                         bounds.append(ui_bounds(argument))
                     else:
-                        assert(false, "UI index requires an Int or BInt action argument")
+                        error_at(scope.event_location, "UI index requires an Int or BInt action argument")
                 bounds.append(", ")
-                count = count - 1
-            assert(count == 0, "wrong number of UI bindings for action")
+                expected = expected + 1
+            if count != expected:
+                let message = s(type_name(A)) + " expects "s + to_string(expected)
+                message.append(" UI binding")
+                if expected != 1:
+                    message.append("s")
+                message.append(", received ")
+                message.append(to_string(count))
+                error_at(scope.event_location, message)
             return out + py_string(type_name(A)) + ", "s + args + ", "s + bounds + "))"s
         else:
-            assert(false, "UI action cannot be applied to this game")
+            error_at(scope.event_location, "UI action cannot be applied to this game")
     return ""s
 
 trait<G, E> UIEvent:
@@ -122,7 +146,7 @@ trait<G, E> UIEvent:
 fun<G, E> event_code(UIScope<G> scope, E handler) -> String:
     if handler is UIEvent<G>:
         return emit_event(scope, handler)
-    assert(false, "unknown UI event")
+    error_at(scope.event_location, "unknown UI event")
     return ""s
 
 fun<G, A, Args...> emit_event(UIScope<G> scope, OnClick<A, Args...> handler) -> String:
@@ -155,11 +179,18 @@ fun<T> widget(T value) -> String:
 
 fun<T, G> widget(T value, UIScope<G> scope) -> String:
     let kind : to_scene(T)
-    return emit_kind(kind, value, scope)
+    let previous = scope.scene_location
+    scope.scene_location = source_location(to_scene(T))
+    let result = emit_kind(kind, value, scope)
+    scope.scene_location = previous
+    scope.event_location = previous
+    return result
 
 fun<V, K, G> emit_kind(K kind, V value, UIScope<G> scope) -> String:
     let handlers : events(K)
+    scope.event_location = source_location(events(K))
     let code = event_code(scope, handlers)
+    scope.event_location = scope.scene_location
     if kind is ScopedKind<G, V>:
         return interactive_widget(emit(kind, value, scope), code)
     else:
