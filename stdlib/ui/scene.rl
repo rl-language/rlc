@@ -180,6 +180,11 @@ fun<R> has_field(R value, StringLiteral wanted) -> Bool:
 
 # A collection supplies integer bindings to its descendants. One index is
 # the flat position, two on a Grid are column and row respectively.
+# A subscript captured in a path pattern is the flat simulation index.
+# Its position counts enclosing collections, independently of UI bindings.
+cls<T, Int N> PathIndex:
+    Bool unused
+
 cls<StringLiteral Name> Index:
     Bool unused
 

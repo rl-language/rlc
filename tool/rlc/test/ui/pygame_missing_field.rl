@@ -16,4 +16,4 @@ act play() -> Game:
     act skip()
 
 # CHECK: error: Field names a field the shown type does not have
-# CHECK: note: in emit(Field<"slot">, Board, UIScope<Game>, Events)
+# CHECK: note: in emit(Field<"slot">, Board, UIScope<Game>, Cursor<Path<Game, "board">, Events>)

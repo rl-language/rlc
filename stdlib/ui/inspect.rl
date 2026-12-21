@@ -27,40 +27,40 @@ trait<G, V, P, K> TraversalContainer:
     fun inspect_children(SceneInspector<G> inspector, K kind, V value, P pending)
 
 fun<G, K, V> inspect_kind(SceneInspector<G> inspector, K kind, V value):
-    let empty : Events<>
+    let empty : Cursor<Path<V>, Events<>>
     inspect_kind(inspector, kind, value, empty)
 
-fun<G, K, V, P> inspect_kind(SceneInspector<G> inspector, K kind, V value, P pending):
-    record_target(inspector, kind, kind_events(inspector.scope, kind, pending))
-    let rest : child_events(K, P)
+fun<G, K, V, C, P> inspect_kind(SceneInspector<G> inspector, K kind, V value, Cursor<C, P> pending):
+    record_target(inspector, kind, kind_events(inspector.scope, kind, pending.handlers))
+    let rest : Cursor<C, child_events(K, P)>
     inspect_branch(inspector, kind, value, rest)
 
-fun<G, K, V, P> inspect_branch(SceneInspector<G> inspector, K kind, V value, P pending):
-    if kind is TraversalContainer<G, V, P>:
+fun<Ctx, G, K, V, P> inspect_branch(SceneInspector<G> inspector, K kind, V value, Cursor<Ctx, P> pending):
+    if kind is TraversalContainer<G, V, Cursor<Ctx, P>>:
         inspect_children(inspector, kind, value, pending)
     else:
         if kind is SceneContainer<G, V>:
             inspect_children(inspector, kind, value)
 
-fun<G, K, V, P> inspect_simulation(SceneInspector<G> inspector, K kind, V value, P pending):
-    enter_simulation(inspector.scope, value)
-    let active : pending_events(V, P)
+fun<G, K, V, C, P> inspect_simulation(SceneInspector<G> inspector, K kind, V value, Cursor<C, P> pending):
+    enter_simulation(inspector.scope, pending.path, value)
+    let active : Cursor<C, pending_events(C, P)>
     inspect_kind(inspector, kind, value, active)
-    leave_simulation(inspector.scope, value)
+    leave_simulation(inspector.scope, pending.path)
 
 fun<G, V> inspect_value(SceneInspector<G> inspector, V value):
-    let empty : Events<>
+    let empty : Cursor<Path<V>, Events<>>
     inspect_value(inspector, value, empty)
 
-fun<G, V, P> inspect_value(SceneInspector<G> inspector, V value, P pending):
+fun<G, V, C, P> inspect_value(SceneInspector<G> inspector, V value, Cursor<C, P> pending):
     let previous = inspector.scope.scene_location
-    inspector.scope.scene_location = source_location(to_scene(V))
-    let kind : to_scene(V)
+    inspector.scope.scene_location = source_location(to_scene(C))
+    let kind : to_scene(C)
     inspect_simulation(inspector, kind, value, pending)
     inspector.scope.scene_location = previous
     inspector.scope.event_location = previous
 
-fun<G, P, K, V> inspect_element(SceneInspector<G> inspector, K kind, V value, P pending):
+fun<Ctx, G, P, K, V> inspect_element(SceneInspector<G> inspector, K kind, V value, Cursor<Ctx, P> pending):
     let given = false
     for name, child of kind:
         if !(child is UIIndex):
@@ -76,53 +76,56 @@ map scene_element:
     for<T, Int N> BoundedVector<T, N> -> T
     for<T> Vector<T> -> T
 
-fun<G, P, K, V> inspect_collection(SceneInspector<G> inspector, K kind, V value, Int limit, P pending):
+fun<Ctx, G, P, K, V> inspect_collection(SceneInspector<G> inspector, K kind, V value, Int limit, Cursor<Ctx, P> pending):
     let element : scene_element(V)
     let start = inspector.scope.names.size()
     bind_indices(kind, inspector.scope, limit, element)
-    inspect_element(inspector, kind, element, pending)
+    let indexed : Cursor<indexed_path(Ctx), P>
+    inspect_element(inspector, kind, element, indexed)
     unbind_indices(inspector.scope, start)
 
-fun<G, P, V, Int C, Kinds...> inspect_children(SceneInspector<G> inspector, Grid<C, Kinds...> kind, V value, P pending):
+fun<Ctx, G, P, V, Int C, Kinds...> inspect_children(SceneInspector<G> inspector, Grid<C, Kinds...> kind, V value, Cursor<Ctx, P> pending):
     inspect_collection(inspector, kind, value, 2, pending)
 
-fun<G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, List<Kinds...> kind, V value, P pending):
+fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, List<Kinds...> kind, V value, Cursor<Ctx, P> pending):
     inspect_collection(inspector, kind, value, 1, pending)
 
-fun<G, P, V, StringLiteral X, StringLiteral Y, Kinds...> inspect_children(SceneInspector<G> inspector, Scatter<X, Y, Kinds...> kind, V value, P pending):
+fun<Ctx, G, P, V, StringLiteral X, StringLiteral Y, Kinds...> inspect_children(SceneInspector<G> inspector, Scatter<X, Y, Kinds...> kind, V value, Cursor<Ctx, P> pending):
     inspect_collection(inspector, kind, value, 1, pending)
 
-fun<G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Fields<Kinds...> kind, V value, P pending):
-    for name, child of value:
+fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Fields<Kinds...> kind, V value, Cursor<Ctx, P> pending):
+    let paths : paths_type(Ctx)
+    for name, child, path of value, paths:
         if !is_internal(name):
-            inspect_value(inspector, child, pending)
+            inspect_value(inspector, child, at_field(pending, path))
 
-fun<G, P, V, StringLiteral Name, Kinds...> inspect_children(SceneInspector<G> inspector, Field<Name, Kinds...> kind, V value, P pending):
-    for name, child of value:
+fun<Ctx, G, P, V, StringLiteral Name, Kinds...> inspect_children(SceneInspector<G> inspector, Field<Name, Kinds...> kind, V value, Cursor<Ctx, P> pending):
+    let paths : paths_type(Ctx)
+    for name, child, path of value, paths:
         if s(name) == s(Name):
-            inspect_element(inspector, kind, child, pending)
+            inspect_element(inspector, kind, child, at_field(pending, path))
             return
     error_at(inspector.scope.scene_location, "missing field "s + s(Name))
 
-fun<G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Column<Kinds...> kind, V value, P pending):
+fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Column<Kinds...> kind, V value, Cursor<Ctx, P> pending):
     for name, child of kind:
         inspect_kind(inspector, child, value, pending)
 
-fun<G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Row<Kinds...> kind, V value, P pending):
+fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Row<Kinds...> kind, V value, Cursor<Ctx, P> pending):
     for name, child of kind:
         inspect_kind(inspector, child, value, pending)
 
-fun<G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Layers<Kinds...> kind, V value, P pending):
+fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Layers<Kinds...> kind, V value, Cursor<Ctx, P> pending):
     for name, child of kind:
         inspect_kind(inspector, child, value, pending)
 
-fun<G, P, V, Sizes S, K> inspect_children(SceneInspector<G> inspector, Style<S, K> kind, V value, P pending):
+fun<Ctx, G, P, V, Sizes S, K> inspect_children(SceneInspector<G> inspector, Style<S, K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 
-fun<G, P, V, StringLiteral Title, K> inspect_children(SceneInspector<G> inspector, Titled<Title, K> kind, V value, P pending):
+fun<Ctx, G, P, V, StringLiteral Title, K> inspect_children(SceneInspector<G> inspector, Titled<Title, K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 
-fun<G, P, V, K, Handlers...> inspect_children(SceneInspector<G> inspector, WithEvents<K, Handlers...> kind, V value, P pending):
+fun<Ctx, G, P, V, K, Handlers...> inspect_children(SceneInspector<G> inspector, WithEvents<K, Handlers...> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 
 fun<G> resolve_scene(G game) -> Vector<SceneTarget>:

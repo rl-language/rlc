@@ -13,6 +13,7 @@ cls ArgumentBounds:
 
 # Addition is flattened to a sum of constants, indices and field reads.
 cls BindingTerm:
+    Bool path_index
     Int position
     Int constant
     StringLiteral field
@@ -154,6 +155,12 @@ fun<G, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, I
     term.position = require_index(scope, Name, action)
     expr.terms.append(term)
 
+fun<G, Int N> append_term(UIScope<G> scope, StringLiteral action, PathIndex<Int, N> arg, BindingExpression expr):
+    let term : BindingTerm
+    term.path_index = true
+    term.position = N
+    expr.terms.append(term)
+
 fun<G, Int N> append_term(UIScope<G> scope, StringLiteral action, Constant<N> arg, BindingExpression expr):
     let term : BindingTerm
     term.position = -1
@@ -242,6 +249,22 @@ fun<G, Handlers...> resolve_event(UIScope<G> scope, Events<Handlers...> group, V
     for name, handler of group:
         collect_events(scope, handler, out)
 
+# Layout nodes forward the cursor unchanged. Simulation fields and
+# collection elements advance the path independently of pending handlers.
+cls<C, P> Cursor:
+    C path
+    P handlers
+
+cls<Paths...> FieldPaths:
+    Paths paths...
+
+fun paths_type(type C) -> type:
+    return FieldPaths<field_paths(C)...>
+
+fun<C, P, F> at_field(Cursor<C, P> cursor, F path) -> Cursor<F, P>:
+    let child : Cursor<F, P>
+    return child
+
 # The first field is the newest simulation rule. Older rules follow it in
 # reverse stack order. Only the matching metadata needs runtime storage.
 cls<E, Older...> PendingEvents:
@@ -258,12 +281,12 @@ fun child_events(type K, type P) -> type:
         return Events<>
     return P
 
-fun<G, V> enter_simulation(UIScope<G> scope, V value):
+fun<G, V, T> enter_simulation(UIScope<G> scope, V path, T value):
     let handlers : simulation_events(V)
     if !(handlers is Events<>):
         let match : EventMatch
         match.location = source_location(simulation_events(V))
-        match.simulation = type_name(V)
+        match.simulation = type_name(T)
         scope.matches.append(match)
 
 fun<G, V> leave_simulation(UIScope<G> scope, V value):

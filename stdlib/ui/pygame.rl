@@ -51,7 +51,10 @@ fun py_argument(BindingExpression expr) -> String:
         if term.position < 0:
             out.append(to_string(term.constant))
         else:
-            if length(term.field) != 0:
+            if term.path_index:
+                out.append("ReadIndex("s + to_string(term.position) + ")"s)
+                dynamic = true
+            else if length(term.field) != 0:
                 out.append("ReadField("s + to_string(term.position) + ", "s + py_string(term.field) + ")"s)
                 dynamic = true
             else:
@@ -111,37 +114,37 @@ fun<T> widget(T value) -> String:
     return widget(value, scope)
 
 fun<T, G> widget(T value, UIScope<G> scope) -> String:
-    let empty : Events<>
+    let empty : Cursor<Path<T>, Events<>>
     return widget(value, scope, empty)
 
-fun<T, G, P> widget(T value, UIScope<G> scope, P pending) -> String:
-    let kind : to_scene(T)
+fun<T, G, C, P> widget(T value, UIScope<G> scope, Cursor<C, P> pending) -> String:
+    let kind : to_scene(C)
     let previous = scope.scene_location
-    scope.scene_location = source_location(to_scene(T))
+    scope.scene_location = source_location(to_scene(C))
     let result = simulation_widget(kind, value, scope, pending)
     scope.scene_location = previous
     scope.event_location = previous
     return result
 
 # Enter a new simulation value even when an explicit child overrides to_scene.
-fun<K, V, G, P> simulation_widget(K kind, V value, UIScope<G> scope, P pending) -> String:
-    enter_simulation(scope, value)
-    let active : pending_events(V, P)
+fun<K, V, G, C, P> simulation_widget(K kind, V value, UIScope<G> scope, Cursor<C, P> pending) -> String:
+    enter_simulation(scope, pending.path, value)
+    let active : Cursor<C, pending_events(C, P)>
     let result = emit_kind(kind, value, scope, active)
-    leave_simulation(scope, value)
+    leave_simulation(scope, pending.path)
     return result
 
 fun<V, K, G> emit_kind(K kind, V value, UIScope<G> scope) -> String:
-    let empty : Events<>
+    let empty : Cursor<Path<V>, Events<>>
     return emit_kind(kind, value, scope, empty)
 
-fun<V, K, G, P> emit_kind(K kind, V value, UIScope<G> scope, P pending) -> String:
-    let code = event_code(kind_events(scope, kind, pending))
-    let rest : child_events(K, P)
+fun<V, K, G, C, P> emit_kind(K kind, V value, UIScope<G> scope, Cursor<C, P> pending) -> String:
+    let code = event_code(kind_events(scope, kind, pending.handlers))
+    let rest : Cursor<C, child_events(K, P)>
     return interactive_widget(emit_child(kind, value, scope, rest), code)
 
-fun<V, K, G, P> emit_child(K kind, V value, UIScope<G> scope, P pending) -> String:
-    if kind is TraversalKind<G, V, P>:
+fun<Ctx, V, K, G, P> emit_child(K kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
+    if kind is TraversalKind<G, V, Cursor<Ctx, P>>:
         return emit(kind, value, scope, pending)
     else:
         if kind is ScopedKind<G, V>:
@@ -154,7 +157,7 @@ fun<V, K, G, P> emit_child(K kind, V value, UIScope<G> scope, P pending) -> Stri
 fun<V, StringLiteral Title, Handlers...> emit(Button<Title, Handlers...> kind, V value) -> String:
     return "Button("s + py_string(Title) + ")"s
 
-fun<V, G, K, P, Handlers...> emit(WithEvents<K, Handlers...> kind, V value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, V, G, K, P, Handlers...> emit(WithEvents<K, Handlers...> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     return emit_kind(kind.child, value, scope, pending)
 
 # the module that builds the widgets of game
@@ -257,7 +260,7 @@ fun<Int Count, Face[Count] Faces, V> emit(Cell<Count, Faces> kind, V value) -> S
 
 # the widget of element, with the kind given in kind if there is one,
 # otherwise with the kind of its type
-fun<G, P, K, T> element_widget(K kind, T element, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, K, T> element_widget(K kind, T element, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let out = ""s
     let given = false
     for name, child of kind:
@@ -269,13 +272,14 @@ fun<G, P, K, T> element_widget(K kind, T element, UIScope<G> scope, P pending) -
         return out
     return widget(element, scope, pending)
 
-fun<G, P, T, Int N, Int C, Kinds...> emit(Grid<C, Kinds...> kind, T[N] value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Int N, Int C, Kinds...> emit(Grid<C, Kinds...> kind, T[N] value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let start = scope.names.size()
     let params = py_bindings(kind, scope, 2, value[0])
-    let element = element_widget(kind, value[0], scope, pending)
+    let indexed : Cursor<indexed_path(Ctx), P>
+    let element = element_widget(kind, value[0], scope, indexed)
     return "Grid("s + to_string(C) + ", "s + to_string(N) + ", "s + params + element + end_bindings(scope, start) + ")"s
 
-gen<G, P, V, Kinds...> emit(Layers<Kinds...> kind, V value, UIScope<G> scope, P pending):
+gen<Ctx, G, P, V, Kinds...> emit(Layers<Kinds...> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending):
     """
     Layers(
         @for name, child of kind:
@@ -284,25 +288,26 @@ gen<G, P, V, Kinds...> emit(Layers<Kinds...> kind, V value, UIScope<G> scope, P 
     )
     """
 
-fun<G, P, T, StringLiteral X, StringLiteral Y, Kinds...> scatter(Scatter<X, Y, Kinds...> kind, T element, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, StringLiteral X, StringLiteral Y, Kinds...> scatter(Scatter<X, Y, Kinds...> kind, T element, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
     let start = scope.names.size()
     let params = py_bindings(kind, scope, 1, element)
-    let piece = element_widget(kind, element, scope, pending)
+    let indexed : Cursor<indexed_path(Ctx), P>
+    let piece = element_widget(kind, element, scope, indexed)
     return "Scatter("s + py_string(X) + ", "s + py_string(Y) + ", "s + params + piece + end_bindings(scope, start) + ")"s
 
-fun<G, P, T, Int M, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Int M, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let element : T
     return scatter(kind, element, scope, pending)
 
-fun<G, P, T, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, Vector<T> value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, Vector<T> value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let element : T
     return scatter(kind, element, scope, pending)
 
-fun<G, P, T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, T[N] value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, T[N] value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     return scatter(kind, value[0], scope, pending)
 
-fun<G, P, StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     return "Titled("s + py_string(Title) + ", "s + emit_kind(kind.child, value, scope, pending) + ")"s
 
 # a size as Python: a number, or None for the size of the theme
@@ -311,7 +316,7 @@ fun py_size(Size size) -> String:
         return to_string(size)
     return "None"s
 
-fun<G, P, Sizes S, K, V> emit(Style<S, K> kind, V value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, Sizes S, K, V> emit(Style<S, K> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let sizes = "cell="s + py_size(S.cell) + ", font="s + py_size(S.font) + ", gap="s + py_size(S.gap)
     return "Style("s + emit_kind(kind.child, value, scope, pending) + ", "s + sizes + ")"s
 
@@ -335,24 +340,25 @@ fun<V> emit(EnumLabel kind, V value) -> String:
     out.append("]))")
     return out
 
-fun<G, P, T, Kinds...> list_widget(List<Kinds...> kind, T element, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Kinds...> list_widget(List<Kinds...> kind, T element, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let start = scope.names.size()
     let params = py_bindings(kind, scope, 1, element)
-    let item = element_widget(kind, element, scope, pending)
+    let indexed : Cursor<indexed_path(Ctx), P>
+    let item = element_widget(kind, element, scope, indexed)
     return "List("s + params + item + end_bindings(scope, start) + ")"s
 
-fun<G, P, T, Int M, Kinds...> emit(List<Kinds...> kind, BoundedVector<T, M> value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Int M, Kinds...> emit(List<Kinds...> kind, BoundedVector<T, M> value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let element : T
     return list_widget(kind, element, scope, pending)
 
-fun<G, P, T, Kinds...> emit(List<Kinds...> kind, Vector<T> value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Kinds...> emit(List<Kinds...> kind, Vector<T> value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let element : T
     return list_widget(kind, element, scope, pending)
 
-fun<G, P, T, Int N, Kinds...> emit(List<Kinds...> kind, T[N] value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, T, Int N, Kinds...> emit(List<Kinds...> kind, T[N] value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     return list_widget(kind, value[0], scope, pending)
 
-gen<G, P, V, Kinds...> emit(Column<Kinds...> kind, V value, UIScope<G> scope, P pending):
+gen<Ctx, G, P, V, Kinds...> emit(Column<Kinds...> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending):
     """
     Column(
         @for name, child of kind:
@@ -361,7 +367,7 @@ gen<G, P, V, Kinds...> emit(Column<Kinds...> kind, V value, UIScope<G> scope, P 
     )
     """
 
-gen<G, P, V, Kinds...> emit(Row<Kinds...> kind, V value, UIScope<G> scope, P pending):
+gen<Ctx, G, P, V, Kinds...> emit(Row<Kinds...> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending):
     """
     Row(
         @for name, child of kind:
@@ -370,25 +376,30 @@ gen<G, P, V, Kinds...> emit(Row<Kinds...> kind, V value, UIScope<G> scope, P pen
     )
     """
 
-fun<G, P, StringLiteral Name, V, Kinds...> emit(Field<Name, Kinds...> kind, V value, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, StringLiteral Name, V, Kinds...> emit(Field<Name, Kinds...> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     assert(has_field(value, Name), "Field names a field the shown type does not have")
     return field_widget(kind, value, Name, scope, pending)
 
 # the widget of the field named wanted, with the kind given in kind if there
 # is one
-fun<G, P, K, V> field_widget(K kind, V value, StringLiteral wanted, UIScope<G> scope, P pending) -> String:
+fun<Ctx, G, P, K, V> field_widget(K kind, V value, StringLiteral wanted, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let out = ""s
-    for name, f of value:
+    let paths : paths_type(Ctx)
+    for name, f, path of value, paths:
         if s(name) == s(wanted):
-            out = "Field("s + py_string(name) + ", "s + element_widget(kind, f, scope, pending) + ")"s
+            out = "Field("s + py_string(name) + ", "s + element_widget(kind, f, scope, at_field(pending, path)) + ")"s
     return out
 
-gen<G, P, V, Kinds...> emit(Fields<Kinds...> kind, V value, UIScope<G> scope, P pending):
+fun<Ctx, G, P, V, Kinds...> emit(Fields<Kinds...> kind, V value, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
+    let paths : paths_type(Ctx)
+    return emit_fields(value, paths, scope, pending)
+
+gen<Ctx, G, P, V, F> emit_fields(V value, F paths, UIScope<G> scope, Cursor<Ctx, P> pending):
     """
     Fields({
-        @for name, f of value:
+        @for name, f, path of value, paths:
         @if !is_internal(name):
-        "@name@": @widget(f, scope, pending)@,
+        "@name@": @widget(f, scope, at_field(pending, path))@,
         @end
         @end
     })
