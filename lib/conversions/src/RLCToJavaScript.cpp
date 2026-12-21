@@ -690,7 +690,7 @@ namespace
 					continue;
 				if (not isSupported(member.getType()))
 					continue;
-				auto name = memberName(member.getName(), type);
+				auto name = fieldName(type, index);
 				auto desc = descriptorOf(member.getType());
 				auto offset = layout.offsets[index];
 				os << "  get " << name << "() { return " << desc << ".get(this, "
@@ -1007,6 +1007,31 @@ namespace
 			return clash ? (name + "_").str() : name.str();
 		}
 
+		// the name of the field at index of type in JavaScript. A field named
+		// as a method of its class, such as a frame variable named as the
+		// action it forwards, gets a trailing underscore. Frames can hold
+		// several variables with the same name, declared in different scopes:
+		// the second is name_2, the third name_3.
+		std::string fieldName(ClassType type, unsigned index)
+		{
+			auto members = type.getMembers();
+			auto name = members[index].getName();
+			unsigned previous = 0;
+			for (unsigned i = 0; i != index; i++)
+				if (members[i].getName() == name)
+					previous++;
+			std::string out = memberName(name, type);
+			if (previous != 0)
+				out += "_" + std::to_string(previous + 1);
+			auto found = methods.find(type);
+			while (found != methods.end() and
+						 llvm::any_of(found->second, [&](const auto& entry) {
+							 return memberName(entry.first, type) == out;
+						 }))
+				out += "_";
+			return out;
+		}
+
 		// the name of a static member, an enum value, of a class
 		std::string staticName(llvm::StringRef name)
 		{
@@ -1263,14 +1288,14 @@ export declare abstract class RLEnum<Names extends string> extends RLValue {
 
 			if (classType)
 			{
-				for (auto member : classType.getMembers())
+				for (auto [index, member] : llvm::enumerate(classType.getMembers()))
 				{
 					if (member.getName().starts_with("_") or
 							not isSupported(member.getType()))
 						continue;
 					if (isEnum and member.getName() == "value")
 						continue;
-					auto field = memberName(member.getName(), type);
+					auto field = fieldName(classType, index);
 					if (mlir::isa<OwningPtrType>(stripped(member.getType())))
 					{
 						os << "  readonly " << field << ": number;\n";
