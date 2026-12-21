@@ -3,7 +3,7 @@
 # UNSUPPORTED: interpret
 
 # shows a game in a window without a display, playing and restarting it
-import ui.pygame
+import ui.scene
 import action
 
 cls Board:

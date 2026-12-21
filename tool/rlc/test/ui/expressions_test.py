@@ -21,10 +21,12 @@ with load_program_from_args(args, optimize=True) as program:
     ctx = Context(Theme())
     surface = pygame.Surface((300, 150))
     draw(surface, root, state.state, ctx, state)
-    assert ctx.targets[1][1][1].args == (7, 2, 90)
+    second = ctx.targets[1]
+    action = second.action(state, 1)
+    assert (action.id, action.column, action.angle) == (7, 2, 90)
     state.state.units[1].id = 10
     draw(surface, root, state.state, ctx, state)
-    assert ctx.targets[1][1][1].args == (10, 2, 90)
-    pos = ctx.targets[1][0].center
-    assert dispatch(ctx, state, pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1))
+    action = second.action(state, 1)
+    assert (action.id, action.column, action.angle) == (10, 2, 90)
+    assert dispatch(ctx, state, pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=second.rect.center, button=1))
     assert state.state.score == 102

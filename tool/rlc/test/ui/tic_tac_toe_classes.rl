@@ -1,12 +1,12 @@
-# RUN: rlc %S/tic_tac_toe_ui.rl %stdlib/ui/pygame_classes_entry.rl -i %stdlib -i %S/.. --interpret=emit_ui -o %t.py
+# RUN: rlc %S/tic_tac_toe_ui.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S/.. --interpret=emit_ui -o %t.py
 # RUN: FileCheck %s --input-file %t.py
-# RUN: python %S/classes_click_test.py %pyscript %S/tic_tac_toe_ui.rl %stdlib %S/..
+# RUN: python %S/click_test.py %pyscript %S/tic_tac_toe_ui.rl %stdlib %S/..
 # RUN: python %S/classes_drive.py %pyscript %S/tic_tac_toe_ui.rl %stdlib %S/.. --random 9 2>/dev/null | FileCheck %s --check-prefix=DRIVE
 # REQUIRES: has_pygame
 # UNSUPPORTED: interpret
 
 # The interface of tic_tac_toe_ui.rl as Python classes for pygame, drawn
-# and clicked by classes_click_test.py.
+# and clicked by click_test.py.
 
 # CHECK: from rlc.pygame_ui.base import *
 # CHECK: # Game.board: Label
@@ -41,8 +41,7 @@
 # CHECK-NEXT:         ("label", BoardLabel, ""),
 # CHECK-NEXT:         ("slots", BoardSlotsGrid2D, "slots"),
 # CHECK-NEXT:     ]
-# CHECK: class IntLabel(Label):
-# CHECK-NEXT:     pass
+# CHECK: child = (Label, "score")
 # CHECK: class Scene(Root):
 # CHECK-NEXT:     child = (GameFields, "")
 # CHECK: build = Scene

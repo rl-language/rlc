@@ -1,20 +1,24 @@
 // Runs the canvas interface of a game in headless Chromium and clicks it
 // with the mouse, for the tests of stdlib/ui/javascript_classes.rl.
 //
-//   canvas_drive.cjs OUTDIR UI.mjs BASE.mjs [steps...]
+//   canvas_drive.cjs OUTDIR UI.mjs BASE.mjs [--actions] [steps...]
 //
 // OUTDIR holds the game built by wasm_build.py, UI.mjs the generated
 // interface and BASE.mjs stdlib/ui/canvas/base.mjs. The page shows the game
-// started by play. The driver prints the clickable widgets of the first
-// frame, then runs the steps in order:
+// started by play, with the list of legal actions beside it if --actions is
+// given. The driver prints the clickable widgets of the first frame, then
+// runs the steps in order:
 //
-//   --click T,B    clicks target T of the last frame with button B (1 or 3)
+//   --click T,B    clicks target T of the last frame with button B (1 or 3),
+//                  where T is a number, or the name of the class of the
+//                  widget followed by :K for its K-th widget, from 0
 //   --random N     makes N clicks chosen among the legal ones with a fixed
 //                  seed, each of which must change the game
 //   --refused      clicks a target where no click with that button is legal,
 //                  which must not change the game
 //   --print EXPR   prints EXPR, evaluated in the page, where ui.game is the
-//                  game and ui.rl the wrapper
+//                  game, ui.state what the widgets see of it and ui.rl the
+//                  wrapper
 //   --screenshot F saves a picture of the page
 //
 // It ends by printing the number of errors in the page.
@@ -23,7 +27,9 @@ const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 
-const [root, uiModule, baseModule, ...steps] = process.argv.slice(2);
+const [root, uiModule, baseModule, ...rest] = process.argv.slice(2);
+const actions = rest[0] === "--actions";
+const steps = actions ? rest.slice(1) : rest;
 
 const page_html = `<!DOCTYPE html>
 <html>
@@ -37,9 +43,10 @@ import { run, gameState, prepare } from "./base.mjs";
 
 await rl.load(createModule);
 const state = gameState(rl, rl.play());
-const ctx = run(build, state, document.getElementById("ui"));
+const ctx = run(build, state, document.getElementById("ui"), { actions: ${actions} });
 window.ui = {
   rl,
+  state,
   game: state.game,
   targets: () => ctx.targets.map((node) => ({
     name: node.constructor.name,
@@ -47,8 +54,16 @@ window.ui = {
     buttons: node.buttons,
     legal: node.buttons.filter((button) => prepare(state, node, button) !== null),
   })),
-  // what a click can change: the game and the clicks legal next
-  snapshot: () => JSON.stringify(window.ui.targets()) + state.game.toString(),
+  // what a click can change: the game, the selection and the clicks legal
+  // next. to_string of the game, which a program built with stdlib/learn.rl
+  // has, also writes what the game holds on the heap.
+  snapshot: () => {
+    let text = state.game.toString();
+    try {
+      text = String(rl.to_string(state.game));
+    } catch (error) {}
+    return JSON.stringify([window.ui.targets(), state.selection]) + text;
+  },
 };
 window.ready = true;
 </script>
@@ -101,6 +116,12 @@ server.listen(0, "127.0.0.1", async () => {
     const snapshot = () => page.evaluate(() => window.ui.snapshot());
     const click = async (target, button) => {
       const { x, y, w, h } = target.rect;
+      // the canvas grows with the list of actions: keep it on the page
+      const size = page.viewportSize();
+      const width = Math.ceil(box.x + x + w + 16);
+      const height = Math.ceil(box.y + y + h + 16);
+      if (width > size.width || height > size.height)
+        await page.setViewportSize({ width: Math.max(width, size.width), height: Math.max(height, size.height) });
       await page.mouse.click(box.x + x + w / 2, box.y + y + h / 2, { button: button === 3 ? "right" : "left" });
     };
 
@@ -114,10 +135,21 @@ server.listen(0, "127.0.0.1", async () => {
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       if (step === "--click") {
-        const [index, button] = steps[++i].split(",").map(Number);
-        const target = (await targets())[index];
+        const [which, button] = steps[++i].split(",");
+        const all = await targets();
+        let index = Number(which);
+        if (Number.isNaN(index)) {
+          const [name, k] = which.split(":");
+          const found = all.map((target, i) => [target, i]).filter(([target]) => target.name === name);
+          index = found[Number(k ?? 0)]?.[1];
+          if (index === undefined) {
+            fail(`no widget ${which}`);
+            continue;
+          }
+        }
+        const target = all[index];
         const before = await snapshot();
-        await click(target, button);
+        await click(target, Number(button));
         const changed = before !== (await snapshot());
         console.log(`click ${target.name} ${index} ${button}: ${changed ? "changed" : "unchanged"}`);
       } else if (step === "--random") {

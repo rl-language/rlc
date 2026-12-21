@@ -30,6 +30,7 @@ class Theme:
     active: tuple = (0, 125, 96)
     secondary: tuple = (102, 55, 180)
     hover: tuple = (0, 156, 234)
+    selected: tuple = (235, 140, 20)
 
 
 class Context:
@@ -92,6 +93,30 @@ def reader(access):
     return attrgetter(access) if access else same
 
 
+def selection(state):
+    """The values Select clicks chose, by name, kept next to the game."""
+    if not hasattr(state, "ui_selection"):
+        state.ui_selection = {}
+    return state.ui_selection
+
+
+def selected(state, name):
+    """The value selected under name, or None."""
+    return selection(state).get(name)
+
+
+def select(state, name, value):
+    """A click that selects value under name, or clears the selection when
+    value is selected already."""
+    def effect():
+        chosen = selection(state)
+        if chosen.get(name) == value:
+            del chosen[name]
+        else:
+            chosen[name] = value
+    return effect
+
+
 def callback(state, name, *args):
     """A call of the function name of the game, or None when its
     precondition, if it has one, does not hold."""
@@ -127,6 +152,10 @@ class Node:
     def action(self, state, button):
         """An action to apply, a function to call, or None."""
         return None
+
+    def is_selected(self, state):
+        """Whether a Select click on the widget chose what it shows."""
+        return False
 
 
 class Label(Node):
@@ -375,12 +404,97 @@ class Scatter(Elements, Layout):
                          self.rect.y + row * self.pitch, self.side, self.side))
 
 
+# ---- the list of legal actions
+
+
+class ActionItem(Node):
+    """A legal action, which a click applies."""
+
+    buttons = (1,)
+
+    def __init__(self, move, text):
+        super().__init__(())
+        self.move = move
+        self.text = text
+
+    def measure(self, value, ctx):
+        width, height = ctx.font.size(self.text)
+        return (width + 2 * ctx.theme.padding, height + ctx.theme.padding)
+
+    def draw(self, surface, value, ctx):
+        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        image = ctx.render(self.text)
+        surface.blit(image, image.get_rect(midleft=(self.rect.x + ctx.theme.padding, self.rect.centery)))
+
+    def action(self, state, button):
+        return self.move
+
+
+class ActionList(Layout):
+    """Every action that is legal now, in columns of at most rows actions,
+    each applied by a click. It needs enumerate and to_string of the
+    actions of the game, which programs built for Python have."""
+
+    rows = 18
+    style = dict(font_size=20, padding=4, gap=3)
+
+    def __init__(self, state):
+        super().__init__(())
+        self.state = state
+        module = state.module
+        # the actions are views into the vector, which must stay alive
+        self.actions = module.enumerate(module.AnyGameAction())
+        self.items = [ActionItem(move, as_text(module.to_string(move)))
+                      for move in items(self.actions)]
+
+    def parts(self, value):
+        if self.state.is_done():
+            return []
+        return [(item, value) for item in self.items if self.state.can_apply(item.move)]
+
+    def measure(self, value, ctx):
+        return super().measure(value, ctx.restyled(self.style))
+
+    def draw(self, surface, value, ctx):
+        super().draw(surface, value, ctx.restyled(self.style))
+
+    def arrange(self):
+        self.columns = [self.sizes[i:i + self.rows] for i in range(0, len(self.sizes), self.rows)]
+        widths = [max(width for width, _ in column) for column in self.columns]
+        heights = [sum(height for _, height in column) + self.gap * (len(column) - 1)
+                   for column in self.columns]
+        width = sum(widths) + self.gap * max(0, len(widths) - 1)
+        self.widths = widths
+        return (width, max(heights, default=0))
+
+    def place(self, rect):
+        super().place(rect)
+        x = self.rect.x
+        for c, column in enumerate(self.columns):
+            y = self.rect.y
+            for r, (width, height) in enumerate(column):
+                child, _ = self.shown[c * self.rows + r]
+                child.place((x, y, self.widths[c], height))
+                y += height + self.gap
+            x += self.widths[c] + self.gap
+
+
+class WithActionList(Row):
+    """The interface of the game with the list of legal actions beside it."""
+
+    def __init__(self, root, state):
+        Node.__init__(self, ())
+        self.nodes = [(root, same), (ActionList(state), same)]
+
+
 # ---- clicks
 
 
 def draw_child(child, surface, value, ctx):
     """Draws child, then marks it if a click on it is legal now."""
     child.draw(surface, value, ctx)
+    if ctx.state is not None and child.is_selected(ctx.state):
+        pygame.draw.rect(surface, ctx.theme.selected, child.rect, 3, border_radius=3)
     if not child.buttons:
         return
     ctx.targets.append(child)
@@ -457,38 +571,50 @@ def window_size(root, value, ctx):
 def draw(surface, root, value, ctx, state=None):
     """Lays root out for value inside the padding of surface and draws it."""
     pad = ctx.theme.padding
-    root.place(pygame.Rect((pad, pad), root.measure(value, ctx)))
     ctx.state = state
+    root.place(pygame.Rect((pad, pad), root.measure(value, ctx)))
     ctx.targets.clear()
     surface.fill(ctx.theme.background)
     root.draw(surface, value, ctx)
 
 
-def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None):
+def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False):
     """Shows state until the window is closed or, when given, for frames
-    frames, calling step before each frame without a move."""
+    frames, calling step before each frame without a move. With actions,
+    the list of legal actions is shown beside the game. The A key shows or
+    hides it."""
     theme = theme or Theme()
     pygame.display.init()
     pygame.font.init()
     try:
         ctx = Context(theme)
-        surface = pygame.display.set_mode(window_size(root, state.state, ctx))
+        listed = None
+        def shown():
+            nonlocal listed
+            if not actions:
+                return root
+            if listed is None:
+                listed = WithActionList(root, state)
+            return listed
+        surface = pygame.display.set_mode(window_size(shown(), state.state, ctx))
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
-        draw(surface, root, state.state, ctx, state)
+        draw(surface, shown(), state.state, ctx, state)
         count = 0
         while frames is None or count < frames:
             events = pygame.event.get()
             if any(event.type == pygame.QUIT for event in events):
                 break
+            if any(event.type == pygame.KEYDOWN and event.key == pygame.K_a for event in events):
+                actions = not actions
             moved = any(dispatch(ctx, state, event)
                         for event in events if event.type == pygame.MOUSEBUTTONDOWN)
             if step and not moved:
                 step()
-            wanted = window_size(root, state.state, ctx)
+            wanted = window_size(shown(), state.state, ctx)
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)
-            draw(surface, root, state.state, ctx, state)
+            draw(surface, shown(), state.state, ctx, state)
             if pygame.mouse.get_focused():
                 hover(surface, ctx, pygame.mouse.get_pos())
             pygame.display.flip()

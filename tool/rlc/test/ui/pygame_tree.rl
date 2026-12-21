@@ -2,8 +2,8 @@
 # RUN: FileCheck %s --input-file %t.py
 
 # the interface of a small game, with some types shown by the kinds the
-# rules below give them and the others by the defaults of ui.pygame
-import ui.pygame
+# rules below give them and the others by the defaults of ui.scene
+import ui.scene
 import action
 
 cls Board:
@@ -55,21 +55,41 @@ fun show() -> Int:
     static_print(to_scene(Game))
     return 0
 
-# CHECK: from rlc.pygame_ui import *
-# CHECK: def build():
-# CHECK-NEXT: return (
-# CHECK-NEXT: Fields({
-# CHECK-NEXT: "board": Column(
-# CHECK-NEXT: Label(text("player ", "player", "")),
-# CHECK-NEXT: Row(
-# CHECK-NEXT: Field("slots", Style(Grid(2, 4, lambda: Cell.of([("", None), ("X", "red"), ("O", (120, 150, 230))])), cell=40, font=None, gap=0)),
-# CHECK-NEXT: Field("turn", Label()),
-# CHECK-NEXT: ),
-# CHECK-NEXT: ),
-# CHECK-NEXT: "side": Cell.of([("<", None), (">", "gray")]),
-# CHECK-NEXT: "level": Cell.of([("1", None), ("2", None)], 1),
-# CHECK-NEXT: "score": Label(),
-# CHECK-NEXT: "name": Label(),
-# CHECK-NEXT: })
-# CHECK-NEXT: )
+# CHECK: from rlc.pygame_ui.base import *
+# CHECK-LABEL: class BoardLabel(Label):
+# CHECK-NEXT: def text(self, value):
+# CHECK-NEXT: return "player " + as_text(value.player())
+# CHECK-LABEL: class BoardSlotsCell(Cell):
+# CHECK-NEXT: faces = [("", None), ("X", "red"), ("O", (120, 150, 230))]
+# CHECK-LABEL: class BoardSlotsGrid(Grid):
+# CHECK-NEXT: columns = 2
+# CHECK-NEXT: count = 4
+# CHECK-NEXT: item = (BoardSlotsCell, "")
+# CHECK-LABEL: class BoardSlotsStyle(Styled):
+# CHECK-NEXT: style = dict(cell_size=40, gap=0)
+# CHECK-LABEL: class BoardRow(Row):
+# CHECK-NEXT: children = [
+# CHECK-NEXT: ("slots", BoardSlotsStyle, "slots"),
+# CHECK-NEXT: ("turn", Label, "turn"),
+# CHECK-LABEL: class BoardColumn(Column):
+# CHECK-NEXT: children = [
+# CHECK-NEXT: ("label", BoardLabel, ""),
+# CHECK-NEXT: ("row", BoardRow, ""),
+# CHECK-LABEL: class SideCell(Cell):
+# CHECK-NEXT: faces = [("<", None), (">", "gray")]
+# CHECK-LABEL: class LevelCell(Cell):
+# CHECK-NEXT: faces = [("1", None), ("2", None)]
+# CHECK-NEXT: first = 1
+# CHECK-LABEL: class ScoreTitled(Titled):
+# CHECK-NEXT: title = "score: "
+# CHECK-NEXT: child = (Label, "score")
+# CHECK-LABEL: class GameFields(Column):
+# CHECK-NEXT: children = [
+# CHECK-NEXT: ("board", BoardTitled, ""),
+# CHECK-NEXT: ("side", SideTitled, ""),
+# CHECK-NEXT: ("level", LevelTitled, ""),
+# CHECK-NEXT: ("score", ScoreTitled, ""),
+# CHECK-NEXT: ("name", NameTitled, ""),
+# CHECK-NEXT: ]
 # CHECK-NOT: resume_index
+# CHECK: build = Scene

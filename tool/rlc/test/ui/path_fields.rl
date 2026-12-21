@@ -26,10 +26,17 @@ map to_scene:
 map simulation_events:
     for<Y, X> Game.squads[Y][X].health -> OnClick<GameSelect, X, Y>
 
-# CHECK: "health": Button("player")
-# CHECK: "ammo": Button("ammo")
-# CHECK: Grid(1, 2, lambda: Grid(3, 3, lambda: Field("health", Interactive(Button("unit")
-# CHECK-SAME: Click(1, "GameSelect", (Binding((ReadIndex(1),)), Binding((ReadIndex(0),)),
+# A rule on a path wins over a rule on the type of the field.
+# CHECK-LABEL: class StatsHealthTitled(Titled):
+# CHECK: child = (PlayerButton, "health")
+# CHECK-LABEL: class StatsAmmoTitled(Titled):
+# CHECK: child = (AmmoButton, "ammo")
+# CHECK-LABEL: class UnitButton(Button):
+# CHECK: x = self.indices[1]
+# CHECK-NEXT: y = self.indices[0]
+# CHECK-NEXT: action = state.module.GameSelect()
+# CHECK-LABEL: class SquadsGrid(Grid):
+# CHECK: item = (UnitButton, "health")
 
 fun inspect_paths() -> Int:
     let game : Game

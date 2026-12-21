@@ -1,4 +1,6 @@
-"""Generate and run a real UI and deliver clicks to the rendered rectangles."""
+"""Generate and run a real UI and deliver clicks to the rendered rectangles:
+tic-tac-toe, whose squares mark with a left click, or callback.rl, whose
+squares call click_tile with a right click."""
 import os
 import sys
 from pathlib import Path
@@ -10,7 +12,6 @@ import pygame
 from command_line import load_program_from_args, make_rlc_argparse
 from play_ui import build_ui
 from rlc.pygame_ui import Context, Theme, dispatch, draw
-from rlc.pygame_ui.events import validate_callbacks
 
 source, stdlib, includes = sys.argv[2:]
 args = make_rlc_argparse("test", description="click test").parse_args(
@@ -18,7 +19,6 @@ args = make_rlc_argparse("test", description="click test").parse_args(
 )
 root = build_ui(args)
 with load_program_from_args(args, optimize=True) as program:
-    validate_callbacks(program.module, root.callbacks)
     state = program.start()
     pygame.font.init()
     ctx = Context(Theme())
@@ -27,12 +27,15 @@ with load_program_from_args(args, optimize=True) as program:
     assert len(ctx.targets) == 9
     callback = Path(source).name == "callback.rl"
     button = 3 if callback else 1
-    for i, (_, handlers) in enumerate(ctx.targets):
+    for i, node in enumerate(ctx.targets):
         y, x = divmod(i, 3)
-        assert handlers[button].args == ((y, x) if callback else (x, y))
-    pos = ctx.targets[5][0].center  # column 2, row 1
-    click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=button)
-    rect = ctx.targets[5][0]
+        assert node.indices == (y, x)
+        assert node.buttons == (button,)
+        if not callback:
+            action = node.action(state, 1)
+            assert (action.x.value, action.y.value) == (x, y)
+    rect = ctx.targets[5].rect  # column 2, row 1
+    click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=rect.center, button=button)
     pixel = (rect.centerx, rect.top + (2 if callback else 0))
     cue = ctx.theme.secondary if callback else ctx.theme.active
     assert surface.get_at(pixel)[:3] == cue
@@ -49,3 +52,4 @@ with load_program_from_args(args, optimize=True) as program:
     draw(surface, root, state.state, ctx, state)
     assert surface.get_at(pixel)[:3] == cue
     assert dispatch(ctx, state, click)
+print("click test passed")

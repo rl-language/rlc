@@ -1,15 +1,23 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TREE
-# RUN: FileCheck %s --input-file %t.py
-# RUN: env SDL_VIDEODRIVER=dummy python %pyscript/play_ui.py %s -i %S --stdlib %stdlib --rlc rlc --frames 40 --move-every 1 --fps 1000 --seed 4
+# RUN: rlc %s --type-checked -i %stdlib -i %S
+# RUN: env SDL_VIDEODRIVER=dummy python %pyscript/play_ui.py %s -i %S --stdlib %stdlib --rlc rlc --frames 40 --move-every 1 --fps 1000 --seed 4 --actions
 # REQUIRES: has_pygame
 # UNSUPPORTED: interpret
 
-# The pygame interface of space hulk: the map with the units drawn over
-# it, and the state of the game beside it. Run it with
+# The interface of space hulk, where every action can be given with the
+# mouse: the map with the units over it, the state of the game, and the
+# orders for the selected unit. Run it with
 #
 #     rlc-pygame tool/rlc/test/examples/space_hulk/ui.rl -i tool/rlc/test/examples/space_hulk
+#
+# A click on a unit selects it, and the orders and the turns act on the
+# selected unit. A right click on a unit makes the selected unit shoot it.
+# Clicks on spawn points place blips. The dice of shooting and of melee
+# are rolled with the buttons of the dice, and every action is also in the
+# list of legal actions, which --actions or the A key shows. classes_ui.rl
+# and canvas_ui.rl test it in Python and in the browser.
 import main
 import ui.scene
+import direction_pad
 
 # what each square of the map holds: nothing, a wall, a spawn point, an
 # open door and a closed door
@@ -66,48 +74,48 @@ using Status = Column<
     Titled<"turn ", Field<"turn_count">>,
     Titled<"player ", Field<"current_player">>,
     Titled<"marines killed ", Field<"marine_killed">>,
-    Titled<"genestealers killed ", Field<"gsc_killed">>,
-    Button<"End move">,
-    Button<"Do nothing">,
-    Button<"Pass turn">
+    Titled<"genestealers killed ", Field<"gsc_killed">>
 >
 
 map to_scene:
     Game -> Field<"board">
-    Board -> Row<Map, Status>
+    # the orders for the selected unit, which action types are only
+    # known in maps
+    Board -> Row<Map, Column<Status, Column<
+            Row<
+                Button<"Move", OnClick<GameBeginMove, Selected<"unit">>>,
+                Button<"Assault", OnClick<GameAssault, Selected<"unit">>>,
+                Button<"Overwatch", OnClick<GameOverwatch, Selected<"unit">>>,
+                Button<"Guard", OnClick<GameGuard, Selected<"unit">>>
+            >,
+            Row<
+                Button<"Door", OnClick<GameToggleDoor, Selected<"unit">>>,
+                Button<"Clear jam", OnClick<GameClearJamming, Selected<"unit">>>
+            >,
+            DirectionPad<"Turn", GameTurn, Selected<"unit">>,
+            DirectionPad<"Step", GameMove>,
+            Row<
+                Button<"End move", OnClick<GameEndMove>>,
+                Button<"Do nothing", OnClick<GameDoNothing>>,
+                Button<"Pass turn", OnClick<GamePassTurn>>,
+                Button<"Quit", OnClick<GameQuit>>
+            >,
+            DicePad<"Roll", GameRollDice>,
+            Row<
+                Button<"Reroll", OnClick<GameGuardReroll, Constant<1>>>,
+                Button<"Keep roll", OnClick<GameGuardReroll, Constant<0>>>
+            >,
+            Row<
+                Button<"Face attacker", OnClick<GameFaceAttacker, Constant<1>>>,
+                Button<"Keep facing", OnClick<GameFaceAttacker, Constant<0>>>
+            >
+        >>>
     Board.map -> Grid2D
     Board.map[Int][Int] -> Tile
     Board.units -> Scatter<"x", "y">
     Unit -> Field<"kind">
     UnitKind -> Piece
 
-map events:
-    Button<"End move"> -> OnClick<GameEndMove>
-    Button<"Do nothing"> -> OnClick<GameDoNothing>
-    Button<"Pass turn"> -> OnClick<GamePassTurn>
-
 map simulation_events:
     for<X, Y> Board.map[Y][X] -> OnClick<Callback<place_at>, X, Y>
-    for<I> Game.board.units[I] -> Events<OnClick<GameBeginMove, I>, OnRightClick<GameAssault, I>>
-
-fun show() -> Int:
-    static_print(type to_scene(Board))
-    return 0
-
-# TREE: remark: Row<
-# TREE-NEXT: {{^}}    Style<
-# TREE-NEXT: {{^}}        Sizes{cell: 22, font: 20, gap: 1},
-# TREE-NEXT: {{^}}        Layers<Field<"map">, Field<"units">>
-# TREE-NEXT: {{^}}    >,
-# TREE-NEXT: {{^}}    Column<
-
-# CHECK: Field("board", Row(
-# CHECK-NEXT: Style(Layers(
-# CHECK-NEXT: Field("map", Grid(1, 28, lambda: Grid(29, 29, lambda: Interactive(Cell.of(
-# CHECK-SAME: Click(1, "place_at", (Binding((ReadIndex(1),)), Binding((ReadIndex(0),)), ))
-# CHECK-NEXT: Field("units", Scatter("x", "y", lambda: Field("kind", Interactive(Cell.of(
-# CHECK-SAME: Click(1, "GameBeginMove", (Binding((ReadIndex(0),)), )
-# CHECK-SAME: Click(3, "GameAssault", (Binding((ReadIndex(0),)), )
-# CHECK-NEXT: ), cell=22, font=20, gap=1),
-# CHECK-NEXT: Column(
-# CHECK-NEXT: Titled("turn ", Field("turn_count", Field("value", Label()))),
+    for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnRightClick<GameShoot, Selected<"unit">, I>>

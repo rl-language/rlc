@@ -2,11 +2,18 @@
 tests of stdlib/ui/python_classes.rl. The Python counterpart of
 canvas_drive.cjs.
 
-    classes_drive.py PYSCRIPT SOURCE STDLIB INCLUDE [--random N]
+    classes_drive.py PYSCRIPT SOURCE STDLIB INCLUDE [--random N] [--actions]
+                     [--coverage N]
 
 Prints the clickable widgets of the first frame, then makes N clicks chosen
 among the legal ones with a fixed seed, each of which must change the game,
-and clicks one target where no click is legal, which must not.
+and clicks one target where no click is legal, which must not. With
+--actions, the list of legal actions is shown beside the game.
+
+With --coverage N, then plays N random actions and checks before each one
+that every legal action, as enumerate lists them, has a click that does
+what the action does, with some selection. The program must be built with
+stdlib/learn.rl, as rlc.program does.
 """
 import argparse
 import os
@@ -19,7 +26,9 @@ sys.path.insert(0, sys.argv[1])
 import pygame
 from command_line import load_program_from_args, make_rlc_argparse
 from rlc import generate_module, stdlib_file
-from rlc.pygame_ui.base import Context, Theme, dispatch, draw, prepare, window_size
+from rlc.pygame_ui.base import (
+    Context, Theme, WithActionList, as_text, dispatch, draw, prepare, selection, window_size,
+)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("pyscript")
@@ -27,12 +36,14 @@ parser.add_argument("source")
 parser.add_argument("stdlib")
 parser.add_argument("include")
 parser.add_argument("--random", type=int, default=0)
+parser.add_argument("--actions", action="store_true")
+parser.add_argument("--coverage", type=int, default=0)
 options = parser.parse_args()
 
 args = make_rlc_argparse("drive", description="class drive").parse_args(
     [options.source, "-i", options.include, "--stdlib", options.stdlib, "--rlc", "rlc"]
 )
-entry = stdlib_file("ui/pygame_classes_entry.rl", args.rlc, args.stdlib)
+entry = stdlib_file("ui/pygame_entry.rl", args.rlc, args.stdlib)
 module = generate_module(
     "classes_ui", [args.source_file, entry], "emit_ui",
     rlc_compiler=args.rlc, rlc_includes=list(args.include), stdlib=args.stdlib,
@@ -47,8 +58,71 @@ def legal(ctx, state):
 
 
 def snapshot(ctx, state):
-    """What a click can change: the bytes of the game and the legal clicks."""
-    return bytes(state.state), [(tuple(node.rect), button) for node, button in legal(ctx, state)]
+    """What a click can change: the game, as text since parts of it are on
+    the heap, the selection and the legal clicks."""
+    return (as_text(state.module.to_string(state.state)), dict(selection(state)),
+            [(tuple(node.rect), button) for node, button in legal(ctx, state)])
+
+
+def outcome(state, effect):
+    """The text of the game after effect, an action or a function to call,
+    which leaves the game and the selection of state as they were."""
+    game = state.state
+    chosen = selection(state)
+    saved = dict(chosen)
+    state.state = game.clone()
+    try:
+        if callable(effect):
+            effect()
+        else:
+            state.module.apply(effect, state.state)
+        return as_text(state.module.to_string(state.state))
+    finally:
+        state.state = game
+        chosen.clear()
+        chosen.update(saved)
+
+
+def selections(ctx, state):
+    """The selections a click can make, and the empty one."""
+    found = [{}]
+    for node in ctx.targets:
+        for button in node.buttons:
+            chosen = selection(state)
+            saved = dict(chosen)
+            effect = node.action(state, button)
+            if callable(effect) and getattr(effect, "__name__", "") == "effect":
+                chosen.clear()
+                effect()
+                if dict(chosen) not in found:
+                    found.append(dict(chosen))
+            chosen.clear()
+            chosen.update(saved)
+    return found
+
+
+def uncovered(ctx, state, moves):
+    """The legal moves that no click does, with any selection."""
+    module = state.module
+    wanted = {}
+    for move in moves:
+        if state.can_apply(move):
+            wanted.setdefault(outcome(state, move), as_text(module.to_string(move)))
+    chosen = selection(state)
+    saved = dict(chosen)
+    try:
+        for choice in selections(ctx, state):
+            chosen.clear()
+            chosen.update(choice)
+            for node in ctx.targets:
+                for button in node.buttons:
+                    effect = prepare(state, node, button)
+                    if effect is not None:
+                        wanted.pop(outcome(state, effect), None)
+    finally:
+        chosen.clear()
+        chosen.update(saved)
+    return sorted(wanted.values())
 
 
 def click(ctx, state, node, button):
@@ -58,6 +132,8 @@ def click(ctx, state, node, button):
 
 with load_program_from_args(args, optimize=True) as program:
     state = program.start()
+    if options.actions:
+        root = WithActionList(root, state)
     pygame.font.init()
     ctx = Context(Theme())
 
@@ -104,4 +180,26 @@ with load_program_from_args(args, optimize=True) as program:
             print(f"FAIL: an illegal click on {type(node).__name__} with {button} changed the game")
             failed = True
         print(f"refused {type(node).__name__} {button}")
+
+    if options.coverage:
+        module = state.module
+        # the actions are views into the vector, which must stay alive
+        everything = module.enumerate(module.AnyGameAction())
+        moves = [everything.get(i).contents for i in range(everything.size())]
+        state.reset()
+        checked = set()
+        played = 0
+        while played < options.coverage and not state.is_done():
+            frame()
+            for missing in uncovered(ctx, state, moves):
+                if missing not in checked:
+                    print(f"FAIL: no click does {missing}")
+                    checked.add(missing)
+                    failed = True
+            legal_moves = [move for move in moves if state.can_apply(move)]
+            if not legal_moves:
+                break
+            state.step(rng.choice(legal_moves))
+            played += 1
+        print(f"coverage {played}")
 sys.exit(1 if failed else 0)

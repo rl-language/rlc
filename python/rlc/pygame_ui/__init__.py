@@ -7,11 +7,10 @@
 #
 # You should have received a copy of the GNU General Public License along with RLC. If not, see <https://www.gnu.org/licenses/>.
 #
-"""Shows RLC games with pygame, with the widgets that stdlib/ui/pygame.rl
-generates. See play_ui.py for the rlc-pygame command."""
-from .nodes import (
-    Theme, Context, Label, Cell, Column, Row, Field, Fields, Grid, Layers, List, Scatter,
-    Style, Titled, Button, as_text, names, text,
+"""Shows RLC games with pygame, with the classes that
+stdlib/ui/python_classes.rl writes, which build on the widgets of base.py.
+See play_ui.py for the rlc-pygame command."""
+from .base import (
+    ActionList, Context, Theme, WithActionList, as_text, dispatch, draw, hover, run,
+    selected, selection, window_size,
 )
-from .app import run, draw
-from .events import Binding, Click, Interactive, ReadField, ReadIndex, dispatch

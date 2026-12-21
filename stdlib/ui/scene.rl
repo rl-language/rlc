@@ -16,9 +16,10 @@
 #         Board -> Column<Turn, Field<"slots">>
 #
 # The most specific rule wins, so these replace the defaults below for the
-# types they name. A backend, such as ui.pygame, turns the scene into
-# something that draws it: each frame the root receives the game, and every
-# container hands each child its part of it.
+# types they name. A backend, ui.python_classes for pygame or
+# ui.javascript_classes for a browser canvas, turns the scene into classes
+# that draw it: each frame the root receives the game, and every container
+# hands each child its part of it.
 
 import string
 import bounded_arg
@@ -227,6 +228,18 @@ cls<L, R> Add:
 # The collection element corresponding to I, even inside a child widget.
 cls<I, StringLiteral Name> Get:
     I index
+
+# A click that selects instead of acting on the game: OnClick<Select<Name>,
+# I> stores the value of I under Name in the state of the interface, and
+# the widget is drawn as selected while it holds that value. Clicking it
+# again clears the selection. Selected<Name> passes the value to an action,
+# as in OnRightClick<GameShoot, Selected<"unit">, I>, which is not legal
+# while nothing is selected.
+cls<StringLiteral Name> Select:
+    Bool unused
+
+cls<StringLiteral Name> Selected:
+    Bool unused
 
 # Simulation events propagate to the first compatible kind on each branch.
 map simulation_events:

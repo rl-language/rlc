@@ -24,6 +24,7 @@ export const defaultTheme = {
   active: "rgb(0, 125, 96)",
   secondary: "rgb(102, 55, 180)",
   hover: "rgb(0, 156, 234)",
+  selected: "rgb(235, 140, 20)",
 };
 
 // The theme of a frame, the canvas it draws on, and the clickable widgets
@@ -101,6 +102,20 @@ export function reader(access) {
   return (value) => fields.reduce((part, field) => part[field], value);
 }
 
+// The value selected under name by a Select click, or null.
+export function selected(state, name) {
+  return state.selection[name] ?? null;
+}
+
+// A click that selects value under name, or clears the selection when value
+// is selected already.
+export function select(state, name, value) {
+  return () => {
+    if (state.selection[name] === value) delete state.selection[name];
+    else state.selection[name] = value;
+  };
+}
+
 // A call of the function name of the game, or null when its precondition,
 // if it has one, does not hold.
 export function callback(state, name, ...args) {
@@ -138,6 +153,11 @@ export class Node {
   // An action to apply, a function to call, or null.
   action(state, button) {
     return null;
+  }
+
+  // Whether a Select click on the widget chose what it shows.
+  is_selected(state) {
+    return false;
   }
 }
 
@@ -432,11 +452,112 @@ export class Scatter extends elements(Layout) {
   }
 }
 
+// ---- the list of legal actions
+
+// A legal action, which a click applies.
+class ActionItem extends Node {
+  static buttons = [1];
+
+  constructor(move, text) {
+    super([]);
+    this.move = move;
+    this.text = text;
+  }
+
+  measure(value, ctx) {
+    const [w, h] = ctx.textSize(this.text);
+    return [w + 2 * ctx.theme.padding, h + ctx.theme.padding];
+  }
+
+  draw(value, ctx) {
+    const { x, y, h } = this.rect;
+    ctx.g.fillStyle = ctx.theme.cell;
+    roundedRect(ctx.g, this.rect, 4);
+    ctx.g.fill();
+    ctx.write(this.text, x + ctx.theme.padding, y + h / 2, "left");
+  }
+
+  action(state, button) {
+    return this.move;
+  }
+}
+
+// Every action that is legal now, in columns of at most rows actions, each
+// applied by a click. It needs enumerate and to_string of the actions of the
+// game, which a program built with stdlib/learn.rl has.
+export class ActionList extends Layout {
+  static rows = 18;
+  static style = { font_size: 20, padding: 4, gap: 3 };
+
+  constructor(state) {
+    super([]);
+    this.state = state;
+    const rl = state.rl;
+    if (typeof rl.enumerate !== "function" || typeof rl.AnyGameAction !== "function") {
+      throw new Error("the list of actions needs enumerate and to_string of the actions: build the game with stdlib/learn.rl");
+    }
+    // the actions are views into the vector, which must stay alive
+    this.actions = rl.enumerate(new rl.AnyGameAction());
+    this.items = this.actions.toArray().map((move) => new ActionItem(move, `${rl.to_string(move)}`));
+  }
+
+  parts(value) {
+    if (this.state.is_done()) return [];
+    return this.items.filter((item) => this.state.can_apply(item.move)).map((item) => [item, value]);
+  }
+
+  measure(value, ctx) {
+    return super.measure(value, ctx.restyled(ActionList.style));
+  }
+
+  draw(value, ctx) {
+    super.draw(value, ctx.restyled(ActionList.style));
+  }
+
+  arrange() {
+    const rows = this.constructor.rows;
+    this.columns = [];
+    for (let i = 0; i < this.sizes.length; i += rows) this.columns.push(this.sizes.slice(i, i + rows));
+    this.widths = this.columns.map((column) => Math.max(...column.map(([w]) => w)));
+    const heights = this.columns.map((column) => column.reduce((sum, [, h]) => sum + h, 0) + this.gap * (column.length - 1));
+    const width = this.widths.reduce((sum, w) => sum + w, 0) + this.gap * Math.max(0, this.widths.length - 1);
+    return [width, Math.max(0, ...heights)];
+  }
+
+  place(rect) {
+    super.place(rect);
+    const rows = this.constructor.rows;
+    let x = rect.x;
+    this.columns.forEach((column, c) => {
+      let y = rect.y;
+      column.forEach(([, h], r) => {
+        this.shown[c * rows + r][0].place({ x, y, w: this.widths[c], h });
+        y += h + this.gap;
+      });
+      x += this.widths[c] + this.gap;
+    });
+  }
+}
+
+// The interface of the game with the list of legal actions beside it.
+class WithActionList extends Row {
+  constructor(root, state) {
+    super([], []);
+    this.nodes = [[root, (value) => value], [new ActionList(state), (value) => value]];
+  }
+}
+
 // ---- clicks
 
 // Draws child, then marks it if a click on it is legal now.
 export function drawChild(child, value, ctx) {
   child.draw(value, ctx);
+  if (ctx.state !== null && child.is_selected(ctx.state)) {
+    ctx.g.strokeStyle = ctx.theme.selected;
+    ctx.g.lineWidth = 3;
+    roundedRect(ctx.g, child.rect, 3);
+    ctx.g.stroke();
+  }
   if (child.buttons.length === 0) return;
   ctx.targets.push(child);
   if (ctx.state === null) return;
@@ -506,6 +627,8 @@ export function gameState(rl, game) {
   return {
     rl,
     game,
+    // the values Select clicks chose, by name
+    selection: {},
     is_done: () => game.is_done(),
     can_apply: (action) => rl.can_apply(action, game),
     step: (action) => rl.apply(action, game),
@@ -521,9 +644,9 @@ export function canvasSize(root, value, ctx) {
 // Lays root out for value inside the padding of the canvas and draws it.
 export function draw(root, value, ctx, state = null) {
   const pad = ctx.theme.padding;
+  ctx.state = state;
   const [w, h] = root.measure(value, ctx);
   root.place({ x: pad, y: pad, w, h });
-  ctx.state = state;
   ctx.targets.length = 0;
   ctx.g.fillStyle = ctx.theme.background;
   ctx.g.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -543,22 +666,39 @@ function hover(root, ctx, position) {
   }
 }
 
-// Shows the game of state on canvas and applies the clicks on it. Returns
-// the context, whose redraw method draws the game again after it changed
-// from outside.
-export function run(build, state, canvas, theme = {}) {
+// Shows the game of state on canvas and applies the clicks on it. Options
+// are theme, sizes and colors replacing those of defaultTheme, and actions,
+// which shows the list of legal actions beside the game. The A key shows or
+// hides it. Returns the context, whose redraw method draws the game again
+// after it changed from outside, and whose showActions method shows or
+// hides the list.
+export function run(build, state, canvas, options = {}) {
   const root = new build();
-  const ctx = new Context({ ...defaultTheme, ...theme }, canvas);
+  const ctx = new Context({ ...defaultTheme, ...(options.theme ?? {}) }, canvas);
+  let actions = options.actions ?? false;
+  let listed = null;
+  const shown = () => {
+    if (!actions) return root;
+    listed ??= new WithActionList(root, state);
+    return listed;
+  };
   let pointer = null;
   ctx.redraw = () => {
-    const [w, h] = canvasSize(root, state.game, ctx);
+    const [w, h] = canvasSize(shown(), state.game, ctx);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
-    draw(root, state.game, ctx, state);
-    if (pointer) hover(root, ctx, pointer);
+    draw(shown(), state.game, ctx, state);
+    if (pointer) hover(shown(), ctx, pointer);
   };
+  ctx.showActions = (show) => {
+    actions = show;
+    ctx.redraw();
+  };
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "a" || event.key === "A") ctx.showActions(!actions);
+  });
   const position = (event) => {
     const box = canvas.getBoundingClientRect();
     return [event.clientX - box.left, event.clientY - box.top];

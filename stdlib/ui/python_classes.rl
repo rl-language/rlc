@@ -166,26 +166,46 @@ fun py_buttons(Vector<Int> buttons) -> String:
         out.drop_back(1)
     return out + ")"s
 
-fun py_arguments(Vector<String> arguments) -> String:
+# the arguments of a call, where those that read a selection are in the
+# variables arg0, arg1 and so on
+fun py_arguments(Vector<String> arguments, Vector<Bool> optional) -> String:
     let out = ""s
     let i = 0
     while i < arguments.size():
-        out.append(", "s + arguments.get(i))
+        if optional.get(i):
+            out.append(", arg"s + to_string(i))
+        else:
+            out.append(", "s + arguments.get(i))
         i = i + 1
     return out
 
-# A click on a function of the game calls it, after its precondition.
-# A click on an action builds the action, which the runtime applies when
-# it is legal.
-gen click_body(Python language, ResolvedClick click, Vector<String> arguments):
+# A Select click selects its argument. A click on a function of the game
+# calls it, after its precondition. A click on an action builds the
+# action, which the runtime applies when it is legal. Each is not legal
+# while an argument that reads a selection has nothing selected.
+gen click_body(Python language, ResolvedClick click, Vector<String> arguments, Vector<Bool> optional):
     """
     if button == @click.button@:
-        @if click.callback:
-        return callback(state, @py_string(click.name)@@py_arguments(arguments)@)
+        @if click.select:
+        return select(state, @py_string(click.name)@, @arguments.get(0)@)
         @end
-        @if !click.callback:
+        @if click.callback:
+        @for i in range(arguments.size()):
+        @if optional.get(i):
+        arg@i@ = @arguments.get(i)@
+        if arg@i@ is None:
+            return None
+        @end
+        @end
+        return callback(state, @py_string(click.name)@@py_arguments(arguments, optional)@)
+        @end
+        @if !click.callback and !click.select:
         @for i in range(arguments.size()):
         @click.fields.get(i)@ = @arguments.get(i)@
+        @if optional.get(i):
+        if @click.fields.get(i)@ is None:
+            return None
+        @end
         @if click.bounds.get(i).bounded:
         if not @click.bounds.get(i).low@ <= @click.fields.get(i)@ < @click.bounds.get(i).high@:
             return None
@@ -196,13 +216,25 @@ gen click_body(Python language, ResolvedClick click, Vector<String> arguments):
         @if click.bounds.get(i).bounded:
         action.@click.fields.get(i)@.value = @click.fields.get(i)@
         @end
-        @if !click.bounds.get(i).bounded:
+        @if click.bounds.get(i).boolean:
+        action.@click.fields.get(i)@ = @click.fields.get(i)@ != 0
+        @end
+        @if !click.bounds.get(i).bounded and !click.bounds.get(i).boolean:
         action.@click.fields.get(i)@ = @click.fields.get(i)@
         @end
         @end
         return action
         @end
     """
+
+gen selection_method(Python language, String name, String value):
+    """
+    def is_selected(self, state):
+        return selected(state, @py_string(name)@) == @value@
+    """
+
+fun selection_value(Python language, String name) -> String:
+    return "selected(state, "s + py_string(name) + ")"s
 
 gen clicks_body(Python language, Vector<Int> buttons, Vector<String> clicks):
     """

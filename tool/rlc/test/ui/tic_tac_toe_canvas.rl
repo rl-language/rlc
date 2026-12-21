@@ -44,7 +44,7 @@
 # CODE-NEXT:     ["label", BoardLabel, ""],
 # CODE-NEXT:     ["slots", BoardSlotsGrid2D, "slots"],
 # CODE-NEXT:   ];
-# CODE: class IntLabel extends Label {}
+# CODE: static child = [Label, "score"];
 # CODE: export class Scene extends Root {
 # CODE-NEXT:   static child = [GameFields, ""];
 # CODE: export const build = Scene;

@@ -7,8 +7,8 @@
 #
 # You should have received a copy of the GNU General Public License along with RLC. If not, see <https://www.gnu.org/licenses/>.
 #
-"""Shows a game in a pygame window, laid out by the generators of
-stdlib/ui/pygame.rl, with clicks or random legal actions."""
+"""Shows a game in a pygame window, laid out by the classes that
+stdlib/ui/python_classes.rl writes, with clicks or random legal actions."""
 import random
 
 from command_line import load_program_from_args, make_rlc_argparse
@@ -27,9 +27,18 @@ def build_ui(args):
         rlc_includes=list(args.include),
         stdlib=args.stdlib,
     )
-    root = module.build()
-    root.callbacks = getattr(module.build, "callbacks", None)
-    return root
+    return module.build()
+
+
+def clickable(root, state):
+    """Whether a widget of the first frame takes clicks."""
+    import pygame
+    from rlc.pygame_ui import Context, Theme, draw, window_size
+
+    pygame.font.init()
+    ctx = Context(Theme())
+    draw(pygame.Surface(window_size(root, state.state, ctx)), root, state.state, ctx, state)
+    return len(ctx.targets) != 0
 
 
 class RandomPlayer:
@@ -60,7 +69,7 @@ def main():
         "--move-every",
         type=int,
         default=None,
-        help="frames between random actions (default 0 with handlers, otherwise 15)",
+        help="frames between random actions (default 0 when the interface takes clicks, otherwise 15)",
     )
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--seed", type=int, default=None)
@@ -70,12 +79,16 @@ def main():
     parser.add_argument(
         "--screenshot", default=None, help="save the last frame to this image file"
     )
+    parser.add_argument(
+        "--actions",
+        action="store_true",
+        help="show the list of legal actions, which the A key shows or hides",
+    )
     args = parser.parse_args()
 
     # pygame is not a dependency of the rlc packages
     try:
         from rlc.pygame_ui import run
-        from rlc.pygame_ui.events import validate_callbacks
     except ModuleNotFoundError as error:
         if error.name != "pygame":
             raise
@@ -83,22 +96,20 @@ def main():
 
     root = build_ui(args)
     with load_program_from_args(args, optimize=True) as program:
-        if root.callbacks is not None:
-            validate_callbacks(program.module, root.callbacks)
-        if args.move_every is None:
-            args.move_every = 0 if root.callbacks is not None else 15
         state = program.start()
+        if args.move_every is None:
+            args.move_every = 0 if clickable(root, state) else 15
         step = None
         if args.move_every > 0:
             step = RandomPlayer(state, args.move_every, args.seed)
         surface = run(
             root,
-            lambda: state.state,
+            state,
             step=step,
-            state=state,
             title=args.source_file,
             fps=args.fps,
             frames=args.frames,
+            actions=args.actions,
         )
         if args.screenshot:
             import pygame

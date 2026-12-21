@@ -10,6 +10,8 @@ cls ArgumentBounds:
     Bool bounded
     Int low
     Int high
+    # a Bool field, which receives whether the argument is not 0
+    Bool boolean
 
 # Addition is flattened to a sum of constants, indices and field reads.
 cls BindingTerm:
@@ -17,6 +19,8 @@ cls BindingTerm:
     Int position
     Int constant
     StringLiteral field
+    # the name of the selection that Selected<Name> reads, with position -2
+    StringLiteral selection
 
 cls BindingExpression:
     Vector<BindingTerm> terms
@@ -25,10 +29,14 @@ cls ResolvedClick:
     Int button
     StringLiteral name
     Bool callback
+    # a Select click, which stores its argument under name
+    Bool select
     Vector<BindingExpression> arguments
     Vector<ArgumentBounds> bounds
     # the names of the fields of the action, in order
     Vector<String> fields
+    # the event, where errors about the click point
+    StringLiteral location
 
 cls UIScopeCallback:
     StringLiteral name
@@ -63,6 +71,18 @@ fun<G> lookup_index(UIScope<G> scope, StringLiteral name) -> Int:
         i = i + 1
     return -1
 
+# The Int and BInt fields of element, which Get can read.
+fun<T> number_fields(T element) -> Vector<String>:
+    let fields : Vector<String>
+    if is_class(T):
+        for key, member of element:
+            if member is Int:
+                fields.append(s(key))
+            else:
+                if member is UIBounded:
+                    fields.append(s(key))
+    return fields
+
 fun<K, G, T> bind_indices(K kind, UIScope<G> scope, Int limit, T element):
     let start = scope.names.size()
     for field, child of kind:
@@ -73,15 +93,7 @@ fun<K, G, T> bind_indices(K kind, UIScope<G> scope, Int limit, T element):
             if scope.names.size() - start >= limit:
                 error_at(scope.scene_location, "too many index bindings for collection")
             scope.names.append(s(name))
-            let fields : Vector<String>
-            if is_class(T):
-                for key, member of element:
-                    if member is Int:
-                        fields.append(s(key))
-                    else:
-                        if member is UIBounded:
-                            fields.append(s(key))
-            scope.fields.append(fields)
+            scope.fields.append(number_fields(element))
 
 fun<G> unbind_indices(UIScope<G> scope, Int start):
     scope.names.resize(start)
@@ -150,7 +162,7 @@ fun<G, T> resolve_argument(UIScope<G> scope, StringLiteral action, T arg, Bindin
     if arg is UIExpression<G>:
         append_term(scope, action, arg, expr)
     else:
-        error_at(scope.event_location, "expected Index, Constant, Add or Get in UI event")
+        error_at(scope.event_location, "expected Index, Constant, Add, Get or Selected in UI event")
 
 fun<G, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, Index<Name> arg, BindingExpression expr):
     let term : BindingTerm
@@ -172,6 +184,12 @@ fun<G, Int N> append_term(UIScope<G> scope, StringLiteral action, Constant<N> ar
 fun<G, L, R> append_term(UIScope<G> scope, StringLiteral action, Add<L, R> arg, BindingExpression expr):
     resolve_argument(scope, action, arg.left, expr)
     resolve_argument(scope, action, arg.right, expr)
+
+fun<G, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, Selected<Name> arg, BindingExpression expr):
+    let term : BindingTerm
+    term.position = -2
+    term.selection = Name
+    expr.terms.append(term)
 
 # the position of a PathIndex a simulation_events rule captured
 trait<T> PathPosition:
@@ -204,17 +222,35 @@ fun<G, I, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action
     else:
         error_at(scope.event_location, "Get requires an Index binding or a path capture")
 
+trait<T> UISelect:
+    fun selection_name(T select) -> StringLiteral
+
+fun<StringLiteral Name> selection_name(Select<Name> select) -> StringLiteral:
+    return Name
+
 fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
+    return resolve_click(scope, action, event, button, 0)
+
+# The click of event, whose last missing arguments the caller appends to
+# the arguments of the result, as a generator that makes one widget for
+# each value of an argument does.
+fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button, Int missing) -> ResolvedClick:
     scope.interactive = true
     let click : ResolvedClick
+    click.location = scope.event_location
     click.button = button
     click.name = type_name(A)
     for field, arg of event:
         let expr : BindingExpression
         resolve_argument(scope, click.name, arg, expr)
         click.arguments.append(expr)
-    let count = click.arguments.size()
-    if action is UICallback<G>:
+    let count = click.arguments.size() + missing
+    if action is UISelect:
+        if count != 1:
+            error_at(scope.event_location, "Select expects one argument, the value to select")
+        click.select = true
+        click.name = selection_name(action)
+    else if action is UICallback<G>:
         check_callback(scope, action, count)
         click.callback = true
         click.name = callback_name(action)
@@ -229,11 +265,15 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> R
                 if argument is Int:
                     let empty : ArgumentBounds
                     click.bounds.append(empty)
+                else if argument is Bool:
+                    let boolean : ArgumentBounds
+                    boolean.boolean = true
+                    click.bounds.append(boolean)
                 else:
                     if argument is UIBounded:
                         click.bounds.append(ui_bounds(argument))
                     else:
-                        error_at(scope.event_location, "UI index requires an Int or BInt action argument")
+                        error_at(scope.event_location, "UI index requires an Int, BInt or Bool action argument")
             let expected = click.bounds.size()
             if count != expected:
                 let message = s(type_name(A)) + " expects "s + to_string(expected)
@@ -246,6 +286,16 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> R
         else:
             error_at(scope.event_location, "UI action cannot be applied to this game")
     return click
+
+# an argument that is the constant value, for resolve_click with missing
+# arguments
+fun constant_argument(Int value) -> BindingExpression:
+    let term : BindingTerm
+    term.position = -1
+    term.constant = value
+    let expr : BindingExpression
+    expr.terms.append(term)
+    return expr
 
 trait<G, E> UIEvent:
     fun resolve_event(UIScope<G> scope, E handler, Vector<ResolvedClick> out)

@@ -1,6 +1,7 @@
-import gc
+"""Tests of the widgets of rlc.pygame_ui.base, which the classes that
+stdlib/ui/python_classes.rl writes derive from, with values and games made
+of plain Python objects."""
 import os
-import weakref
 from types import SimpleNamespace
 
 import pytest
@@ -8,9 +9,10 @@ import pytest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 pygame = pytest.importorskip("pygame")
 
-from rlc.pygame_ui import (
-    Cell, Column, Field, Fields, Grid, Label, Layers, List, Row, Scatter, Style, Theme,
-    Titled, Context, draw, names, text,
+from rlc.pygame_ui import base
+from rlc.pygame_ui.base import (
+    ActionList, Button, Cell, Column, Context, Grid, Label, Layers, Row, Scatter, Styled,
+    Theme, WithActionList, callback, dispatch, draw, hit, prepare, select, selected, window_size,
 )
 
 
@@ -18,149 +20,214 @@ from rlc.pygame_ui import (
 def ctx():
     pygame.display.init()
     pygame.font.init()
-    yield Context(Theme(cell_size=10, gap=2, padding=3))
+    yield Context(Theme(cell_size=10, gap=2, padding=0))
     pygame.quit()
 
 
-def slot(value):
-    return SimpleNamespace(value=value)
+class Game:
+    """A game whose actions are the strings in legal, which it records."""
+
+    def __init__(self, legal=()):
+        self.legal = set(legal)
+        self.applied = []
+        self.done = False
+
+    def is_done(self):
+        return self.done
+
+    def can_apply(self, action):
+        return action in self.legal
+
+    def step(self, action):
+        self.applied.append(action)
+
+
+def frame(root, value, ctx, state=None):
+    surface = pygame.Surface(window_size(root, value, ctx))
+    draw(surface, root, value, ctx, state)
+    return surface
+
+
+class Square(Cell):
+    faces = [("", None), ("X", "red"), ("O", (0, 0, 255))]
+
+
+class Squares(Grid):
+    columns = 2
+    count = 4
+    item = (Square, "")
 
 
 def test_grid_places_cells_in_rows(ctx):
-    grid = Grid(2, 3, lambda: Cell())
-    assert grid.measure([slot(0)] * 3, ctx) == (22, 22)
-    grid.place(pygame.Rect(5, 7, 22, 22))
-    rects = [node.rect for _, node in grid.children]
-    assert [r.topleft for r in rects] == [(5, 7), (17, 7), (5, 19)]
-    assert all(r.size == (10, 10) for r in rects)
+    grid = Squares(())
+    frame(grid, [0, 1, 2, 0], ctx)
+    assert [tuple(item.rect) for item in grid.items] == [
+        (0, 0, 10, 10), (12, 0, 10, 10), (0, 12, 10, 10), (12, 12, 10, 10)]
 
 
-def test_column_and_row_stack_their_children(ctx):
-    column = Column(Cell(), Cell())
-    row = Row(Cell(), Cell(), Cell())
-    assert column.measure(0, ctx) == (10, 22)
-    assert row.measure(0, ctx) == (34, 10)
-    row.place(pygame.Rect(0, 0, 34, 10))
-    assert [node.rect.x for _, node in row.children] == [0, 12, 24]
+class Text(Label):
+    pass
 
 
-def test_fields_give_each_child_its_field(ctx):
-    seen = []
-    game = SimpleNamespace(score=3, name="x")
-    root = Fields({"score": Label(lambda v: seen.append(v) or str(v)), "name": Label()})
-    surface = pygame.Surface((100, 100))
-    draw(surface, root, game, ctx)
-    assert seen[-1] == 3
-    width, height = root.measure(game, ctx)
-    assert height == 2 * ctx.font.get_height() + 2
+class Stack(Column):
+    children = [("first", Text, "a"), ("second", Text, "b")]
 
 
-def test_cell_colors_come_from_the_value(ctx):
-    cell = Cell(text=lambda v: "", color=lambda v: [None, (200, 0, 0)][v.value])
-    surface = pygame.Surface((30, 30))
-    cell.measure(slot(1), ctx)
-    cell.place(pygame.Rect(0, 0, 10, 10))
-    cell.draw(surface, slot(1), ctx)
-    assert surface.get_at((5, 5))[:3] == (200, 0, 0)
-    cell.draw(surface, slot(0), ctx)
-    assert surface.get_at((1, 1))[:3] == ctx.theme.cell
+class Line(Row):
+    children = [("first", Text, "a"), ("second", Text, "b")]
 
 
-def test_text_calls_the_method_between_prefix_and_suffix():
-    board = SimpleNamespace(current_player=lambda: 2)
-    assert text("player ", "current_player", "!")(board) == "player 2!"
-    assert text()(7) == "7"
+def test_column_and_row_stack_their_children_with_their_fields(ctx):
+    value = SimpleNamespace(a="one", b="two")
+    for layout, axis in ((Stack(()), 1), (Line(()), 0)):
+        frame(layout, value, ctx)
+        assert [part for _, part in layout.shown] == ["one", "two"]
+        first, second = layout.first.rect, layout.second.rect
+        assert second[axis] == first[axis] + first.size[axis] + 2
 
 
-def test_cell_of_indexes_faces_by_value(ctx):
-    assert Cell.of([("", None), ("X", "red")]).text(slot(1)) == "X"
-    # without texts, which would cover the small cell
-    cell = Cell.of([("", None), ("", "red"), ("", (120, 150, 230))])
-    surface = pygame.Surface((30, 30))
-    cell.measure(slot(2), ctx)
-    cell.place(pygame.Rect(0, 0, 10, 10))
-    cell.draw(surface, slot(2), ctx)
-    assert surface.get_at((1, 1))[:3] == (120, 150, 230)
-    cell.draw(surface, slot(1), ctx)
-    assert surface.get_at((1, 1))[:3] == (255, 0, 0)
-    cell.draw(surface, slot(0), ctx)
-    assert surface.get_at((1, 1))[:3] == ctx.theme.cell
+def test_cell_faces_are_indexed_by_the_value_minus_first():
+    class Dice(Cell):
+        faces = [("1", None), ("2", None)]
+        first = 1
+
+    assert Square(()).face(2) == ("O", (0, 0, 255))
+    assert Dice(()).face(2) == ("2", None)
 
 
-class Pieces:
-    """A vector of the game: size and get, which returns pointers."""
+class Piece(Cell):
+    faces = [("P", None)]
+    buttons = (1, 3)
 
-    def __init__(self, items):
-        self.items = items
-
-    def size(self):
-        return len(self.items)
-
-    def get(self, i):
-        return SimpleNamespace(contents=self.items[i])
+    def action(self, state, button):
+        return "take" if button == 3 else None
 
 
-def test_scatter_draws_elements_on_the_squares_of_their_coordinates(ctx):
-    pieces = Pieces([
-        SimpleNamespace(x=slot(1), y=slot(0), kind=slot(1)),
-        SimpleNamespace(x=0, y=2, kind=slot(1)),
-    ])
-    red = lambda v: (200, 0, 0)
-    blank = lambda v: ""
-    layers = Layers(
-        Grid(3, 9, lambda: Cell(text=blank)),
-        Scatter("x", "y", lambda: Cell(text=blank, color=red)),
-    )
-    surface = pygame.Surface((40, 40))
-    assert layers.measure([slot(0)] * 9, ctx) == (34, 34)
-    layers.place(pygame.Rect(0, 0, 34, 34))
-    # each layer gets its own part of the value in a game; here the grid
-    # and the pieces are drawn one after the other on the same place
-    layers.children[0][1].draw(surface, [slot(0)] * 9, ctx)
-    layers.children[1][1].draw(surface, pieces, ctx)
-    assert surface.get_at((12 + 1, 1))[:3] == (200, 0, 0)
-    assert surface.get_at((1, 24 + 1))[:3] == (200, 0, 0)
-    assert surface.get_at((1, 1))[:3] == ctx.theme.cell
+class Pieces(Scatter):
+    x, y = "x", "y"
+    item = (Piece, "kind")
 
 
-def test_style_changes_the_sizes_of_its_child(ctx):
-    styled = Style(Grid(2, 2, lambda: Cell()), cell=4, gap=0)
-    assert styled.measure([slot(0)] * 2, ctx) == (8, 4)
-    kept = Style(Grid(2, 2, lambda: Cell()), cell=4)
-    assert kept.measure([slot(0)] * 2, ctx) == (10, 4)
-    assert Grid(2, 2, lambda: Cell()).measure([slot(0)] * 2, ctx) == (22, 10)
+class Board(Layers):
+    children = [("squares", Squares, "squares"), ("pieces", Pieces, "pieces")]
 
 
-def test_style_releases_derived_context_when_parent_expires(ctx):
-    styled = Style(Cell(), gap=0)
-    parent = Context(Theme(cell_size=23))
-    derived = weakref.ref(styled.context(parent))
-    assert styled.measure(None, parent) == (23, 23)
-    del parent
-    gc.collect()
-    assert derived() is None
-    assert styled.measure(None, ctx) == (10, 10)
+class Free(Square):
+    buttons = (1,)
+
+    def action(self, state, button):
+        return f"place {self.indices[0]}"
 
 
-def test_list_shows_every_element_of_a_vector(ctx):
-    root = List(lambda: Label())
-    pieces = Pieces([1, 2, 3])
-    width, height = root.measure(pieces, ctx)
-    assert height == 3 * ctx.font.get_height() + 2 * 2
-    assert len(root.items) == 3
-    assert root.measure(Pieces([1]), ctx)[1] == ctx.font.get_height()
+class FreeSquares(Squares):
+    item = (Free, "")
 
 
-def test_fields_show_names_and_field_shows_one_field(ctx):
-    game = SimpleNamespace(score=3, name="x")
-    named = Fields({"score": Label()})
-    assert named.measure(game, ctx)[0] == ctx.font.size("score: ")[0] + 2 + ctx.font.size("3")[0]
-    single = Field("score", Label())
-    assert single.measure(game, ctx) == ctx.font.size("3")
+class Map(Board):
+    children = [("squares", FreeSquares, "squares"), ("pieces", Pieces, "pieces")]
 
 
-def test_names_and_titled_texts(ctx):
-    label = Label(names(["setup", "playing"]))
-    assert label.text(slot(1)) == "playing"
-    titled = Titled("turn ", Label())
-    assert titled.measure(4, ctx)[0] == ctx.font.size("turn ")[0] + 2 + ctx.font.size("4")[0]
+def board(pieces):
+    return SimpleNamespace(squares=[0, 0, 0, 0],
+                           pieces=[SimpleNamespace(x=x, y=y, kind=0) for x, y in pieces])
+
+
+def test_scatter_draws_elements_on_their_squares_and_follows_removal(ctx):
+    root = Board(())
+    frame(root, board([(1, 0), (0, 1)]), ctx)
+    assert [tuple(piece.rect) for piece, _ in root.pieces.shown] == [(12, 0, 10, 10), (0, 12, 10, 10)]
+    frame(root, board([(1, 1)]), ctx)
+    assert [tuple(piece.rect) for piece, _ in root.pieces.shown] == [(12, 12, 10, 10)]
+    assert [type(target) for target in ctx.targets] == [Piece]
+
+
+def test_a_click_reaches_the_square_under_a_piece_without_that_click(ctx):
+    game = Game(["place 3", "take"])
+    root = Map(())
+    frame(root, board([(1, 1)]), ctx, game)
+    center = root.pieces.shown[0][0].rect.center
+    node, effect = hit(ctx, center, 1, game)
+    assert (type(node), effect) == (Free, "place 3")
+    node, effect = hit(ctx, center, 3, game)
+    assert (type(node), effect) == (Piece, "take")
+
+
+def test_dispatch_applies_only_legal_clicks(ctx):
+    game = Game(["place 0"])
+    root = Map(())
+    frame(root, board([]), ctx, game)
+    click = lambda i: pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN, pos=root.squares.items[i].rect.center, button=1)
+    assert not dispatch(ctx, game, click(1))
+    assert dispatch(ctx, game, click(0))
+    assert game.applied == ["place 0"]
+    game.done = True
+    assert prepare(game, root.squares.items[0], 1) is None
+
+
+def test_styled_changes_the_sizes_of_its_children(ctx):
+    class Big(Styled):
+        style = dict(cell_size=20, gap=0)
+        children = [("grid", Squares, "")]
+
+    root = Big(())
+    assert root.measure([0, 0, 0, 0], ctx) == (40, 40)
+    assert ctx.theme.cell_size == 10
+
+
+def test_select_toggles_and_selected_reads_it():
+    state = SimpleNamespace()
+    assert selected(state, "unit") is None
+    select(state, "unit", 2)()
+    assert selected(state, "unit") == 2
+    select(state, "unit", 3)()
+    assert selected(state, "unit") == 3
+    select(state, "unit", 3)()
+    assert selected(state, "unit") is None
+
+
+def test_callback_checks_the_precondition_before_calling():
+    calls = []
+    module = SimpleNamespace(
+        can_put=lambda game, x: x < 2, put=lambda game, x: calls.append((game, x)))
+    state = SimpleNamespace(module=module, state="game")
+    assert callback(state, "put", 2) is None
+    callback(state, "put", 1)()
+    assert calls == [("game", 1)]
+
+
+class Listed(Game):
+    """A game with enumerate and to_string for the list of actions."""
+
+    def __init__(self, legal):
+        super().__init__(legal)
+        self.module = SimpleNamespace(
+            AnyGameAction=lambda: None,
+            enumerate=lambda _: ["a", "b", "c"],
+            to_string=lambda move: f"move {move}",
+        )
+
+
+def test_the_action_list_shows_and_applies_the_legal_actions(ctx):
+    game = Listed(["a", "c"])
+    root = WithActionList(Stack(()), game)
+    frame(root, SimpleNamespace(a="x", b="y"), ctx, game)
+    shown = [target for target in ctx.targets if isinstance(target, base.ActionItem)]
+    assert [target.text for target in shown] == ["move a", "move c"]
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=shown[1].rect.center, button=1)
+    assert dispatch(ctx, game, event)
+    assert game.applied == ["c"]
+    game.done = True
+    frame(root, SimpleNamespace(a="x", b="y"), ctx, game)
+    assert not [target for target in ctx.targets if isinstance(target, base.ActionItem)]
+
+
+def test_the_action_list_wraps_into_columns(ctx):
+    class Short(ActionList):
+        rows = 2
+
+    game = Listed(["a", "b", "c"])
+    actions = Short(game)
+    frame(actions, None, ctx, game)
+    x = [item.rect.x for item, _ in actions.shown]
+    assert x[0] == x[1] < x[2]

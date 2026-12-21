@@ -18,13 +18,19 @@ act play() -> Game:
     act pick(Int id, Int column, Int angle)
     score = id + column + angle
 
-using I = Index<"unit">
 using Pick = Button<"Pick">
 
 map to_scene:
-    Game -> Field<"units", Grid<2, I, Pick>>
+    Game -> Field<"units", Grid<2>>
+    Unit -> Pick
 
-map events:
-    Pick -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
+map simulation_events:
+    for<I> Game.units[I] -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
 
-# CHECK: Click(1, "GamePick", (Binding((ReadField(0, "id"),)), Binding((i0, 1,)), 90, )
+# The arguments are read from the game when the button is clicked, so the
+# Python test sees the id it changes.
+# CHECK-LABEL: class PickButton(Button):
+# CHECK: id = as_number(state.state.units[self.indices[0]].id)
+# CHECK-NEXT: column = self.indices[0] + 1
+# CHECK-NEXT: angle = 90
+# CHECK-NEXT: action = state.module.GamePick()

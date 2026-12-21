@@ -20,8 +20,12 @@ map to_scene:
 map simulation_events:
     for<I> Game.board.slots[I][Int] -> OnClick<GameMark, I, Constant<0>>
 
-# CHECK: Grid(1, 3, lambda: Grid(3, 3, lambda: Interactive(Cell.of(
-# CHECK-SAME: Click(1, "GameMark", (Binding((ReadIndex(0),)), 0,
+# CHECK-LABEL: class BoardSlotsCell(Cell):
+# CHECK: x = self.indices[0]
+# CHECK: y = 0
+# CHECK: action = state.module.GameMark()
+# CHECK-LABEL: class Scene(Root):
+# CHECK-NEXT: child = (BoardSlotsGrid2D, "board.slots")
 
 fun check_paths() -> Int:
     let game : Game

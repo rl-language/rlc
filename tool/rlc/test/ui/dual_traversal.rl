@@ -1,7 +1,4 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib -i %S/.. --interpret=emit_ui -o %t.py
-# RUN: FileCheck %s --input-file %t.py
-# RUN: python %S/click_test.py %pyscript %s %stdlib %S/..
-# REQUIRES: has_pygame
+# RUN: not rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib -i %S/.. --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s
 # RUN: rlc %s -i %stdlib -i %S/.. --format > %t.rl
 # RUN: rlc %t.rl -i %stdlib -i %S/.. --format | diff %t.rl -
 # UNSUPPORTED: interpret
@@ -23,6 +20,7 @@ map simulation_events:
     Board -> OnClick<GameMark, X, Y>
     BInt<0, 3> -> OnRightClick<GameMark, Y, X>
 
-# CHECK: Grid(1, 3, lambda i0: Grid(3, 3, lambda i1: Interactive(Cell.of(
-# CHECK-SAME: Click(3, "GameMark", (i0, i1, )
-# CHECK-SAME: Click(1, "GameMark", (i1, i0, )
+# The backends read the indices of a widget from its path, and a
+# named Index of an enclosing type has none: inspect_scene.rl checks how
+# the scene resolves these handlers.
+# CHECK: error: use a path capture, as in for<I> Game.units[I], instead of a named Index

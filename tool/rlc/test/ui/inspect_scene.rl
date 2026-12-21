@@ -8,15 +8,23 @@ import ui.inspect
 fun inspect_board() -> Int:
     let game : Game
     let targets = resolve_scene(game)
-    assert(targets.size() == 5, "expected tiles, pieces and three buttons")
+    assert(targets.size() == 16, "expected tiles, pieces and fourteen buttons")
     let coordinates = targets.get(0).clicks.get(0).arguments
     assert(coordinates.get(0).terms.get(0).position == 1, "missing tile column")
     assert(coordinates.get(1).terms.get(0).position == 0, "missing tile row")
     assert(targets.get(0).clicks.get(0).callback, "missing place_at")
-    let unit = targets.get(1).clicks.get(0).arguments.get(0).terms.get(0)
+    let units = targets.get(1).clicks
+    assert(units.size() == 2, "missing unit clicks")
+    assert(units.get(0).select, "a left click on a unit should select it")
+    let unit = units.get(0).arguments.get(0).terms.get(0)
     assert(unit.path_index and unit.position == 0, "unit lost its index")
-    assert(targets.get(1).clicks.size() == 2, "missing unit actions")
-    assert(targets.get(2).indices.size() == 0, "indices leaked into status")
+    let shooter = units.get(1).arguments.get(0).terms.get(0)
+    assert(shooter.position == -2 and s(shooter.selection) == "unit", "the shooter should be the selected unit")
+    let target = units.get(1).arguments.get(1).terms.get(0)
+    assert(target.path_index and target.position == 0, "the target should be the clicked unit")
+    assert(targets.get(2).indices.size() == 0, "indices leaked into the orders")
+    let order = targets.get(2).clicks.get(0).arguments.get(0).terms.get(0)
+    assert(order.position == -2, "the orders should act on the selected unit")
     return 0
 
 fun inspect_inline() -> Int:

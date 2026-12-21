@@ -5,7 +5,7 @@
 # UNSUPPORTED: interpret
 
 # the kinds that ui.scene gives to the types no rule of the program names
-import ui.pygame
+import ui.scene
 import action
 import machine_learning
 
@@ -48,10 +48,18 @@ fun show() -> Int:
     static_print(to_scene(Piece))
     return 0
 
-# CHECK: "phase": Label(names(["setup", "playing", "over"])),
-# CHECK: "round": Field("value", Label()),
-# CHECK: "pieces": List(lambda: Fields({
-# CHECK: "x": Label(),
-# CHECK: "history": List(lambda: Label()),
-# CHECK: "secret": Field("value", Label()),
-# CHECK: "points": Field("value", Label()),
+# CHECK-LABEL: class PhaseEnumLabel(EnumLabel):
+# CHECK-NEXT: names = ["setup", "playing", "over"]
+# CHECK-LABEL: class RoundTitled(Titled):
+# CHECK: child = (Label, "round.value")
+# CHECK-LABEL: class PiecesFields(Column):
+# CHECK-NEXT: children = [
+# CHECK-NEXT: ("x", PiecesXTitled, ""),
+# CHECK-LABEL: class PiecesList(List):
+# CHECK-NEXT: item = (PiecesFields, "")
+# CHECK-LABEL: class HistoryList(List):
+# CHECK-NEXT: item = (Label, "")
+# CHECK-LABEL: class SecretTitled(Titled):
+# CHECK: child = (Label, "secret.value")
+# CHECK-LABEL: class PointsTitled(Titled):
+# CHECK: child = (Label, "points.value")

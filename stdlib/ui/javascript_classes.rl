@@ -104,7 +104,7 @@ gen module_text(JavaScript language, String declared, Child root):
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
       Label, EnumLabel, Cell, Button, Column, Row, Titled, Layers, Styled, Root, Grid, List, Scatter,
-      as_text, as_number, items, callback,
+      as_text, as_number, items, callback, select, selected,
     } from "./base.mjs";
 
     @declared@// the whole game
@@ -209,26 +209,44 @@ gen scatter_body(JavaScript language, String x, String y, Child item):
 
 # ---- clicks
 
-fun js_arguments(Vector<String> arguments) -> String:
+# the arguments of a call, where those that read a selection are in the
+# variables arg0, arg1 and so on
+fun js_arguments(Vector<String> arguments, Vector<Bool> optional) -> String:
     let out = ""s
     let i = 0
     while i < arguments.size():
-        out.append(", "s + arguments.get(i))
+        if optional.get(i):
+            out.append(", arg"s + to_string(i))
+        else:
+            out.append(", "s + arguments.get(i))
         i = i + 1
     return out
 
-# A click on a function of the game calls it, after its precondition.
-# A click on an action builds the action, which the runtime applies when
-# it is legal.
-gen click_body(JavaScript language, ResolvedClick click, Vector<String> arguments):
+# A Select click selects its argument. A click on a function of the game
+# calls it, after its precondition. A click on an action builds the
+# action, which the runtime applies when it is legal. Each is not legal
+# while an argument that reads a selection has nothing selected.
+gen click_body(JavaScript language, ResolvedClick click, Vector<String> arguments, Vector<Bool> optional):
     """
     if (button === @click.button@) {
-      @if click.callback:
-      return callback(state, @js_string(click.name)@@js_arguments(arguments)@);
+      @if click.select:
+      return select(state, @js_string(click.name)@, @arguments.get(0)@);
       @end
-      @if !click.callback:
+      @if click.callback:
+      @for i in range(arguments.size()):
+      @if optional.get(i):
+      const arg@i@ = @arguments.get(i)@;
+      if (arg@i@ === null) return null;
+      @end
+      @end
+      return callback(state, @js_string(click.name)@@js_arguments(arguments, optional)@);
+      @end
+      @if !click.callback and !click.select:
       @for i in range(arguments.size()):
       const @click.fields.get(i)@ = @arguments.get(i)@;
+      @if optional.get(i):
+      if (@click.fields.get(i)@ === null) return null;
+      @end
       @if click.bounds.get(i).bounded:
       if (!(@click.bounds.get(i).low@ <= @click.fields.get(i)@ && @click.fields.get(i)@ < @click.bounds.get(i).high@)) return null;
       @end
@@ -238,7 +256,10 @@ gen click_body(JavaScript language, ResolvedClick click, Vector<String> argument
       @if click.bounds.get(i).bounded:
       action.@click.fields.get(i)@.value = @click.fields.get(i)@;
       @end
-      @if !click.bounds.get(i).bounded:
+      @if click.bounds.get(i).boolean:
+      action.@click.fields.get(i)@ = @click.fields.get(i)@ !== 0;
+      @end
+      @if !click.bounds.get(i).bounded and !click.bounds.get(i).boolean:
       action.@click.fields.get(i)@ = @click.fields.get(i)@;
       @end
       @end
@@ -246,6 +267,16 @@ gen click_body(JavaScript language, ResolvedClick click, Vector<String> argument
       @end
     }
     """
+
+gen selection_method(JavaScript language, String name, String value):
+    """
+    is_selected(state) {
+      return selected(state, @js_string(name)@) === @value@;
+    }
+    """
+
+fun selection_value(JavaScript language, String name) -> String:
+    return "selected(state, "s + js_string(name) + ")"s
 
 gen clicks_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks):
     """

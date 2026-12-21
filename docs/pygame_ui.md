@@ -1,8 +1,8 @@
-# Showing games with pygame
+# Showing games with pygame and in a browser
 
 `rlc-pygame` opens a game window. Interactive scenes wait for clicks.
-Scenes without handlers play a random legal action every 15 frames.
-To enable autoplay explicitly, run
+Scenes without clickable widgets play a random legal action every 15
+frames. To enable autoplay explicitly, run
 
 ```bash
 rlc-pygame game.rl --move-every 15
@@ -11,17 +11,24 @@ rlc-pygame game.rl --move-every 15
 pygame is not installed with the rlc packages: install it with
 `pip install pygame` before running `rlc-pygame`.
 
-`--screenshot shot.png` saves the last frame, which together with
-`--frames` is handy without a display (`SDL_VIDEODRIVER=dummy`).
+`--actions` shows the list of the legal actions beside the game, each
+applied by a click, and the A key shows or hides it. `--screenshot
+shot.png` saves the last frame, which together with `--frames` is handy
+without a display (`SDL_VIDEODRIVER=dummy`).
 
 The window is described by types. `stdlib/ui/scene.rl` describes a scene
 independently of the library that draws it: the `map to_scene` rules give
-each type of the game a kind, such as a label, a grid or a column. The
-pygame backend, `stdlib/ui/pygame.rl`, turns each kind into a widget of
-`rlc.pygame_ui`: the interpreter, with `ui/pygame_entry.rl` added to the
-command line, writes a Python module whose `build()` returns them. Each
-frame the root widget receives the game, and every container passes each
-child the part of the game it shows.
+each type of the game a kind, such as a label, a grid or a column. A
+backend turns the scene into classes, one for each distinct widget of the
+interface: `stdlib/ui/python_classes.rl` writes Python classes for pygame,
+which build on the widgets of `rlc.pygame_ui.base`, and
+`stdlib/ui/javascript_classes.rl` writes JavaScript classes that draw on a
+browser canvas (see [the browser](#the-browser)). Both share
+`stdlib/ui/widget_classes.rl`. The interpreter, with `ui/pygame_entry.rl`
+or `ui/canvas_entry.rl` added to the command line, writes the module, whose
+`build` is the class of the whole game. Each frame the root widget receives
+the game, and every container passes each child the part of the game it
+shows.
 
 A file describing the interface of a game imports only `ui.scene`;
 `rlc-pygame` adds the backend.
@@ -116,29 +123,28 @@ dimensions from the array. The path captures the row first and the
 column second. `GameMark` takes them in the opposite order, so the
 handler passes `X, Y`.
 
-For other layouts you can name indices explicitly with
-`using X = Index<"x">` and `using Y = Index<"y">`.
-
-* `Grid<3, X, Y>` supplies zero-based column and row. With one index it
-  supplies the flat element number. Without indices it binds nothing.
-* `List<I>` and `Scatter<"x", "y", I>` supply the element number.
-  The two strings tell Scatter where to draw each piece.
-* An explicit child kind follows the indices, as in `Grid<3, X, Y, Mark>`.
-  Descendants can use bindings from enclosing containers.
+* `for<I> Game.units[I]` captures the position of an element in its
+  collection, and a widget of the element, or of anything inside it,
+  passes it to the actions of its clicks. Each subscript of a nested
+  array captures a separate index.
 * `OnClick<GameMark, X, Y>` passes the column first and the row second.
   Argument names in the game do not matter. Use `Events<OnClick<...>,
-  OnRightClick<...>>` for both buttons or `Button<"Pass">` for a text button.
+  OnRightClick<...>>` for both buttons.
+* `Button<"Pass", OnClick<GamePassTurn>>` is a text button with its click.
+* An argument can be an `Int`, a `BInt` or a `Bool`, which `Constant<0>`
+  and `Constant<1>` give, as in `OnClick<GameGuardReroll, Constant<1>>`.
 
 The compiler resolves generated action types after checking actions.
 When generating the UI, the interpreter checks the action against the game,
-the number of arguments, their types (`Int` or `BInt`), and the available
-indices. At click time the topmost matching widget gets the event.
-Out-of-range arguments and illegal actions leave the game unchanged.
+the number of arguments and their types. At click time the topmost widget
+under the pointer where the click is legal gets the event, so a unit
+standing on a square does not hide the moves of the square. Out-of-range
+arguments and illegal actions leave the game unchanged.
 
 A green outline marks legal left clicks. An inset purple outline marks
-legal right clicks. Hovering over an enabled target shows a blue outline
-and a hand cursor on supported displays. Buttons with no legal handler
-are dimmed. The UI checks legality again when you click.
+legal right clicks. Hovering over an enabled target shows a blue outline.
+Buttons with no legal click are dimmed. The UI checks legality again when
+you click.
 
 The renderer evaluates callback preconditions while drawing. Keep them
 free of side effects and include any conditions that should disable the
@@ -161,32 +167,46 @@ map to_scene:
 
 The compiler resolves the free function named in `Callback<click_tile>`.
 Overloads and template functions are rejected. The generator checks the
-signature and the launcher verifies the exported wrapper at startup.
-It must take the game followed by one Int per index and return nothing.
-Dispatch checks the function precondition. Inside the function, check
-each game action with `can` before applying it.
+signature: it must take the game followed by one Int per argument and
+return nothing. Dispatch checks the function precondition. Inside the
+function, check each game action with `can` before applying it.
+
+## Selecting, then acting
+
+An action that takes two things, as a unit and its target, is given in two
+clicks. `OnClick<Select<"unit">, I>` stores the value of `I` under the name
+`unit`, and `Selected<"unit">` passes the stored value to an action:
+
+```rl
+map simulation_events:
+    for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnRightClick<GameShoot, Selected<"unit">, I>>
+
+map to_scene:
+    Board -> Row<Map, Button<"Overwatch", OnClick<GameOverwatch, Selected<"unit">>>>
+```
+
+A left click on a unit selects it, and an orange outline marks it. Clicking
+it again clears the selection. A click that reads a selection is not legal
+while nothing is selected, so the overwatch button stays dimmed until a
+unit is chosen. The selection is kept by the interface, not by the game.
+
+## The list of legal actions
+
+`rlc-pygame --actions`, `run(root, state, actions=True)` in Python and
+`run(build, state, canvas, { actions: true })` in JavaScript show beside
+the game every action that is legal now, in columns, each applied by a
+click. The A key shows or hides the list. It reaches the actions an
+interface has no widget for, and lists what a widget would do. It needs
+`enumerate` and `to_string` of the actions of the game, which programs
+built for Python have, and which a program built for the browser has when
+`stdlib/learn.rl` is compiled with it.
 
 ## Events on simulation types
 
 Use `simulation_events` when the action belongs to a game value and
 should follow changes to its presentation. A handler can also originate
-at an ancestor. For example, with explicit grid bindings the board
-can supply the handler before the grids introduce the row and column.
-
-```rl
-using X = Index<"x">
-using Y = Index<"y">
-
-map to_scene:
-    Board -> Column<Turn, Field<"slots", Grid<1, Y, Grid<3, X, Mark>>>>
-
-map simulation_events:
-    Board -> OnClick<GameMark, X, Y>
-```
-
-The turn label is passive. The handler reaches the cell after both
-indices are bound. The generator visits the element type once, so nine
-cells count as one target.
+at an ancestor, as `Game -> OnClick<GameFinish>`, and reaches the first
+widget of its branches that takes clicks.
 
 A simulation node is entered at the root, at each displayed field and
 at each collection element, including children with an explicit widget
@@ -240,21 +260,21 @@ when you only need to match the element.
 
 Each captured index is the position in its simulation collection.
 A flat nine-element array displayed by `Grid<3>` supplies one index
-from 0 through 8. Use named grid bindings for column and row. With
-nested arrays, each subscript binds a separate index and the handler
-can take them in either order. Layout widgets add no steps.
+from 0 through 8. With nested arrays, as `Grid2D` shows, each subscript
+binds a separate index and the handler can take them in either order.
+Layout widgets add no steps.
 
 A direct call like `to_scene(Stats)` has no enclosing path. Query
 `to_scene(Game.player.stats.health)` to check a particular rule.
 
 ## Space Hulk
 
-`tool/rlc/test/examples/space_hulk/ui.rl` draws the units of space hulk,
+`tool/rlc/test/examples/space_hulk/ui.rl` is an interface where every
+action of space hulk can be given with the mouse. It draws the units,
 which the game keeps in a vector with their coordinates, over its map, an
-array of 28 rows of 29 squares:
+array of 28 rows of 29 squares, with the orders beside them:
 
 ```rl
-using UnitId = Index<"unit_id">
 using Map = Style<
     Sizes{cell: 22, font: 20, gap: 1},
     Layers<Field<"map">, Field<"units">>
@@ -262,54 +282,88 @@ using Map = Style<
 
 map to_scene:
     Game -> Field<"board">
-    Board -> Row<Map, Status>
+    Board -> Row<Map, Column<Status, Column<
+            Row<
+                Button<"Move", OnClick<GameBeginMove, Selected<"unit">>>,
+                Button<"Overwatch", OnClick<GameOverwatch, Selected<"unit">>>,
+                ...
+            >,
+            DirectionPad<"Turn", GameTurn, Selected<"unit">>,
+            DirectionPad<"Step", GameMove>,
+            DicePad<"Roll", GameRollDice>,
+            ...
+        >>>
     Board.map -> Grid2D
     Board.map[Int][Int] -> Tile
-    Board.units -> Scatter<"x", "y", UnitId>
+    Board.units -> Scatter<"x", "y">
     Unit -> Field<"kind">
     UnitKind -> Piece
 
-map events:
-    Piece -> OnRightClick<GameAssault, UnitId>
-
 map simulation_events:
     for<X, Y> Board.map[Y][X] -> OnClick<Callback<place_at>, X, Y>
-    for<I> Game.board.units[I] -> OnClick<GameBeginMove, I>
+    for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnRightClick<GameShoot, Selected<"unit">, I>>
 ```
 
-The left click captures the unit’s position in the vector and follows
-the `kind` field to the piece. The right click attaches directly to
-`Piece` and uses the named scatter index.
-
-The path `Board.map[Int][Int]` limits `Tile` to the squares of the map,
-while other fields of type `BInt<0, 5>` keep their default.
+A click on a spawn point places a blip. A click on a unit selects it, the
+orders act on the selected unit, and a right click on another unit makes
+the selected one shoot it. The pads are kinds of the game, which
+`direction_pad.rl` declares (see [new kinds](#new-kinds)). The path
+`Board.map[Int][Int]` limits `Tile` to the squares of the map, while other
+fields of type `BInt<0, 5>` keep their default. The tests of the interface,
+`classes_ui.rl` and `canvas_ui.rl`, play it with random clicks, and the
+first also checks along a random game that every legal action has a click
+that does it.
 
 ![space hulk](images/space_hulk_ui.png)
 
 ## New kinds
 
-A kind is a class of `ui.scene`, or of a program, with a generator
-`emit(kind, value)` in the pygame backend that returns the Python of its
-widget. Any class that has one can appear in a rule:
+A kind is a class of `ui.scene`, or of a program, with an overload of
+`widget_of` in `ui.widget_classes` that returns its widget: a class, which
+the backend declares once however many places use it. Any class that has
+one can appear in a rule. `direction_pad.rl` declares the pads of space
+hulk, made of buttons:
 
 ```rl
-cls<StringLiteral Expression> PyLabel:
+import ui.widget_classes
+
+cls<StringLiteral Name, Action, Args...> DirectionPad:
     Bool unused
 
-fun<StringLiteral Expression, V> emit(PyLabel<Expression> kind, V value) -> String:
-    return "Label(lambda v: "s + s(Expression) + ")"s
+# The button title, which clicks action with the arguments of event
+# followed by value.
+fun<G, Language L, A, E> pad_button(Emitter<G, L> out, A action, E event, String title, Int value) -> Emitted:
+    let click = resolve_click(out.scope, action, event, 1, 1)
+    click.arguments.append(constant_argument(value))
+    let clicks : Vector<ResolvedClick>
+    clicks.append(click)
+    return button_class(out, title, clicks, title + ": a button of a pad"s)
+
+fun<Ctx, V, G, Language L, P, StringLiteral Name, A, Args...> widget_of(DirectionPad<Name, A, Args...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let action : A
+    let event : OnClick<A, Args...>
+    let name = s(Name)
+    let vertical : Vector<Emitted>
+    vertical.append(pad_button(out, action, event, name + " up"s, 2))
+    vertical.append(pad_button(out, action, event, name + " down"s, 3))
+    let buttons : Vector<Emitted>
+    buttons.append(pad_button(out, action, event, name + " left"s, 0))
+    buttons.append(container_class(out, "Column"s, vertical, name + " up down"s, name + " up and down"s))
+    buttons.append(pad_button(out, action, event, name + " right"s, 1))
+    let pad = widget_class("Row"s, container_body(out.language, children_of(buttons)), snake_case(name))
+    pad.caption = name
+    return pad
 ```
 
-`widget(value)` returns the widget of a value with the kind its type maps
-to, which kinds that contain others use for their children. A file that
-declares emit functions imports `ui.pygame`.
-
-Custom containers can take `UIScope<G> scope` and a fourth template-typed
-argument `P pending`. Pass both to `emit_kind(child, value, scope, pending)`
-for a layout child showing the same value. For a new simulation value,
-call `widget(value, scope, pending)` or, with an explicit kind,
-`simulation_widget(kind, value, scope, pending)`. The older three-argument
-emitters still receive indices, but cannot forward pending handlers.
+`resolve_click(scope, action, event, button, missing)` checks the click
+of an event against the game, leaving `missing` arguments of the action
+for the generator to append. `button_class` and `container_class` declare
+a button and a column or row, named after their titles, as
+`TurnLeftButton` and `TurnUpDown`, in whichever language the backend
+writes: the same generator gives both the Python and the JavaScript
+classes. `class_widget(value, out, expr, pending)` returns the widget of
+a value with the kind its type maps to, which kinds that contain others
+use for their children.
 
 ## Reporting errors in a generator
 
@@ -332,22 +386,21 @@ the UI generator points to the enclosing scene rule.
 ## Binding expressions
 
 ```rl
-using I = Index<"unit">
 using Pick = Button<"Pick">
 
 map to_scene:
-    Game -> Field<"units", Grid<2, I, Pick>>
+    Game -> Field<"units", Grid<2>>
+    Unit -> Pick
 
-map events:
-    Pick -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
+map simulation_events:
+    for<I> Game.units[I] -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
 ```
 
 For the second unit with id 7 this passes `(7, 2, 90)`. `I` is the
-zero-based position. `Get<I, "id">` reads the current element at the
-collection that bound I, even when the target is inside another widget.
-Either coordinate of a two-index grid identifies the same element.
-The field must be an Int or BInt. The renderer reads it again on each
-draw, including after a reset or a change in collection order.
+zero-based position. `Get<I, "id">` reads the field `id` of the element
+`I` captured, even when the target is inside another widget. The field
+must be an Int or BInt. The widget reads it again on each click,
+including after a reset or a change in collection order.
 
 `Constant<N>` supplies an integer and `Add<A, B>` sums two expressions.
 They can be nested and work with both actions and function callbacks.
@@ -357,7 +410,9 @@ They can be nested and work with both actions and function callbacks.
 Import `ui.inspect` and call `resolve_scene(game)` from an interpreter
 entry point. It walks the built-in scene containers in tree order and
 returns a vector of interactive targets. Each target records its widget
-type name, the enclosing index names and the resolved clicks. A collection
+type name, the enclosing index names and the resolved clicks. It also
+resolves the named indices of `Index<"x">`, as `Grid<3, X, Y>` binds them,
+which the backends refuse in favour of path captures. A collection
 is visited once with a representative element, even for an empty vector.
 Custom containers can implement `inspect_children(inspector, kind, value,
 pending)` and pass the pending handlers to `inspect_kind` for layout
@@ -371,6 +426,32 @@ For a collection, save `scope.names.size()`, call
 Bracket simulation nodes with `enter_simulation` and `leave_simulation`.
 Use `pending_events(V, P)` to extend the pack, `kind_events(scope, kind,
 pending)` to resolve all handlers and `child_events(K, P)` to select the
-pack forwarded to layout children. The pygame generator uses this API as
-it visits each branch. The results
-contain integer expressions and argument bounds independent of Python.
+pack forwarded to layout children. The class generators use this API as
+they visit each branch. The results contain integer expressions and
+argument bounds independent of the language.
+
+## The browser
+
+`stdlib/ui/canvas_entry.rl` writes the interface as a JavaScript module of
+classes that build on `stdlib/ui/canvas/base.mjs` and draw on a canvas.
+The game itself runs as WebAssembly, with the wrapper that
+`rlc --javascript` writes (`tool/rlc/test/wrappers/javascript`):
+
+```bash
+rlc game_ui.rl stdlib/ui/canvas_entry.rl -i stdlib --interpret=emit_ui -o ui.mjs
+```
+
+```js
+import createModule from "./module.mjs";
+import * as rl from "./game.js";
+import { build } from "./ui.mjs";
+import { gameState, run } from "./base.mjs";
+
+await rl.load(createModule);
+const state = gameState(rl, rl.play());
+run(build, state, document.getElementById("canvas"), { actions: true });
+```
+
+`module.mjs` is the program compiled by emcc, and `tool/rlc/test/wasm_build.py`
+builds it with its wrapper. `tool/rlc/test/canvas_drive.cjs` plays such a
+page in headless Chromium.
