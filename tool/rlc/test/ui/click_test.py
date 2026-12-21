@@ -27,6 +27,9 @@ with load_program_from_args(args, optimize=True) as program:
     assert len(ctx.targets) == 9
     callback = Path(source).name == "callback.rl"
     button = 3 if callback else 1
+    for i, (_, handlers) in enumerate(ctx.targets):
+        y, x = divmod(i, 3)
+        assert handlers[button].args == ((y, x) if callback else (x, y))
     pos = ctx.targets[5][0].center  # column 2, row 1
     click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=button)
     rect = ctx.targets[5][0]
@@ -39,7 +42,7 @@ with load_program_from_args(args, optimize=True) as program:
     if callback:
         assert state.state.score == 12
     else:
-        assert state.state.board.slots[5].value == 1
+        assert state.state.board.slots[1][2].value == 1
         assert state.state.score == 9
     assert not dispatch(ctx, state, click)
     state.reset()

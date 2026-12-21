@@ -14,13 +14,13 @@ map to_scene:
     Game -> Field<"board">
     Board -> Field<"slots">
     Board.slots -> Grid<9>
-    Game.board.slots -> Grid<3>
-    for<I> Board.slots[I] -> Mark
+    Game.board.slots -> Grid2D
+    for<I> Board.slots[I][Int] -> Mark
 
 map simulation_events:
-    for<I> Game.board.slots[I] -> OnClick<GameMark, I, Constant<0>>
+    for<I> Game.board.slots[I][Int] -> OnClick<GameMark, I, Constant<0>>
 
-# CHECK: Grid(3, 9, lambda: Interactive(Cell.of(
+# CHECK: Grid(1, 3, lambda: Grid(3, 3, lambda: Interactive(Cell.of(
 # CHECK-SAME: Click(1, "GameMark", (Binding((ReadIndex(0),)), 0,
 
 fun check_paths() -> Int:
@@ -28,5 +28,5 @@ fun check_paths() -> Int:
     let targets = resolve_scene(game)
     assert(targets.size() == 1, "expected the cell handler")
     let term = targets.get(0).clicks.get(0).arguments.get(0).terms.get(0)
-    assert(term.path_index and term.position == 0, "missing flat index")
+    assert(term.path_index and term.position == 0, "missing row index")
     return 0

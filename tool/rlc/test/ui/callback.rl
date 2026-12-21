@@ -9,12 +9,10 @@ import ui.scene
 fun click_tile(Game game, Int row, Int col) {game.score == 10}:
     game.score = 10 * row + col
 
-using X = Index<"col">
-using Y = Index<"row">
 using Tile = Cell<[Face{}, Face{"X"}, Face{"O"}]>
-using Clickable = WithEvents<Tile, OnRightClick<Callback<click_tile>, Y, X>>
 
 map to_scene:
     Game -> Field<"board">
     Board -> Field<"slots">
-    BInt<0, 3>[9] -> Grid<3, X, Y, Clickable>
+    Board.slots -> Grid2D
+    for<X, Y> Board.slots[Y][X] -> WithEvents<Tile, OnRightClick<Callback<click_tile>, Y, X>>

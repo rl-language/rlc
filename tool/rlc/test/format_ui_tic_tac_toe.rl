@@ -51,10 +51,10 @@ fun<Int min, Int max> ui(BInt<min, max> value) -> Cell:
         current = current + 1
     return cell
 
-fun<Int min, Int max, Int N> ui(BInt<min, max>[N] cells, Int columns) -> Grid<Cell>:
+fun<Int min, Int max, Int Columns, Int Rows> ui(BInt<min, max>[Columns][Rows] cells) -> Grid<Cell>:
     let grid : Grid<Cell>
-    grid.columns = columns
-    grid.cell = ui(cells[0])
+    grid.columns = Columns
+    grid.cell = ui(cells[0][0])
     return grid
 
 fun ui(Bool flag) -> Toggle:
@@ -71,7 +71,7 @@ fun ui(Int value, String title) -> Label:
 # the choices that belong to tic tac toe
 fun ui(Board board) -> BoardView:
     let view : BoardView
-    view.slots = ui(board.slots, 3)
+    view.slots = ui(board.slots)
     view.slots.cell.symbols = to_vector([" "s, "X"s, "O"s])
     view.turn = ui(board.playerTurn)
     view.turn.off = "turn: X"s
@@ -115,19 +115,17 @@ gen<PythonElement T> py(Grid<T> grid, String name):
         columns = @grid.columns@
         cell = Cell()
 
-        def rows(self, values):
-            return [values[i:i + self.columns] for i in range(0, len(values), self.columns)]
-
         def text(self, values):
-            lines = ["|".join(" " + self.cell.text(v) + " " for v in row) for row in self.rows(values)]
+            lines = ["|".join(" " + self.cell.text(v) + " " for v in row) for row in values]
             return ("\n" + "+".join(["---"] * self.columns) + "\n").join(lines)
 
         def mount(self, parent, values, on_click):
             import tkinter
             frame = tkinter.Frame(parent)
-            for i, value in enumerate(values):
-                button = self.cell.mount(frame, value, lambda i=i: on_click(i))
-                button.grid(row=i // self.columns, column=i % self.columns)
+            for y, row in enumerate(values):
+                for x, value in enumerate(row):
+                    button = self.cell.mount(frame, value, lambda x=x, y=y: on_click(x, y))
+                    button.grid(row=y, column=x)
             return frame
     """
 
@@ -191,8 +189,7 @@ gen py(GameView view, String name):
         def mount(self, parent, state, on_mark):
             import tkinter
             frame = tkinter.Frame(parent)
-            columns = self.board.slots.columns
-            self.board.mount(frame, state["board"], lambda i: on_mark(i % columns, i // columns)).pack()
+            self.board.mount(frame, state["board"], on_mark).pack()
             self.score.mount(frame, state["score"]).pack()
             return frame
     """
@@ -205,7 +202,7 @@ gen py_module(GameView view):
 
 
     if __name__ == "__main__":
-        state = {"board": {"slots": [1, 2, 0, 0, 1, 0, 2, 0, 1], "playerTurn": True}, "score": 7}
+        state = {"board": {"slots": [[1, 2, 0], [0, 1, 0], [2, 0, 1]], "playerTurn": True}, "score": 7}
         print(GameView().text(state))
     """
 

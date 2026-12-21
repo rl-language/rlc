@@ -51,18 +51,16 @@ differently. The most specific rule wins, so these replace the defaults:
 import tic_tac_toe
 import ui.scene
 
-using X = Index<"x">
-using Y = Index<"y">
 using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
 map to_scene:
     Game.board -> Column<Turn, Field<"slots">>
-    Game.board.slots -> Grid<3, X, Y>
-    Game.board.slots[Int] -> Mark
+    Game.board.slots -> Grid2D
+    Game.board.slots[Int][Int] -> Mark
 
 map simulation_events:
-    Game.board.slots[Int] -> OnClick<GameMark, X, Y>
+    for<X, Y> Game.board.slots[Y][X] -> OnClick<GameMark, X, Y>
 ```
 
 Then run `rlc-pygame game_ui.rl`. The kinds are configured by their
@@ -73,7 +71,7 @@ the widget type selected at each path.
 ```rl
 fun show() -> Int:
     static_print(type to_scene(Game.board))
-    static_print(type to_scene(Game.board.slots[Int]))
+    static_print(type to_scene(Game.board.slots[Int][Int]))
     return 0
 ```
 
@@ -90,6 +88,7 @@ The second call shows the widget for each element of that field.
 | `Label<Text{prefix, method, suffix}>` | the value, or what its method `method` returns, between `prefix` and `suffix` |
 | `EnumLabel` | the name of the member of an enum |
 | `Cell<faces>` | a square showing one face for each value of a bounded integer or an enum, the first face for its smallest value |
+| `Grid2D` | a matrix `T[Columns][Rows]` displayed with one grid row per inner array |
 | `Grid<columns>`, `Grid<columns, kind>` | the elements of an array in rows of `columns`, with the kind of their type or with `kind` |
 | `Layers<kinds...>` | children drawn over each other from the top left corner, the first at the bottom |
 | `Scatter<"x", "y">`, `Scatter<"x", "y", kind>` | the elements of a vector or an array, each on the square of a grid at the column and row its fields `x` and `y` hold; drawn in `Layers` over a `Grid` |
@@ -112,9 +111,13 @@ is deduced from the faces given, so it prints as `Cell<3, [...]>`.
 
 Try the example with
 `rlc-pygame tool/rlc/test/ui/tic_tac_toe_ui.rl -i tool/rlc/test`.
-Both maps select cells by their simulation path. The board stores nine
-slots in a flat array, so `[Int]` matches each slot and the grid supplies
-the two coordinates that `GameMark` expects.
+Both maps select cells by their simulation path. `Grid2D` infers the
+dimensions from the array. The path captures the row first and the
+column second. `GameMark` takes them in the opposite order, so the
+handler passes `X, Y`.
+
+For other layouts you can name indices explicitly with
+`using X = Index<"x">` and `using Y = Index<"y">`.
 
 * `Grid<3, X, Y>` supplies zero-based column and row. With one index it
   supplies the flat element number. Without indices it binds nothing.
@@ -145,17 +148,15 @@ When drawing directly from Python, pass the game state wrapper as
 `draw(surface, root, state.state, ctx, state)` to enable feedback.
 
 For custom logic, define a function in the UI file and attach it directly
-to a widget. This example uses the same X, Y and Mark as above, omitting
-the `simulation_events` map and replacing the array rule.
+to a widget. This example keeps `Mark`, replaces the cell rule in `to_scene`
+and omits the `simulation_events` map.
 
 ```rl
 fun click_tile(Game game, Int row, Int col) {game.score == 10}:
     game.score = 10 * row + col
 
-using Clickable = WithEvents<Mark, OnRightClick<Callback<click_tile>, Y, X>>
-
 map to_scene:
-    Game.board.slots -> Grid<3, X, Y, Clickable>
+    for<X, Y> Game.board.slots[Y][X] -> WithEvents<Mark, OnRightClick<Callback<click_tile>, Y, X>>
 ```
 
 The compiler resolves the free function named in `Callback<click_tile>`.
@@ -168,19 +169,24 @@ each game action with `can` before applying it.
 ## Events on simulation types
 
 Use `simulation_events` when the action belongs to a game value and
-should follow changes to its presentation. In the Tic-Tac-Toe example,
-you can also move the handler from each slot to the board by replacing
-the slot rule in `simulation_events` with this rule.
+should follow changes to its presentation. A handler can also originate
+at an ancestor. For example, with explicit grid bindings the board
+can supply the handler before the grids introduce the row and column.
 
 ```rl
+using X = Index<"x">
+using Y = Index<"y">
+
+map to_scene:
+    Board -> Column<Turn, Field<"slots", Grid<1, Y, Grid<3, X, Mark>>>>
+
 map simulation_events:
     Board -> OnClick<GameMark, X, Y>
 ```
 
-The board introduces the handler. Its column contains a passive turn
-label and a field showing the slots. The grid binds X and Y before the
-handler reaches the cell. The generator visits the element type once,
-so nine cells count as one target.
+The turn label is passive. The handler reaches the cell after both
+indices are bound. The generator visits the element type once, so nine
+cells count as one target.
 
 A simulation node is entered at the root, at each displayed field and
 at each collection element, including children with an explicit widget
@@ -248,8 +254,6 @@ which the game keeps in a vector with their coordinates, over its map, an
 array of 28 rows of 29 squares:
 
 ```rl
-using MapRow = Index<"row">
-using MapColumn = Index<"column">
 using UnitId = Index<"unit_id">
 using Map = Style<
     Sizes{cell: 22, font: 20, gap: 1},
@@ -259,16 +263,17 @@ using Map = Style<
 map to_scene:
     Game -> Field<"board">
     Board -> Row<Map, Status>
-    Board.map -> Grid<1, MapRow, Grid<29, MapColumn, Tile>>
+    Board.map -> Grid2D
+    Board.map[Int][Int] -> Tile
     Board.units -> Scatter<"x", "y", UnitId>
     Unit -> Field<"kind">
     UnitKind -> Piece
 
 map events:
-    Tile -> OnClick<Callback<place_at>, MapColumn, MapRow>
     Piece -> OnRightClick<GameAssault, UnitId>
 
 map simulation_events:
+    for<X, Y> Board.map[Y][X] -> OnClick<Callback<place_at>, X, Y>
     for<I> Game.board.units[I] -> OnClick<GameBeginMove, I>
 ```
 
@@ -276,7 +281,7 @@ The left click captures the unit’s position in the vector and follows
 the `kind` field to the piece. The right click attaches directly to
 `Piece` and uses the named scatter index.
 
-The kind given to the inner `Grid` keeps `Tile` to the squares of the map,
+The path `Board.map[Int][Int]` limits `Tile` to the squares of the map,
 while other fields of type `BInt<0, 5>` keep their default.
 
 ![space hulk](images/space_hulk_ui.png)

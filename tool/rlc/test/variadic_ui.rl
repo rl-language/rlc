@@ -26,7 +26,7 @@ map to_py_ui:
 # CHECK: remark: Container<
 # CHECK-NEXT: {{^}}    Game,
 # CHECK-NEXT: {{^}}    Number,
-# CHECK-NEXT: {{^}}    Container<Board, Row<Container<BInt<0, 3>, Number>, 9>, Checkbox>,
+# CHECK-NEXT: {{^}}    Container<Board, Row<Row<Container<BInt<0, 3>, Number>, 3>, 3>, Checkbox>,
 # CHECK-NEXT: {{^}}    Number
 # CHECK-NEXT: {{^}}>
 # OUTPUT: 42

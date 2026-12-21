@@ -6,15 +6,15 @@ import string
 import action
 
 cls Board:
-    BInt<0, 3>[9] slots
+    BInt<0, 3>[3][3] slots
     Bool playerTurn
 
 
     fun get(Int x, Int y) -> Int:
-        return self.slots[x + (y*3)].value
+        return self.slots[y][x].value
 
     fun set(Int x, Int y, Int val): 
-        self.slots[x + (y * 3)].value = val
+        self.slots[y][x].value = val
 
     fun full() -> Bool:
         let x = 0

@@ -9,18 +9,16 @@
 import tic_tac_toe
 import ui.scene
 
-using X = Index<"x">
-using Y = Index<"y">
 using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
 map to_scene:
     Game.board -> Column<Turn, Field<"slots">>
-    Game.board.slots -> Grid<3, X, Y>
-    Game.board.slots[Int] -> Mark
+    Game.board.slots -> Grid2D
+    Game.board.slots[Int][Int] -> Mark
 
 map simulation_events:
-    Game.board.slots[Int] -> OnClick<GameMark, X, Y>
+    for<X, Y> Game.board.slots[Y][X] -> OnClick<GameMark, X, Y>
 
-# CHECK: Grid(3, 9, lambda i0, i1: Interactive(Cell.of(
-# CHECK-SAME: Click(1, "GameMark", (i0, i1, ), ((0, 3), (0, 3), ))), bindings=2)
+# CHECK: Grid(1, 3, lambda: Grid(3, 3, lambda: Interactive(Cell.of(
+# CHECK-SAME: Click(1, "GameMark", (Binding((ReadIndex(1),)), Binding((ReadIndex(0),)), ), ((0, 3), (0, 3), )))))

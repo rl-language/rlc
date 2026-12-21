@@ -17,12 +17,12 @@ using Mark = Cell<[Face{}, Face{text: "X"}, Face{text: "O"}]>
 # The explicit grid and cell must still enter their simulation nodes.
 map to_scene:
     Game -> Field<"board">
-    Board -> Column<Label<Text{}>, Field<"slots", Grid<3, X, Y, Mark>>>
+    Board -> Column<Label<Text{}>, Field<"slots", Grid<1, Y, Grid<3, X, Mark>>>>
 
 map simulation_events:
     Board -> OnClick<GameMark, X, Y>
     BInt<0, 3> -> OnRightClick<GameMark, Y, X>
 
-# CHECK: Grid(3, 9, lambda i0, i1: Interactive(Cell.of(
-# CHECK-SAME: Click(3, "GameMark", (i1, i0, )
-# CHECK-SAME: Click(1, "GameMark", (i0, i1, )
+# CHECK: Grid(1, 3, lambda i0: Grid(3, 3, lambda i1: Interactive(Cell.of(
+# CHECK-SAME: Click(3, "GameMark", (i0, i1, )
+# CHECK-SAME: Click(1, "GameMark", (i1, i0, )
