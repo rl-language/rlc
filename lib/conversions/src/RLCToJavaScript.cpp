@@ -371,12 +371,13 @@ namespace
 			for (auto op : module.getOps<EnumDeclarationOp>())
 				enums[op.getName()] = op;
 
-			for (auto type : ::rlc::postOrderTypes(module))
-			{
+			auto addValueType = [&](mlir::Type type) {
+				if (typeNames.count(type))
+					return;
 				if (auto casted = mlir::dyn_cast<ClassType>(type))
 				{
 					if (casted.getName() == "PyObject")
-						continue;
+						return;
 					typeNames[casted] = exportedName(casted.mangledName());
 					valueTypes.push_back(casted);
 				}
@@ -385,6 +386,17 @@ namespace
 					typeNames[casted] = exportedName(casted.getMangledName());
 					valueTypes.push_back(casted);
 				}
+			};
+			for (auto type : ::rlc::postOrderTypes(module))
+				addValueType(type);
+			// types that only appear in the signatures of actions, such as
+			// bounded integers taken by an action statement. walk visits the
+			// contained types first.
+			for (auto action : module.getOps<ActionFunction>())
+			{
+				action.getMainActionType().walk(addValueType);
+				for (auto value : action.getActions())
+					value.getType().walk(addValueType);
 			}
 
 			for (auto action : module.getOps<ActionFunction>())
