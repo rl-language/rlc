@@ -20,6 +20,7 @@ limitations under the License.
 #include "TemplateArguments.hpp"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
 #include "rlc/dialect/ValueLiterals.hpp"
 
@@ -536,6 +537,39 @@ static void registerConversions(
 						return convertedSize;
 					return mlir::rlc::ArrayType::get(
 							use.getContext(), convertedUnderlying, convertedSize);
+				}
+
+				if (use.getReadType() == "Path")
+				{
+					using namespace mlir::rlc;
+					llvm::SmallVector<mlir::Type> steps;
+					auto *ctx = use.getContext();
+					for (auto raw : use.getExplicitTemplateParameters())
+					{
+						if (auto literal = mlir::dyn_cast<UncheckedValueLiteralType>(raw);
+								literal && !steps.empty() && mlir::isa<mlir::StringAttr>(literal.getLiteral()))
+							steps.push_back(ValueLiteralType::get(ctx,
+									StringLiteralType::get(ctx), literal.getLiteral()));
+						else
+						{
+							auto step = converter.convertType(raw);
+							if (!step)
+								return nullptr;
+							if (mlir::isa<IntegerLiteralType, UncheckedValueLiteralType,
+										PackExpansionType, TypePackType>(step))
+							{
+								mlir::emitError(errorPoint, "expected a type or field name in Path");
+								return nullptr;
+							}
+							steps.push_back(step);
+						}
+					}
+					if (steps.empty() || mlir::isa<TypePackType>(steps.front()))
+					{
+						mlir::emitError(errorPoint, "Path requires a root type");
+						return nullptr;
+					}
+					return makePath(steps);
 				}
 
 				// a name that is not a type, given to a value parameter, is a member

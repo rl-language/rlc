@@ -609,7 +609,7 @@ namespace mlir::rlc
 
 	inline bool isTypeListBuiltin(mlir::ModuleOp module, llvm::StringRef name)
 	{
-		return (name == "field_types" || name == "alternative_types") &&
+		return (name == "field_types" || name == "field_paths" || name == "alternative_types") &&
 					 isCompileTimeBuiltin(module, name);
 	}
 

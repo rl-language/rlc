@@ -25,6 +25,7 @@ limitations under the License.
 #include "rlc/dialect/FunctionTypeChecker.hpp"
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
@@ -1318,8 +1319,21 @@ static mlir::LogicalResult typeCheckMapBodies(mlir::ModuleOp op)
 	mlir::rlc::ModuleBuilder builder(op);
 	mlir::rlc::FunctionTypeChecker checker(builder);
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
-		if (fun->hasAttr("type_patterns") and checker.check(fun).failed())
-			return mlir::failure();
+		if (auto patterns = fun->getAttrOfType<mlir::ArrayAttr>("type_patterns"))
+		{
+			// Action frame fields become available only after typeCheckActions.
+			for (auto input : patterns.getAsValueRange<mlir::TypeAttr>())
+				if (auto path = mlir::rlc::asPath(input))
+				{
+					llvm::SmallVector<mlir::Type> owners;
+					if (failed(
+									mlir::rlc::walkPath(
+											path, fun.getLoc(), owners, builder.getSymbolTable())))
+						return mlir::failure();
+				}
+			if (checker.check(fun).failed())
+				return mlir::failure();
+		}
 	return mlir::success();
 }
 

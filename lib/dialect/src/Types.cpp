@@ -1339,6 +1339,29 @@ void mlir::rlc::IntegerLiteralType::rlc_serialize(
 void mlir::rlc::ClassType::rlc_serialize(
 		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
 {
+	auto args = getExplicitTemplateParameters();
+	if (getName() == "Path" && args.size() > 1 && mlir::isa<ValueLiteralType>(args[1])
+			&& llvm::isa<ClassType, AliasType>(args.front())
+			&& llvm::all_of(args.drop_front(), [](mlir::Type step) {
+				if (auto literal = mlir::dyn_cast<ValueLiteralType>(step))
+					return mlir::isa<StringAttr>(literal.getValue());
+				return mlir::isa<TemplateParameterType, IntegerType>(step);
+			}))
+	{
+		mlir::cast<RLCSerializable>(args.front()).rlc_serialize(OS, ctx);
+		for (auto step : args.drop_front())
+		{
+			if (auto field = mlir::dyn_cast<ValueLiteralType>(step))
+				OS << "." << mlir::cast<StringAttr>(field.getValue()).getValue();
+			else
+			{
+				OS << "[";
+				mlir::cast<RLCSerializable>(step).rlc_serialize(OS, ctx);
+				OS << "]";
+			}
+		}
+		return;
+	}
 	OS << getName();
 	if (getExplicitTemplateParameters().size() != 0)
 	{

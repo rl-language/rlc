@@ -22,6 +22,7 @@ limitations under the License.
 #include "mlir/Pass/PassManager.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
+#include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/Types.hpp"
 #include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/parser/MultiFileParser.hpp"
@@ -262,6 +263,50 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 						locToPos(range.getStart()), locToPos(range.getEnd()));
 				if (not resultRange.contains(pos))
 					continue;
+				if (auto map = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(
+								user.getOperation()))
+				{
+					auto patterns = map->getAttrOfType<mlir::ArrayAttr>("type_patterns");
+					if (!patterns || patterns.size() != 1)
+						continue;
+					auto path = mlir::rlc::asPath(
+							mlir::cast<mlir::TypeAttr>(patterns[0]).getValue());
+					if (!path)
+						continue;
+					llvm::SmallVector<mlir::Type> owners;
+					mlir::rlc::ModuleBuilder builder(module);
+					if (failed(
+									mlir::rlc::walkPath(
+											path, map.getLoc(), owners, builder.getSymbolTable())))
+						continue;
+					auto steps = path.getExplicitTemplateParameters();
+					auto begin = locToPos(range.getStart());
+					if (begin.line != pos.line)
+						continue;
+					// Count field selectors so repeated names resolve on the
+					// correct owner, including after an indexed step.
+					auto prefix = line.slice(begin.character, start);
+					auto ordinal = prefix.count('.');
+					if (!ordinal)
+					{
+						if (auto root =
+										mlir::dyn_cast<mlir::rlc::ClassType>(owners.front());
+								root && root.getName() == name)
+							found = findDeclarationOf(root);
+						continue;
+					}
+					for (size_t i = 1; i < steps.size(); ++i)
+					{
+						if (!mlir::isa<mlir::rlc::ValueLiteralType>(steps[i]) || --ordinal)
+							continue;
+						if (auto *owner = findDeclarationOf(owners[i - 1]))
+							for (auto field : mlir::cast<mlir::rlc::ClassDeclaration>(owner)
+																		.getOps<mlir::rlc::ClassFieldDeclaration>())
+								if (field.getDeclaration().getName() == name)
+									found = field.getOperation();
+						break;
+					}
+				}
 				if (mlir::isa<mlir::rlc::ReturnTypeStatement>(user.getOperation()))
 					written.getType().walk([&](mlir::rlc::ClassType cls) {
 						if (cls.getName() == name)
@@ -1055,6 +1100,11 @@ static std::string hoverText(mlir::Operation *op)
 								")";
 		return text;
 	}
+
+	if (auto field = llvm::dyn_cast<mlir::rlc::ClassFieldDeclaration>(op))
+		return (field.getDeclaration().getName() + ": " +
+						mlir::rlc::prettyType(field.getDeclaration().getDeshugarizedType()))
+				.str();
 
 	if (auto cls = llvm::dyn_cast<mlir::rlc::ClassDeclaration>(op))
 		return "cls " + mlir::rlc::prettyType(cls.getDeclaredType());

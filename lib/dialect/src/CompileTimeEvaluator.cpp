@@ -23,6 +23,7 @@ limitations under the License.
 #include "mlir/IR/Diagnostics.h"
 #include "rlc/dialect/Lifetimes.hpp"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/SymbolTable.h"
 
 using namespace mlir::rlc;
@@ -1982,7 +1983,8 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 				TemplateParameterType::get(context, "size", nullptr, mlir::rlc::IntegerType::getInt64(context)));
 	};
 	mlir::Type result;
-	if (name == "field_types" or name == "alternative_types" or name == "function_inputs")
+	if (name == "field_paths" or name == "field_types" or
+			name == "alternative_types" or name == "function_inputs")
 		result = list(type);
 	else if (name == "field_names")
 		result = list(StringLiteralType::get(context));
@@ -1996,7 +1998,9 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 			name == "is_class" or name == "is_alternative" or name == "is_array" or
 			name == "is_enumeration")
 		result = BoolType::get(context);
-	else if (name == "element_type" or name == "function_result")
+	else if (
+			name == "indexed_path" or name == "element_type" or
+			name == "function_result")
 		result = type;
 	else
 		return nullptr;
@@ -2043,6 +2047,51 @@ static mlir::Attribute evaluateBuiltin(
 		return nullptr;
 	}
 	auto type = typeAttr.getValue();
+	if (name == "field_paths" || name == "indexed_path")
+	{
+		auto path = asPath(type);
+		if (!path)
+		{
+			mlir::emitError(callLocation) << name << " requires a Path";
+			return nullptr;
+		}
+		llvm::SmallVector<mlir::Type> owners;
+		CtSessionScope session;
+		llvm::SmallVector<mlir::Type> steps(path.getExplicitTemplateParameters());
+		if (name == "indexed_path")
+		{
+			auto depth = llvm::count_if(llvm::drop_begin(steps), [](mlir::Type step) {
+				return !mlir::isa<ValueLiteralType>(step);
+			});
+			auto index = ClassType::getIdentified(
+					context,
+					"PathIndex",
+					{ IntegerType::getInt64(context),
+						IntegerLiteralType::get(context, depth) });
+			if (!index.isInitialized())
+				(void) index.setBody(
+						{ ClassFieldAttr::get("unused", BoolType::get(context)) });
+			steps.push_back(index);
+			path = makePath(steps);
+		}
+		if (failed(walkPath(path, callLocation, owners, session.get().getBuilder(module).getSymbolTable())))
+			return nullptr;
+		if (name == "indexed_path")
+			return mlir::TypeAttr::get(path);
+		llvm::SmallVector<mlir::Attribute> paths;
+		if (auto cls = mlir::dyn_cast<ClassType>(owners.back()))
+			for (auto member : cls.getMembers())
+			{
+				steps.push_back(
+						ValueLiteralType::get(
+								context,
+								StringLiteralType::get(context),
+								mlir::StringAttr::get(context, member.getName())));
+				paths.push_back(mlir::TypeAttr::get(makePath(steps)));
+				steps.pop_back();
+			}
+		return mlir::ArrayAttr::get(context, paths);
+	}
 	if (name == "function_name" or name == "function_inputs" or name == "function_result")
 	{
 		auto literal = mlir::dyn_cast<ValueLiteralType>(type);
@@ -2181,43 +2230,109 @@ namespace
 		return true;
 	}
 
+	// An explicit Int step matches the index type. A template parameter
+	// captures the full PathIndex so separate dimensions remain distinct.
+	mlir::Type matchPathIndices(ClassType pattern, ClassType actual)
+	{
+		auto expected = pattern.getExplicitTemplateParameters();
+		auto steps = actual.getExplicitTemplateParameters();
+		if (expected.size() != steps.size())
+			return actual;
+		llvm::SmallVector<mlir::Type> projected;
+		for (size_t i = 1; i < steps.size(); ++i)
+		{
+			if (!mlir::isa<IntegerType>(expected[i]))
+				continue;
+			auto index = mlir::dyn_cast<ClassType>(steps[i]);
+			if (!index || index.getName() != "PathIndex" ||
+					index.getExplicitTemplateParameters().size() != 2)
+				continue;
+			if (projected.empty())
+				projected.append(steps.begin(), steps.end());
+			projected[i] = index.getExplicitTemplateParameters().front();
+		}
+		return projected.empty() ? actual : makePath(projected);
+	}
+
 	mlir::FailureOr<TypeMatch> resolveTypeOverload(
 			mlir::ModuleOp module,
 			llvm::StringRef name,
-			llvm::ArrayRef<CtValue> values,
+			llvm::MutableArrayRef<CtValue> values,
 			mlir::Location location,
 			CtSession& session)
 	{
 		llvm::SmallVector<TypeMatch> matches;
-		for (auto candidate : module.getOps<CompileTimeFunctionOp>())
+		// Only maps perform contextual dispatch. Ordinary functions can
+		// take a Path as data without implicitly projecting its leaf.
+		ClassType path;
+		auto declaration = lookUpCompileTimeFunction(module, name);
+		if (values.size() == 1 &&
+				(declaration->hasAttr("map_row") || declaration->hasAttr("map_extra")))
+			if (auto attr = mlir::dyn_cast_if_present<mlir::TypeAttr>(
+							values.front().getAttribute()))
+				path = asPath(attr.getValue());
+		llvm::SmallVector<mlir::Type> owners;
+		if (path && failed(walkPath(
+										path,
+										location,
+										owners,
+										session.getBuilder(module).getSymbolTable())))
+			return mlir::failure();
+		for (size_t offset = 0;; ++offset)
 		{
-			if (candidate.getUnmangledName() != name)
-				continue;
-			TypeMatch match(candidate);
-			if (match.patterns)
+			bool contextual = offset + 1 < owners.size();
+			if (path)
 			{
-				OverloadResolver resolver(session.getBuilder(module).getSymbolTable());
-				bool valid = true;
-				for (auto [pattern, value] : llvm::zip(
-								 match.patterns.getAsValueRange<mlir::TypeAttr>(), values))
+				mlir::Type input = owners[offset];
+				if (contextual)
 				{
-					if (mlir::isa<TypeType>(pattern))
-						continue;
-					auto actual =
-							mlir::cast<mlir::TypeAttr>(value.getAttribute()).getValue();
-					if (resolver
-									.deduceSubstitutions(
-											location, match.deductions, pattern, actual)
-									.failed())
-					{
-						valid = false;
-						break;
-					}
+					llvm::SmallVector<mlir::Type> suffix{ input };
+					auto rest =
+							path.getExplicitTemplateParameters().drop_front(offset + 1);
+					suffix.append(rest.begin(), rest.end());
+					input = makePath(suffix);
 				}
-				if (!valid)
-					continue;
+				values.front() = CtValue(mlir::TypeAttr::get(input));
 			}
-			matches.push_back(std::move(match));
+			for (auto candidate : module.getOps<CompileTimeFunctionOp>())
+			{
+				if (candidate.getUnmangledName() != name)
+					continue;
+				TypeMatch match(candidate);
+				if (contextual &&
+						(!match.patterns ||
+						 !asPath(mlir::cast<mlir::TypeAttr>(match.patterns[0]).getValue())))
+					continue;
+				if (match.patterns)
+				{
+					OverloadResolver resolver(
+							session.getBuilder(module).getSymbolTable());
+					bool valid = true;
+					for (auto [pattern, value] : llvm::zip(
+									 match.patterns.getAsValueRange<mlir::TypeAttr>(), values))
+					{
+						if (mlir::isa<TypeType>(pattern))
+							continue;
+						auto actual =
+								mlir::cast<mlir::TypeAttr>(value.getAttribute()).getValue();
+						if (contextual)
+							actual = matchPathIndices(asPath(pattern), asPath(actual));
+						if (resolver
+										.deduceSubstitutions(
+												location, match.deductions, pattern, actual)
+										.failed())
+						{
+							valid = false;
+							break;
+						}
+					}
+					if (!valid)
+						continue;
+				}
+				matches.push_back(std::move(match));
+			}
+			if (!contextual || !matches.empty())
+				break;
 		}
 		if (matches.empty())
 			return mlir::emitError(location)
@@ -2317,8 +2432,12 @@ mlir::FailureOr<CtValue> mlir::rlc::evaluateCompileTimeCall(
 			resolveTypeOverload(module, name, values, callLocation, scope.get());
 	if (mlir::failed(match))
 		return mlir::failure();
+	llvm::SmallVector<CtValue*> projected(arguments);
+	if (values.size() == 1 &&
+			mlir::isa_and_nonnull<mlir::TypeAttr>(values.front().getAttribute()))
+		projected.front() = &values.front();
 	CompileTimeEvaluator frame(
-			module, match->function.getOperation(), arguments, callLocation);
+			module, match->function.getOperation(), projected, callLocation);
 	frame.getSubstitutions() = TypeSubstitution(match->deductions);
 	evaluationDepth++;
 	auto result = frame.run();

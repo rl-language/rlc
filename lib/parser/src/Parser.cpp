@@ -2050,6 +2050,33 @@ Expected<mlir::rlc::ShugarizedTypeAttr> Parser::singleTypeUse()
 	{
 		TRY(typeUse, singleNonArrayTypeUse());
 
+		// A leading field disambiguates a path from an array type. Leave
+		// the three dots of a pack expansion to templateArgument.
+		auto fieldFollows = [&]() {
+			auto lookahead = lexer;
+			return current == Token::Dot && lookahead.next() == Token::Identifier;
+		};
+		if (fieldFollows())
+		{
+			llvm::SmallVector<mlir::Type> steps{*typeUse};
+			while (fieldFollows() || current == Token::LSquare)
+			{
+				if (accept<Token::Dot>())
+				{
+					EXPECT(Token::Identifier);
+					steps.push_back(mlir::rlc::UncheckedValueLiteralType::get(
+							ctx, builder.getStringAttr(lIdent)));
+				}
+				else
+				{
+					EXPECT(Token::LSquare);
+					EXPECT(Token::Identifier);
+					steps.push_back(mlir::rlc::ScalarUseType::get(ctx, lIdent, 0));
+					EXPECT(Token::RSquare);
+				}
+			}
+			*typeUse = mlir::rlc::ScalarUseType::get(ctx, "Path", 0, steps);
+		}
 		while (accept<Token::LSquare>())
 		{
 			mlir::Type arraySize;
