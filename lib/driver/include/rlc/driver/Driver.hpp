@@ -23,6 +23,8 @@ namespace mlir::rlc
 			dumpGodotWrapper,
 			dumpPythonWrapper,
 			dumpRubyWrapper,
+			dumpJavaScriptWrapper,
+			dumpTypeScriptDeclarations,
 			dumpRLC,
 			dumpAfterImplicit,
 			dumpFlatIR,

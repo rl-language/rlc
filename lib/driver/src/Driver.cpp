@@ -147,6 +147,16 @@ namespace mlir::rlc
 			return;
 		}
 
+		if (request == Request::dumpJavaScriptWrapper or
+				request == Request::dumpTypeScriptDeclarations)
+		{
+			manager.addPass(mlir::rlc::createSortTypeDeclarationsPass());
+			manager.addPass(
+					mlir::rlc::createPrintJavaScriptPass(
+							{ OS, request == Request::dumpTypeScriptDeclarations }));
+			return;
+		}
+
 		if (request == Request::dumpPythonWrapper)
 		{
 			manager.addPass(mlir::rlc::createSortTypeDeclarationsPass());

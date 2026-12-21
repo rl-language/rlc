@@ -141,8 +141,10 @@ cls String:
 
     # removes `quantity` characters from the
     # end of the string
+    # removes the last quantity characters, keeping the null terminator
     fun drop_back(Int quantity):
         self._data.drop_back(quantity)
+        self._data[self._data.size() - 1] = byte(0)
 
     # returns a reference the last character before 
     # the null terminator of the string

@@ -213,6 +213,20 @@ static cl::opt<bool> dumpRubyWrapper(
 		cl::init(false),
 		cl::cat(astDumperCategory));
 
+static cl::opt<bool> dumpJavaScriptWrapper(
+		"javascript",
+		cl::desc("emits the JavaScript wrapper of the program compiled to "
+						 "WebAssembly and exits"),
+		cl::init(false),
+		cl::cat(astDumperCategory));
+
+static cl::opt<bool> dumpTypeScriptDeclarations(
+		"typescript",
+		cl::desc("emits the TypeScript declarations of the JavaScript wrapper "
+						 "and exits"),
+		cl::init(false),
+		cl::cat(astDumperCategory));
+
 static cl::opt<bool> dumpPythonWrapper(
 		"python",
 		cl::desc("dumps the ast of python and exits"),
@@ -447,6 +461,10 @@ static mlir::rlc::Driver::Request getRequest()
 		return Driver::Request::dumpPythonWrapper;
 	if (dumpRubyWrapper)
 		return Driver::Request::dumpRubyWrapper;
+	if (dumpJavaScriptWrapper)
+		return Driver::Request::dumpJavaScriptWrapper;
+	if (dumpTypeScriptDeclarations)
+		return Driver::Request::dumpTypeScriptDeclarations;
 	if (dumpRLC)
 		return Driver::Request::dumpRLC;
 	if (dumpAfterImplicit)
@@ -686,6 +704,9 @@ int main(int argc, char *argv[])
 			mlir::DLTIDialect,
 			mlir::index::IndexDialect>();
 	std::string targetTriple = llvm::sys::getDefaultTargetTriple();
+	// the JavaScript wrapper describes the memory of the WebAssembly module
+	if (dumpJavaScriptWrapper or dumpTypeScriptDeclarations)
+		targetTriple = "wasm32-unknown-emscripten";
 	if (customTargetTriple != "")
 		targetTriple = customTargetTriple;
 	mlir::rlc::TargetInfo targetInfo(targetTriple, shared, Optimize, jobs);

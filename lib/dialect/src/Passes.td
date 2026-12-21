@@ -242,6 +242,17 @@ def PrintPythonPass: Pass<"rlc-python-pass", "mlir::ModuleOp"> {
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
+def PrintJavaScriptPass: Pass<"rlc-javascript-pass", "mlir::ModuleOp"> {
+  let summary = "prints the JavaScript wrapper, or its TypeScript declarations, on the provided stream";
+  let options = [
+    Option<"OS", "output stream", "llvm::raw_ostream*", /*default=*/"nullptr",
+           "stream on which to print the module">,
+    Option<"declarations", "declarations", "bool", /*default=*/"false",
+           "print the TypeScript declarations instead of the JavaScript module">,
+  ];
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
 def PrintRubyPass: Pass<"rlc-ruby-pass", "mlir::ModuleOp"> {
   let summary = "prints the python header on the provided stream";
   let options = [

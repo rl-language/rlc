@@ -35,7 +35,7 @@ llvm_config.with_system_environment(
 )
 llvm_config.use_default_substitutions()
 
-config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py"]
+config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py"]
 
 llvm_config.with_environment("PATH", config.rlc_tool_dir, append_path=True)
 llvm_config.with_environment("PATH", config.rlc_opt_tool_dir, append_path=True)
@@ -44,6 +44,25 @@ llvm_config.with_environment("PATH", config.llvm_tools_dir, append_path=True)
 tool_dirs = [config.rlc_tool_dir, config.rlc_opt_tool_dir, config.llvm_tools_dir]
 
 tools = ["clang", "rlc", "rlc-opt"]
+
+# The JavaScript wrapper tests compile programs to WebAssembly with emscripten
+# and run them with node. tsc checks the TypeScript declarations and compiles
+# the tests written in TypeScript.
+if shutil.which('emcc') and shutil.which('node'):
+    config.available_features.add('has_wasm')
+    wasm_build = os.path.join(os.path.dirname(__file__), "wasm_build.py")
+    runtime_dir = os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib", "runtime")
+    config.substitutions.append(
+        ("%wasm_build", f"{sys.executable} {wasm_build} --stdlib {config.rlc_stdlib} --runtime {os.path.abspath(runtime_dir)}")
+    )
+    config.substitutions.append(
+        ("%wasm_layout_check", f"{sys.executable} {os.path.join(os.path.dirname(__file__), 'wasm_layout_check.py')}")
+    )
+if shutil.which('tsc'):
+    config.available_features.add('has_tsc')
+    config.substitutions.append(
+        ("%tsc", "tsc --strict --target es2022 --module nodenext --moduleResolution nodenext --lib es2022,esnext.disposable,dom")
+    )
 
 if shutil.which('mcs') and shutil.which('mono'):
     config.available_features.add('has_mono')
