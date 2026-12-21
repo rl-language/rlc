@@ -172,13 +172,15 @@ the events map and replacing the array rule.
 fun click_tile(Game game, Int row, Int col) {game.score == 10}:
     game.score = 10 * row + col
 
-using Clickable = WithEvents<Mark, OnRightClick<Callback<"click_tile">, Y, X>>
+using Clickable = WithEvents<Mark, OnRightClick<Callback<click_tile>, Y, X>>
 
 map to_scene:
     BInt<0, 3>[9] -> Grid<3, X, Y, Clickable>
 ```
 
-The launcher checks the exported function name and signature at startup.
+The compiler resolves the free function named in `Callback<click_tile>`.
+Overloads and template functions are rejected. The generator checks the
+signature and the launcher verifies the exported wrapper at startup.
 It must take the game followed by one Int per index and return nothing.
 Dispatch checks the function precondition. Inside the function, check
 each game action with `can` before applying it.
@@ -207,7 +209,7 @@ map to_scene:
     UnitKind -> Piece
 
 map events:
-    Tile -> OnClick<Callback<"place_at">, MapColumn, MapRow>
+    Tile -> OnClick<Callback<place_at>, MapColumn, MapRow>
     Piece -> Events<OnClick<GameBeginMove, UnitId>, OnRightClick<GameAssault, UnitId>>
 ```
 

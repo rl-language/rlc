@@ -76,11 +76,35 @@ trait<T> UIBounded:
 fun<Int Lo, Int Hi> ui_bounds(BInt<Lo, Hi> value) -> String:
     return "("s + to_string(Lo) + ", "s + to_string(Hi) + ")"s
 
-trait<T> UICallback:
+trait<G, T> UICallback:
+    fun check_callback(UIScope<G> scope, T callback, Int count)
     fun callback_name(T callback) -> StringLiteral
 
-fun<StringLiteral Name> callback_name(Callback<Name> callback) -> StringLiteral:
-    return Name
+fun<Function F> callback_name(Callback<F> callback) -> StringLiteral:
+    return function_name(F)
+
+fun callback_arity(type F, type G) -> Int:
+    if !(function_result(F) is Void):
+        return -1
+    let count = -1
+    for A in function_inputs(F):
+        if count == -1:
+            if !(A is G):
+                return -1
+        else:
+            if !(A is Int):
+                return -1
+        count = count + 1
+    return count
+
+fun<G, Function F> check_callback(UIScope<G> scope, Callback<F> callback, Int count):
+    if callback_arity(F, G) != count:
+        let message = s(function_name(F)) + " must return Void and take "s + s(type_name(G))
+        let i = 0
+        while i < count:
+            message.append(", Int")
+            i = i + 1
+        error_at(scope.event_location, message)
 
 fun<G, A, E> click_spec(UIScope<G> scope, A action, E event, Int button) -> String:
     scope.interactive = true
@@ -109,7 +133,8 @@ fun<G, A, E> click_spec(UIScope<G> scope, A action, E event, Int button) -> Stri
             error_at(scope.event_location, "event arguments must be Index bindings")
     args.append(")")
     let out = "Click("s + to_string(button) + ", "s
-    if action is UICallback:
+    if action is UICallback<G>:
+        check_callback(scope, action, count)
         let name = py_string(callback_name(action))
         scope.callbacks.append("("s + name + ", "s + to_string(count) + "), "s)
         return out + name + ", "s + args + ")"s

@@ -85,7 +85,7 @@ map to_scene:
     UnitKind -> Piece
 
 map events:
-    Tile -> OnClick<Callback<"place_at">, MapColumn, MapRow>
+    Tile -> OnClick<Callback<place_at>, MapColumn, MapRow>
     Button<"End move"> -> OnClick<GameEndMove>
     Button<"Do nothing"> -> OnClick<GameDoNothing>
     Button<"Pass turn"> -> OnClick<GamePassTurn>

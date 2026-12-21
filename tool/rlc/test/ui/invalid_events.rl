@@ -5,6 +5,8 @@
 # RUN: not rlc %t/owner.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
 # RUN: not rlc %t/duplicate.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=DUP
 # RUN: not rlc %t/inline.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=INLINE
+# RUN: not rlc %t/signature.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=SIGNATURE
+# SIGNATURE: error: select_item must return Void and take Game, Int
 # MISSING: missing.rl:5:13: error: unbound UI index "y" in GamePick. Available indices: x
 # MISSING-NEXT: Item -> OnClick<GamePick, Y>
 # ARITY: arity.rl:5:13: error: GamePick expects 1 UI binding, received 2
@@ -62,3 +64,12 @@ map to_scene:
 import base
 map to_scene:
     Game -> Field<"values", Grid<3, X, WithEvents<Item, OnClick<GamePick, Y>>>>
+
+#--- signature.rl
+import base
+fun select_item(Game game, Bool flag):
+    return
+map to_scene:
+    Game -> Field<"values", Grid<3, X, Item>>
+map events:
+    Item -> OnClick<Callback<select_item>, X>

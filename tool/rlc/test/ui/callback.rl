@@ -11,9 +11,8 @@ fun click_tile(Game game, Int row, Int col) {game.score == 10}:
 
 using X = Index<"col">
 using Y = Index<"row">
-using click_tile = Callback<"click_tile">
 using Tile = Cell<[Face{}, Face{"X"}, Face{"O"}]>
-using Clickable = WithEvents<Tile, OnRightClick<click_tile, Y, X>>
+using Clickable = WithEvents<Tile, OnRightClick<Callback<click_tile>, Y, X>>
 
 map to_scene:
     Game -> Field<"board">

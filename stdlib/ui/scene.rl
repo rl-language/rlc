@@ -193,7 +193,7 @@ cls<Handlers...> Events:
     Handlers handlers...
 
 # An exported function taking the game followed by Int arguments.
-cls<StringLiteral Name> Callback:
+cls<Function F> Callback:
     Bool unused
 
 cls<StringLiteral Title, Handlers...> Button:
