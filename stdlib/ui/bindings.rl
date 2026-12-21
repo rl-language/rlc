@@ -27,6 +27,8 @@ cls ResolvedClick:
     Bool callback
     Vector<BindingExpression> arguments
     Vector<ArgumentBounds> bounds
+    # the names of the fields of the action, in order
+    Vector<String> fields
 
 cls UIScopeCallback:
     StringLiteral name
@@ -171,7 +173,23 @@ fun<G, L, R> append_term(UIScope<G> scope, StringLiteral action, Add<L, R> arg, 
     resolve_argument(scope, action, arg.left, expr)
     resolve_argument(scope, action, arg.right, expr)
 
+# the position of a PathIndex a simulation_events rule captured
+trait<T> PathPosition:
+    fun path_position(T index) -> Int
+
+fun<Int N> path_position(PathIndex<Int, N> index) -> Int:
+    return N
+
 fun<G, I, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, Get<I, Name> arg, BindingExpression expr):
+    # A field of the element a path captured. The element is known from
+    # the path, so checking the field is left to the backend.
+    if arg.index is PathPosition:
+        let term : BindingTerm
+        term.path_index = true
+        term.position = path_position(arg.index)
+        term.field = Name
+        expr.terms.append(term)
+        return
     if arg.index is UIIndex:
         let term : BindingTerm
         term.position = require_index(scope, index_name(arg.index), action)
@@ -184,7 +202,7 @@ fun<G, I, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action
             i = i + 1
         error_at(scope.event_location, "expected an Int or BInt field named "s + s(Name) + " on "s + s(index_name(arg.index)))
     else:
-        error_at(scope.event_location, "Get requires an Index binding")
+        error_at(scope.event_location, "Get requires an Index binding or a path capture")
 
 fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
     scope.interactive = true
@@ -207,6 +225,7 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> R
     else:
         if action is ApplicableTo<G>:
             for name, argument of action:
+                click.fields.append(s(name))
                 if argument is Int:
                     let empty : ArgumentBounds
                     click.bounds.append(empty)

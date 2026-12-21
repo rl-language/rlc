@@ -36,7 +36,7 @@ llvm_config.with_system_environment(
 )
 llvm_config.use_default_substitutions()
 
-config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py", "wasm_corpus.py"]
+config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py", "wasm_corpus.py", "canvas_drive.cjs"]
 
 llvm_config.with_environment("PATH", config.rlc_tool_dir, append_path=True)
 llvm_config.with_environment("PATH", config.rlc_opt_tool_dir, append_path=True)
@@ -70,6 +70,9 @@ if shutil.which('emcc') and shutil.which('node'):
     probe = subprocess.run(["node", "-e", "require('playwright')"], capture_output=True)
     if probe.returncode == 0:
         config.available_features.add('has_playwright')
+        config.substitutions.append(
+            ("%canvas_drive", f"node {os.path.join(os.path.dirname(__file__), 'canvas_drive.cjs')}")
+        )
 if shutil.which('tsc'):
     config.available_features.add('has_tsc')
     config.substitutions.append(

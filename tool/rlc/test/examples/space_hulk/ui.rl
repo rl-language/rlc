@@ -21,8 +21,6 @@ using Tile = Cell<[
     Face{text: "#", color: Rgb{140, 100, 60}}
 ]>
 
-using UnitId = Index<"unit_id">
-
 # Translate the clicked square into the spawn point number used by play.
 fun spawn_index(Game game, Int x, Int y) -> Int:
     if !game.board.is_spawn_point(x, y):
@@ -79,7 +77,7 @@ map to_scene:
     Board -> Row<Map, Status>
     Board.map -> Grid2D
     Board.map[Int][Int] -> Tile
-    Board.units -> Scatter<"x", "y", UnitId>
+    Board.units -> Scatter<"x", "y">
     Unit -> Field<"kind">
     UnitKind -> Piece
 
@@ -87,11 +85,10 @@ map events:
     Button<"End move"> -> OnClick<GameEndMove>
     Button<"Do nothing"> -> OnClick<GameDoNothing>
     Button<"Pass turn"> -> OnClick<GamePassTurn>
-    Piece -> OnRightClick<GameAssault, UnitId>
 
 map simulation_events:
     for<X, Y> Board.map[Y][X] -> OnClick<Callback<place_at>, X, Y>
-    for<I> Game.board.units[I] -> OnClick<GameBeginMove, I>
+    for<I> Game.board.units[I] -> Events<OnClick<GameBeginMove, I>, OnRightClick<GameAssault, I>>
 
 fun show() -> Int:
     static_print(type to_scene(Board))
@@ -108,10 +105,9 @@ fun show() -> Int:
 # CHECK-NEXT: Style(Layers(
 # CHECK-NEXT: Field("map", Grid(1, 28, lambda: Grid(29, 29, lambda: Interactive(Cell.of(
 # CHECK-SAME: Click(1, "place_at", (Binding((ReadIndex(1),)), Binding((ReadIndex(0),)), ))
-# CHECK-NEXT: Field("units", Scatter("x", "y", lambda i0: Field("kind", Interactive(Cell.of(
-# CHECK-SAME: Click(3, "GameAssault", (i0, )
+# CHECK-NEXT: Field("units", Scatter("x", "y", lambda: Field("kind", Interactive(Cell.of(
 # CHECK-SAME: Click(1, "GameBeginMove", (Binding((ReadIndex(0),)), )
-# CHECK-SAME: bindings=1)),
+# CHECK-SAME: Click(3, "GameAssault", (Binding((ReadIndex(0),)), )
 # CHECK-NEXT: ), cell=22, font=20, gap=1),
 # CHECK-NEXT: Column(
 # CHECK-NEXT: Titled("turn ", Field("turn_count", Field("value", Label()))),

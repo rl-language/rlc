@@ -1983,7 +1983,7 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 				TemplateParameterType::get(context, "size", nullptr, mlir::rlc::IntegerType::getInt64(context)));
 	};
 	mlir::Type result;
-	if (name == "field_paths" or name == "field_types" or
+	if (name == "field_paths" or name == "path_steps" or name == "field_types" or
 			name == "alternative_types" or name == "function_inputs")
 		result = list(type);
 	else if (name == "field_names")
@@ -1999,8 +1999,8 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 			name == "is_enumeration")
 		result = BoolType::get(context);
 	else if (
-			name == "indexed_path" or name == "element_type" or
-			name == "function_result")
+			name == "indexed_path" or name == "path_root" or
+			name == "element_type" or name == "function_result")
 		result = type;
 	else
 		return nullptr;
@@ -2047,6 +2047,35 @@ static mlir::Attribute evaluateBuiltin(
 		return nullptr;
 	}
 	auto type = typeAttr.getValue();
+	// The root of a path, and its steps as types: PathField<"name"> for a
+	// field, and an index step as it is, PathIndex<Int, N> or Int.
+	if (name == "path_root" || name == "path_steps")
+	{
+		auto path = asPath(type);
+		if (!path)
+		{
+			mlir::emitError(callLocation) << name << " requires a Path";
+			return nullptr;
+		}
+		auto steps = path.getExplicitTemplateParameters();
+		if (name == "path_root")
+			return mlir::TypeAttr::get(steps.front());
+		llvm::SmallVector<mlir::Attribute> result;
+		for (auto step : steps.drop_front())
+		{
+			if (auto literal = mlir::dyn_cast<ValueLiteralType>(step);
+					literal and mlir::isa<mlir::StringAttr>(literal.getValue()))
+			{
+				auto field = ClassType::getIdentified(context, "PathField", { step });
+				if (!field.isInitialized())
+					(void) field.setBody(
+							{ ClassFieldAttr::get("unused", BoolType::get(context)) });
+				step = field;
+			}
+			result.push_back(mlir::TypeAttr::get(step));
+		}
+		return mlir::ArrayAttr::get(context, result);
+	}
 	if (name == "field_paths" || name == "indexed_path")
 	{
 		auto path = asPath(type);

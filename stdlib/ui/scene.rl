@@ -185,6 +185,10 @@ fun<R> has_field(R value, StringLiteral wanted) -> Bool:
 cls<T, Int N> PathIndex:
     Bool unused
 
+# A field step of a path, as path_steps gives it.
+cls<StringLiteral Name> PathField:
+    Bool unused
+
 cls<StringLiteral Name> Index:
     Bool unused
 

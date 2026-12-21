@@ -1,0 +1,260 @@
+# The classes of ui/widget_classes.rl as JavaScript, for the canvas base
+# classes of stdlib/ui/canvas/base.mjs. The game is read through the wrapper
+# rlc --javascript writes.
+
+import ui.widget_classes
+
+cls JavaScript:
+    Bool unused
+
+fun<T> javascript_classes(T game) -> String:
+    let language : JavaScript
+    return widget_classes(game, language) + "\n"s
+
+# ---- values
+
+fun js_string(String text) -> String:
+    return quoted(text)
+
+fun js_string(StringLiteral text) -> String:
+    return quoted(text)
+
+# a color as CSS, or null for the theme
+fun js_color(Color color) -> String:
+    if color is Rgb:
+        return "\"rgb("s + to_string(color.r) + ", "s + to_string(color.g) + ", "s + to_string(color.b) + ")\""s
+    if color is Palette:
+        if as_int(color) != 0:
+            return js_string(palette_name(color))
+    return "null"s
+
+fun js_faces(Vector<Face> faces) -> String:
+    let out = "["s
+    let i = 0
+    while i < faces.size():
+        if i != 0:
+            out.append(", ")
+        out.append("["s + js_string(faces.get(i).text) + ", "s + js_color(faces.get(i).color) + "]"s)
+        i = i + 1
+    out.append("]")
+    return out
+
+fun js_strings(Vector<String> texts) -> String:
+    let out = "["s
+    let i = 0
+    while i < texts.size():
+        if i != 0:
+            out.append(", ")
+        out.append(js_string(texts.get(i)))
+        i = i + 1
+    out.append("]")
+    return out
+
+fun js_numbers(Vector<Int> numbers) -> String:
+    let out = "["s
+    let i = 0
+    while i < numbers.size():
+        if i != 0:
+            out.append(", ")
+        out.append(to_string(numbers.get(i)))
+        i = i + 1
+    out.append("]")
+    return out
+
+fun js_child(Child child) -> String:
+    return "["s + child.name + ", "s + js_string(child.access) + "]"s
+
+# ---- reading the game
+
+fun root_value(JavaScript language) -> String:
+    return "state.game"s
+
+fun index_value(JavaScript language, Int position) -> String:
+    return "this.indices["s + to_string(position) + "]"s
+
+fun array_element(JavaScript language, String array, String index) -> String:
+    return array + ".at("s + index + ")"s
+
+fun vector_element(JavaScript language, String vector, String index) -> String:
+    return "items("s + vector + ")["s + index + "]"s
+
+fun read_number(JavaScript language, String value) -> String:
+    return "as_number("s + value + ")"s
+
+# ---- the module
+
+gen class_text(JavaScript language, String name, String base, String doc, String body):
+    """
+    // @doc@
+    @if body.size() == 0:
+    class @name@ extends @base@ {}
+    @end
+    @if body.size() != 0:
+    class @name@ extends @base@ {
+      @body@
+    }
+    @end
+    """
+
+fun class_separator(JavaScript language) -> String:
+    return "\n\n"s
+
+gen module_text(JavaScript language, String declared, Child root):
+    """
+    // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
+    import {
+      Label, EnumLabel, Cell, Button, Column, Row, Titled, Layers, Styled, Root, Grid, List, Scatter,
+      as_text, as_number, items, callback,
+    } from "./base.mjs";
+
+    @declared@// the whole game
+    export class Scene extends Root {
+      static child = @js_child(root)@;
+    }
+
+    export const build = Scene;
+    """
+
+# ---- leaves
+
+gen label_body(JavaScript language, StringLiteral prefix, StringLiteral method, StringLiteral suffix):
+    """
+    @if s(method) != "" or s(prefix) != "" or s(suffix) != "":
+    text(value) {
+      @if s(method) == "":
+      return @js_string(prefix)@ + as_text(value) + @js_string(suffix)@;
+      @end
+      @if s(method) != "" and s(suffix) == "":
+      return @js_string(prefix)@ + as_text(value.@method@());
+      @end
+      @if s(method) != "" and s(suffix) != "":
+      return @js_string(prefix)@ + as_text(value.@method@()) + @js_string(suffix)@;
+      @end
+    }
+    @end
+    """
+
+gen cell_body(JavaScript language, Vector<Face> faces, Int first):
+    """
+    static faces = @js_faces(faces)@;
+    @if first != 0:
+    static first = @first@;
+    @end
+    """
+
+gen button_body(JavaScript language, String title):
+    """
+    static title = @js_string(title)@;
+    """
+
+gen enum_body(JavaScript language, Vector<String> names):
+    """
+    static names = @js_strings(names)@;
+    """
+
+# ---- containers
+
+gen container_body(JavaScript language, Vector<Child> children):
+    """
+    static children = [
+      @for i in range(children.size()):
+      [@js_string(children.get(i).attribute)@, @children.get(i).name@, @js_string(children.get(i).access)@],
+      @end
+    ];
+    """
+
+gen titled_body(JavaScript language, String title, Child child):
+    """
+    static title = @js_string(title)@;
+    static child = @js_child(child)@;
+    """
+
+fun js_size(StringLiteral name, Size given, String text):
+    if given is Int:
+        if text.size() != 0:
+            text.append(", ")
+        text.append(s(name) + ": "s + to_string(given))
+
+fun js_style(Sizes sizes) -> String:
+    let text = ""s
+    js_size("cell_size", sizes.cell, text)
+    js_size("font_size", sizes.font, text)
+    js_size("gap", sizes.gap, text)
+    return "{ "s + text + " }"s
+
+gen styled_body(JavaScript language, Sizes sizes, Vector<Child> children):
+    """
+    static style = @js_style(sizes)@;
+    @container_body(language, children)@
+    """
+
+gen grid_body(JavaScript language, Int columns, Int count, Child item):
+    """
+    static columns = @columns@;
+    static count = @count@;
+    static item = @js_child(item)@;
+    """
+
+gen list_body(JavaScript language, Child item):
+    """
+    static item = @js_child(item)@;
+    """
+
+gen scatter_body(JavaScript language, String x, String y, Child item):
+    """
+    static x = @js_string(x)@;
+    static y = @js_string(y)@;
+    static item = @js_child(item)@;
+    """
+
+# ---- clicks
+
+fun js_arguments(Vector<String> arguments) -> String:
+    let out = ""s
+    let i = 0
+    while i < arguments.size():
+        out.append(", "s + arguments.get(i))
+        i = i + 1
+    return out
+
+# A click on a function of the game calls it, after its precondition.
+# A click on an action builds the action, which the runtime applies when
+# it is legal.
+gen click_body(JavaScript language, ResolvedClick click, Vector<String> arguments):
+    """
+    if (button === @click.button@) {
+      @if click.callback:
+      return callback(state, @js_string(click.name)@@js_arguments(arguments)@);
+      @end
+      @if !click.callback:
+      @for i in range(arguments.size()):
+      const @click.fields.get(i)@ = @arguments.get(i)@;
+      @if click.bounds.get(i).bounded:
+      if (!(@click.bounds.get(i).low@ <= @click.fields.get(i)@ && @click.fields.get(i)@ < @click.bounds.get(i).high@)) return null;
+      @end
+      @end
+      const action = new state.rl.@click.name@();
+      @for i in range(arguments.size()):
+      @if click.bounds.get(i).bounded:
+      action.@click.fields.get(i)@.value = @click.fields.get(i)@;
+      @end
+      @if !click.bounds.get(i).bounded:
+      action.@click.fields.get(i)@ = @click.fields.get(i)@;
+      @end
+      @end
+      return action;
+      @end
+    }
+    """
+
+gen clicks_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks):
+    """
+    static buttons = @js_numbers(buttons)@;
+
+    action(state, button) {
+      @for i in range(clicks.size()):
+      @clicks.get(i)@
+      @end
+      return null;
+    }
+    """

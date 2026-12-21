@@ -104,8 +104,12 @@ namespace mlir::rlc
 			{
 				if (alreadyDeclared.contains(type))
 					continue;
-				instantiateStructDeclarationIfNeeded(
-						op, type, originalDecls[type.getName()]);
+				// Path types are made by the compiler, with no declaration to
+				// instantiate: their body is complete already.
+				auto original = originalDecls.lookup(type.getName());
+				if (not original)
+					continue;
+				instantiateStructDeclarationIfNeeded(op, type, original);
 				alreadyDeclared.insert(type);
 			}
 	}

@@ -10,6 +10,7 @@ import range
 import bounded_arg
 import collections.vector
 import ui.scene
+import ui.python_values
 import action
 
 # ---- dispatch
@@ -52,6 +53,7 @@ fun py_argument(BindingExpression expr) -> String:
             out.append(to_string(term.constant))
         else:
             if term.path_index:
+                assert(length(term.field) == 0, "this backend cannot read a field of a captured element with Get")
                 out.append("ReadIndex("s + to_string(term.position) + ")"s)
                 dynamic = true
             else if length(term.field) != 0:
@@ -186,56 +188,6 @@ gen pygame_module(String tree):
         )
     """
 
-# ---- Python values
-
-# text as a Python string literal
-fun py_string(StringLiteral text) -> String:
-    let source = s(text)
-    let out = "\""s
-    let i = 0
-    while i < source.size():
-        let c = source.get(i)
-        if c == '"' or c == '\\':
-            out.append('\\')
-        if c == '\n':
-            out.append("\\n")
-        else:
-            out.append(c)
-        i = i + 1
-    out.append('"')
-    return out
-
-# the names of Palette, as pygame knows them
-fun palette_name(Palette color) -> StringLiteral:
-    let names = ["none", "red", "green", "blue", "yellow", "orange", "purple", "black", "white", "gray"]
-    return names[as_int(color)]
-
-# a color as Python: a name, an (r, g, b) tuple or None for the theme
-fun py_color(Color color) -> String:
-    if color is Rgb:
-        return "("s + to_string(color.r) + ", "s + to_string(color.g) + ", "s + to_string(color.b) + ")"s
-    if color is Palette:
-        if as_int(color) == 0:
-            return "None"s
-        return py_string(palette_name(color))
-    return "None"s
-
-# the faces of a cell as a Python list of (text, color) pairs, on one line
-fun<Int Count> py_faces(Face[Count] faces) -> String:
-    let out = "["s
-    let i = 0
-    while i < Count:
-        if i != 0:
-            out.append(", ")
-        out.append("(")
-        out.append(py_string(faces[i].text))
-        out.append(", ")
-        out.append(py_color(faces[i].color))
-        out.append(")")
-        i = i + 1
-    out.append("]")
-    return out
-
 # ---- the widgets of the kinds
 
 fun<Text T, V> emit(Label<T> kind, V value) -> String:
@@ -243,17 +195,8 @@ fun<Text T, V> emit(Label<T> kind, V value) -> String:
         return "Label()"s
     return "Label(text("s + py_string(T.prefix) + ", "s + py_string(T.method) + ", "s + py_string(T.suffix) + "))"s
 
-# the smallest value of a type a cell shows, which shows its first face
-trait<T> Bounded:
-    fun lowest(T value) -> Int
-
-fun<Int min, Int max> lowest(BInt<min, max> value) -> Int:
-    return min
-
 fun<Int Count, Face[Count] Faces, V> emit(Cell<Count, Faces> kind, V value) -> String:
-    let first = 0
-    if value is Bounded:
-        first = lowest(value)
+    let first = first_face(value)
     if first == 0:
         return "Cell.of("s + py_faces(Faces) + ")"s
     return "Cell.of("s + py_faces(Faces) + ", "s + to_string(first) + ")"s
@@ -320,25 +263,8 @@ fun<Ctx, G, P, Sizes S, K, V> emit(Style<S, K> kind, V value, UIScope<G> scope, 
     let sizes = "cell="s + py_size(S.cell) + ", font="s + py_size(S.font) + ", gap="s + py_size(S.gap)
     return "Style("s + emit_kind(kind.child, value, scope, pending) + ", "s + sizes + ")"s
 
-# the functions the compiler declares for each enum
-trait<T> EnumMembers:
-    fun max(T value) -> Int
-    fun from_int(T value, Int index)
-    fun as_string_literal(T value) -> StringLiteral
-
 fun<V> emit(EnumLabel kind, V value) -> String:
-    let out = "Label(names(["s
-    let member : V
-    if member is EnumMembers:
-        let i = 0
-        while i <= max(member):
-            from_int(member, i)
-            if i != 0:
-                out.append(", ")
-            out.append(py_string(as_string_literal(member)))
-            i = i + 1
-    out.append("]))")
-    return out
+    return "Label(names("s + py_strings(enum_names(value)) + "))"s
 
 fun<Ctx, G, P, T, Kinds...> list_widget(List<Kinds...> kind, T element, UIScope<G> scope, Cursor<Ctx, P> pending) -> String:
     let start = scope.names.size()

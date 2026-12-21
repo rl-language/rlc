@@ -13,7 +13,8 @@ fun inspect_board() -> Int:
     assert(coordinates.get(0).terms.get(0).position == 1, "missing tile column")
     assert(coordinates.get(1).terms.get(0).position == 0, "missing tile row")
     assert(targets.get(0).clicks.get(0).callback, "missing place_at")
-    assert(targets.get(1).indices.size() == 1, "unit lost its index")
+    let unit = targets.get(1).clicks.get(0).arguments.get(0).terms.get(0)
+    assert(unit.path_index and unit.position == 0, "unit lost its index")
     assert(targets.get(1).clicks.size() == 2, "missing unit actions")
     assert(targets.get(2).indices.size() == 0, "indices leaked into status")
     return 0
