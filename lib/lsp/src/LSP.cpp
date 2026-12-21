@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "rlc/lsp/LSP.hpp"
 
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -39,11 +40,13 @@ static llvm::lsp::Position locToPos(mlir::Location location)
 static llvm::Expected<llvm::lsp::Location> locToLoc(mlir::Location location)
 {
 	auto castedBegin = mlir::cast<mlir::FileLineColLoc>(location);
-	auto uri = llvm::lsp::URIForFile::fromFile(castedBegin.getFilename().str());
+	llvm::SmallString<128> path(castedBegin.getFilename());
+	if (auto error = llvm::sys::fs::make_absolute(path))
+		return llvm::errorCodeToError(error);
+	llvm::sys::path::remove_dots(path, true);
+	auto uri = llvm::lsp::URIForFile::fromFile(path);
 	if (not uri)
-	{
-		llvm::cantFail(uri.takeError());
-	}
+		return uri.takeError();
 
 	return llvm::lsp::Location(
 			*uri, llvm::lsp::Range(locToPos(location), locToPos(location)));
@@ -233,9 +236,42 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 	mlir::ModuleOp getModule() const { return module; }
 
+	// Map results can contain nested class names (including generated actions).
+	// Limit lookup to the types in the checked result under the cursor.
+	mlir::Operation *resultClassAt(const llvm::lsp::Position &pos)
+	{
+		auto line = lineOfPosition(pos);
+		line.consume_front("\n");
+		auto identifier = [](char c) { return llvm::isAlnum(c) or c == '_'; };
+		size_t start = pos.character;
+		if (start >= line.size() or not identifier(line[start]))
+			return nullptr;
+		while (start and identifier(line[start - 1]))
+			--start;
+		auto name = line.drop_front(start).take_while(identifier);
+		mlir::Operation *found = nullptr;
+		module.walk([&](mlir::rlc::ReturnTypeStatement result) {
+			if (found or not opIsInSameFile(result))
+				return;
+			auto written = result.getShugarizedType();
+			auto range = written.getLocation();
+			llvm::lsp::Range resultRange(
+					locToPos(range.getStart()), locToPos(range.getEnd()));
+			if (not resultRange.contains(pos))
+				return;
+			written.getType().walk([&](mlir::rlc::ClassType cls) {
+				if (cls.getName() == name)
+					found = findDeclarationOf(cls);
+			});
+		});
+		return found;
+	}
+
 	// zero based positions
 	mlir::Operation *getOperation(const llvm::lsp::Position &pos)
 	{
+		if (auto *decl = resultClassAt(pos))
+			return decl;
 		for (const auto &pair :
 				 llvm::make_range(declarations.rbegin(), declarations.rend()))
 		{
@@ -744,6 +780,15 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			const llvm::lsp::Position &defPos,
 			std::vector<llvm::lsp::Location> &locations)
 	{
+		if (auto *decl = resultClassAt(defPos))
+		{
+			auto location = locToLoc(decl->getLoc());
+			if (location)
+				locations.push_back(*location);
+			else
+				llvm::consumeError(location.takeError());
+			return;
+		}
 		auto *nearestDecl =
 				getNearestOpWithTrait<mlir::rlc::DefinitionUser::Trait>(defPos);
 		if (nearestDecl == nullptr)
@@ -997,6 +1042,9 @@ static std::string hoverText(mlir::Operation *op)
 								")";
 		return text;
 	}
+
+	if (auto cls = llvm::dyn_cast<mlir::rlc::ClassDeclaration>(op))
+		return "cls " + mlir::rlc::prettyType(cls.getDeclaredType());
 
 	if (auto casted = llvm::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(op))
 	{
