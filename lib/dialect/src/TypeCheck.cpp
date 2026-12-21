@@ -1303,7 +1303,19 @@ static mlir::LogicalResult typeCheckCompileTimeFunctions(mlir::ModuleOp op)
 	}
 	mlir::rlc::FunctionTypeChecker checker(builder);
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
-		if (checker.check(fun).failed())
+		if (not fun->hasAttr("type_patterns") and checker.check(fun).failed())
+			return mlir::failure();
+	return mlir::success();
+}
+
+// Register patterns early so compile-time functions can refer to maps.
+// Their results can name classes synthesized while checking actions.
+static mlir::LogicalResult typeCheckMapBodies(mlir::ModuleOp op)
+{
+	mlir::rlc::ModuleBuilder builder(op);
+	mlir::rlc::FunctionTypeChecker checker(builder);
+	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
+		if (fun->hasAttr("type_patterns") and checker.check(fun).failed())
 			return mlir::failure();
 	return mlir::success();
 }
@@ -1623,6 +1635,7 @@ namespace mlir::rlc
 				deduceActionsMainFunctionType,
 				deduceGlobalTypesBeforeActions,
 				typeCheckActions,
+				typeCheckMapBodies,
 				resolveRemainingSignatures,
 				checkSignaturesHaveNoDependentCalls,
 				deduceRemainingGlobalTypes,
