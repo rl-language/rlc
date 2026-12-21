@@ -1510,11 +1510,41 @@ mlir::LogicalResult Constant::evaluate(CompileTimeEvaluator& evaluator)
 	return mlir::success();
 }
 
+// the type of the value held by a local, or nullptr when it holds a type or
+// is not assigned
+static mlir::Type typeOfHeldValue(
+		CompileTimeEvaluator& evaluator, mlir::Value value)
+{
+	auto* slot = evaluator.lookUpSlot(value);
+	if (slot == nullptr or not slot->isAssigned() or
+			slot->getAttribute() != nullptr)
+		return nullptr;
+	auto* context = value.getContext();
+	switch (slot->getKind())
+	{
+		case CtValue::Kind::composite:
+			return slot->getComposite()->type;
+		case CtValue::Kind::integer:
+			return IntegerType::get(context, slot->getWidth());
+		case CtValue::Kind::real:
+			return FloatType::get(context);
+		case CtValue::Kind::boolean:
+			return BoolType::get(context);
+		default:
+			return nullptr;
+	}
+}
+
 mlir::LogicalResult IsOp::evaluate(CompileTimeEvaluator& evaluator)
 {
 	if (evaluator.isInterpreting())
 		return interpretOperation(getOperation(), evaluator);
 	auto subject = evaluator.getType(getExpression());
+	// a local declared with a type parameter, as in let v : T, has a
+	// placeholder type: its type is the one of the value it holds
+	if (mlir::isa<TemplateParameterType>(getExpression().getType()))
+		if (auto held = typeOfHeldValue(evaluator, getExpression()))
+			subject = held;
 	auto target = evaluator.instantiate(getTypeOrTrait(), getLoc());
 	if (mlir::failed(subject) or mlir::failed(target))
 		return mlir::failure();
@@ -1920,7 +1950,9 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 		result = IntegerType::getInt64(context);
 	else if (name == "type_name")
 		result = StringLiteralType::get(context);
-	else if (name == "is_class" or name == "is_alternative" or name == "is_array")
+	else if (
+			name == "is_class" or name == "is_alternative" or name == "is_array" or
+			name == "is_enumeration")
 		result = BoolType::get(context);
 	else if (name == "element_type")
 		result = type;
@@ -1973,6 +2005,19 @@ static mlir::Attribute evaluateBuiltin(
 		return mlir::StringAttr::get(context, prettyType(type));
 	if (name == "is_class")
 		return mlir::BoolAttr::get(context, mlir::isa<ClassType>(type));
+	// the classes declared with enum, which have the is_enum function the
+	// compiler declares for them; a builtin named is_enum would be hidden by
+	// those functions
+	if (name == "is_enumeration")
+	{
+		bool isEnum = false;
+		for (auto fun : module.getOps<FunctionOp>())
+			if (fun.getUnmangledName() == "is_enum" and fun->hasAttr("enum_method") and
+					fun.getFunctionType().getNumInputs() == 1 and
+					fun.getFunctionType().getInput(0) == type)
+				isEnum = true;
+		return mlir::BoolAttr::get(context, isEnum);
+	}
 	if (name == "is_alternative")
 		return mlir::BoolAttr::get(context, mlir::isa<AlternativeType>(type));
 	if (name == "is_array")

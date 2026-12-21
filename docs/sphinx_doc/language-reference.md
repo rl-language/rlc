@@ -378,6 +378,7 @@ These builtin compile time functions describe a type:
 | `field_names(T)` | the list of the names of the fields of the class `T` |
 | `field_types(T)` | the list of the types of the fields of the class `T` |
 | `is_class(T)`, `is_alternative(T)`, `is_array(T)` | whether `T` is a class, an alternative or an array, as a `Bool` |
+| `is_enumeration(T)` | whether `T` was declared with `enum`, as a `Bool` |
 | `alternative_count(T)` | the number of types of the alternative `T` |
 | `alternative_types(T)` | the list of the types of the alternative `T` |
 | `array_size(T)` | the number of elements of the array `T` |
