@@ -4304,13 +4304,22 @@ mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 	}
 
 	auto resultKind = fType.getResult(0);
+	bool locationOperand = llvm::any_of(getResult().getUsers(), [](mlir::Operation *user) {
+		auto call = mlir::dyn_cast<mlir::rlc::CallOp>(user);
+		if (not call or call.getIsMemberCall())
+			return false;
+		auto ref = call.getCallee().getDefiningOp<mlir::rlc::UnresolvedReference>();
+		return ref and ref.getName() == "source_location" and
+					 mlir::rlc::isCompileTimeBuiltin(
+							 call->getParentOfType<mlir::ModuleOp>(), ref.getName());
+	});
 	// compile time functions can store the type in a variable, as in
 	// let E = element_type(T)
 	bool insideCompileTimeFunction =
 			getOperation()->getParentOfType<mlir::rlc::CompileTimeFunctionOp>() !=
 			nullptr;
 	if (mlir::isa<mlir::rlc::TypeType>(resultKind) and
-			(insideCompileTimeFunction or
+			(insideCompileTimeFunction or locationOperand or
 			 getOperation()->getParentOfType<mlir::rlc::StaticPrintOp>()))
 	{
 		getResult().setType(resultKind);
@@ -4382,6 +4391,12 @@ bool mlir::rlc::dependsOnTemplateParameters(mlir::Operation *op)
 	auto isDependent = [](mlir::Type type) {
 		return mlir::rlc::isTemplateType(type).succeeded();
 	};
+	// A nested type call has the result kind "type" even when its input
+	// depends on a template parameter, e.g. source_location(events(K)).
+	for (auto operand : op->getOperands())
+		if (auto call = operand.getDefiningOp<mlir::rlc::CompileTimeCallOp>())
+			if (dependsOnTemplateParameters(call.getOperation()))
+				return true;
 	bool dependent = false;
 	op->walk([&](mlir::Operation *nested) {
 		dependent |= llvm::any_of(nested->getOperandTypes(), isDependent) or

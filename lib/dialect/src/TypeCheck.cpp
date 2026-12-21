@@ -1533,6 +1533,11 @@ static mlir::LogicalResult checkNoCompileTimeValuesAtRunTime(mlir::ModuleOp op)
 		if (mlir::isa<mlir::rlc::CompileTimeFunctionOp, mlir::rlc::StaticPrintOp>(
 						current))
 			return mlir::WalkResult::skip();
+		// Nested type calls consumed by source_location disappear together
+		// with their enclosing compile-time expression.
+		if (auto call = mlir::dyn_cast<mlir::rlc::CompileTimeCallOp>(current))
+			if (mlir::isa<mlir::rlc::TypeType>(call.getResult().getType()))
+				return mlir::WalkResult::skip();
 		auto check = [&](mlir::Type type) {
 			if (offender != nullptr or not mlir::rlc::isCompileTimeOnlyType(type))
 				return;

@@ -161,7 +161,8 @@ CtValue::CtValue(mlir::Attribute value)
 }
 
 CtValue::CtValue(const CtValue& other)
-		: kind(other.kind),
+		: origin(other.origin),
+			kind(other.kind),
 			width(other.width),
 			integerValue(other.integerValue),
 			realValue(other.realValue),
@@ -1368,7 +1369,9 @@ mlir::LogicalResult ReturnTypeStatement::evaluate(
 	auto result = evaluator.instantiate(getReturned(), getLoc());
 	if (mlir::failed(result))
 		return mlir::failure();
-	evaluator.setReturned(CtValue(mlir::TypeAttr::get(*result)));
+	CtValue value(mlir::TypeAttr::get(*result));
+	value.origin = getShugarizedType().getLocation().getStart();
+	evaluator.setReturned(std::move(value));
 	return mlir::success();
 }
 
@@ -1391,6 +1394,7 @@ mlir::LogicalResult ReturnStatement::evaluate(CompileTimeEvaluator& evaluator)
 	auto result = evaluator.getValue(*value);
 	if (mlir::failed(result))
 		return mlir::failure();
+	result->origin = getLoc();
 	evaluator.setReturned(std::move(*result));
 	return mlir::success();
 }
@@ -1986,7 +1990,7 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 			name == "field_count" or name == "array_size" or
 			name == "alternative_count")
 		result = IntegerType::getInt64(context);
-	else if (name == "type_name")
+	else if (name == "type_name" or name == "source_location")
 		result = StringLiteralType::get(context);
 	else if (
 			name == "is_class" or name == "is_alternative" or name == "is_array" or
@@ -2229,6 +2233,17 @@ mlir::FailureOr<CtValue> mlir::rlc::evaluateCompileTimeCall(
 	auto fun = lookUpCompileTimeFunction(module, name);
 	if (fun == nullptr and isCompileTimeBuiltin(module, name))
 	{
+		if (name == "source_location")
+		{
+			auto loc = values.size() == 1
+										 ? mlir::dyn_cast_if_present<mlir::FileLineColLoc>(values.front().origin)
+										 : mlir::FileLineColLoc();
+			if (not loc)
+				return mlir::emitError(callLocation, "source_location requires a type returned by a compile time call");
+			return CtValue(mlir::StringAttr::get(module.getContext(),
+					(loc.getFilename().getValue() + ":" + llvm::Twine(loc.getLine()) +
+					 ":" + llvm::Twine(loc.getColumn())).str()));
+		}
 		llvm::SmallVector<mlir::Attribute, 2> attributes;
 		for (auto& value : values)
 			attributes.push_back(value.toAttribute(module.getContext()));
@@ -2430,6 +2445,12 @@ std::string mlir::rlc::withArticle(llvm::StringRef name)
 
 void mlir::rlc::replaceWithConstant(CompileTimeCallOp call)
 {
+	if (mlir::isa<TypeType>(call.getResult().getType()))
+	{
+		assert(call.getResult().use_empty());
+		call.erase();
+		return;
+	}
 	mlir::OpBuilder builder(call);
 	mlir::Value replacement;
 	auto value = call.getValueAttr();
@@ -2485,7 +2506,7 @@ mlir::LogicalResult mlir::rlc::evaluateCompileTimeConstructs(
 	root->walk([&](CompileTimeCallOp call) { calls.push_back(call); });
 	for (auto call : calls)
 	{
-		if (call.getValueAttr())
+		if (call.getValueAttr() or mlir::isa<TypeType>(call.getResult().getType()))
 			continue;
 		CompileTimeEvaluator evaluator(module, call.getLoc());
 		auto value = evaluator.evaluateExpression(call.getResult());
@@ -2493,7 +2514,8 @@ mlir::LogicalResult mlir::rlc::evaluateCompileTimeConstructs(
 			return mlir::failure();
 		call.setValueAttr(*value);
 	}
-	for (auto call : calls)
+	// Fold consumers before discarding their compile-time type operands.
+	for (auto call : llvm::reverse(calls))
 		replaceWithConstant(call);
 
 	llvm::SmallVector<TypeExpressionOp, 2> typeExpressions;

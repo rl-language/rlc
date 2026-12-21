@@ -59,9 +59,10 @@ namespace mlir::rlc
 			for (auto print : collect<mlir::rlc::StaticPrintOp>())
 				print.erase();
 
-			for (auto call : collect<mlir::rlc::CompileTimeCallOp>())
+			auto calls = collect<mlir::rlc::CompileTimeCallOp>();
+			for (auto call : llvm::reverse(calls))
 			{
-				if (not call.getValueAttr())
+				if (not call.getValueAttr() and not mlir::isa<TypeType>(call.getResult().getType()))
 				{
 					call.emitError("compile time call was not evaluated");
 					return signalPassFailure();

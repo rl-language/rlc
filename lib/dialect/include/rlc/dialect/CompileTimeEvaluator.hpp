@@ -64,6 +64,8 @@ namespace mlir::rlc
 			pointer
 		};
 
+		// Location of the selected return, independent of the interned type.
+		mlir::LocationAttr origin;
 		CtValue() = default;
 		// decodes booleans, integers and floats into inline values
 		CtValue(mlir::Attribute attribute);
