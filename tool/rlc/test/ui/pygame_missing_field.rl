@@ -7,7 +7,7 @@ import action
 cls Board:
     Int slots
 
-map to_pygame:
+map to_scene:
     Board -> Field<"slot">
 
 @classes

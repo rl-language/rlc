@@ -34,6 +34,8 @@ class Context:
 def as_text(value):
     """The text of a value of the game, reading RLC strings as the wrapper
     reads them."""
+    if isinstance(value, ctypes._SimpleCData):
+        value = value.value
     if type(value).__name__ == "String":
         data = ctypes.cast(value.get(0), ctypes.c_char_p).value
         return data.decode("utf-8") if data else ""
@@ -42,6 +44,11 @@ def as_text(value):
 
 def same(value):
     return value
+
+
+def names(members):
+    """The text of an enum: the name of its member."""
+    return lambda value: members[value.value]
 
 
 def text(prefix="", method="", suffix=""):
@@ -165,13 +172,29 @@ class Row(Column):
     axis = 0
 
 
+class Titled(Row):
+    """A fixed text before the child, which shows the whole value."""
+
+    def __init__(self, title, node):
+        super().__init__(Label(lambda v: title), node)
+
+
+class Field(Column):
+    """The child, showing the field name of the value."""
+
+    def __init__(self, name, node):
+        Container.__init__(self, [(attrgetter(name), node)])
+
+
 class Fields(Column):
-    """A column with one child for each named field of the value."""
+    """A column with one child for each named field of the value, after the
+    name of the field."""
 
     def __init__(self, named):
         self.named = dict(named)
         Container.__init__(
-            self, [(attrgetter(name), node) for name, node in self.named.items()]
+            self,
+            [(attrgetter(name), Titled(name + ": ", node)) for name, node in self.named.items()],
         )
 
 
@@ -285,3 +308,38 @@ class Style(Node):
 
     def draw(self, surface, value, ctx):
         self.child.draw(surface, value, self.context(ctx))
+
+
+class List(Node):
+    """The elements of a vector or an array stacked vertically, each shown by
+    a widget make_item returns."""
+
+    def __init__(self, make_item):
+        self.make_item = make_item
+        self.items = []
+        self.sizes = []
+        self.gap = 0
+
+    def nodes_for(self, count):
+        while len(self.items) < count:
+            self.items.append(self.make_item())
+        return self.items[:count]
+
+    def measure(self, value, ctx):
+        self.gap = ctx.theme.gap
+        values = elements(value)
+        self.sizes = [node.measure(item, ctx) for node, item in zip(self.nodes_for(len(values)), values)]
+        height = sum(size[1] for size in self.sizes) + self.gap * max(0, len(self.sizes) - 1)
+        return (max((size[0] for size in self.sizes), default=0), height)
+
+    def place(self, rect):
+        super().place(rect)
+        y = self.rect.y
+        for node, size in zip(self.items, self.sizes):
+            node.place(pygame.Rect((self.rect.x, y), size))
+            y += size[1] + self.gap
+
+    def draw(self, surface, value, ctx):
+        values = elements(value)
+        for node, item in zip(self.nodes_for(len(values)), values):
+            node.draw(surface, item, ctx)

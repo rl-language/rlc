@@ -1,134 +1,14 @@
-# Generates a pygame user interface for a game.
+# Draws the scene of a game (see ui/scene.rl) with pygame.
 #
-# The interface is a tree of Python widgets (python/rlc/pygame_ui) that shows
-# the state of the game: each frame, the root receives the game and every
-# container hands each child its part of it.
-#
-# Each type of the game is shown by the widget kind that the to_pygame rules
-# give it. A kind is a type whose template arguments configure the widget,
-# so the whole interface of a game is itself a type, which
-# static_print(to_pygame(Game)) shows. A program changes how a type is shown
-# by adding rules:
-#
-#     using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
-#     using Turn = Label<Text{prefix: "player ", method: "current_player"}>
-#
-#     map to_pygame:
-#         BInt<0, 3> -> Mark
-#         BInt<0, 3>[9] -> Grid<3>
-#         Board -> Column<Turn, Field<"slots">>
-#
-# and rlc-pygame game_ui.rl opens the window. The most specific rule wins,
-# so these replace the defaults below for the types they name.
+# The scene becomes a tree of Python widgets (python/rlc/pygame_ui): each
+# kind has an emit function that writes the Python of its widget, which the
+# interpreter runs when rlc-pygame game_ui.rl opens the window.
 
 import string
 import range
 import bounded_arg
 import collections.vector
-
-# ---- colors
-
-enum Palette:
-    none
-    red
-    green
-    blue
-    yellow
-    orange
-    purple
-    black
-    white
-    gray
-
-cls Rgb:
-    Int r
-    Int g
-    Int b
-
-# Palette::none keeps the color of the theme
-using Color = Palette | Rgb
-
-# ---- widget kinds
-
-# The text of a label: the shown value, or the result of calling its method
-# named method when it is not empty, between prefix and suffix.
-cls Text:
-    StringLiteral prefix
-    StringLiteral method
-    StringLiteral suffix
-
-cls<Text T> Label:
-    Bool unused
-
-# what a cell shows for one value of what it shows
-cls Face:
-    StringLiteral text
-    Color color
-
-# A square showing one of the faces for each value of a bounded integer or an
-# enum: the first face for the smallest value. Count is deduced from the
-# faces, as in Cell<[Face{}, Face{text: "X"}]>.
-cls<Int Count, Face[Count] Faces> Cell:
-    Bool unused
-
-# the elements of an array in rows of Columns elements, each shown with
-# the kind of its type, or with the kind given after Columns, as in
-# Grid<3, Mark>
-cls<Int Columns, Kinds...> Grid:
-    Kinds children...
-
-# children drawn over each other at the same place, the first at the bottom
-cls<Kinds...> Layers:
-    Kinds children...
-
-# the elements of a vector or an array, each drawn on the square of a grid
-# at the column and row its fields X and Y hold, so that over a Grid in
-# Layers they appear on the squares of the grid. As in Grid, a kind given
-# after Y replaces the kind of the type of the elements.
-cls<StringLiteral X, StringLiteral Y, Kinds...> Scatter:
-    Kinds children...
-
-# a text before the child, as in Titled<"turn ", Field<"turn">>
-cls<StringLiteral Title, K> Titled:
-    K child
-
-# a size in pixels, or the size of the theme
-enum Inherit:
-    theme
-
-using Size = Inherit | Int
-
-# sizes for the widgets of the child; the sizes left out keep those of the
-# theme, as in Sizes{cell: 22, gap: 0}
-cls Sizes:
-    Size cell
-    Size font
-    Size gap
-
-cls<Sizes S, K> Style:
-    K child
-
-# children stacked vertically, each showing the whole value
-cls<Kinds...> Column:
-    Kinds children...
-
-# children side by side, each showing the whole value
-cls<Kinds...> Row:
-    Kinds children...
-
-# the field Name of the value, shown with the kind of its type
-cls<StringLiteral Name> Field:
-    Bool unused
-
-# every field of the value, each shown with the kind of its type: Kinds
-# are those kinds, in the order of the fields
-cls<Kinds...> Fields:
-    Kinds children...
-
-map to_pygame:
-    for<T> T -> Fields<to_pygame(field_types(T))...>
-    for<T, Int N> T[N] -> Grid<N>
-    Int, Float, Bool, String -> Label<Text{}>
+import ui.scene
 
 # ---- dispatch
 
@@ -140,10 +20,10 @@ trait<V, K> Kind:
 
 # the Python widget that shows value, with the kind its type maps to
 fun<T> widget(T value) -> String:
-    let kind : to_pygame(T)
+    let kind : to_scene(T)
     return emit_kind(kind, value)
 
-# separate from widget, where the type of kind is still to_pygame(T)
+# separate from widget, where the type of kind is still to_scene(T)
 fun<V, K> emit_kind(K kind, V value) -> String:
     if kind is Kind<V>:
         return emit(kind, value)
@@ -211,17 +91,6 @@ fun<Int Count> py_faces(Face[Count] faces) -> String:
     out.append("]")
     return out
 
-# the frame of an action keeps where it resumes in a field the interface
-# does not show, as to_observation_tensor does
-fun is_internal(StringLiteral name) -> Bool:
-    return s(name) == "resume_index"
-
-fun<R> has_field(R value, StringLiteral wanted) -> Bool:
-    for name, f of value:
-        if s(name) == s(wanted):
-            return true
-    return false
-
 # ---- the widgets of the kinds
 
 fun<Text T, V> emit(Label<T> kind, V value) -> String:
@@ -286,7 +155,7 @@ fun<T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kin
     return scatter(kind, value[0])
 
 fun<StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value) -> String:
-    return "Row(Label(lambda v: "s + py_string(Title) + "), "s + emit_kind(kind.child, value) + ")"s
+    return "Titled("s + py_string(Title) + ", "s + emit_kind(kind.child, value) + ")"s
 
 # a size as Python: a number, or None for the size of the theme
 fun py_size(Size size) -> String:
@@ -297,6 +166,40 @@ fun py_size(Size size) -> String:
 fun<Sizes S, K, V> emit(Style<S, K> kind, V value) -> String:
     let sizes = "cell="s + py_size(S.cell) + ", font="s + py_size(S.font) + ", gap="s + py_size(S.gap)
     return "Style("s + emit_kind(kind.child, value) + ", "s + sizes + ")"s
+
+# the functions the compiler declares for each enum
+trait<T> EnumMembers:
+    fun max(T value) -> Int
+    fun from_int(T value, Int index)
+    fun as_string_literal(T value) -> StringLiteral
+
+fun<V> emit(EnumLabel kind, V value) -> String:
+    let out = "Label(names(["s
+    let member : V
+    if member is EnumMembers:
+        let i = 0
+        while i <= max(member):
+            from_int(member, i)
+            if i != 0:
+                out.append(", ")
+            out.append(py_string(as_string_literal(member)))
+            i = i + 1
+    out.append("]))")
+    return out
+
+fun<T, Kinds...> list_widget(List<Kinds...> kind, T element) -> String:
+    return "List(lambda: "s + element_widget(kind, element) + ")"s
+
+fun<T, Int M, Kinds...> emit(List<Kinds...> kind, BoundedVector<T, M> value) -> String:
+    let element : T
+    return list_widget(kind, element)
+
+fun<T, Kinds...> emit(List<Kinds...> kind, Vector<T> value) -> String:
+    let element : T
+    return list_widget(kind, element)
+
+fun<T, Int N, Kinds...> emit(List<Kinds...> kind, T[N] value) -> String:
+    return list_widget(kind, value[0])
 
 gen<V, Kinds...> emit(Column<Kinds...> kind, V value):
     """
@@ -316,20 +219,18 @@ gen<V, Kinds...> emit(Row<Kinds...> kind, V value):
     )
     """
 
-fun<StringLiteral Name, V> emit(Field<Name> kind, V value) -> String:
+fun<StringLiteral Name, V, Kinds...> emit(Field<Name, Kinds...> kind, V value) -> String:
     assert(has_field(value, Name), "Field names a field the shown type does not have")
-    return field_widget(value, Name)
+    return field_widget(kind, value, Name)
 
-gen<V> field_widget(V value, StringLiteral wanted):
-    """
-    Fields({
-        @for name, f of value:
-        @if s(name) == s(wanted):
-        "@name@": @widget(f)@,
-        @end
-        @end
-    })
-    """
+# the widget of the field named wanted, with the kind given in kind if there
+# is one
+fun<K, V> field_widget(K kind, V value, StringLiteral wanted) -> String:
+    let out = ""s
+    for name, f of value:
+        if s(name) == s(wanted):
+            out = "Field("s + py_string(name) + ", "s + element_widget(kind, f) + ")"s
+    return out
 
 gen<V, Kinds...> emit(Fields<Kinds...> kind, V value):
     """

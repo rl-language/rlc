@@ -22,7 +22,7 @@ using Slot = Cell<[
     Face{text: "O", color: Rgb{120, 150, 230}}
 ]>
 
-map to_pygame:
+map to_scene:
     BInt<0, 3> -> Slot
     BInt<0, 3>[4] -> Style<Sizes{cell: 40, gap: 0}, Grid<2>>
     Board -> Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>
@@ -52,7 +52,7 @@ fun show() -> Int:
     # TREE-NEXT: {{^}}    Label<Text{}>,
     # TREE-NEXT: {{^}}    Label<Text{}>
     # TREE-NEXT: {{^}}>
-    static_print(to_pygame(Game))
+    static_print(to_scene(Game))
     return 0
 
 # CHECK: from rlc.pygame_ui import *
@@ -62,12 +62,8 @@ fun show() -> Int:
 # CHECK-NEXT: "board": Column(
 # CHECK-NEXT: Label(text("player ", "player", "")),
 # CHECK-NEXT: Row(
-# CHECK-NEXT: Fields({
-# CHECK-NEXT: "slots": Style(Grid(2, 4, lambda: Cell.of([("", None), ("X", "red"), ("O", (120, 150, 230))])), cell=40, font=None, gap=0),
-# CHECK-NEXT: }),
-# CHECK-NEXT: Fields({
-# CHECK-NEXT: "turn": Label(),
-# CHECK-NEXT: }),
+# CHECK-NEXT: Field("slots", Style(Grid(2, 4, lambda: Cell.of([("", None), ("X", "red"), ("O", (120, 150, 230))])), cell=40, font=None, gap=0)),
+# CHECK-NEXT: Field("turn", Label()),
 # CHECK-NEXT: ),
 # CHECK-NEXT: ),
 # CHECK-NEXT: "side": Cell.of([("<", None), (">", "gray")]),

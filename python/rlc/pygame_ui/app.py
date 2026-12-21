@@ -11,9 +11,7 @@ def run(root, current, step=None, title="rlc", theme=None, fps=30, frames=None):
     pygame.font.init()
     try:
         ctx = Context(theme)
-        pad = theme.padding
-        size = root.measure(current(), ctx)
-        surface = pygame.display.set_mode((size[0] + 2 * pad, size[1] + 2 * pad))
+        surface = pygame.display.set_mode(window_size(root, current(), ctx))
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
         frame = 0
@@ -22,6 +20,11 @@ def run(root, current, step=None, title="rlc", theme=None, fps=30, frames=None):
                 break
             if step:
                 step()
+            # the window follows the size of what it shows, which changes
+            # with the length of vectors
+            wanted = window_size(root, current(), ctx)
+            if wanted != surface.get_size():
+                surface = pygame.display.set_mode(wanted)
             draw(surface, root, current(), ctx)
             pygame.display.flip()
             clock.tick(fps)
@@ -29,6 +32,13 @@ def run(root, current, step=None, title="rlc", theme=None, fps=30, frames=None):
         return surface.copy()
     finally:
         pygame.quit()
+
+
+def window_size(root, value, ctx):
+    """The size of a window showing root for value, padding included."""
+    pad = ctx.theme.padding
+    width, height = root.measure(value, ctx)
+    return (max(1, width + 2 * pad), max(1, height + 2 * pad))
 
 
 def draw(surface, root, value, ctx):

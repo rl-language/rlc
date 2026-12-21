@@ -10,7 +10,7 @@
 """Shows RLC games with pygame, with the widgets that stdlib/ui/pygame.rl
 generates. See play_ui.py for the rlc-pygame command."""
 from .nodes import (
-    Theme, Context, Label, Cell, Column, Row, Fields, Grid, Layers, Scatter, Style,
-    as_text, text,
+    Theme, Context, Label, Cell, Column, Row, Field, Fields, Grid, Layers, List, Scatter,
+    Style, Titled, as_text, names, text,
 )
 from .app import run, draw

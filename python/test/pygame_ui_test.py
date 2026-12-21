@@ -7,7 +7,8 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 pygame = pytest.importorskip("pygame")
 
 from rlc.pygame_ui import (
-    Cell, Column, Fields, Grid, Label, Layers, Row, Scatter, Style, Theme, Context, draw, text,
+    Cell, Column, Field, Fields, Grid, Label, Layers, List, Row, Scatter, Style, Theme,
+    Titled, Context, draw, names, text,
 )
 
 
@@ -126,3 +127,27 @@ def test_style_changes_the_sizes_of_its_child(ctx):
     kept = Style(Grid(2, 2, lambda: Cell()), cell=4)
     assert kept.measure([slot(0)] * 2, ctx) == (10, 4)
     assert Grid(2, 2, lambda: Cell()).measure([slot(0)] * 2, ctx) == (22, 10)
+
+
+def test_list_shows_every_element_of_a_vector(ctx):
+    root = List(lambda: Label())
+    pieces = Pieces([1, 2, 3])
+    width, height = root.measure(pieces, ctx)
+    assert height == 3 * ctx.font.get_height() + 2 * 2
+    assert len(root.items) == 3
+    assert root.measure(Pieces([1]), ctx)[1] == ctx.font.get_height()
+
+
+def test_fields_show_names_and_field_shows_one_field(ctx):
+    game = SimpleNamespace(score=3, name="x")
+    named = Fields({"score": Label()})
+    assert named.measure(game, ctx)[0] == ctx.font.size("score: ")[0] + 2 + ctx.font.size("3")[0]
+    single = Field("score", Label())
+    assert single.measure(game, ctx) == ctx.font.size("3")
+
+
+def test_names_and_titled_texts(ctx):
+    label = Label(names(["setup", "playing"]))
+    assert label.text(slot(1)) == "playing"
+    titled = Titled("turn ", Label())
+    assert titled.measure(4, ctx)[0] == ctx.font.size("turn ")[0] + 2 + ctx.font.size("4")[0]

@@ -10,21 +10,33 @@ rlc-pygame game.rl --move-every 15
 `--screenshot shot.png` saves the last frame, which together with
 `--frames` is handy without a display (`SDL_VIDEODRIVER=dummy`).
 
-The window is described by types. `stdlib/ui/pygame.rl` maps each type of
-the game to a widget kind with the `map to_pygame` rules, and the
-interpreter, with `ui/pygame_entry.rl` added to the command line, writes a
-Python module whose `build()` returns the widgets of `rlc.pygame_ui`. Each
+The window is described by types. `stdlib/ui/scene.rl` describes a scene
+independently of the library that draws it: the `map to_scene` rules give
+each type of the game a kind, such as a label, a grid or a column. The
+pygame backend, `stdlib/ui/pygame.rl`, turns each kind into a widget of
+`rlc.pygame_ui`: the interpreter, with `ui/pygame_entry.rl` added to the
+command line, writes a Python module whose `build()` returns them. Each
 frame the root widget receives the game, and every container passes each
 child the part of the game it shows.
+
+A file describing the interface of a game imports only `ui.scene`;
+`rlc-pygame` adds the backend.
 
 ## Defaults
 
 Without any customization:
 
-* structs become `Fields`, with one entry per field, without
-  `resume_index`;
+* structs become `Fields`, with one entry per field after its name,
+  without `resume_index`;
+* enums become an `EnumLabel`, the name of their member;
 * arrays become a `Grid` with as many columns as elements;
+* `Vector` and `BoundedVector` become a `List`;
+* `BInt`, `Hidden` and `HiddenInformation` show their `value` field;
 * `Int`, `Float`, `Bool` and `String` become a `Label` with their text.
+
+Other containers, such as a class of the game that wraps a vector, are
+mapped by the game onto one of these, as in
+`for<T, Int N> CheckedVector<T, N> -> Field<"_data">`.
 
 ## Customizing
 
@@ -33,12 +45,12 @@ differently. The most specific rule wins, so these replace the defaults:
 
 ```rl
 import tic_tac_toe
-import ui.pygame
+import ui.scene
 
 using Mark = Cell<[Face{}, Face{text: "X", color: red}, Face{text: "O", color: blue}]>
 using Turn = Label<Text{prefix: "player ", method: "current_player"}>
 
-map to_pygame:
+map to_scene:
     BInt<0, 3> -> Mark
     BInt<0, 3>[9] -> Grid<3>
     Board -> Column<Turn, Field<"slots">>
@@ -51,8 +63,8 @@ interface is a type that can be printed:
 
 ```rl
 fun show() -> Int:
-    static_print(to_pygame(Game))
-    static_print(type to_pygame(BInt<0, 3>))
+    static_print(to_scene(Game))
+    static_print(type to_scene(BInt<0, 3>))
     return 0
 ```
 
@@ -87,6 +99,7 @@ The first entry is the hidden `resume_index` of the action frame.
 | Kind | Widget |
 | --- | --- |
 | `Label<Text{prefix, method, suffix}>` | the value, or what its method `method` returns, between `prefix` and `suffix` |
+| `EnumLabel` | the name of the member of an enum |
 | `Cell<faces>` | a square showing one face for each value of a bounded integer or an enum, the first face for its smallest value |
 | `Grid<columns>`, `Grid<columns, kind>` | the elements of an array in rows of `columns`, with the kind of their type or with `kind` |
 | `Layers<kinds...>` | children drawn over each other from the top left corner, the first at the bottom |
@@ -94,8 +107,9 @@ The first entry is the hidden `resume_index` of the action frame.
 | `Titled<"text", kind>` | a fixed text before the child |
 | `Style<Sizes{cell, font, gap}, kind>` | the child with other sizes in pixels; the sizes left out, or given as `theme`, keep those of the theme |
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
-| `Field<"name">` | the field `name` of the value, shown with the kind of its type |
-| `Fields<kinds...>` | every field, each with the kind of its type |
+| `Field<"name">`, `Field<"name", kind>` | the field `name` of the value, shown with the kind of its type or with `kind` |
+| `Fields<kinds...>` | every field after its name, each with the kind of its type |
+| `List<>`, `List<kind>` | the elements of a vector or an array, stacked vertically |
 
 A `Face{text, color}` gives the text of a cell and its color: a `Palette`
 member such as `red` or `blue`, `Rgb{r, g, b}`, or `none` for the color of
@@ -117,7 +131,7 @@ using Map = Style<
     Layers<Field<"map">, Field<"units">>
 >
 
-map to_pygame:
+map to_scene:
     Game -> Field<"board">
     Board -> Row<Map, Status>
     BInt<0, 5>[29][28] -> Grid<1, Grid<29, Tile>>
@@ -133,8 +147,9 @@ while other fields of type `BInt<0, 5>` keep their default.
 
 ## New kinds
 
-A kind is a class with a generator `emit(kind, value)` that returns the
-Python of its widget. Any class that has one can appear in a rule:
+A kind is a class of `ui.scene`, or of a program, with a generator
+`emit(kind, value)` in the pygame backend that returns the Python of its
+widget. Any class that has one can appear in a rule:
 
 ```rl
 cls<StringLiteral Expression> PyLabel:
@@ -145,6 +160,7 @@ fun<StringLiteral Expression, V> emit(PyLabel<Expression> kind, V value) -> Stri
 ```
 
 `widget(value)` returns the widget of a value with the kind its type maps
-to, which kinds that contain others use for their children.
+to, which kinds that contain others use for their children. A file that
+declares emit functions imports `ui.pygame`.
 
 Events are not handled yet.

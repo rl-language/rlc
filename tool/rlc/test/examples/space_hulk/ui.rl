@@ -9,7 +9,7 @@
 #
 #     rlc-pygame tool/rlc/test/examples/space_hulk/ui.rl -i tool/rlc/test/examples/space_hulk
 import main
-import ui.pygame
+import ui.scene
 
 # what each square of the map holds: nothing, a wall, a spawn point, an
 # open door and a closed door
@@ -42,7 +42,7 @@ using Status = Column<
     Titled<"genestealers killed ", Field<"gsc_killed">>
 >
 
-map to_pygame:
+map to_scene:
     Game -> Field<"board">
     Board -> Row<Map, Status>
     BInt<0, 5>[29][28] -> Grid<1, Grid<29, Tile>>
@@ -51,7 +51,7 @@ map to_pygame:
     UnitKind -> Piece
 
 fun show() -> Int:
-    static_print(type to_pygame(Board))
+    static_print(type to_scene(Board))
     return 0
 
 # TREE: remark: Row<
@@ -61,10 +61,10 @@ fun show() -> Int:
 # TREE-NEXT: {{^}}    >,
 # TREE-NEXT: {{^}}    Column<
 
-# CHECK: "board": Row(
-# CHECK: Style(Layers(
-# CHECK: "map": Grid(1, 28, lambda: Grid(29, 29, lambda: Cell.of([("", None), ("", (70, 70, 80)), ("S", (230, 200, 120)), ("/", (190, 160, 110)), ("#", (140, 100, 60))]))),
-# CHECK: "units": Scatter("x", "y", lambda: Fields({
-# CHECK: "kind": Cell.of([("G", (190, 120, 220)), ("M", (110, 150, 240)), ("?", (240, 170, 90))]),
-# CHECK: ), cell=22, font=20, gap=1),
-# CHECK: Row(Label(lambda v: "turn "), Fields({
+# CHECK: Field("board", Row(
+# CHECK-NEXT: Style(Layers(
+# CHECK-NEXT: Field("map", Grid(1, 28, lambda: Grid(29, 29, lambda: Cell.of([("", None), ("", (70, 70, 80)), ("S", (230, 200, 120)), ("/", (190, 160, 110)), ("#", (140, 100, 60))])))),
+# CHECK-NEXT: Field("units", Scatter("x", "y", lambda: Field("kind", Cell.of([("G", (190, 120, 220)), ("M", (110, 150, 240)), ("?", (240, 170, 90))])))),
+# CHECK-NEXT: ), cell=22, font=20, gap=1),
+# CHECK-NEXT: Column(
+# CHECK-NEXT: Titled("turn ", Field("turn_count", Field("value", Label()))),
