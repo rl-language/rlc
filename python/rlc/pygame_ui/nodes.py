@@ -5,7 +5,7 @@ hands each of its children the part of it the child shows. Widgets measure
 that value, are placed in a rectangle, and draw it.
 """
 import ctypes
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from operator import attrgetter, itemgetter
 
 import pygame
@@ -203,3 +203,85 @@ class Grid(Container):
                 (self.rect.x + column * (w + self.gap),
                  self.rect.y + row * (h + self.gap), w, h)
             )
+
+
+class Layers(Container):
+    """Children drawn over each other from the top left corner, the first at
+    the bottom, each showing the same value."""
+
+    def __init__(self, *nodes):
+        super().__init__([(same, node) for node in nodes])
+
+    def arrange_size(self):
+        return tuple(max((size[a] for size in self.sizes), default=0) for a in (0, 1))
+
+    def place(self, rect):
+        super().place(rect)
+        for (_, node), size in zip(self.children, self.sizes):
+            node.place(pygame.Rect(self.rect.topleft, size))
+
+
+def elements(value):
+    """The elements of an array, or of a vector of the game, which has size
+    and get methods."""
+    if hasattr(value, "size") and hasattr(value, "get"):
+        items = (value.get(i) for i in range(value.size()))
+        return [getattr(item, "contents", item) for item in items]
+    return list(value)
+
+
+def as_number(value):
+    """A number of the game, as an int, reading bounded ints by their value."""
+    return int(getattr(value, "value", value))
+
+
+class Scatter(Node):
+    """The elements of the value, each drawn on the square of the grid at
+    the column and row its fields x and y hold, by a widget make_piece
+    returns. It takes no space of its own, to be drawn in Layers over a
+    grid of squares of the size of the theme."""
+
+    def __init__(self, x, y, make_piece):
+        self.x = attrgetter(x)
+        self.y = attrgetter(y)
+        self.make_piece = make_piece
+        self.pieces = []
+
+    def draw(self, surface, value, ctx):
+        items = elements(value)
+        while len(self.pieces) < len(items):
+            self.pieces.append(self.make_piece())
+        side = ctx.theme.cell_size
+        pitch = side + ctx.theme.gap
+        for piece, item in zip(self.pieces, items):
+            piece.measure(item, ctx)
+            piece.place(
+                (self.rect.x + as_number(self.x(item)) * pitch,
+                 self.rect.y + as_number(self.y(item)) * pitch, side, side)
+            )
+            piece.draw(surface, item, ctx)
+
+
+class Style(Node):
+    """The child drawn with other sizes; 0 keeps the size of the theme."""
+
+    def __init__(self, child, cell=0, font=0, gap=0):
+        self.child = child
+        self.sizes = {"cell_size": cell, "font_size": font, "gap": gap}
+        self.contexts = {}
+
+    def context(self, ctx):
+        if id(ctx) not in self.contexts:
+            changed = {name: size for name, size in self.sizes.items() if size}
+            self.contexts[id(ctx)] = Context(replace(ctx.theme, **changed))
+        return self.contexts[id(ctx)]
+
+    def measure(self, value, ctx):
+        return self.child.measure(value, self.context(ctx))
+
+    def place(self, rect):
+        super().place(rect)
+        self.child.place(rect)
+
+    def draw(self, surface, value, ctx):
+        self.child.draw(surface, value, self.context(ctx))

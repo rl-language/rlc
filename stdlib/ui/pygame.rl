@@ -24,6 +24,7 @@
 import string
 import range
 import bounded_arg
+import collections.vector
 
 # ---- colors
 
@@ -70,9 +71,36 @@ cls Face:
 cls<Int Count, Face[Count] Faces> Cell:
     Bool unused
 
-# the elements of an array in rows of Columns elements
-cls<Int Columns> Grid:
-    Bool unused
+# the elements of an array in rows of Columns elements, each shown with
+# the kind of its type, or with the kind given after Columns, as in
+# Grid<3, Mark>
+cls<Int Columns, Kinds...> Grid:
+    Kinds children...
+
+# children drawn over each other at the same place, the first at the bottom
+cls<Kinds...> Layers:
+    Kinds children...
+
+# the elements of a vector or an array, each drawn on the square of a grid
+# at the column and row its fields X and Y hold, so that over a Grid in
+# Layers they appear on the squares of the grid. As in Grid, a kind given
+# after Y replaces the kind of the type of the elements.
+cls<StringLiteral X, StringLiteral Y, Kinds...> Scatter:
+    Kinds children...
+
+# a text before the child, as in Titled<"turn ", Field<"turn">>
+cls<StringLiteral Title, K> Titled:
+    K child
+
+# sizes in pixels for the widgets of the child; 0 keeps the size of the
+# theme
+cls Sizes:
+    Int cell
+    Int font
+    Int gap
+
+cls<Sizes S, K> Style:
+    K child
 
 # children stacked vertically, each showing the whole value
 cls<Kinds...> Column:
@@ -210,10 +238,53 @@ fun<Int Count, Face[Count] Faces, V> emit(Cell<Count, Faces> kind, V value) -> S
         return "Cell.of("s + py_faces(Faces) + ")"s
     return "Cell.of("s + py_faces(Faces) + ", "s + to_string(first) + ")"s
 
-gen<T, Int N, Int C> emit(Grid<C> kind, T[N] value):
+# the widget of element, with the kind given in kind if there is one,
+# otherwise with the kind of its type
+fun<K, T> element_widget(K kind, T element) -> String:
+    let out = ""s
+    let given = false
+    for name, child of kind:
+        out = emit_kind(child, element)
+        given = true
+    if given:
+        return out
+    return widget(element)
+
+fun<T, Int N, Int C, Kinds...> emit(Grid<C, Kinds...> kind, T[N] value) -> String:
+    let element = element_widget(kind, value[0])
+    return "Grid("s + to_string(C) + ", "s + to_string(N) + ", lambda: "s + element + ")"s
+
+gen<V, Kinds...> emit(Layers<Kinds...> kind, V value):
     """
-    Grid(@C@, @N@, lambda: @widget(value[0])@)
+    Layers(
+        @for name, child of kind:
+        @emit_kind(child, value)@,
+        @end
+    )
     """
+
+fun<T, StringLiteral X, StringLiteral Y, Kinds...> scatter(Scatter<X, Y, Kinds...> kind, T element) -> String:
+    assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
+    let piece = element_widget(kind, element)
+    return "Scatter("s + py_string(X) + ", "s + py_string(Y) + ", lambda: "s + piece + ")"s
+
+fun<T, Int M, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value) -> String:
+    let element : T
+    return scatter(kind, element)
+
+fun<T, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, Vector<T> value) -> String:
+    let element : T
+    return scatter(kind, element)
+
+fun<T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kinds...> kind, T[N] value) -> String:
+    return scatter(kind, value[0])
+
+fun<StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value) -> String:
+    return "Row(Label(lambda v: "s + py_string(Title) + "), "s + emit_kind(kind.child, value) + ")"s
+
+fun<Sizes S, K, V> emit(Style<S, K> kind, V value) -> String:
+    let sizes = "cell="s + to_string(S.cell) + ", font="s + to_string(S.font) + ", gap="s + to_string(S.gap)
+    return "Style("s + emit_kind(kind.child, value) + ", "s + sizes + ")"s
 
 gen<V, Kinds...> emit(Column<Kinds...> kind, V value):
     """

@@ -6,7 +6,9 @@ import pytest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 pygame = pytest.importorskip("pygame")
 
-from rlc.pygame_ui import Cell, Column, Fields, Grid, Label, Row, Theme, Context, draw, text
+from rlc.pygame_ui import (
+    Cell, Column, Fields, Grid, Label, Layers, Row, Scatter, Style, Theme, Context, draw, text,
+)
 
 
 @pytest.fixture
@@ -58,7 +60,7 @@ def test_cell_colors_come_from_the_value(ctx):
     cell.draw(surface, slot(1), ctx)
     assert surface.get_at((5, 5))[:3] == (200, 0, 0)
     cell.draw(surface, slot(0), ctx)
-    assert surface.get_at((5, 5))[:3] == ctx.theme.cell
+    assert surface.get_at((1, 1))[:3] == ctx.theme.cell
 
 
 def test_text_calls_the_method_between_prefix_and_suffix():
@@ -80,3 +82,45 @@ def test_cell_of_indexes_faces_by_value(ctx):
     assert surface.get_at((1, 1))[:3] == (255, 0, 0)
     cell.draw(surface, slot(0), ctx)
     assert surface.get_at((1, 1))[:3] == ctx.theme.cell
+
+
+class Pieces:
+    """A vector of the game: size and get, which returns pointers."""
+
+    def __init__(self, items):
+        self.items = items
+
+    def size(self):
+        return len(self.items)
+
+    def get(self, i):
+        return SimpleNamespace(contents=self.items[i])
+
+
+def test_scatter_draws_elements_on_the_squares_of_their_coordinates(ctx):
+    pieces = Pieces([
+        SimpleNamespace(x=slot(1), y=slot(0), kind=slot(1)),
+        SimpleNamespace(x=0, y=2, kind=slot(1)),
+    ])
+    red = lambda v: (200, 0, 0)
+    blank = lambda v: ""
+    layers = Layers(
+        Grid(3, 9, lambda: Cell(text=blank)),
+        Scatter("x", "y", lambda: Cell(text=blank, color=red)),
+    )
+    surface = pygame.Surface((40, 40))
+    assert layers.measure([slot(0)] * 9, ctx) == (34, 34)
+    layers.place(pygame.Rect(0, 0, 34, 34))
+    # each layer gets its own part of the value in a game; here the grid
+    # and the pieces are drawn one after the other on the same place
+    layers.children[0][1].draw(surface, [slot(0)] * 9, ctx)
+    layers.children[1][1].draw(surface, pieces, ctx)
+    assert surface.get_at((12 + 1, 1))[:3] == (200, 0, 0)
+    assert surface.get_at((1, 24 + 1))[:3] == (200, 0, 0)
+    assert surface.get_at((1, 1))[:3] == ctx.theme.cell
+
+
+def test_style_changes_the_sizes_of_its_child(ctx):
+    styled = Style(Grid(2, 2, lambda: Cell()), cell=4, gap=1)
+    assert styled.measure([slot(0)] * 2, ctx) == (9, 4)
+    assert Grid(2, 2, lambda: Cell()).measure([slot(0)] * 2, ctx) == (22, 10)

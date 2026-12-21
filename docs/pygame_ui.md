@@ -88,7 +88,11 @@ The first entry is the hidden `resume_index` of the action frame.
 | --- | --- |
 | `Label<Text{prefix, method, suffix}>` | the value, or what its method `method` returns, between `prefix` and `suffix` |
 | `Cell<faces>` | a square showing one face for each value of a bounded integer or an enum, the first face for its smallest value |
-| `Grid<columns>` | the elements of an array in rows of `columns` |
+| `Grid<columns>`, `Grid<columns, kind>` | the elements of an array in rows of `columns`, with the kind of their type or with `kind` |
+| `Layers<kinds...>` | children drawn over each other from the top left corner, the first at the bottom |
+| `Scatter<"x", "y">`, `Scatter<"x", "y", kind>` | the elements of a vector or an array, each on the square of a grid at the column and row its fields `x` and `y` hold; drawn in `Layers` over a `Grid` |
+| `Titled<"text", kind>` | a fixed text before the child |
+| `Style<Sizes{cell, font, gap}, kind>` | the child with other sizes in pixels, 0 keeping the size of the theme |
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
 | `Field<"name">` | the field `name` of the value, shown with the kind of its type |
 | `Fields<kinds...>` | every field, each with the kind of its type |
@@ -100,6 +104,32 @@ in the color of the theme.
 
 `Cell` is declared as `cls<Int Count, Face[Count] Faces> Cell`, and `Count`
 is deduced from the faces given, so it prints as `Cell<3, [...]>`.
+
+## Space Hulk
+
+`tool/rlc/test/examples/space_hulk/ui.rl` draws the units of space hulk,
+which the game keeps in a vector with their coordinates, over its map, an
+array of 28 rows of 29 squares:
+
+```rl
+using Map = Style<
+    Sizes{cell: 22, font: 20, gap: 1},
+    Layers<Field<"map">, Field<"units">>
+>
+
+map to_pygame:
+    Game -> Field<"board">
+    Board -> Row<Map, Status>
+    BInt<0, 5>[29][28] -> Grid<1, Grid<29, Tile>>
+    BoundedVector<Unit, 27> -> Scatter<"x", "y">
+    Unit -> Field<"kind">
+    UnitKind -> Piece
+```
+
+The kind given to the inner `Grid` keeps `Tile` to the squares of the map,
+while other fields of type `BInt<0, 5>` keep their default.
+
+![space hulk](images/space_hulk_ui.png)
 
 ## New kinds
 
