@@ -1065,7 +1065,18 @@ namespace
 		else if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
 			for (auto member : alternative.getUnderlying())
 				fields.emplace_back(prettyType(member), member);
-		// other types have no fields to iterate over
+		// Validate all values before indexing their storage, including when
+		// the first class is empty or the types depend on template arguments.
+		llvm::SmallVector<ClassType> classes;
+		for (auto expression : *expressions)
+		{
+			auto other = typeOf(evaluator, expression);
+			auto cls = mlir::dyn_cast<ClassType>(other);
+			if (type != other && (!mlir::isa<ClassType>(type) || !cls ||
+					cls.getMembers().size() != fields.size()))
+				return mlir::emitError(op.getLoc(), "parallel field iteration requires classes with equal field counts");
+			classes.push_back(cls);
+		}
 		if (fields.empty())
 			return mlir::success();
 
@@ -1077,8 +1088,9 @@ namespace
 		{
 			evaluator.getSubstitutions() = saved;
 			// each variable has a type of its own that stands for the field
-			for (auto argument : arguments)
-				evaluator.getSubstitutions().add(argument.getType(), field.second);
+			for (auto [argument, cls] : llvm::zip(arguments, classes))
+				evaluator.getSubstitutions().add(argument.getType(),
+						cls ? cls.getMembers()[index].getType() : field.second);
 			if (op.hasFieldNameVariable())
 				evaluator.setValue(
 						op.getBody().getArgument(0),

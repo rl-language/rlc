@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "LowerForFields.hpp"
 #include "TemplateArguments.hpp"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
@@ -202,7 +203,8 @@ namespace mlir::rlc
 			auto resolvedFunction =
 					mlir::cast<mlir::rlc::FunctionOp>(clone).getResult();
 
-			lowerForFields(builder, clone);
+			if (failed(lowerCheckedFields(builder, clone)))
+				compileTimeEvaluationFailed = true;
 			lowerIsOperations(clone, symbolTable);
 			lowerAssignOps(builder, clone);
 			lowerConstructOps(builder, clone);

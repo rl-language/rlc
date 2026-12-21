@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include "LowerForFields.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
@@ -25,13 +26,12 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	static void emitField(
+	static LogicalResult emitField(
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::IRRewriter& rewriter,
 			mlir::Location loc,
 			llvm::StringRef memberName,
 			mlir::ValueRange members,
-			mlir::Type fieldType,
 			mlir::rlc::ForFieldStatement toClone)
 	{
 		auto cloned = mlir::cast<mlir::rlc::ForFieldStatement>(
@@ -52,11 +52,9 @@ namespace mlir::rlc
 				 llvm::zip(members, cloned.getNonFieldNameArgs()))
 			argument.replaceAllUsesWith(member);
 
-		// the iterated values have the same type, so every loop variable has
-		// the type of the field
 		mlir::rlc::TypeSubstitution substitution;
-		for (auto argument : cloned.getNonFieldNameArgs())
-			substitution.add(argument.getType(), fieldType);
+		for (auto [argument, member] : llvm::zip(cloned.getNonFieldNameArgs(), members))
+			substitution.add(argument.getType(), member.getType());
 		substitution.applyTo(cloned);
 
 		auto* BB = rewriter.createBlock(&newScope.getBody());
@@ -67,24 +65,31 @@ namespace mlir::rlc
 
 		// Nested field loops can follow other statements in the cloned body.
 		// Lower the entire scope once its field types have been substituted.
-		lowerForFields(builder, newScope);
+		auto result = lowerCheckedFields(builder, newScope);
 
 		rewriter.eraseOp(cloned);
 		rewriter.setInsertionPointAfter(newScope);
+		return result;
 	}
 
-	static void lowerForField(
+	static LogicalResult lowerForField(
 			mlir::rlc::ModuleBuilder& builder, mlir::rlc::ForFieldStatement op)
 	{
 		auto rewriter = mlir::IRRewriter(op.getContext());
 
-		// if the for loop is iterating over a template type, do nothing
-		if (isTemplateType(
-						cast<mlir::rlc::Yield>(op.getCondition().back().getTerminator())
-								.getArguments()[0]
-								.getType())
-						.succeeded())
-			return;
+		auto inputs = cast<Yield>(op.getCondition().back().getTerminator()).getArguments();
+		for (auto value : inputs)
+			if (isTemplateType(value.getType()).succeeded())
+				return success();
+		for (auto value : inputs.drop_front())
+		{
+			if (value.getType() == inputs.front().getType())
+				continue;
+			auto first = dyn_cast<ClassType>(inputs.front().getType());
+			auto other = dyn_cast<ClassType>(value.getType());
+			if (!first || !other || first.getMembers().size() != other.getMembers().size())
+				return op.emitError("parallel field iteration requires classes with equal field counts");
+		}
 		llvm::SmallVector<mlir::Value, 2> expressions;
 
 		rewriter.setInsertionPointAfter(op);
@@ -94,7 +99,8 @@ namespace mlir::rlc
 		for (auto& op : op.getCondition().getOps())
 		{
 			auto* cloned = rewriter.clone(op, mapping);
-			lowerForFields(builder, cloned);
+			if (failed(lowerCheckedFields(builder, cloned)))
+				return failure();
 			if (auto casted = mlir::dyn_cast<mlir::rlc::Yield>(cloned))
 			{
 				for (auto expression : casted.getArguments())
@@ -115,14 +121,14 @@ namespace mlir::rlc
 							op.getLoc(), expression, field.index());
 					members.push_back(member);
 				}
-				emitField(
+				if (failed(emitField(
 						builder,
 						rewriter,
 						op.getLoc(),
 						field.value().getName(),
 						members,
-						field.value().getType(),
-						op);
+						op)))
+					return failure();
 			}
 		}
 		else if (
@@ -138,20 +144,21 @@ namespace mlir::rlc
 							op.getLoc(), field.value(), expression);
 					members.push_back(member);
 				}
-				emitField(
+				if (failed(emitField(
 						builder,
 						rewriter,
 						op.getLoc(),
 						prettyType(field.value()),
 						members,
-						field.value(),
-						op);
+						op)))
+					return failure();
 			}
 		}
 		rewriter.eraseOp(op);
+		return success();
 	}
 
-	void lowerForFields(mlir::rlc::ModuleBuilder& builder, mlir::Operation* op)
+	LogicalResult lowerCheckedFields(mlir::rlc::ModuleBuilder& builder, mlir::Operation* op)
 	{
 		llvm::SmallVector<mlir::rlc::ForFieldStatement, 2> ops;
 		op->walk([&](mlir::rlc::ForFieldStatement op) {
@@ -159,7 +166,14 @@ namespace mlir::rlc
 			return mlir::WalkResult::skip();
 		});
 		for (auto op : ops)
-			lowerForField(builder, op);
+			if (failed(lowerForField(builder, op)))
+				return failure();
+		return success();
+	}
+
+	void lowerForFields(ModuleBuilder& builder, mlir::Operation* op)
+	{
+		(void)lowerCheckedFields(builder, op);
 	}
 
 #define GEN_PASS_DEF_LOWERFORFIELDOPPASS
@@ -174,7 +188,8 @@ namespace mlir::rlc
 		{
 			mlir::rlc::ModuleBuilder builder(getOperation());
 			for (auto* op : mlir::rlc::nonCompileTimeOperations(getOperation()))
-				lowerForFields(builder, op);
+				if (failed(lowerCheckedFields(builder, op)))
+					return signalPassFailure();
 		}
 	};
 }	 // namespace mlir::rlc

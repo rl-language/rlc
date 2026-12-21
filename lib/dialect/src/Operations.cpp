@@ -2371,10 +2371,13 @@ mlir::LogicalResult mlir::rlc::ForFieldStatement::typeCheck(
 	{
 		if (argument.getType() != yield.getArguments()[0].getType())
 		{
-			return logError(
-					*this,
-					"for field statement does not support expressions with "
-					"different types");
+			if (isTemplateType(argument.getType()).succeeded() ||
+					isTemplateType(yield.getArguments()[0].getType()).succeeded())
+				continue;
+			auto first = mlir::dyn_cast<ClassType>(yield.getArguments()[0].getType());
+			auto other = mlir::dyn_cast<ClassType>(argument.getType());
+			if (!first || !other || first.getMembers().size() != other.getMembers().size())
+				return logError(*this, "parallel field iteration requires classes with equal field counts");
 		}
 	}
 
