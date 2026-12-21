@@ -32,6 +32,8 @@ def main():
     parser.add_argument("outdir")
     args, rlc_flags = parser.parse_known_args()
 
+    # emcc resolves --emit-tsd against the output directory
+    args.outdir = os.path.abspath(args.outdir)
     os.makedirs(args.outdir, exist_ok=True)
     out = lambda name: os.path.join(args.outdir, name)
     rlc = [shutil.which(args.rlc) or args.rlc, args.source, "-i", args.stdlib] + rlc_flags
