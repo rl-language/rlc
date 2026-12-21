@@ -5,9 +5,10 @@
 #
 #   wasm_build.py --stdlib DIR --runtime DIR source.rl OUTDIR [rlc flags...]
 #
-# writes OUTDIR/game.js, OUTDIR/game.d.ts, OUTDIR/module.mjs, OUTDIR/module.wasm
-# and OUTDIR/module.d.mts, the declarations emscripten generates for
-# module.mjs. The runtime library is compiled once per OUTDIR.
+# writes OUTDIR/game.js, OUTDIR/game.d.ts, OUTDIR/module.mjs and
+# OUTDIR/module.wasm. With --module-declarations it also writes
+# OUTDIR/module.d.mts, the declarations emscripten generates for module.mjs,
+# which needs TypeScript. The runtime library is compiled once per OUTDIR.
 
 import argparse
 import os
@@ -28,6 +29,11 @@ def main():
     parser.add_argument("--runtime", required=True, help="the lib/runtime directory")
     parser.add_argument("--rlc", default="rlc")
     parser.add_argument("--emcc", default="emcc")
+    parser.add_argument(
+        "--module-declarations",
+        action="store_true",
+        help="also write module.d.mts, which needs TypeScript, for tests in TypeScript",
+    )
     parser.add_argument("source")
     parser.add_argument("outdir")
     args, rlc_flags = parser.parse_known_args()
@@ -72,9 +78,8 @@ def main():
             "-Wl,--export-all",
             "-sEXPORTED_FUNCTIONS=_malloc,_free",
             "-sEXPORTED_RUNTIME_METHODS=HEAPU8",
-            "--emit-tsd",
-            out("module.d.mts"),
         ]
+        + (["--emit-tsd", out("module.d.mts")] if args.module_declarations else [])
     )
 
 

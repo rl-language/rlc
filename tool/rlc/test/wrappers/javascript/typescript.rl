@@ -1,6 +1,6 @@
 # REQUIRES: has_wasm, has_tsc
 # RUN: split-file %s %t
-# RUN: %wasm_build %t/source.rl %t/out
+# RUN: %wasm_build --module-declarations %t/source.rl %t/out
 # RUN: cp %t/test.mts %t/out/test.mts
 # RUN: %tsc --noEmit false --outDir %t/out %t/out/test.mts
 # RUN: node %t/out/test.mjs | FileCheck %s
