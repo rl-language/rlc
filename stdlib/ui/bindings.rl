@@ -1,0 +1,195 @@
+# Resolve a scene branch to checked, backend-independent click descriptions.
+import ui.scene
+import action
+import diagnostics
+import collections.vector
+import bounded_arg
+import string
+
+cls ArgumentBounds:
+    Bool bounded
+    Int low
+    Int high
+
+cls ResolvedClick:
+    Int button
+    StringLiteral name
+    Bool callback
+    Vector<Int> arguments
+    Vector<ArgumentBounds> bounds
+
+cls UIScopeCallback:
+    StringLiteral name
+    Int arity
+
+cls<G> UIScope:
+    Vector<String> names
+    Bool interactive
+    Vector<UIScopeCallback> callbacks
+    StringLiteral scene_location
+    StringLiteral event_location
+
+trait<T> UIIndex:
+    fun index_name(T index) -> StringLiteral
+
+fun<StringLiteral Name> index_name(Index<Name> index) -> StringLiteral:
+    return Name
+
+fun<G> lookup_index(UIScope<G> scope, StringLiteral name) -> Int:
+    let i = 0
+    while i < scope.names.size():
+        if scope.names.get(i) == s(name):
+            return i
+        i = i + 1
+    return -1
+
+fun<K, G> bind_indices(K kind, UIScope<G> scope, Int limit):
+    let start = scope.names.size()
+    for field, child of kind:
+        if child is UIIndex:
+            let name = index_name(child)
+            if lookup_index(scope, name) >= 0:
+                error_at(scope.scene_location, "duplicate UI index binding "s + "\""s + s(name) + "\""s)
+            if scope.names.size() - start >= limit:
+                error_at(scope.scene_location, "too many index bindings for collection")
+            scope.names.append(s(name))
+
+fun<G> unbind_indices(UIScope<G> scope, Int start):
+    scope.names.resize(start)
+
+trait<T> UIBounded:
+    fun ui_bounds(T value) -> ArgumentBounds
+
+fun<Int Lo, Int Hi> ui_bounds(BInt<Lo, Hi> value) -> ArgumentBounds:
+    let bounds : ArgumentBounds
+    bounds.bounded = true
+    bounds.low = Lo
+    bounds.high = Hi
+    return bounds
+
+trait<G, T> UICallback:
+    fun check_callback(UIScope<G> scope, T callback, Int count)
+    fun callback_name(T callback) -> StringLiteral
+
+fun<Function F> callback_name(Callback<F> callback) -> StringLiteral:
+    return function_name(F)
+
+fun callback_arity(type F, type G) -> Int:
+    if !(function_result(F) is Void):
+        return -1
+    let count = -1
+    for A in function_inputs(F):
+        if count == -1:
+            if !(A is G):
+                return -1
+        else:
+            if !(A is Int):
+                return -1
+        count = count + 1
+    return count
+
+fun<G, Function F> check_callback(UIScope<G> scope, Callback<F> callback, Int count):
+    if callback_arity(F, G) != count:
+        let message = s(function_name(F)) + " must return Void and take "s + s(type_name(G))
+        let i = 0
+        while i < count:
+            message.append(", Int")
+            i = i + 1
+        error_at(scope.event_location, message)
+
+fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
+    scope.interactive = true
+    let click : ResolvedClick
+    click.button = button
+    click.name = type_name(A)
+    for field, arg of event:
+        if arg is UIIndex:
+            let position = lookup_index(scope, index_name(arg))
+            if position < 0:
+                let message = "unbound UI index "s + "\""s + s(index_name(arg)) + "\""s + " in "s + s(type_name(A))
+                message.append(". Available indices: ")
+                if scope.names.size() == 0:
+                    message.append("none")
+                let i = 0
+                while i < scope.names.size():
+                    if i != 0:
+                        message.append(", ")
+                    message.append(scope.names.get(i))
+                    i = i + 1
+                error_at(scope.event_location, message)
+            click.arguments.append(position)
+        else:
+            error_at(scope.event_location, "event arguments must be Index bindings")
+    let count = click.arguments.size()
+    if action is UICallback<G>:
+        check_callback(scope, action, count)
+        click.callback = true
+        click.name = callback_name(action)
+        let callback : UIScopeCallback
+        callback.name = click.name
+        callback.arity = count
+        scope.callbacks.append(callback)
+    else:
+        if action is ApplicableTo<G>:
+            for name, argument of action:
+                if argument is Int:
+                    let empty : ArgumentBounds
+                    click.bounds.append(empty)
+                else:
+                    if argument is UIBounded:
+                        click.bounds.append(ui_bounds(argument))
+                    else:
+                        error_at(scope.event_location, "UI index requires an Int or BInt action argument")
+            let expected = click.bounds.size()
+            if count != expected:
+                let message = s(type_name(A)) + " expects "s + to_string(expected)
+                message.append(" UI binding")
+                if expected != 1:
+                    message.append("s")
+                message.append(", received ")
+                message.append(to_string(count))
+                error_at(scope.event_location, message)
+        else:
+            error_at(scope.event_location, "UI action cannot be applied to this game")
+    return click
+
+trait<G, E> UIEvent:
+    fun resolve_event(UIScope<G> scope, E handler, Vector<ResolvedClick> out)
+
+fun<G, E> collect_events(UIScope<G> scope, E handler, Vector<ResolvedClick> out):
+    if handler is UIEvent<G>:
+        resolve_event(scope, handler, out)
+    else:
+        error_at(scope.event_location, "unknown UI event")
+
+fun<G, A, Args...> resolve_event(UIScope<G> scope, OnClick<A, Args...> handler, Vector<ResolvedClick> out):
+    let action : A
+    out.append(resolve_click(scope, action, handler, 1))
+
+fun<G, A, Args...> resolve_event(UIScope<G> scope, OnRightClick<A, Args...> handler, Vector<ResolvedClick> out):
+    let action : A
+    out.append(resolve_click(scope, action, handler, 3))
+
+fun<G, Handlers...> resolve_event(UIScope<G> scope, Events<Handlers...> group, Vector<ResolvedClick> out):
+    for name, handler of group:
+        collect_events(scope, handler, out)
+
+fun<G, E> resolve_events(UIScope<G> scope, E handlers) -> Vector<ResolvedClick>:
+    let out : Vector<ResolvedClick>
+    collect_events(scope, handlers, out)
+    let i = 0
+    while i < out.size():
+        let j = 0
+        while j < i:
+            if out.get(j).button == out.get(i).button:
+                error_at(scope.event_location, "duplicate event for the same mouse button")
+            j = j + 1
+        i = i + 1
+    return out
+
+fun<G, K> kind_events(UIScope<G> scope, K kind) -> Vector<ResolvedClick>:
+    let handlers : events(K)
+    scope.event_location = source_location(events(K))
+    let clicks = resolve_events(scope, handlers)
+    scope.event_location = scope.scene_location
+    return clicks
