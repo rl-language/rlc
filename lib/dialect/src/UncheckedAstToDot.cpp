@@ -115,6 +115,7 @@ namespace mlir::rlc
 							LastActionsTakenLattice>
 		{
 			public:
+			MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(LastActionAnalysis);
 			using mlir::dataflow::DenseForwardDataFlowAnalysis<
 					LastActionsTakenLattice>::DenseForwardDataFlowAnalysis;
 
