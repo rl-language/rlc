@@ -24,7 +24,7 @@ using Slot = Cell<[
 
 map to_pygame:
     BInt<0, 3> -> Slot
-    BInt<0, 3>[4] -> Grid<2>
+    BInt<0, 3>[4] -> Style<Sizes{cell: 40, gap: 0}, Grid<2>>
     Board -> Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>
     Side -> Cell<[Face{text: "<"}, Face{text: ">", color: gray}]>
     BInt<1, 3> -> Cell<[Face{text: "1"}, Face{text: "2"}]>
@@ -63,7 +63,7 @@ fun show() -> Int:
 # CHECK-NEXT: Label(text("player ", "player", "")),
 # CHECK-NEXT: Row(
 # CHECK-NEXT: Fields({
-# CHECK-NEXT: "slots": Grid(2, 4, lambda: Cell.of([("", None), ("X", "red"), ("O", (120, 150, 230))])),
+# CHECK-NEXT: "slots": Style(Grid(2, 4, lambda: Cell.of([("", None), ("X", "red"), ("O", (120, 150, 230))])), cell=40, font=None, gap=0),
 # CHECK-NEXT: }),
 # CHECK-NEXT: Fields({
 # CHECK-NEXT: "turn": Label(),

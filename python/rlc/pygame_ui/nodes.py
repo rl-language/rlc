@@ -263,16 +263,16 @@ class Scatter(Node):
 
 
 class Style(Node):
-    """The child drawn with other sizes; 0 keeps the size of the theme."""
+    """The child drawn with other sizes; None keeps the size of the theme."""
 
-    def __init__(self, child, cell=0, font=0, gap=0):
+    def __init__(self, child, cell=None, font=None, gap=None):
         self.child = child
         self.sizes = {"cell_size": cell, "font_size": font, "gap": gap}
         self.contexts = {}
 
     def context(self, ctx):
         if id(ctx) not in self.contexts:
-            changed = {name: size for name, size in self.sizes.items() if size}
+            changed = {name: size for name, size in self.sizes.items() if size is not None}
             self.contexts[id(ctx)] = Context(replace(ctx.theme, **changed))
         return self.contexts[id(ctx)]
 

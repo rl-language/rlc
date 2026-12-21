@@ -121,6 +121,8 @@ def test_scatter_draws_elements_on_the_squares_of_their_coordinates(ctx):
 
 
 def test_style_changes_the_sizes_of_its_child(ctx):
-    styled = Style(Grid(2, 2, lambda: Cell()), cell=4, gap=1)
-    assert styled.measure([slot(0)] * 2, ctx) == (9, 4)
+    styled = Style(Grid(2, 2, lambda: Cell()), cell=4, gap=0)
+    assert styled.measure([slot(0)] * 2, ctx) == (8, 4)
+    kept = Style(Grid(2, 2, lambda: Cell()), cell=4)
+    assert kept.measure([slot(0)] * 2, ctx) == (10, 4)
     assert Grid(2, 2, lambda: Cell()).measure([slot(0)] * 2, ctx) == (22, 10)

@@ -92,12 +92,18 @@ cls<StringLiteral X, StringLiteral Y, Kinds...> Scatter:
 cls<StringLiteral Title, K> Titled:
     K child
 
-# sizes in pixels for the widgets of the child; 0 keeps the size of the
-# theme
+# a size in pixels, or the size of the theme
+enum Inherit:
+    theme
+
+using Size = Inherit | Int
+
+# sizes for the widgets of the child; the sizes left out keep those of the
+# theme, as in Sizes{cell: 22, gap: 0}
 cls Sizes:
-    Int cell
-    Int font
-    Int gap
+    Size cell
+    Size font
+    Size gap
 
 cls<Sizes S, K> Style:
     K child
@@ -282,8 +288,14 @@ fun<T, Int N, StringLiteral X, StringLiteral Y, Kinds...> emit(Scatter<X, Y, Kin
 fun<StringLiteral Title, K, V> emit(Titled<Title, K> kind, V value) -> String:
     return "Row(Label(lambda v: "s + py_string(Title) + "), "s + emit_kind(kind.child, value) + ")"s
 
+# a size as Python: a number, or None for the size of the theme
+fun py_size(Size size) -> String:
+    if size is Int:
+        return to_string(size)
+    return "None"s
+
 fun<Sizes S, K, V> emit(Style<S, K> kind, V value) -> String:
-    let sizes = "cell="s + to_string(S.cell) + ", font="s + to_string(S.font) + ", gap="s + to_string(S.gap)
+    let sizes = "cell="s + py_size(S.cell) + ", font="s + py_size(S.font) + ", gap="s + py_size(S.gap)
     return "Style("s + emit_kind(kind.child, value) + ", "s + sizes + ")"s
 
 gen<V, Kinds...> emit(Column<Kinds...> kind, V value):

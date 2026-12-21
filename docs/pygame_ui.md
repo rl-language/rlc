@@ -92,7 +92,7 @@ The first entry is the hidden `resume_index` of the action frame.
 | `Layers<kinds...>` | children drawn over each other from the top left corner, the first at the bottom |
 | `Scatter<"x", "y">`, `Scatter<"x", "y", kind>` | the elements of a vector or an array, each on the square of a grid at the column and row its fields `x` and `y` hold; drawn in `Layers` over a `Grid` |
 | `Titled<"text", kind>` | a fixed text before the child |
-| `Style<Sizes{cell, font, gap}, kind>` | the child with other sizes in pixels, 0 keeping the size of the theme |
+| `Style<Sizes{cell, font, gap}, kind>` | the child with other sizes in pixels; the sizes left out, or given as `theme`, keep those of the theme |
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
 | `Field<"name">` | the field `name` of the value, shown with the kind of its type |
 | `Fields<kinds...>` | every field, each with the kind of its type |
