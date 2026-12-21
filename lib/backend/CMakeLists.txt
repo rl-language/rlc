@@ -1,6 +1,6 @@
 rlcAddLibrary(backend src/BackEnd.cpp)
 llvm_map_components_to_libnames(llvm_utils_libs Support)
-llvm_map_components_to_libnames(llvm_libs core ipo vectorize instcombine target scalaropts objcarcopts ${LLVM_TARGETS_TO_BUILD})
+llvm_map_components_to_libnames(llvm_libs core bitreader bitwriter ipo vectorize instcombine target scalaropts objcarcopts ${LLVM_TARGETS_TO_BUILD})
 target_link_libraries(backend
 	PRIVATE
 	rlc::parser
