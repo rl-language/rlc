@@ -223,6 +223,43 @@ Direct widget handlers and simulation handlers can coexist on the same
 widget when they use different mouse buttons. Duplicate handlers for a
 mouse button are an error.
 
+## Mapping individual simulation fields
+
+A path can select a particular field even when several fields share a type.
+For example, suppose both health and ammunition are integers.
+
+```rl
+map to_scene:
+    Stats.health -> Label<Text{prefix: "HP "}>
+    Stats.ammo -> Label<Text{prefix: "Ammo "}>
+    Game.player.stats.health -> HealthBar
+
+map simulation_events:
+    for<I> Game.board.units[I] -> OnClick<GameBeginMove, I>
+    for<X, Y> Game.board.tiles[Y][X] -> OnClick<GameMark, X, Y>
+```
+
+At each simulation node the generator tries the full path first, then
+successively shorter paths rooted at the enclosing types, then the
+ordinary type rule. For example, `Game.player.stats.health` wins over
+`Stats.health`, which wins over `Int`. An explicit child widget still
+overrides scene selection. Simulation events are resolved independently.
+
+`Game.board.units[I]` is shorthand for `Path<Game, "board", "units", I>`.
+Use the explicit form for a path that starts with an index, since
+`T[N]` already denotes an array type. The compiler checks field names
+and follows arrays and `get(Int)` methods. Use `Int` in a subscript
+when you only need to match the element.
+
+Each captured index is the position in its simulation collection.
+A flat nine-element array displayed by `Grid<3>` supplies one index
+from 0 through 8. Use named grid bindings for column and row. With
+nested arrays, each subscript binds a separate index and the handler
+can take them in either order. Layout widgets add no steps.
+
+A direct call like `to_scene(Stats)` has no enclosing path. Query
+`to_scene(Game.player.stats.health)` to check a particular rule.
+
 ## Space Hulk
 
 `tool/rlc/test/examples/space_hulk/ui.rl` draws the units of space hulk,
@@ -241,8 +278,8 @@ using Map = Style<
 map to_scene:
     Game -> Field<"board">
     Board -> Row<Map, Status>
-    BInt<0, 5>[29][28] -> Grid<1, MapRow, Grid<29, MapColumn, Tile>>
-    BoundedVector<Unit, 27> -> Scatter<"x", "y", UnitId>
+    Board.map -> Grid<1, MapRow, Grid<29, MapColumn, Tile>>
+    Board.units -> Scatter<"x", "y", UnitId>
     Unit -> Field<"kind">
     UnitKind -> Piece
 
@@ -251,12 +288,12 @@ map events:
     Piece -> OnRightClick<GameAssault, UnitId>
 
 map simulation_events:
-    Unit -> OnClick<GameBeginMove, UnitId>
+    for<I> Game.board.units[I] -> OnClick<GameBeginMove, I>
 ```
 
-The left click follows `Unit` through the `kind` field to the piece.
-The right click attaches directly to `Piece`. Both use the enclosing
-scatter index.
+The left click captures the unit’s position in the vector and follows
+the `kind` field to the piece. The right click attaches directly to
+`Piece` and uses the named scatter index.
 
 The kind given to the inner `Grid` keeps `Tile` to the squares of the map,
 while other fields of type `BInt<0, 5>` keep their default.

@@ -79,8 +79,8 @@ using Status = Column<
 map to_scene:
     Game -> Field<"board">
     Board -> Row<Map, Status>
-    BInt<0, 5>[29][28] -> Grid<1, MapRow, Grid<29, MapColumn, Tile>>
-    BoundedVector<Unit, 27> -> Scatter<"x", "y", UnitId>
+    Board.map -> Grid<1, MapRow, Grid<29, MapColumn, Tile>>
+    Board.units -> Scatter<"x", "y", UnitId>
     Unit -> Field<"kind">
     UnitKind -> Piece
 
@@ -92,7 +92,7 @@ map events:
     Piece -> OnRightClick<GameAssault, UnitId>
 
 map simulation_events:
-    Unit -> OnClick<GameBeginMove, UnitId>
+    for<I> Game.board.units[I] -> OnClick<GameBeginMove, I>
 
 fun show() -> Int:
     static_print(type to_scene(Board))
@@ -111,7 +111,7 @@ fun show() -> Int:
 # CHECK-SAME: Click(1, "place_at", (i1, i0, ))
 # CHECK-NEXT: Field("units", Scatter("x", "y", lambda i0: Field("kind", Interactive(Cell.of(
 # CHECK-SAME: Click(3, "GameAssault", (i0, )
-# CHECK-SAME: Click(1, "GameBeginMove", (i0, )
+# CHECK-SAME: Click(1, "GameBeginMove", (Binding((ReadIndex(0),)), )
 # CHECK-SAME: bindings=1)),
 # CHECK-NEXT: ), cell=22, font=20, gap=1),
 # CHECK-NEXT: Column(
