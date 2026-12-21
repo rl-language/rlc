@@ -197,10 +197,15 @@ static mlir::LogicalResult checkValueArguments(
 																					bindings.begin(), bindings.end())
 																					.take_front(index)))
 											.apply(valueType);
+		// a constant, as N in const N = 3, is an alias of its value in the
+		// types that keep shugar
+		mlir::Type value = binding;
+		while (auto alias = mlir::dyn_cast<mlir::rlc::AliasType>(value))
+			value = alias.getUnderlying();
 		bool isValue = mlir::isa<
 				mlir::rlc::IntegerLiteralType,
 				mlir::rlc::ValueLiteralType,
-				mlir::rlc::UncheckedValueLiteralType>(binding);
+				mlir::rlc::UncheckedValueLiteralType>(value);
 		if (not casted.isValueParameter())
 		{
 			if (isValue and not mlir::isa<mlir::rlc::IntegerLiteralType>(binding))
@@ -232,10 +237,12 @@ static mlir::LogicalResult checkValueArguments(
 						 << mlir::rlc::prettyType(valueType)
 						 << ", not the type " << mlir::rlc::prettyType(binding);
 		auto checked = mlir::rlc::checkValueLiteral(
-				errorPoint, valueType, binding, lookup);
+				errorPoint, valueType, value, lookup);
 		if (mlir::failed(checked))
 			return mlir::failure();
-		binding = *checked;
+		// keeps the name of the constant when its value needs no conversion
+		if (*checked != value)
+			binding = *checked;
 	}
 	return mlir::success();
 }

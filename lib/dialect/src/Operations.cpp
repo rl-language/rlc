@@ -1100,7 +1100,8 @@ mlir::LogicalResult mlir::rlc::TypeAliasOp::typeCheck(
 	{
 		auto shugarized =
 				builder.getConverter().shugarizedConvertType(getAliased());
-		assert(shugarized != nullptr);
+		if (shugarized == nullptr)
+			return mlir::failure();
 		this->setShugarizedTypeAttr(getShugarizedType()->replaceType(shugarized));
 	}
 
