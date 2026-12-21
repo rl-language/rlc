@@ -119,3 +119,25 @@ def test_feedback_tracks_each_button_and_terminal_state(ctx):
     assert not hover(surface, ctx, rect.center)
     assert surface.get_at((4, 4))[0] > ctx.theme.cell[0]
     assert not dispatch(ctx, state, click(*rect.center, 3))
+
+
+def test_field_expression_reads_current_ancestors_and_siblings(ctx):
+    from rlc.pygame_ui import Binding, Field, ReadField
+
+    def piece(i):
+        expression = Binding((ReadField(0, "offset"), ReadField(1, "id"), i, 1))
+        return Interactive(Cell(text=lambda value: ""), Click(1, "pick", (expression,)))
+
+    root = List(lambda row: Style(Field("units", Scatter("x", "y", piece, bindings=1))),
+                bindings=1)
+    units = [SimpleNamespace(x=0, y=0, id=SimpleNamespace(value=3)),
+             SimpleNamespace(x=1, y=0, id=SimpleNamespace(value=7))]
+    rows = [SimpleNamespace(offset=10, units=units)]
+    surface = pygame.Surface((100, 100))
+    draw(surface, root, rows, ctx)
+    assert [handlers[1].args for _, handlers in ctx.targets] == [(14,), (19,)]
+    rows[0].offset = 20
+    units.reverse()
+    draw(surface, root, rows, ctx)
+    assert [handlers[1].args for _, handlers in ctx.targets] == [(28,), (25,)]
+    assert not ctx.elements

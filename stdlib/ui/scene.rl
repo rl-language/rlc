@@ -206,3 +206,15 @@ map events:
 cls<K, Handlers...> WithEvents:
     K child
     Handlers handlers...
+
+# Integer expressions in positional event arguments.
+cls<Int N> Constant:
+    Bool unused
+
+cls<L, R> Add:
+    L left
+    R right
+
+# The collection element corresponding to I, even inside a child widget.
+cls<I, StringLiteral Name> Get:
+    I index

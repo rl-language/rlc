@@ -257,3 +257,26 @@ the same type retain separate locations. A bare type such as `Int` has
 no selected return and is rejected. The interpreter accepts a String
 or StringLiteral as the message and stops generation. For inline handlers
 the UI generator points to the enclosing scene rule.
+
+## Binding expressions
+
+```rl
+using I = Index<"unit">
+using Pick = Button<"Pick">
+
+map to_scene:
+    Game -> Field<"units", Grid<2, I, Pick>>
+
+map events:
+    Pick -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
+```
+
+For the second unit with id 7 this passes `(7, 2, 90)`. `I` is the
+zero-based position. `Get<I, "id">` reads the current element at the
+collection that bound I, even when the target is inside another widget.
+Either coordinate of a two-index grid identifies the same element.
+The field must be an Int or BInt. The renderer reads it again on each
+draw, including after a reset or a change in collection order.
+
+`Constant<N>` supplies an integer and `Add<A, B>` sums two expressions.
+They can be nested and work with both actions and function callbacks.

@@ -20,10 +20,10 @@ import action
 trait<V, K> Kind:
     fun emit(K kind, V value) -> String
 
-fun<K, G> py_bindings(K kind, UIScope<G> scope, Int limit) -> String:
+fun<K, G, T> py_bindings(K kind, UIScope<G> scope, Int limit, T element) -> String:
     let params = "lambda"s
     let i = scope.names.size()
-    bind_indices(kind, scope, limit)
+    bind_indices(kind, scope, limit, element)
     while i < scope.names.size():
         params.append(" i")
         params.append(to_string(i))
@@ -40,12 +40,33 @@ fun<G> end_bindings(UIScope<G> scope, Int start) -> String:
         return ""s
     return ", bindings="s + to_string(count)
 
+fun py_argument(BindingExpression expr) -> String:
+    let out = ""s
+    let dynamic = false
+    let i = 0
+    while i < expr.terms.size():
+        let term = expr.terms.get(i)
+        if i != 0:
+            out.append(", ")
+        if term.position < 0:
+            out.append(to_string(term.constant))
+        else:
+            if length(term.field) != 0:
+                out.append("ReadField("s + to_string(term.position) + ", "s + py_string(term.field) + ")"s)
+                dynamic = true
+            else:
+                out.append("i")
+                out.append(to_string(term.position))
+        i = i + 1
+    if dynamic or expr.terms.size() > 1:
+        return "Binding(("s + out + ",))"s
+    return out
+
 fun py_click(ResolvedClick click) -> String:
     let out = "Click("s + to_string(click.button) + ", "s + py_string(click.name) + ", ("s
     let i = 0
     while i < click.arguments.size():
-        out.append("i")
-        out.append(to_string(click.arguments.get(i)))
+        out.append(py_argument(click.arguments.get(i)))
         out.append(", ")
         i = i + 1
     out.append(")")
@@ -226,7 +247,7 @@ fun<G, K, T> element_widget(K kind, T element, UIScope<G> scope) -> String:
 
 fun<G, T, Int N, Int C, Kinds...> emit(Grid<C, Kinds...> kind, T[N] value, UIScope<G> scope) -> String:
     let start = scope.names.size()
-    let params = py_bindings(kind, scope, 2)
+    let params = py_bindings(kind, scope, 2, value[0])
     let element = element_widget(kind, value[0], scope)
     return "Grid("s + to_string(C) + ", "s + to_string(N) + ", "s + params + element + end_bindings(scope, start) + ")"s
 
@@ -242,7 +263,7 @@ gen<G, V, Kinds...> emit(Layers<Kinds...> kind, V value, UIScope<G> scope):
 fun<G, T, StringLiteral X, StringLiteral Y, Kinds...> scatter(Scatter<X, Y, Kinds...> kind, T element, UIScope<G> scope) -> String:
     assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
     let start = scope.names.size()
-    let params = py_bindings(kind, scope, 1)
+    let params = py_bindings(kind, scope, 1, element)
     let piece = element_widget(kind, element, scope)
     return "Scatter("s + py_string(X) + ", "s + py_string(Y) + ", "s + params + piece + end_bindings(scope, start) + ")"s
 
@@ -292,7 +313,7 @@ fun<V> emit(EnumLabel kind, V value) -> String:
 
 fun<G, T, Kinds...> list_widget(List<Kinds...> kind, T element, UIScope<G> scope) -> String:
     let start = scope.names.size()
-    let params = py_bindings(kind, scope, 1)
+    let params = py_bindings(kind, scope, 1, element)
     let item = element_widget(kind, element, scope)
     return "List("s + params + item + end_bindings(scope, start) + ")"s
 

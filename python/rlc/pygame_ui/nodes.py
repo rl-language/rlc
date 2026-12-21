@@ -30,6 +30,7 @@ class Context:
     def __init__(self, theme):
         self.theme = theme
         self.targets = []
+        self.elements = []
         self.state = None
         self.font = pygame.font.Font(None, theme.font_size)
 
@@ -204,11 +205,25 @@ class Fields(Column):
         )
 
 
+def draw_item(node, surface, item, ctx, bindings):
+    """Each index introduced by this container refers to the same element."""
+    if not bindings:
+        node.draw(surface, item, ctx)
+        return
+    start = len(ctx.elements)
+    ctx.elements.extend([item] * bindings)
+    try:
+        node.draw(surface, item, ctx)
+    finally:
+        del ctx.elements[start:]
+
+
 class Grid(Container):
     """The elements of an array in rows of the given number of columns, all
     of the size of the largest."""
 
     def __init__(self, columns, count, make_cell, bindings=0):
+        self.bindings = bindings
         self.columns = max(1, columns)
 
         def cell(i):
@@ -218,6 +233,10 @@ class Grid(Container):
 
         super().__init__([(itemgetter(i), cell(i)) for i in range(count)])
         self.cell = (0, 0)
+
+    def draw(self, surface, value, ctx):
+        for get, node in self.children:
+            draw_item(node, surface, get(value), ctx, self.bindings)
 
     def arrange_size(self):
         self.cell = tuple(
@@ -279,6 +298,7 @@ class Scatter(Node):
     def __init__(self, x, y, make_piece, bindings=0):
         self.x = attrgetter(x)
         self.y = attrgetter(y)
+        self.bindings = bindings
         self.make_piece = make_piece if bindings else lambda i: make_piece()
         self.pieces = []
 
@@ -294,7 +314,7 @@ class Scatter(Node):
                 (self.rect.x + as_number(self.x(item)) * pitch,
                  self.rect.y + as_number(self.y(item)) * pitch, side, side)
             )
-            piece.draw(surface, item, ctx)
+            draw_item(piece, surface, item, ctx, self.bindings)
 
 
 class Style(Node):
@@ -310,6 +330,7 @@ class Style(Node):
             changed = {name: size for name, size in self.sizes.items() if size is not None}
             self.contexts[ctx] = Context(replace(ctx.theme, **changed))
         self.contexts[ctx].targets = ctx.targets
+        self.contexts[ctx].elements = ctx.elements
         self.contexts[ctx].state = ctx.state
         return self.contexts[ctx]
 
@@ -329,6 +350,7 @@ class List(Node):
     a widget make_item returns."""
 
     def __init__(self, make_item, bindings=0):
+        self.bindings = bindings
         self.make_item = make_item if bindings else lambda i: make_item()
         self.items = []
         self.sizes = []
@@ -356,7 +378,7 @@ class List(Node):
     def draw(self, surface, value, ctx):
         values = elements(value)
         for node, item in zip(self.nodes_for(len(values)), values):
-            node.draw(surface, item, ctx)
+            draw_item(node, surface, item, ctx, self.bindings)
 
 
 class Button(Node):

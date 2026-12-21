@@ -1,10 +1,10 @@
 """Dispatch generated handlers against the current game, including after reset."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 import pygame
 
-from .nodes import Button, Node
+from .nodes import Button, Node, as_number
 
 
 def validate_callbacks(module, callbacks):
@@ -16,12 +16,36 @@ def validate_callbacks(module, callbacks):
 
 
 @dataclass(frozen=True)
+class ReadField:
+    position: int
+    name: str
+
+    def read(self, elements):
+        return as_number(getattr(elements[self.position], self.name))
+
+
+@dataclass(frozen=True)
+class Binding:
+    terms: tuple
+
+    def read(self, elements):
+        return sum(t.read(elements) if isinstance(t, ReadField) else t for t in self.terms)
+
+
+@dataclass(frozen=True)
 class Click:
     button: int
     name: str
     args: tuple
     # One entry per action field. None here identifies a function callback.
     bounds: Optional[tuple] = None
+
+    def bind(self, elements):
+        if not any(isinstance(arg, Binding) for arg in self.args):
+            return self
+        args = tuple(arg.read(elements) if isinstance(arg, Binding) else arg
+                     for arg in self.args)
+        return replace(self, args=args)
 
     def _prepare(self, state):
         """Return a legal action or callback without applying it."""
@@ -77,11 +101,13 @@ class Interactive(Node):
 
     def draw(self, surface, value, ctx):
         # Record actual draw order, including overlaid pieces and dynamic lists.
-        ctx.targets.append((self.rect, self.handlers))
+        handlers = {button: handler.bind(ctx.elements)
+                    for button, handler in self.handlers.items()}
+        ctx.targets.append((self.rect, handlers))
         self.child.draw(surface, value, ctx)
         if ctx.state is None:
             return
-        enabled = {button for button, handler in self.handlers.items()
+        enabled = {button for button, handler in handlers.items()
                    if handler.enabled(ctx.state)}
         if not enabled and isinstance(self.child, Button):
             shade = pygame.Surface(self.rect.size)

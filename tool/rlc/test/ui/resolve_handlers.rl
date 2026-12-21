@@ -20,11 +20,11 @@ fun inspect_events() -> Int:
     let scope : UIScope<Game>
     let grid : Grid<3, X>
     let tile : Tile
-    bind_indices(grid, scope, 2)
+    bind_indices(grid, scope, 2, 0)
     let clicks = kind_events(scope, tile)
     assert(clicks.size() == 1, "expected one event")
     assert(clicks.get(0).callback, "expected a callback")
-    assert(clicks.get(0).arguments.get(0) == 0, "wrong binding")
+    assert(clicks.get(0).arguments.get(0).terms.get(0).position == 0, "wrong binding")
     unbind_indices(scope, 0)
     assert(scope.names.size() == 0, "binding escaped scope")
     return 0

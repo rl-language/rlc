@@ -6,6 +6,10 @@
 # RUN: not rlc %t/duplicate.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=DUP
 # RUN: not rlc %t/inline.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=INLINE
 # RUN: not rlc %t/signature.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=SIGNATURE
+# RUN: not rlc %t/field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
+# RUN: not rlc %t/nested.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=NESTED
+# FIELD: field.rl:5:13: error: expected an Int or BInt field named id on x
+# NESTED: nested.rl:5:13: error: unbound UI index "y" in GamePick
 # SIGNATURE: error: select_item must return Void and take Game, Int
 # MISSING: missing.rl:5:13: error: unbound UI index "y" in GamePick. Available indices: x
 # MISSING-NEXT: Item -> OnClick<GamePick, Y>
@@ -73,3 +77,17 @@ map to_scene:
     Game -> Field<"values", Grid<3, X, Item>>
 map events:
     Item -> OnClick<Callback<select_item>, X>
+
+#--- field.rl
+import base
+map to_scene:
+    Game -> Field<"values", Grid<3, X, Item>>
+map events:
+    Item -> OnClick<GamePick, Get<X, "id">>
+
+#--- nested.rl
+import base
+map to_scene:
+    Game -> Field<"values", Grid<3, X, Item>>
+map events:
+    Item -> OnClick<GamePick, Add<Constant<2>, Y>>

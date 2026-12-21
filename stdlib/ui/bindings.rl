@@ -11,11 +11,20 @@ cls ArgumentBounds:
     Int low
     Int high
 
+# Addition is flattened to a sum of constants, indices and field reads.
+cls BindingTerm:
+    Int position
+    Int constant
+    StringLiteral field
+
+cls BindingExpression:
+    Vector<BindingTerm> terms
+
 cls ResolvedClick:
     Int button
     StringLiteral name
     Bool callback
-    Vector<Int> arguments
+    Vector<BindingExpression> arguments
     Vector<ArgumentBounds> bounds
 
 cls UIScopeCallback:
@@ -24,6 +33,7 @@ cls UIScopeCallback:
 
 cls<G> UIScope:
     Vector<String> names
+    Vector<Vector<String>> fields
     Bool interactive
     Vector<UIScopeCallback> callbacks
     StringLiteral scene_location
@@ -43,7 +53,7 @@ fun<G> lookup_index(UIScope<G> scope, StringLiteral name) -> Int:
         i = i + 1
     return -1
 
-fun<K, G> bind_indices(K kind, UIScope<G> scope, Int limit):
+fun<K, G, T> bind_indices(K kind, UIScope<G> scope, Int limit, T element):
     let start = scope.names.size()
     for field, child of kind:
         if child is UIIndex:
@@ -53,9 +63,19 @@ fun<K, G> bind_indices(K kind, UIScope<G> scope, Int limit):
             if scope.names.size() - start >= limit:
                 error_at(scope.scene_location, "too many index bindings for collection")
             scope.names.append(s(name))
+            let fields : Vector<String>
+            if is_class(T):
+                for key, member of element:
+                    if member is Int:
+                        fields.append(s(key))
+                    else:
+                        if member is UIBounded:
+                            fields.append(s(key))
+            scope.fields.append(fields)
 
 fun<G> unbind_indices(UIScope<G> scope, Int start):
     scope.names.resize(start)
+    scope.fields.resize(start)
 
 trait<T> UIBounded:
     fun ui_bounds(T value) -> ArgumentBounds
@@ -97,29 +117,70 @@ fun<G, Function F> check_callback(UIScope<G> scope, Callback<F> callback, Int co
             i = i + 1
         error_at(scope.event_location, message)
 
+fun<G> require_index(UIScope<G> scope, StringLiteral name, StringLiteral action) -> Int:
+    let position = lookup_index(scope, name)
+    if position < 0:
+        let message = "unbound UI index "s + "\""s + s(name) + "\""s + " in "s + s(action)
+        message.append(". Available indices: ")
+        if scope.names.size() == 0:
+            message.append("none")
+        let i = 0
+        while i < scope.names.size():
+            if i != 0:
+                message.append(", ")
+            message.append(scope.names.get(i))
+            i = i + 1
+        error_at(scope.event_location, message)
+    return position
+
+trait<G, T> UIExpression:
+    fun append_term(UIScope<G> scope, StringLiteral action, T term, BindingExpression expr)
+
+fun<G, T> resolve_argument(UIScope<G> scope, StringLiteral action, T arg, BindingExpression expr):
+    if arg is UIExpression<G>:
+        append_term(scope, action, arg, expr)
+    else:
+        error_at(scope.event_location, "expected Index, Constant, Add or Get in UI event")
+
+fun<G, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, Index<Name> arg, BindingExpression expr):
+    let term : BindingTerm
+    term.position = require_index(scope, Name, action)
+    expr.terms.append(term)
+
+fun<G, Int N> append_term(UIScope<G> scope, StringLiteral action, Constant<N> arg, BindingExpression expr):
+    let term : BindingTerm
+    term.position = -1
+    term.constant = N
+    expr.terms.append(term)
+
+fun<G, L, R> append_term(UIScope<G> scope, StringLiteral action, Add<L, R> arg, BindingExpression expr):
+    resolve_argument(scope, action, arg.left, expr)
+    resolve_argument(scope, action, arg.right, expr)
+
+fun<G, I, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, Get<I, Name> arg, BindingExpression expr):
+    if arg.index is UIIndex:
+        let term : BindingTerm
+        term.position = require_index(scope, index_name(arg.index), action)
+        let i = 0
+        while i < scope.fields.get(term.position).size():
+            if scope.fields.get(term.position).get(i) == s(Name):
+                term.field = Name
+                expr.terms.append(term)
+                return
+            i = i + 1
+        error_at(scope.event_location, "expected an Int or BInt field named "s + s(Name) + " on "s + s(index_name(arg.index)))
+    else:
+        error_at(scope.event_location, "Get requires an Index binding")
+
 fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
     scope.interactive = true
     let click : ResolvedClick
     click.button = button
     click.name = type_name(A)
     for field, arg of event:
-        if arg is UIIndex:
-            let position = lookup_index(scope, index_name(arg))
-            if position < 0:
-                let message = "unbound UI index "s + "\""s + s(index_name(arg)) + "\""s + " in "s + s(type_name(A))
-                message.append(". Available indices: ")
-                if scope.names.size() == 0:
-                    message.append("none")
-                let i = 0
-                while i < scope.names.size():
-                    if i != 0:
-                        message.append(", ")
-                    message.append(scope.names.get(i))
-                    i = i + 1
-                error_at(scope.event_location, message)
-            click.arguments.append(position)
-        else:
-            error_at(scope.event_location, "event arguments must be Index bindings")
+        let expr : BindingExpression
+        resolve_argument(scope, click.name, arg, expr)
+        click.arguments.append(expr)
     let count = click.arguments.size()
     if action is UICallback<G>:
         check_callback(scope, action, count)
