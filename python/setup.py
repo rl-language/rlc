@@ -87,6 +87,12 @@ copy_binaries(
     os.path.join("..", "..", "rlc-release", "install", "lib", "rlc"),
     os.path.join("lib", "rlc"),
 )
+# the C headers and Runtime.c, which programs built with another compiler,
+# such as emcc, need
+copy_binaries(
+    os.path.join("..", "..", "rlc-release", "install", "include", "rlc", "runtime"),
+    os.path.join("include", "rlc", "runtime"),
+)
 copy_binaries(
     os.path.join("..", "..", "rlc-release", "install", "share"),
     os.path.join("share"),
@@ -94,6 +100,7 @@ copy_binaries(
 extra_files_bin = package_files([target_bin_dir], target_bin_dir)
 extra_files_lib = package_files(["lib"], "lib")
 extra_files_share = package_files(["share"], "share")
+extra_files_include = package_files(["include"], "include")
 
 site_packages_path = (
     target_bin_dir if os.name != "nt" else os.path.join("Lib", "site-packages")
@@ -110,6 +117,7 @@ setup(
     data_files=extra_files_bin
     + extra_files_lib
     + extra_files_share
+    + extra_files_include
     + [
         (
             os.path.join(site_packages_path, "impl"),

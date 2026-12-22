@@ -197,6 +197,7 @@ trait<L> Language:
     fun scatter_body(L language, String x, String y, Child item) -> String
     fun click_body(L language, ResolvedClick click, Vector<String> arguments, Vector<Bool> optional) -> String
     fun clicks_body(L language, Vector<Int> buttons, Vector<String> clicks) -> String
+    fun first_legal_body(L language, Vector<Int> buttons, Vector<String> clicks) -> String
     fun selection_method(L language, String name, String value) -> String
     fun selection_value(L language, String name) -> String
     fun function_call(L language, String name, Vector<String> arguments) -> String
@@ -378,6 +379,7 @@ fun<G, Language L> clicks_of(Emitter<G, L> out, Vector<ResolvedClick> clicks) ->
     let buttons : Vector<Int>
     let bodies : Vector<String>
     let selection = ""s
+    let alternatives = false
     let i = 0
     while i < clicks.size():
         let click = clicks.get(i)
@@ -390,10 +392,17 @@ fun<G, Language L> clicks_of(Emitter<G, L> out, Vector<ResolvedClick> clicks) ->
             j = j + 1
         if click.select and selection.size() == 0:
             selection = selection_method(out.language, s(click.name), arguments.get(0))
-        buttons.append(click.button)
+        if click.alternative:
+            alternatives = true
+        else:
+            buttons.append(click.button)
         bodies.append(click_body(out.language, click, arguments, optional))
         i = i + 1
-    let text = trimmed(clicks_body(out.language, buttons, bodies))
+    let text = ""s
+    if alternatives:
+        text = trimmed(first_legal_body(out.language, buttons, bodies))
+    else:
+        text = trimmed(clicks_body(out.language, buttons, bodies))
     if selection.size() != 0:
         text.append("\n\n"s + trimmed(selection))
     return text
@@ -477,7 +486,7 @@ fun<G, Language L, A, C> append_buttons(Emitter<G, L> out, A action, C path, Str
             let bounds : ArgumentBounds
             let value = 0
             if button.chosen != -1:
-                field = button.click.fields.get(button.chosen)
+                field = button.click.paths.get(button.chosen)
                 bounds = button.click.bounds.get(button.chosen)
                 value = button.click.arguments.get(button.chosen).terms.get(0).constant
             let body = trimmed(face_body(out.language, content, button.click.name, field, bounds, value))
@@ -526,9 +535,16 @@ fun<G, Language L, Function F> position_code(Emitter<G, L> out, Call<F> position
     let given = with_viewer(out.language, arguments, check_pixel(out.scope, position, arguments.size()))
     return pixel_call(out.language, s(function_name(F)), given)
 
-# what the functions of a Placed take after the game
-fun element_argument() -> Vector<String>:
+# what the functions of a Placed take after the game: the index of the
+# element, after those of the enclosing collections when kind has EveryIndex
+fun<K, G, Language L> element_arguments(K kind, Emitter<G, L> out) -> Vector<String>:
     let arguments : Vector<String>
+    for name, child of kind:
+        if child is EveryIndex:
+            let i = 0
+            while i < out.elements.size():
+                arguments.append(index_value(out.language, i))
+                i = i + 1
     arguments.append("i"s)
     return arguments
 
@@ -738,9 +754,10 @@ fun<Ctx, G, Language L, P, K, T> class_element(K kind, T element, Emitter<G, L> 
         if child is UIIndex:
             error_at(out.scope.scene_location, "use a path capture, as in for<I> Game.units[I], instead of a named Index")
         else if !(child is StackAtPoint):
-            assert(!given, "only one element widget can be given")
-            result = class_simulation(child, element, out, expr, pending)
-            given = true
+            if !(child is EveryIndex):
+                assert(!given, "only one element widget can be given")
+                result = class_simulation(child, element, out, expr, pending)
+                given = true
     if !given:
         result = class_widget(element, out, expr, pending)
     return result
@@ -799,11 +816,11 @@ fun<Ctx, G, Language L, P, T, Int N, StringLiteral X, StringLiteral Y, Kinds...>
 fun<Ctx, G, Language L, P, T, Function X, Function Y, Kinds...> placed_widget(Placed<X, Y, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let x : Call<X>
     let y : Call<Y>
-    return elements_at(kind, element, position_code(out, x, y, element_argument()), out, expr, pending)
+    return elements_at(kind, element, position_code(out, x, y, element_arguments(kind, out)), out, expr, pending)
 
 fun<Ctx, G, Language L, P, T, Function F, Kinds...> placed_widget(PlacedAt<F, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let where : Call<F>
-    return elements_at(kind, element, position_code(out, where, element_argument()), out, expr, pending)
+    return elements_at(kind, element, position_code(out, where, element_arguments(kind, out)), out, expr, pending)
 
 fun<Ctx, G, Language L, P, K, T> elements_at(K kind, T element, String position, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let element_expr = vector_element(out.language, expr, index_value(out.language, out.elements.size()))

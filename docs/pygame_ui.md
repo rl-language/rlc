@@ -292,6 +292,10 @@ map to_scene:
 * `PlacedAt` and `ActionSpotsAt` take a single function for both
   coordinates. It returns any class with `Int` or `BInt` fields `x` and `y`,
   as `fun ship_at(Game game, Int ship) -> Pixel`.
+* `EveryIndex` before the kind gives the functions of a `Placed` or a
+  `PlacedAt` the position of each enclosing element too, outermost first.
+  With `Unit.models -> PlacedAt<model_at, EveryIndex, Token>`, the function
+  is `fun model_at(Game game, Int unit, Int model) -> Pixel`.
 * `ActionSpots` has a target for each legal value of the arguments, of any
   number of them, and none for what is not legal. Its functions take the
   game and the arguments of the action in order, as `Int`s. The rules of
@@ -335,6 +339,15 @@ handler passes `X, Y`.
   and `Constant<1>` give a `Bool`, as in
   `OnClick<GameGuardReroll, Constant<1>>`, and an enum is given by the
   index of its member.
+* An argument can also be a class of these, or of such classes. The click
+  gives the numbers inside it in order, so `act move_to(Position where)`,
+  whose `Position` has the fields `x` and `y`, is
+  `OnClick<GameMoveTo, X, Y>`. Classes that hold vectors, arrays or
+  alternatives, as `String`, cannot be given.
+* `FirstLegal<OnClick<GameMoveTo, X, Y>, OnClick<GameDeployAt, X, Y>>` makes
+  the first of its clicks that is legal, for a square that means different
+  things at different times. Two clicks with the same button are an error
+  without it.
 
 Actions generate their types, as `GameMark`, when they are type checked.
 `using` declarations, maps and functions can name them, and class fields
@@ -416,6 +429,10 @@ direction)` gives the buttons "Turn left", "Turn right", "Turn up" and
 "Turn down", each acting on the selected unit. `Choice<["low", "high"]>`
 gives other names to the values. An action can have one choice, and an
 `Int` always needs a rule.
+
+A rule for a class gives its only number, as the one of `UnitArgType` does.
+Without a rule for the class each of its fields has its own, which a path
+can name, as `GameMoveTo.where.x -> Constant<3>`.
 
 The rules of `map button_face` say what a button shows in place of
 its title. The kind shows the action, with the value the button stands for:
@@ -774,6 +791,9 @@ where `rl:choose` is a function of the game, as for `--player`. With `chance: fa
 outcomes are chosen with the mouse, as they are when the program is built
 without `stdlib/learn.rl`, which chance, the other players and the list of actions need. `random`
 replaces `Math.random` for chance and for the players.
+
+A field with the name of a method of its class is `score_` in the wrapper,
+and the interface finds it as `score`.
 
 `module.mjs` is the program compiled by emcc, and `tool/rlc/test/wasm_build.py`
 builds it with its wrapper. `tool/rlc/test/canvas_drive.cjs` plays such a

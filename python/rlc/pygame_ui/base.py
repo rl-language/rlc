@@ -266,6 +266,13 @@ class Node:
         """An action to apply, a function to call, or None."""
         return None
 
+    def first_legal(self, state, *effects):
+        """The first of effects, which action can return, that is legal."""
+        for effect in effects:
+            if effect is not None and (callable(effect) or state.can_apply(effect)):
+                return effect
+        return None
+
     def is_selected(self, state):
         """Whether a Select click on the widget chose what it shows."""
         return False

@@ -158,11 +158,18 @@ export function items(collection) {
   return Array.from(collection);
 }
 
+// The field name of value. The wrapper adds an underscore to the name of a
+// field that is also that of a method of its class.
+function field(value, name) {
+  const found = value[name];
+  return typeof found === "function" && `${name}_` in value ? value[`${name}_`] : found;
+}
+
 // Reads the fields access names, as "turn_count.value", from a value.
 export function reader(access) {
   if (!access) return (value) => value;
   const fields = access.split(".");
-  return (value) => fields.reduce((part, field) => part[field], value);
+  return (value) => fields.reduce(field, value);
 }
 
 // The value selected under name by a Select click, or null.
@@ -261,6 +268,13 @@ export class Node {
 
   // An action to apply, a function to call, or null.
   action(state, button) {
+    return null;
+  }
+
+  // The first of effects, which action can return, that is legal.
+  first_legal(state, ...effects) {
+    for (const effect of effects)
+      if (effect !== null && (typeof effect === "function" || state.can_apply(effect))) return effect;
     return null;
   }
 

@@ -235,6 +235,13 @@ cls<Function F, Kinds...> PlacedAt:
 cls StackAtPoint:
     Bool unused
 
+# Before the kind of a Placed or a PlacedAt, gives its functions the index
+# of each enclosing collection too, outermost first. In
+# PlacedAt<model_at, EveryIndex, Token> on the models of the units of a game,
+# model_at takes the game, the number of the unit and that of the model.
+cls EveryIndex:
+    Bool unused
+
 # ---- decoration
 
 # a text before the child, as in Titled<"turn ", Field<"turn">>
@@ -300,6 +307,13 @@ cls<Action, Args...> OnRightClick:
     Args args...
 
 cls<Handlers...> Events:
+    Handlers handlers...
+
+# Clicks that share a button, of which the first that is legal is made. The
+# order is that of the list:
+#
+#     FirstLegal<OnClick<GameMoveTo, X, Y>, OnClick<GameDeployAt, X, Y>>
+cls<Handlers...> FirstLegal:
     Handlers handlers...
 
 # An exported function taking the game followed by Int arguments.
@@ -410,6 +424,10 @@ cls<Int Count, StringLiteral[Count] Names> Choice:
 #     map input:
 #         UnitId -> Selected<"unit">
 #         GameHeal.amount -> Constant<1>
+#
+# An argument that is a class receives the numbers in its fields, in order. A
+# rule for the class gives its only number, as UnitId above, and the fields of
+# one without a rule have rules of their own, as GameMove.position.x.
 map input:
     for<T> T -> Values
 

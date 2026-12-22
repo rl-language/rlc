@@ -43,8 +43,13 @@ cls ResolvedClick:
     Bool select
     Vector<BindingExpression> arguments
     Vector<ArgumentBounds> bounds
-    # the names of the fields of the action, in order
+    # the numbers the action receives, in order: the path of each from the
+    # action, as position.x, and a name for it that can be a variable
+    Vector<String> paths
     Vector<String> fields
+    # another click with the same button comes first, and this one is made
+    # only when that one is not legal, as FirstLegal says
+    Bool alternative
     # the event, where errors about the click point
     StringLiteral location
 
@@ -113,6 +118,13 @@ trait<T> UIBounded:
     fun ui_bounds(T value) -> ArgumentBounds
 
 fun<Int Lo, Int Hi> ui_bounds(BInt<Lo, Hi> value) -> ArgumentBounds:
+    let bounds : ArgumentBounds
+    bounds.bounded = true
+    bounds.low = Lo
+    bounds.high = Hi
+    return bounds
+
+fun<Int Lo, Int Hi> ui_bounds(LinearlyDistributedInt<Lo, Hi> value) -> ArgumentBounds:
     let bounds : ArgumentBounds
     bounds.bounded = true
     bounds.low = Lo
@@ -310,17 +322,84 @@ fun<T> enum_bounds(T value) -> ArgumentBounds:
     bounds.high = enum_names(value).size()
     return bounds
 
+# whether a click can give T by giving each of its fields. Classes that hold
+# arrays, alternatives or pointers, as String and Vector do, are not opened.
+fun is_open(type T) -> Bool:
+    if !is_class(T):
+        return false
+    for F in field_types(T):
+        if is_class(F):
+            if !is_open(F):
+                return false
+        else if !(F is Int) and !(F is Bool) and !(F is Float) and !(F is Byte):
+            if !is_enumeration(F):
+                return false
+    return true
+
+# position_x for position.x, unless another number has that name already
+fun variable_name(String path, Vector<String> taken) -> String:
+    let name = ""s
+    let i = 0
+    while i < path.size():
+        if path.get(i) == '.':
+            name.append('_')
+        else:
+            name.append(path.get(i))
+        i = i + 1
+    i = 0
+    while i < taken.size():
+        if taken.get(i) == name:
+            name.append('_')
+            i = 0
+        else:
+            i = i + 1
+    return name
+
+fun append_number(ResolvedClick click, String path, ArgumentBounds bounds):
+    click.fields.append(variable_name(path, click.fields))
+    click.paths.append(path)
+    click.bounds.append(bounds)
+
+# The numbers inside an argument of an action, which is one itself or a
+# class made of them: position.x and position.y for a position.
+fun<G, T> append_numbers(UIScope<G> scope, T argument, String path, ResolvedClick click):
+    if argument is Int:
+        let empty : ArgumentBounds
+        append_number(click, path, empty)
+    else if argument is Bool:
+        let boolean : ArgumentBounds
+        boolean.boolean = true
+        append_number(click, path, boolean)
+    else:
+        if argument is UIBounded:
+            append_number(click, path, ui_bounds(argument))
+        else:
+            if argument is EnumMembers:
+                append_number(click, path, enum_bounds(argument))
+            else:
+                if is_open(T):
+                    for name, member of argument:
+                        append_numbers(scope, member, path + "."s + s(name), click)
+                else:
+                    error_at(scope.event_location, "UI index requires an Int, BInt, Bool or enum action argument, or a class of them, but "s + path + " is a "s + s(type_name(T)))
+
 fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
+    let arguments : Vector<BindingExpression>
+    for field, arg of event:
+        let expr : BindingExpression
+        resolve_argument(scope, type_name(A), arg, expr)
+        arguments.append(expr)
+    return click_with(scope, action, arguments, button)
+
+# the click that gives arguments to action
+fun<G, A> click_with(UIScope<G> scope, A action, Vector<BindingExpression> arguments, Int button) -> ResolvedClick:
     scope.interactive = true
     let click : ResolvedClick
     click.location = scope.event_location
     click.button = button
     click.name = type_name(A)
-    for field, arg of event:
-        let expr : BindingExpression
-        resolve_argument(scope, click.name, arg, expr)
-        click.arguments.append(expr)
-    let count = click.arguments.size()
+    click.arguments = arguments
+    let count = arguments.size()
     if action is UISelect:
         if count != 1:
             error_at(scope.event_location, "Select expects one argument, the value to select")
@@ -337,22 +416,7 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> R
     else:
         if action is ApplicableTo<G>:
             for name, argument of action:
-                click.fields.append(s(name))
-                if argument is Int:
-                    let empty : ArgumentBounds
-                    click.bounds.append(empty)
-                else if argument is Bool:
-                    let boolean : ArgumentBounds
-                    boolean.boolean = true
-                    click.bounds.append(boolean)
-                else:
-                    if argument is UIBounded:
-                        click.bounds.append(ui_bounds(argument))
-                    else:
-                        if argument is EnumMembers:
-                            click.bounds.append(enum_bounds(argument))
-                        else:
-                            error_at(scope.event_location, "UI index requires an Int, BInt, Bool or enum action argument")
+                append_numbers(scope, argument, s(name), click)
             let expected = click.bounds.size()
             if count != expected:
                 let message = s(type_name(A)) + " expects "s + to_string(expected)
@@ -433,26 +497,92 @@ fun<Int Count, StringLiteral[Count] Names> choose_names(Choice<Count, Names> cho
         names.append(s(Names[i]))
         i = i + 1
 
+# Where a number inside an argument of an action comes from, by the rules of
+# input. names are the names of its values, which a choice replaces.
+cls InputNumber:
+    BindingExpression value
+    Bool choice
+    Int count
+    Vector<String> names
+
+# the names of the values of each number inside argument
+fun<T> append_value_names(T argument, Vector<Vector<String>> names):
+    if argument is UIBounded:
+        names.append(value_names(argument))
+    else:
+        if argument is EnumMembers:
+            names.append(value_names(argument))
+        else:
+            if is_open(T):
+                for name, member of argument:
+                    append_value_names(member, names)
+            else:
+                names.append(value_names(argument))
+
+# The numbers inside argument, found at path in the action. A rule for the
+# argument gives its only number. Without one, each field has its own rule.
+fun<G, T, C, S> input_numbers(UIScope<G> scope, StringLiteral action, T argument, C path, S source, Vector<InputNumber> out):
+    if source is Values:
+        if !(argument is UIBounded):
+            if !(argument is EnumMembers):
+                if is_open(T):
+                    let paths : paths_type(C)
+                    for name, member, inner of argument, paths:
+                        input_field(scope, action, member, inner, out)
+                    return
+    let names : Vector<Vector<String>>
+    append_value_names(argument, names)
+    if names.size() != 1:
+        error_at(scope.event_location, "an input rule for "s + s(type_name(T)) + ", an argument of "s + s(action) + ", gives one number but it has "s + to_string(names.size()) + ". Write a rule for each of its fields"s)
+    let number : InputNumber
+    resolve_argument(scope, action, source, number.value)
+    number.names = names.get(0)
+    number.count = number.names.size()
+    if source is UIChoice:
+        number.choice = true
+        choose_names(source, number.names)
+    out.append(number)
+
+fun<G, T, C> input_field(UIScope<G> scope, StringLiteral action, T argument, C path, Vector<InputNumber> out):
+    let source : input(C)
+    input_numbers(scope, action, argument, path, source, out)
+
+fun<G, A> action_inputs(UIScope<G> scope, A action) -> Vector<InputNumber>:
+    let event : action_click(A)
+    let paths : paths_type(Path<A>)
+    let numbers : Vector<InputNumber>
+    for name, source, argument, path of event, action, paths:
+        input_numbers(scope, type_name(A), argument, path, source, numbers)
+    return numbers
+
+# the click of action with the values its input rules give
+fun<G, A> input_click(UIScope<G> scope, A action, Vector<InputNumber> numbers) -> ResolvedClick:
+    let arguments : Vector<BindingExpression>
+    let i = 0
+    while i < numbers.size():
+        arguments.append(numbers.get(i).value)
+        i = i + 1
+    return click_with(scope, action, arguments, 1)
+
 # The buttons of action: one, or one for each value of the argument that
 # the input rules make a choice.
 fun<G, A> action_buttons(UIScope<G> scope, A action) -> Vector<ActionButton>:
-    let event : action_click(A)
-    let click = resolve_click(scope, action, event, 1)
+    let numbers = action_inputs(scope, action)
+    let click = input_click(scope, action, numbers)
     let title = action_title(type_name(A), type_name(G))
     let chosen = -1
     let names : Vector<String>
     let position = 0
-    for name, source, argument of event, action:
-        if source is UIChoice:
-            let which = click.fields.get(position) + " of "s + s(type_name(A))
+    while position < numbers.size():
+        if numbers.get(position).choice:
+            let which = click.paths.get(position) + " of "s + s(type_name(A))
             if chosen != -1:
                 error_at(scope.event_location, "ActionButtons can choose the value of one argument only, say with an input rule where "s + which + " comes from"s)
             chosen = position
-            names = value_names(argument)
-            let count = names.size()
+            names = numbers.get(position).names
+            let count = numbers.get(position).count
             if count == 0:
                 error_at(scope.event_location, "say with an input rule where "s + which + " comes from, since its type has no list of values"s)
-            choose_names(source, names)
             if names.size() != count:
                 error_at(scope.event_location, which + " has "s + to_string(count) + " values, but its Choice has "s + to_string(names.size()) + " names"s)
         position = position + 1
@@ -485,17 +615,17 @@ cls ActionValues:
     Vector<Int> highs
 
 fun<G, A> action_values(UIScope<G> scope, A action) -> ActionValues:
-    let event : action_click(A)
+    let numbers = action_inputs(scope, action)
     let values : ActionValues
-    values.click = resolve_click(scope, action, event, 1)
+    values.click = input_click(scope, action, numbers)
     let position = 0
-    for name, source, argument of event, action:
-        if source is UIChoice:
+    while position < numbers.size():
+        if numbers.get(position).choice:
             let bounds = values.click.bounds.get(position)
             if bounds.boolean:
                 bounds.high = 2
             else if !bounds.bounded:
-                error_at(scope.event_location, "say with an input rule where "s + values.click.fields.get(position) + " of "s + s(type_name(A)) + " comes from, since its type has no list of values"s)
+                error_at(scope.event_location, "say with an input rule where "s + values.click.paths.get(position) + " of "s + s(type_name(A)) + " comes from, since its type has no list of values"s)
             let term : BindingTerm
             term.position = -5
             term.constant = values.lows.size()
@@ -549,6 +679,19 @@ fun<G, A, Args...> resolve_event(UIScope<G> scope, OnRightClick<A, Args...> hand
 fun<G, Handlers...> resolve_event(UIScope<G> scope, Events<Handlers...> group, Vector<ResolvedClick> out):
     for name, handler of group:
         collect_events(scope, handler, out)
+
+fun<G, Handlers...> resolve_event(UIScope<G> scope, FirstLegal<Handlers...> group, Vector<ResolvedClick> out):
+    let start = out.size()
+    for name, handler of group:
+        let i = out.size()
+        collect_events(scope, handler, out)
+        while i < out.size():
+            let j = start
+            while j < i:
+                if out.get(j).button == out.get(i).button:
+                    out.get(i).alternative = true
+                j = j + 1
+            i = i + 1
 
 # Layout nodes forward the cursor unchanged. Simulation fields and
 # collection elements advance the path independently of pending handlers.
@@ -618,7 +761,7 @@ fun<G, E> append_events(UIScope<G> scope, E handlers, Vector<ResolvedClick> clic
     while i < clicks.size():
         let j = 0
         while j < i:
-            if clicks.get(j).button == clicks.get(i).button:
+            if clicks.get(j).button == clicks.get(i).button and !clicks.get(i).alternative:
                 error_at(scope.event_location, "duplicate event for the same mouse button")
             j = j + 1
         i = i + 1

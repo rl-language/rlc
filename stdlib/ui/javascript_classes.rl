@@ -359,13 +359,13 @@ gen click_body(JavaScript language, ResolvedClick click, Vector<String> argument
       const action = new state.rl.@click.name@();
       @for i in range(arguments.size()):
       @if click.bounds.get(i).bounded:
-      action.@click.fields.get(i)@.value = @click.fields.get(i)@;
+      action.@click.paths.get(i)@.value = @click.fields.get(i)@;
       @end
       @if click.bounds.get(i).boolean:
-      action.@click.fields.get(i)@ = @click.fields.get(i)@ !== 0;
+      action.@click.paths.get(i)@ = @click.fields.get(i)@ !== 0;
       @end
       @if !click.bounds.get(i).bounded and !click.bounds.get(i).boolean:
-      action.@click.fields.get(i)@ = @click.fields.get(i)@;
+      action.@click.paths.get(i)@ = @click.fields.get(i)@;
       @end
       @end
       return action;
@@ -404,5 +404,31 @@ gen clicks_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks)
       @clicks.get(i)@
       @end
       return null;
+    }
+    """
+
+fun js_clicks(Int count) -> String:
+    let out = ""s
+    let i = 0
+    while i < count:
+        if i != 0:
+            out.append(", ")
+        out.append("this.click"s + to_string(i) + "(state, button)"s)
+        i = i + 1
+    return out
+
+gen first_legal_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks):
+    """
+    static buttons = @js_numbers(buttons)@;
+
+    @for i in range(clicks.size()):
+    click@i@(state, button) {
+      @clicks.get(i)@
+      return null;
+    }
+
+    @end
+    action(state, button) {
+      return this.first_legal(state, @js_clicks(clicks.size())@);
     }
     """

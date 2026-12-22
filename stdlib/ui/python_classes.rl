@@ -313,13 +313,13 @@ gen click_body(Python language, ResolvedClick click, Vector<String> arguments, V
         action = state.module.@click.name@()
         @for i in range(arguments.size()):
         @if click.bounds.get(i).bounded:
-        action.@click.fields.get(i)@.value = @click.fields.get(i)@
+        action.@click.paths.get(i)@.value = @click.fields.get(i)@
         @end
         @if click.bounds.get(i).boolean:
-        action.@click.fields.get(i)@ = @click.fields.get(i)@ != 0
+        action.@click.paths.get(i)@ = @click.fields.get(i)@ != 0
         @end
         @if !click.bounds.get(i).bounded and !click.bounds.get(i).boolean:
-        action.@click.fields.get(i)@ = @click.fields.get(i)@
+        action.@click.paths.get(i)@ = @click.fields.get(i)@
         @end
         @end
         return action
@@ -356,4 +356,28 @@ gen clicks_body(Python language, Vector<Int> buttons, Vector<String> clicks):
         @clicks.get(i)@
         @end
         return None
+    """
+
+fun py_clicks(Int count) -> String:
+    let out = ""s
+    let i = 0
+    while i < count:
+        if i != 0:
+            out.append(", ")
+        out.append("self.click"s + to_string(i) + "(state, button)"s)
+        i = i + 1
+    return out
+
+gen first_legal_body(Python language, Vector<Int> buttons, Vector<String> clicks):
+    """
+    buttons = @py_buttons(buttons)@
+
+    @for i in range(clicks.size()):
+    def click@i@(self, state, button):
+        @clicks.get(i)@
+        return None
+
+    @end
+    def action(self, state, button):
+        return self.first_legal(state, @py_clicks(clicks.size())@)
     """

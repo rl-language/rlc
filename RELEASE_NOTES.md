@@ -18,5 +18,12 @@ printing it and going on.
 New in `ui.scene`: `Wrap`, `PlacedAt`, `ActionSpotsAt`, fonts in `Style`,
 and functions that take the viewer. Seats can be given to players written in
 Rulebook, with `--player 1=rl:choose` or `players: { 1: "rl:choose" }`.
+
+The arguments of an action can be classes of numbers: a click, a button and
+a target of `ActionSpots` give the numbers inside them in order.
+`FirstLegal` puts several clicks on one button of the mouse, and
+`EveryIndex` gives the functions of a `Placed` the indices of the enclosing
+collections.
+
 Generators that write a `Placed` or a `Spot` of their own now give
 `placed_body` and `spot_body` the code of a position instead of two names.
