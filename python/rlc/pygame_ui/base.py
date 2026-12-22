@@ -15,6 +15,7 @@ import ctypes
 import os
 import random
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from itertools import product
 from operator import attrgetter
 
@@ -55,6 +56,50 @@ def load_font(theme, assets="."):
     font = font or pygame.font.Font(None, theme.font_size)
     font.set_bold(theme.bold)
     return font
+
+
+# ---- smooth shapes, which pygame draws with hard edges
+
+SMOOTH = 4
+
+
+@lru_cache(maxsize=512)
+def circle_image(radius, width, color):
+    """A circle whose line is width pixels wide, or a filled one."""
+    n = 2 * radius * SMOOTH
+    large = pygame.Surface((n, n), pygame.SRCALPHA, 32)
+    large.fill(color[:3] + (0,))
+    pygame.draw.circle(large, color, (n // 2, n // 2), n // 2, width * SMOOTH)
+    return pygame.transform.smoothscale(large, (2 * radius, 2 * radius))
+
+
+def circle(surface, color, center, radius, width=0):
+    if radius > 0:
+        image = circle_image(int(radius), int(width), tuple(pygame.Color(color)))
+        surface.blit(image, (center[0] - int(radius), center[1] - int(radius)))
+
+
+def rounded(surface, color, rect, radius, width=0):
+    """A rectangle with round corners, whose line is width pixels wide, or a
+    filled one."""
+    x, y, w, h = pygame.Rect(rect)
+    r = min(radius, w // 2, h // 2)
+    if width and r < width:
+        pygame.draw.rect(surface, color, rect, width)
+        return
+    if width:
+        for side in ((x + r, y, w - 2 * r, width), (x + r, y + h - width, w - 2 * r, width),
+                     (x, y + r, width, h - 2 * r), (x + w - width, y + r, width, h - 2 * r)):
+            surface.fill(color, side)
+    else:
+        surface.fill(color, (x + r, y, w - 2 * r, h))
+        surface.fill(color, (x, y + r, r, h - 2 * r))
+        surface.fill(color, (x + w - r, y + r, r, h - 2 * r))
+    if r > 0:
+        image = circle_image(r, width, tuple(pygame.Color(color)))
+        for right in (0, 1):
+            for low in (0, 1):
+                surface.blit(image, (x + right * (w - r), y + low * (h - r)), (right * r, low * r, r, r))
 
 
 class Pictures:
@@ -185,6 +230,13 @@ def select(state, name, value):
     return effect
 
 
+def look(state, name, value):
+    """The mouse over a widget that selects value under name, or None when
+    it is selected already."""
+    chosen = selection(state)
+    return None if chosen.get(name) == value else lambda: chosen.update({name: value})
+
+
 def moment(state):
     """What changes whenever the legal clicks can change, or None when the
     state does not count its moves."""
@@ -262,8 +314,7 @@ class Node:
 
     def outline(self, surface, color, width, inset=0):
         """Marks the widget, inset pixels inside its border."""
-        pygame.draw.rect(surface, color, self.rect.inflate(-2 * inset, -2 * inset), width,
-                         border_radius=3)
+        rounded(surface, color, self.rect.inflate(-2 * inset, -2 * inset), 4, width)
 
     def action(self, state, button):
         """An action to apply, a function to call, or None."""
@@ -293,6 +344,29 @@ class Label(Node):
     def draw(self, surface, value, ctx):
         image = ctx.render(self.text(value))
         surface.blit(image, image.get_rect(midleft=self.rect.midleft))
+
+
+class Paragraph(Label):
+    """Text that continues on another line after width pixels."""
+
+    width = 0
+
+    def measure(self, value, ctx):
+        self.lines = []
+        for part in self.text(value).split("\n"):
+            line = ""
+            for word in part.split():
+                longer = f"{line} {word}" if line else word
+                if line and ctx.font.size(longer)[0] > self.width:
+                    self.lines.append(line)
+                    longer = word
+                line = longer
+            self.lines.append(line)
+        return (max(ctx.font.size(line)[0] for line in self.lines), len(self.lines) * ctx.font.get_linesize())
+
+    def draw(self, surface, value, ctx):
+        for i, line in enumerate(self.lines):
+            surface.blit(ctx.render(line), (self.rect.x, self.rect.y + i * ctx.font.get_linesize()))
 
 
 class Caption(Label):
@@ -353,11 +427,10 @@ class Ring(Node):
         return (2 * self.radius, 2 * self.radius)
 
     def draw(self, surface, value, ctx):
-        color = pygame.Color(self.color) if self.color else ctx.theme.active
-        pygame.draw.circle(surface, color, self.rect.center, self.radius, self.width)
+        circle(surface, self.color or ctx.theme.active, self.rect.center, self.radius, self.width)
 
     def outline(self, surface, color, width, inset=0):
-        pygame.draw.circle(surface, color, self.rect.center, self.radius - inset, width)
+        circle(surface, color, self.rect.center, self.radius - inset, width)
 
 
 class Filled(Node):
@@ -428,7 +501,7 @@ class Button(Node):
         return tuple(n + 2 * ctx.theme.padding for n in ctx.font.size(self.title))
 
     def draw(self, surface, value, ctx):
-        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        rounded(surface, ctx.theme.cell, self.rect, 4)
         image = ctx.render(self.title)
         surface.blit(image, image.get_rect(center=self.rect.center))
 
@@ -609,6 +682,20 @@ class Computed(When):
         return [(node, read(result)) for node, read in self.nodes]
 
 
+class ComputedFor(Layers):
+    """The child showing the result of a function of the game for arguments
+    that the subclass reads."""
+
+    hides = True
+
+    def result(self, state):
+        return None
+
+    def parts(self, value, ctx):
+        result = None if ctx.state is None else self.result(ctx.state)
+        return [] if result is None else [(node, read(result)) for node, read in self.nodes]
+
+
 class Disc(When):
     """A circle as a Ring, whose radius is what the function of the game
     returns, with the child at its center."""
@@ -671,7 +758,7 @@ class Framed(Container):
             child.place(centered(size, self.rect.center))
 
     def draw(self, surface, value, ctx):
-        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        rounded(surface, ctx.theme.cell, self.rect, 4)
         super().draw(surface, value, ctx)
 
 
@@ -721,6 +808,42 @@ class Styled(Layers):
         super().draw(surface, value, ctx.restyled(self.style))
 
 
+class Boxed(Container):
+    """The child in a rectangle of at least size pixels, padding pixels away
+    from its border. color and border are None for what is not drawn."""
+
+    size = (0, 0)
+    padding = 0
+    radius = 0
+    color = None
+    border = None
+    centered = False
+
+    def inside(self, ctx):
+        # what is not legal fades into the panel
+        return ctx.restyled({"background": self.color}) if self.color else ctx
+
+    def measure(self, value, ctx):
+        size = super().measure(value, self.inside(ctx))
+        return size and tuple(max(least, n + 2 * self.padding) for least, n in zip(self.size, size))
+
+    def arrange(self):
+        return self.sizes[0] if self.sizes else (0, 0)
+
+    def place(self, rect):
+        super().place(rect)
+        for (child, _), size in zip(self.shown, self.sizes):
+            child.place(centered(size, self.rect.center) if self.centered else
+                        pygame.Rect(self.rect.move(self.padding, self.padding).topleft, size))
+
+    def draw(self, surface, value, ctx):
+        if self.color:
+            rounded(surface, self.color, self.rect, self.radius)
+        if self.border:
+            rounded(surface, self.border, self.rect, self.radius, 1)
+        super().draw(surface, value, self.inside(ctx))
+
+
 class Unmarked(Layers):
     """The children without the marks of what can be clicked now."""
 
@@ -731,7 +854,10 @@ class Unmarked(Layers):
 
 
 class Root(Layers):
-    """The whole game: child is a (class, fields) pair."""
+    """The whole game: child is a (class, fields) pair, and theme the colors
+    that replace those of a Theme."""
+
+    theme = {}
 
     def __init__(self):
         self.children = [("game",) + tuple(self.child)]
@@ -940,7 +1066,7 @@ class ActionItem(Node):
         return (width + 2 * ctx.theme.padding, height + ctx.theme.padding)
 
     def draw(self, surface, value, ctx):
-        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        rounded(surface, ctx.theme.cell, self.rect, 4)
         image = ctx.render(self.text)
         surface.blit(image, image.get_rect(midleft=(self.rect.x + ctx.theme.padding, self.rect.centery)))
 
@@ -1019,6 +1145,9 @@ def draw_child(child, surface, value, ctx):
     if not child.buttons:
         return
     ctx.targets.append(child)
+    if not any(child.buttons):
+        # only the mouse over it matters
+        return
     if ctx.state is None or not ctx.marks or not child.marked:
         return
     enabled = {b for b in child.buttons if prepare(ctx.state, child, b) is not None}
@@ -1070,6 +1199,18 @@ def dispatch(ctx, state, event):
     else:
         state.step(effect)
     return True
+
+
+def look_at(ctx, state, pos):
+    """Makes the OnHover of the topmost widget under pos that has one.
+    Returns whether it changed something."""
+    for node in reversed(ctx.targets):
+        if 0 in node.buttons and node.rect.collidepoint(pos):
+            effect = node.action(state, 0)
+            if effect is not None:
+                effect()
+            return effect is not None
+    return False
 
 
 def hover(surface, ctx, pos):
@@ -1152,6 +1293,11 @@ class Players:
 # ---- frames
 
 
+def theme_of(root, theme=None):
+    """theme with the colors that the game gives to its interface."""
+    return replace(theme or Theme(), **root.theme)
+
+
 def window_size(root, value, ctx, state=None):
     pad = ctx.theme.padding
     if state is not None:
@@ -1178,7 +1324,7 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
     hides it. viewer is the player who looks, as in Context, assets the
     directory of the pictures, and players a Players, called before each
     frame."""
-    theme = theme or Theme()
+    theme = theme or theme_of(root)
     pygame.display.init()
     pygame.font.init()
     try:
@@ -1226,6 +1372,8 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             wanted = size()
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)
+            if pygame.mouse.get_focused():
+                look_at(ctx, state, pygame.mouse.get_pos())
             paint()
             if pygame.mouse.get_focused():
                 hover(surface, ctx, pygame.mouse.get_pos())

@@ -20,6 +20,7 @@
 //   --click T,B    clicks target T of the last frame with button B (1 or 3),
 //                  where T is a number, or the name of the class of the
 //                  widget followed by :K for its K-th widget, from 0
+//   --hover T      moves the mouse over target T, a number
 //   --random N     makes N clicks chosen among the legal ones with a fixed
 //                  seed, each of which must change the game
 //   --refused      clicks a target where no click with that button is legal,
@@ -82,7 +83,7 @@ window.ui = {
     name: node.constructor.name,
     rect: node.rect,
     buttons: node.buttons,
-    legal: node.buttons.filter((button) => prepare(state, node, button) !== null),
+    legal: node.buttons.filter((button) => button !== 0 && prepare(state, node, button) !== null),
   })),
   // what a click can change: the game, the selection and the clicks legal
   // next. to_string of the game, which a program built with stdlib/learn.rl
@@ -191,6 +192,9 @@ server.listen(0, "127.0.0.1", async () => {
         await click(target, Number(button));
         const changed = before !== (await snapshot());
         console.log(`click ${target.name} ${index} ${button}: ${changed ? "changed" : "unchanged"}`);
+      } else if (step === "--hover") {
+        const { x, y, w, h } = (await targets())[Number(steps[++i])].rect;
+        await page.mouse.move(box.x + x + w / 2, box.y + y + h / 2);
       } else if (step === "--random") {
         const count = Number(steps[++i]);
         let made = 0;

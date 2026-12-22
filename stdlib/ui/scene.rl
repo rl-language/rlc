@@ -77,6 +77,29 @@ cls Sizes:
     Weight weight
     Color color
 
+# The colors of the whole interface: behind it, of its texts, of buttons and
+# cells, and of the marks of a widget that a click can act on, that a right
+# click can, under the mouse, and selected. What is left out is that of the
+# theme.
+cls Colors:
+    Color background
+    Color text
+    Color button
+    Color active
+    Color secondary
+    Color hover
+    Color selected
+
+cls<Colors C> Theme:
+    Bool unused
+
+# The theme of a game, by its type:
+#
+#     map to_theme:
+#         Game -> Theme<Colors{background: black, text: white}>
+map to_theme:
+    for<T> T -> Theme<Colors{}>
+
 # ---- showing one value
 
 # The text of a label: the shown value, or the result of calling its method
@@ -87,6 +110,10 @@ cls Text:
     StringLiteral suffix
 
 cls<Text T> Label:
+    Bool unused
+
+# the shown text, continuing on another line after Width pixels
+cls<Int Width> Paragraph:
     Bool unused
 
 # the name of the member of an enum
@@ -184,6 +211,16 @@ cls<Function F, K, Otherwise...> When:
 cls<Function F, K> Computed:
     K child
 
+# K showing what F returns for the game and Args, which are arguments of a
+# click, as Selected<Name>. F takes the game followed by Ints. There is
+# nothing while nothing is selected, or while the precondition of F does not
+# hold, so this is a card of the selected unit:
+#
+#     ComputedFor<unit_card, Card, Selected<"unit">>
+cls<Function F, K, Args...> ComputedFor:
+    K child
+    Args args...
+
 # The circle C with K at its center. Its radius in pixels is what F returns
 # instead of that of C, as in
 #
@@ -270,6 +307,23 @@ cls EveryIndex:
 cls<StringLiteral Title, K> Titled:
     K child
 
+# A rectangle around a child: padding pixels away from it, at least width by
+# height, with round corners of the given radius. Without a color it is only
+# the space, and without a border it has no line around. The child is at the
+# top left corner, or in the middle when centered.
+cls Area:
+    Int width
+    Int height
+    Int padding
+    Int radius
+    Color color
+    Color border
+    Bool centered
+
+# a child in a rectangle, as in Boxed<Area{width: 300, padding: 8}, K>
+cls<Area A, K> Boxed:
+    K child
+
 # the child with other sizes
 cls<Sizes S, K> Style:
     K child
@@ -337,6 +391,11 @@ cls<Action, Args...> OnClick:
     Args args...
 
 cls<Action, Args...> OnRightClick:
+    Args args...
+
+# A Select that is made as soon as the mouse is over the widget, and stays
+# until it is over another one, as in OnHover<Select<"looked">, I>.
+cls<Action, Args...> OnHover:
     Args args...
 
 cls<Handlers...> Events:

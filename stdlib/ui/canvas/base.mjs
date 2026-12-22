@@ -189,6 +189,12 @@ export function select(state, name, value) {
   };
 }
 
+// The mouse over a widget that selects value under name, or null when it is
+// selected already.
+export function look(state, name, value) {
+  return state.selection[name] === value ? null : () => { state.selection[name] = value; };
+}
+
 // What changes whenever the legal clicks can change.
 function moment(state) {
   return JSON.stringify([state.version, state.busy, state.viewer, state.selection]);
@@ -213,20 +219,25 @@ export function callback(state, name, ...args) {
   return () => state.rl[name](state.game, ...args);
 }
 
-// The number the function name of the game returns, or null when one of args
-// is null or the precondition of the function does not hold.
+// What the function name of the game returns, or null when one of args is
+// null or the precondition of the function does not hold.
+export function resultOf(state, name, ...args) {
+  const effect = args.includes(null) ? null : callback(state, name, ...args);
+  return effect === null ? null : effect();
+}
+
+// The same for a function that returns a number.
 export function call(state, name, ...args) {
-  if (args.includes(null)) return null;
-  const effect = callback(state, name, ...args);
-  return effect === null ? null : as_number(effect());
+  const result = resultOf(state, name, ...args);
+  return result === null ? null : as_number(result);
 }
 
 // The pixel in the fields x and y of what the function name of the game
 // returns, or two null when there is none, as in call.
 export function pixel(state, name, ...args) {
-  const effect = args.includes(null) ? null : callback(state, name, ...args);
-  if (effect === null) return [null, null];
-  const { x, y } = effect();
+  const position = resultOf(state, name, ...args);
+  if (position === null) return [null, null];
+  const { x, y } = position;
   return [as_number(x), as_number(y)];
 }
 
@@ -299,6 +310,32 @@ export class Label extends Node {
 
   draw(value, ctx) {
     ctx.write(this.text(value), this.rect.x, this.rect.y + this.rect.h / 2, "left");
+  }
+}
+
+// Text that continues on another line after width pixels.
+export class Paragraph extends Label {
+  static width = 0;
+
+  measure(value, ctx) {
+    this.lines = [];
+    for (const part of this.text(value).split("\n")) {
+      let line = "";
+      for (const word of part.split(/\s+/).filter(Boolean)) {
+        const longer = line ? `${line} ${word}` : word;
+        if (line && ctx.textSize(longer)[0] > this.constructor.width) {
+          this.lines.push(line);
+          line = word;
+        } else line = longer;
+      }
+      this.lines.push(line);
+    }
+    this.step = Math.round(ctx.theme.font_size * 0.9);
+    return [Math.max(...this.lines.map((line) => ctx.textSize(line)[0])), this.lines.length * this.step];
+  }
+
+  draw(value, ctx) {
+    this.lines.forEach((line, i) => ctx.write(line, this.rect.x, this.rect.y + (i + 0.5) * this.step, "left"));
   }
 }
 
@@ -672,6 +709,21 @@ export class Computed extends When {
   }
 }
 
+// The child showing the result of a function of the game for arguments that
+// the subclass reads.
+export class ComputedFor extends Layers {
+  static hides = true;
+
+  result(state) {
+    return null;
+  }
+
+  parts(value, ctx) {
+    const result = ctx.state === null ? null : this.result(ctx.state);
+    return result === null ? [] : this.nodes.map(([node, read]) => [node, read(result)]);
+  }
+}
+
 // A circle as a Ring, whose radius is what the function of the game returns,
 // with the child at its center.
 export class Disc extends When {
@@ -799,6 +851,59 @@ export class Styled extends Layers {
   }
 }
 
+// The child in a rectangle of at least size pixels, padding pixels away from
+// its border. color and border are null for what is not drawn.
+export class Boxed extends Container {
+  static size = [0, 0];
+  static padding = 0;
+  static radius = 0;
+  static color = null;
+  static border = null;
+  static centered = false;
+
+  // what is not legal fades into the panel
+  inside(ctx) {
+    const { color } = this.constructor;
+    return color === null ? ctx : ctx.restyled({ background: color });
+  }
+
+  measure(value, ctx) {
+    const { size: least, padding } = this.constructor;
+    return super.measure(value, this.inside(ctx))?.map((n, i) => Math.max(least[i], n + 2 * padding)) ?? null;
+  }
+
+  arrange() {
+    return this.sizes[0] ?? [0, 0];
+  }
+
+  place(rect) {
+    super.place(rect);
+    const { padding, centered } = this.constructor;
+    if (centered) placeCentered(this, rect);
+    else this.shown.forEach(([child], i) => {
+      const [w, h] = this.sizes[i];
+      child.place({ x: rect.x + padding, y: rect.y + padding, w, h });
+    });
+  }
+
+  draw(value, ctx) {
+    const { color, border, radius } = this.constructor;
+    if (color !== null) {
+      ctx.g.fillStyle = color;
+      roundedRect(ctx.g, this.rect, radius);
+      ctx.g.fill();
+    }
+    if (border !== null) {
+      const { x, y, w, h } = this.rect;
+      ctx.g.strokeStyle = border;
+      ctx.g.lineWidth = 1;
+      roundedRect(ctx.g, { x: x + 0.5, y: y + 0.5, w: w - 1, h: h - 1 }, radius);
+      ctx.g.stroke();
+    }
+    super.draw(value, this.inside(ctx));
+  }
+}
+
 // The children without the marks of what can be clicked now.
 export class Unmarked extends Layers {
   draw(value, ctx) {
@@ -809,8 +914,10 @@ export class Unmarked extends Layers {
   }
 }
 
-// The whole game: the static field child is a [class, fields] pair.
+// The whole game: the static field child is a [class, fields] pair, and theme
+// the colors that replace those of defaultTheme.
 export class Root extends Layers {
+  static theme = {};
   static child = null;
 
   constructor() {
@@ -1128,6 +1235,8 @@ export function drawChild(child, value, ctx) {
   if (ctx.state !== null && child.is_selected(ctx.state)) child.outline(ctx, ctx.theme.selected, 3);
   if (child.buttons.length === 0) return;
   ctx.targets.push(child);
+  // only the mouse over it matters
+  if (!child.buttons.some((b) => b !== 0)) return;
   if (ctx.state === null || !ctx.marks || !child.constructor.marked) return;
   const enabled = child.buttons.filter((b) => prepare(ctx.state, child, b) !== null);
   const g = ctx.g;
@@ -1303,6 +1412,15 @@ export class Players {
   }
 }
 
+// Makes the OnHover of the topmost widget at position that has one. Returns
+// whether it changed something.
+export function lookAt(ctx, state, position) {
+  const node = ctx.targets.findLast((target) => target.buttons.includes(0) && inside(target.rect, position));
+  const effect = node?.action(state, 0) ?? null;
+  effect?.();
+  return effect !== null;
+}
+
 export function canvasSize(root, value, ctx) {
   const pad = ctx.theme.padding;
   ctx.look(ctx.state);
@@ -1344,7 +1462,7 @@ function hover(root, ctx, position) {
 // changed from outside, and whose showActions method shows or hides the list.
 export function run(build, state, canvas, options = {}) {
   const root = new build();
-  const ctx = new Context({ ...defaultTheme, ...(options.theme ?? {}) }, canvas, state,
+  const ctx = new Context({ ...defaultTheme, ...(build.theme ?? {}), ...(options.theme ?? {}) }, canvas, state,
     options.viewer ?? null, new Pictures(options.assets));
   let actions = options.actions ?? false;
   let listed = null;
@@ -1354,12 +1472,20 @@ export function run(build, state, canvas, options = {}) {
     return listed;
   };
   let pointer = null;
+  let drawn = [1, 1];
   const render = () => {
     const [w, h] = canvasSize(shown(), state.game, ctx);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    // as many pixels as the screen has, also where a page shows more than
+    // one for each of CSS
+    const ratio = window.devicePixelRatio || 1;
+    const [across, down] = [Math.round(w * ratio), Math.round(h * ratio)];
+    if (canvas.width !== across || canvas.height !== down) {
+      canvas.width = across;
+      canvas.height = down;
+      canvas.style.width = `${w}px`;
     }
+    drawn = [w, h];
+    ctx.g.setTransform(across / w, 0, 0, down / h, 0, 0);
     draw(shown(), state.game, ctx, state);
     if (pointer) hover(shown(), ctx, pointer);
   };
@@ -1383,8 +1509,9 @@ export function run(build, state, canvas, options = {}) {
     if (event.key === "a" || event.key === "A") ctx.showActions(!actions);
   });
   const position = (event) => {
+    // the style of the page can show the canvas in another size
     const box = canvas.getBoundingClientRect();
-    return [event.clientX - box.left, event.clientY - box.top];
+    return [(event.clientX - box.left) * drawn[0] / box.width, (event.clientY - box.top) * drawn[1] / box.height];
   };
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   canvas.addEventListener("mousedown", (event) => {
@@ -1393,6 +1520,7 @@ export function run(build, state, canvas, options = {}) {
   });
   canvas.addEventListener("mousemove", (event) => {
     pointer = position(event);
+    lookAt(ctx, state, pointer);
     render();
   });
   canvas.addEventListener("mouseleave", () => {

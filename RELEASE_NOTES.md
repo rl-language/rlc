@@ -8,6 +8,11 @@ it evaluated to 8. Write `24 / (6 / 2)` to retain that result. Check mixed
 chains in random number calculations, board indexing and scoring before
 replaying stored games.
 
+## Vectors
+
+A new `Vector` has room for one element instead of four, and a copy is
+filled in one pass. Interfaces are generated in about half the time.
+
 ## Python scripts
 
 `State.step` raises `ValueError` on an action that is not legal, instead of
@@ -29,6 +34,16 @@ collections.
 center, `Filled` a rectangle, `Framed` shows any kind as a button, and
 `Unmarked` hides the marks of what can be clicked. `Sizes` has the `color` of
 the texts. A backend of your own needs `filled_body` and `disc_body`.
+
+`map to_theme` gives a game its colors. `Boxed` draws a panel around a
+child, or gives it a size, and `Paragraph` breaks a text into lines.
+`ComputedFor` shows what a function returns for a selection, and `OnHover`
+selects what is under the mouse. Circles and round corners are smooth in
+pygame, and sharp in a browser with a dense screen, where the page can show
+the canvas in another size. A game that has a type or function named as the
+new kinds must rename it. A backend of your own needs `theme_body`,
+`paragraph_body`, `boxed_body` and `result_body`, and `module_text` receives
+the theme.
 
 `rlc-pygame wrapper.py --ui ui.py` shows a game that was built before,
 without the compiler. `rlc_add_pygame` builds these files, so its targets

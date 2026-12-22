@@ -41,7 +41,7 @@ def build_ui(args):
 def clickable(module):
     """Whether a widget of the interface takes clicks."""
     return any(isinstance(entry, type) and entry.__module__ == module.__name__
-               and getattr(entry, "buttons", ()) for entry in vars(module).values())
+               and any(getattr(entry, "buttons", ())) for entry in vars(module).values())
 
 
 def checkpoint_player(program, path, seed=None):

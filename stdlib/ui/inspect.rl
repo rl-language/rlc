@@ -195,6 +195,14 @@ fun<Ctx, G, P, V, K> inspect_children(SceneInspector<G> inspector, Framed<K> kin
 fun<Ctx, G, P, V, K> inspect_children(SceneInspector<G> inspector, Unmarked<K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 
+fun<Ctx, G, P, V, Area A, K> inspect_children(SceneInspector<G> inspector, Boxed<A, K> kind, V value, Cursor<Ctx, P> pending):
+    inspect_kind(inspector, kind.child, value, pending)
+
+fun<Ctx, G, P, V, Function F, K, Args...> inspect_children(SceneInspector<G> inspector, ComputedFor<F, K, Args...> kind, V value, Cursor<Ctx, P> pending):
+    let result : function_result(F)
+    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
+    inspect_kind(inspector, kind.child, result, detached)
+
 fun<Ctx, G, P, V, StringLiteral Title, K> inspect_children(SceneInspector<G> inspector, Titled<Title, K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 

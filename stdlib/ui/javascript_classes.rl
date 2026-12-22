@@ -99,19 +99,22 @@ gen class_text(JavaScript language, String name, String base, String doc, String
 fun class_separator(JavaScript language) -> String:
     return "\n\n"s
 
-gen module_text(JavaScript language, String declared, Child root):
+gen module_text(JavaScript language, String declared, Child root, String theme):
     """
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
-      Node, Label, EnumLabel, Caption, Unseen, Cell, Ring, Filled, Picture, PictureOf, Button, Framed, FaceButton, LegalRow,
-      Column, Row, Wrap, Titled, Layers, Styled, Unmarked, When, OwnerOnly, Computed, Disc, Root, Grid, List, Scatter, Placed,
+      Node, Label, Paragraph, EnumLabel, Caption, Unseen, Cell, Ring, Filled, Picture, PictureOf, Button, Framed, FaceButton, LegalRow,
+      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, When, OwnerOnly, Computed, ComputedFor, Disc, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
-      as_text, as_number, items, call, pixel, callback, select, selected,
+      as_text, as_number, items, call, pixel, callback, resultOf, select, look, selected,
     } from "./base.mjs";
 
     @declared@// the whole game
     export class Scene extends Root {
       static child = @js_child(root)@;
+      @if theme.size() != 0:
+      @theme@
+      @end
     }
 
     export const build = Scene;
@@ -216,6 +219,56 @@ fun js_style(Sizes sizes) -> String:
     if js_color(sizes.color) != "null"s:
         js_style_entry("text", js_color(sizes.color), text)
     return "{ "s + text + " }"s
+
+fun js_theme(Colors colors) -> String:
+    let text = ""s
+    js_theme_color("background", colors.background, text)
+    js_theme_color("text", colors.text, text)
+    js_theme_color("cell", colors.button, text)
+    js_theme_color("active", colors.active, text)
+    js_theme_color("secondary", colors.secondary, text)
+    js_theme_color("hover", colors.hover, text)
+    js_theme_color("selected", colors.selected, text)
+    return text
+
+fun js_theme_color(StringLiteral name, Color color, String text):
+    if js_color(color) != "null"s:
+        js_style_entry(name, js_color(color), text)
+
+gen theme_text_body(JavaScript language, String colors):
+    """
+    static theme = { @colors@ };
+    """
+
+fun theme_body(JavaScript language, Colors colors) -> String:
+    if js_theme(colors).size() == 0:
+        return ""s
+    return theme_text_body(language, js_theme(colors))
+
+gen paragraph_body(JavaScript language, Int width):
+    """
+    static width = @width@;
+    """
+
+gen boxed_body(JavaScript language, Area area, Vector<Child> children):
+    """
+    static size = [@area.width@, @area.height@];
+    static padding = @area.padding@;
+    static radius = @area.radius@;
+    static color = @js_color(area.color)@;
+    static border = @js_color(area.border)@;
+    static centered = @area.centered@;
+    @container_body(language, children)@
+    """
+
+gen result_body(JavaScript language, String name, Vector<String> arguments, Vector<Child> children):
+    """
+    @container_body(language, children)@
+
+    result(state) {
+      return @named_call("resultOf"s, js_string(name), arguments)@;
+    }
+    """
 
 gen styled_body(JavaScript language, Sizes sizes, Vector<Child> children):
     """
@@ -349,7 +402,10 @@ fun js_arguments(Vector<String> arguments, Vector<Bool> optional) -> String:
 gen click_body(JavaScript language, ResolvedClick click, Vector<String> arguments, Vector<Bool> optional):
     """
     if (button === @click.button@) {
-      @if click.select:
+      @if click.select and click.button == 0:
+      return look(state, @js_string(click.name)@, @arguments.get(0)@);
+      @end
+      @if click.select and click.button != 0:
       return select(state, @js_string(click.name)@, @arguments.get(0)@);
       @end
       @if click.callback:

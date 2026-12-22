@@ -45,7 +45,7 @@ gen class_text(Python language, String name, String base, String doc, String bod
 fun class_separator(Python language) -> String:
     return "\n\n\n"s
 
-gen module_text(Python language, String declared, Child root):
+gen module_text(Python language, String declared, Child root, String theme):
     """
     # The pygame interface of the game, written by stdlib/ui/python_classes.rl.
     from rlc.pygame_ui.base import *
@@ -54,6 +54,9 @@ gen module_text(Python language, String declared, Child root):
     @declared@# the whole game
     class Scene(Root):
         child = (@root.name@, @py_string(root.access)@)
+        @if theme.size() != 0:
+        @theme@
+        @end
 
 
     build = Scene
@@ -160,6 +163,60 @@ fun py_style(Sizes sizes) -> String:
     if py_color(sizes.color) != "None"s:
         py_style_entry("text", py_color(sizes.color), text)
     return "dict("s + text + ")"s
+
+fun py_theme(Colors colors) -> String:
+    let text = ""s
+    py_theme_color("background", colors.background, text)
+    py_theme_color("text", colors.text, text)
+    py_theme_color("cell", colors.button, text)
+    py_theme_color("active", colors.active, text)
+    py_theme_color("secondary", colors.secondary, text)
+    py_theme_color("hover", colors.hover, text)
+    py_theme_color("selected", colors.selected, text)
+    return text
+
+fun py_theme_color(StringLiteral name, Color color, String text):
+    if py_color(color) != "None"s:
+        py_style_entry(name, py_color(color), text)
+
+gen theme_text_body(Python language, String colors):
+    """
+    theme = dict(@colors@)
+    """
+
+fun theme_body(Python language, Colors colors) -> String:
+    if py_theme(colors).size() == 0:
+        return ""s
+    return theme_text_body(language, py_theme(colors))
+
+gen paragraph_body(Python language, Int width):
+    """
+    width = @width@
+    """
+
+fun py_bool(Bool value) -> String:
+    if value:
+        return "True"s
+    return "False"s
+
+gen boxed_body(Python language, Area area, Vector<Child> children):
+    """
+    size = (@area.width@, @area.height@)
+    padding = @area.padding@
+    radius = @area.radius@
+    color = @py_color(area.color)@
+    border = @py_color(area.border)@
+    centered = @py_bool(area.centered)@
+    @container_body(language, children)@
+    """
+
+gen result_body(Python language, String name, Vector<String> arguments, Vector<Child> children):
+    """
+    @container_body(language, children)@
+
+    def result(self, state):
+        return @named_call("call"s, py_string(name), arguments)@
+    """
 
 gen styled_body(Python language, Sizes sizes, Vector<Child> children):
     """
@@ -300,7 +357,10 @@ fun py_arguments(Vector<String> arguments, Vector<Bool> optional) -> String:
 gen click_body(Python language, ResolvedClick click, Vector<String> arguments, Vector<Bool> optional):
     """
     if button == @click.button@:
-        @if click.select:
+        @if click.select and click.button == 0:
+        return look(state, @py_string(click.name)@, @arguments.get(0)@)
+        @end
+        @if click.select and click.button != 0:
         return select(state, @py_string(click.name)@, @arguments.get(0)@)
         @end
         @if click.callback:

@@ -679,6 +679,13 @@ fun<G, A, Args...> resolve_event(UIScope<G> scope, OnRightClick<A, Args...> hand
     let action : A
     out.append(resolve_click(scope, action, handler, 3))
 
+# button 0 is the mouse without a button
+fun<G, A, Args...> resolve_event(UIScope<G> scope, OnHover<A, Args...> handler, Vector<ResolvedClick> out):
+    let action : A
+    if !(action is UISelect):
+        error_at(scope.event_location, "OnHover only takes a Select, not "s + s(type_name(A)))
+    out.append(resolve_click(scope, action, handler, 0))
+
 fun<G, Handlers...> resolve_event(UIScope<G> scope, Events<Handlers...> group, Vector<ResolvedClick> out):
     for name, handler of group:
         collect_events(scope, handler, out)

@@ -182,6 +182,8 @@ The second call shows the widget for each element of that field.
 | `Ring<Circle{radius, width, color}>` | a circle with a line `width` pixels wide, or a filled one without `width` |
 | `Disc<radius, Circle{width, color}, kind>` | that circle with `kind` at its center and the radius that the function `radius` returns, for the shown value or the game |
 | `Filled<Rectangle{width, height, color}>` | a filled rectangle, as a table under other `Layers` |
+| `Boxed<Area{width, height, padding, radius, color, border, centered}, kind>` | `kind` in a rectangle of at least that size, for a panel or a card. Without a `color` it is only the space, as for the columns of a table |
+| `Paragraph<width>` | the text of the value, continuing on another line after `width` pixels |
 | `Framed<kind>` | `kind` on the background of a button, to click a `Computed` text or a picture |
 | `Unmarked<kind>` | `kind` without the marks of what can be clicked now, for a part of the scene where that is nearly everything |
 | `Placed<x, y>`, `Placed<x, y, kind>` | the elements of a vector or an array, each centered at the pixel that the functions `x` and `y` give |
@@ -189,6 +191,7 @@ The second call shows the widget for each element of that field.
 | `PlacedAt<pixel, kind>`, `ActionSpotsAt<action, pixel, kind>` | the same with one function, which returns a class with fields `x` and `y` |
 | `When<function, kind>`, `When<function, kind, otherwise>` | `kind` while the function returns true, see [showing part of the time](#showing-part-of-the-time) |
 | `Computed<function, kind>` | `kind` showing what the function returns |
+| `ComputedFor<function, kind, arguments...>` | `kind` showing what the function returns for the game and the arguments, see [the unit under the mouse](#the-unit-under-the-mouse) |
 | `OwnerOnly<kind>`, `OwnerOnly<kind, otherwise>` | `kind` to the player in the field `owner` of the value |
 | `LegalButtons<actions...>` | the buttons of `ActionButtons` that are legal now |
 | `ActionButtons<actions...>` | buttons made from the actions, see [buttons made from actions](#buttons-made-from-actions) |
@@ -209,6 +212,23 @@ the text of `kind` with a font. `face` is a file, read from the directory of
 the pictures, or names of fonts of the computer, as `"Georgia, serif"`, of
 which the first there is taken. A font that is missing is replaced by the
 default one. `weight` is `regular` or `bold`.
+
+### Colors
+
+`map to_theme` gives a game its colors, in the window and in the browser:
+
+```rl
+map to_theme:
+    Game -> Theme<Colors{
+        background: Rgb{r: 17, g: 20, b: 27},
+        text: white,
+        button: Rgb{r: 47, g: 56, b: 73}
+    }>
+```
+
+`active` marks what a click can act on, `secondary` what a right click can,
+`hover` what is under the mouse and `selected` what is selected. The colors
+left out are those of the default theme.
 
 ## Showing part of the time
 
@@ -467,6 +487,28 @@ which few are legal at a time, as a move to one of a hundred places.
 
 Two `using` names of the same type, as two of `BInt<0, 4>`, are one type for
 the rules. Use an enum, or a path, to tell them apart.
+
+## The unit under the mouse
+
+`OnHover<Select<"name">, value>` selects as soon as the mouse is over the
+widget, and keeps the selection until it is over another one. `ComputedFor`
+shows what a function returns for the game and for arguments, which are
+those of a click, such as a selection. Together they describe the unit under
+the mouse:
+
+```rl
+fun unit_card(Game game, Int unit) -> UnitCard { unit < game.board.units.size() }:
+    ...
+
+map to_scene:
+    Game -> Row<Table, ComputedFor<unit_card, Fields<>, Selected<"looked">>>
+
+map simulation_events:
+    for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnHover<Select<"looked">, I>>
+```
+
+Nothing is shown while nothing is selected, or while the precondition of the
+function does not hold.
 
 ## The list of legal actions
 

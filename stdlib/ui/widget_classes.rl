@@ -56,6 +56,8 @@ cls<G, L> Emitter:
     String module
     Vector<String> keys
     Vector<String> names
+    # what each name was made from, to number the next one
+    Vector<String> suggestions
     # the element of each enclosing collection, as the language reads it
     # from the root, and its Int and BInt fields, which Get reads
     Vector<String> elements
@@ -184,14 +186,18 @@ trait<L> Language:
     fun read_number(L language, String value) -> String
     fun class_text(L language, String name, String base, String doc, String body) -> String
     fun class_separator(L language) -> String
-    fun module_text(L language, String declared, Child root) -> String
+    fun module_text(L language, String declared, Child root, String theme) -> String
+    fun theme_body(L language, Colors colors) -> String
     fun label_body(L language, String source, StringLiteral prefix, StringLiteral method, StringLiteral suffix) -> String
+    fun paragraph_body(L language, Int width) -> String
     fun cell_body(L language, Vector<Face> faces, Int first) -> String
     fun button_body(L language, String title) -> String
     fun enum_body(L language, Vector<String> names) -> String
     fun container_body(L language, Vector<Child> children) -> String
     fun titled_body(L language, String title, Child child) -> String
     fun styled_body(L language, Sizes sizes, Vector<Child> children) -> String
+    fun boxed_body(L language, Area area, Vector<Child> children) -> String
+    fun result_body(L language, String name, Vector<String> arguments, Vector<Child> children) -> String
     fun grid_body(L language, Int columns, Int count, Child item) -> String
     fun list_body(L language, Child item) -> String
     fun scatter_body(L language, String x, String y, Child item) -> String
@@ -243,11 +249,17 @@ fun<G, Language L> declare(Emitter<G, L> out, Emitted widget, String suggested, 
             widget.pending = false
             return widget
         i = i + 1
+    # the classes suggested with this name before have the numbers up to n
+    let n = 1
+    for asked in out.suggestions:
+        n = n + int(asked == suggested)
+    out.suggestions.append(suggested)
     let name = suggested
-    let n = 2
-    while named(out, name):
+    if n != 1:
         name = suggested + to_string(n)
+    while named(out, name):
         n = n + 1
+        name = suggested + to_string(n)
     out.keys.append(key)
     out.names.append(name)
     out.module.append(trimmed(class_text(out.language, name, widget.base, doc, trimmed(widget.body))))
@@ -266,7 +278,19 @@ fun<T, Language L> widget_classes(T game, L language) -> String:
     let out : Emitter<T, L>
     let root : Cursor<Path<T>, Events<>>
     let scene = class_widget(game, out, root_value(language), root)
-    return module_text(language, out.module, scene.child)
+    let theme : to_theme(T)
+    return module_text(language, out.module, scene.child, theme_of(language, theme))
+
+trait<L, K> ThemeKind:
+    fun theme_text(K theme, L language) -> String
+
+fun<Language L, K> theme_of(L language, K theme) -> String:
+    if theme is ThemeKind<L>:
+        return theme_text(theme, language)
+    return ""s
+
+fun<Language L, Colors C> theme_text(Theme<C> theme, L language) -> String:
+    return trimmed(theme_body(language, C))
 
 # expr is the value as the language reads it from the root, which the
 # arguments of clicks that read fields of elements need
@@ -392,7 +416,7 @@ fun<G, Language L> clicks_of(Emitter<G, L> out, Vector<ResolvedClick> clicks) ->
             arguments.append(argument(out, click.location, click.arguments.get(j)))
             optional.append(can_be_missing(click.arguments.get(j)))
             j = j + 1
-        if click.select and selection.size() == 0:
+        if click.select and click.button != 0 and selection.size() == 0:
             selection = selection_method(out.language, s(click.name), arguments.get(0))
         if click.alternative:
             alternatives = true
@@ -454,6 +478,9 @@ fun<Text T, V, G, Language L, P> widget_of(Label<T> kind, V value, Emitter<G, L>
         if s(T.method) == "":
             source = "value.value"s
     return widget_class("Label"s, label_body(out.language, source, T.prefix, T.method, T.suffix), "label"s)
+
+fun<Int Width, V, G, Language L, P> widget_of(Paragraph<Width> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    return widget_class("Paragraph"s, paragraph_body(out.language, Width), "paragraph"s)
 
 fun<Int Count, Face[Count] Faces, V, G, Language L, P> widget_of(Cell<Count, Faces> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
     let faces : Vector<Face>
@@ -658,6 +685,9 @@ fun<Ctx, V, G, Language L, P, Sizes S, K> widget_of(Style<S, K> kind, V value, E
     widgets.append(class_kind(kind.child, value, out, expr, pending))
     return widget_class("Styled"s, styled_body(out.language, S, children_of(widgets)), "styled"s)
 
+fun<Ctx, V, G, Language L, P, Area A, K> widget_of(Boxed<A, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return widget_class("Boxed"s, boxed_body(out.language, A, kinds_of(kind, value, out, expr, pending)), "boxed"s)
+
 fun<Ctx, V, G, Language L, P, K> widget_of(Framed<K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return widget_class("Framed"s, container_body(out.language, kinds_of(kind, value, out, expr, pending)), "framed"s)
 
@@ -707,6 +737,23 @@ fun<Ctx, V, G, Language L, P, Function F, K> widget_of(Computed<F, K> kind, V va
     let widgets : Vector<Emitted>
     widgets.append(class_kind(kind.child, result, out, ""s, detached))
     return widget_class("Computed"s, asking_body(out.language, function_name(F), whole_game, asks_viewer(F), children_of(widgets)), "computed"s)
+
+fun<Ctx, V, G, Language L, P, Function F, K, Args...> widget_of(ComputedFor<F, K, Args...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let location = out.scope.scene_location
+    out.scope.event_location = location
+    let arguments : Vector<String>
+    for name, given of kind:
+        if s(name) != "child"s:
+            let term : BindingExpression
+            resolve_argument(out.scope, function_name(F), given, term)
+            arguments.append(argument(out, location, term))
+    if arity_after_game(F, G) != arguments.size():
+        signature_error(out.scope, function_name(F), "what is shown", arguments.size())
+    let result : function_result(F)
+    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
+    let widgets : Vector<Emitted>
+    widgets.append(class_kind(kind.child, result, out, ""s, detached))
+    return widget_class("ComputedFor"s, result_body(out.language, s(function_name(F)), arguments, children_of(widgets)), "computed"s)
 
 fun<Ctx, V, G, Language L, P, Function F, Circle C, K> widget_of(Disc<F, C, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     if !returns_int(F):
