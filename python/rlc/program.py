@@ -110,43 +110,50 @@ class State:
         if path_to_binary_state == None:
             self.state = self.program.module.play()
         else:
-            self.load_binary(path_to_binary_state)
+            if not self.load_byte_vector_from_file(path_to_binary_state):
+                raise ValueError(f"{path_to_binary_state} does not hold a state of this game")
 
     def step(self, action):
+        """Applies action, or raises ValueError and leaves the game as it was
+        when the action is not legal."""
         if not self.can_apply(action):
-            self.module.print(action)
-            sys.stdout.flush()
-            assert (
-                len(self.legal_actions) != 0
-            ), "found a state with no valid actions, yet the game is not terminated"
-            return
+            raise ValueError(f"the action is not legal now: {action}")
         self.program.module.apply(action, self.state)
         self.version += 1
 
     def can_apply(self, action) -> bool:
         return self.program.module.can_apply(action, self.state)
 
-    def as_byte_vector(self):
-        return self.program.module.as_byte_vector(obj, self.state)
+    # What a state writes with as_byte_vector and write_binary is read by
+    # load_byte_vector and load_byte_vector_from_file, and its str by
+    # load_string and load_string_from_file. Those that load return whether
+    # they could, and otherwise leave the game as it was.
+
+    def _load(self, load, source) -> bool:
+        loaded = self.program.module.play()
+        if not load(source, loaded):
+            return False
+        self.state = loaded
+        self.version += 1
+        return True
+
+    def as_byte_vector(self) -> bytes:
+        return self.program.as_byte_vector(self.state)
+
+    def load_byte_vector(self, byte_vector: bytes) -> bool:
+        return self._load(self.program.load_byte_vector, byte_vector)
 
     def load_string(self, string: str) -> bool:
-        self.version += 1
-        return self.program.module.load_string(string, self.state)
-
-    def load_byte_vector(self, byte_vector):
-        self.version += 1
-        self.program.module.load_byte_vector(byte_vector, self.state)
+        return self._load(self.program.load_string, string)
 
     def write_binary(self, path: str):
-        self.program.module.write_binary(path, self.state)
+        self.program.write_binary(path, self.state)
 
-    def load_byte_vector_from_file(self, path: str):
-        self.version += 1
-        self.program.module.load_string_from_file(path, self.state)
+    def load_byte_vector_from_file(self, path: str) -> bool:
+        return self._load(self.program.load_byte_vector_from_file, path)
 
     def load_string_from_file(self, path: str) -> bool:
-        self.version += 1
-        return self.program.module.load_string_from_file(path, self.state)
+        return self._load(self.program.load_string_from_file, path)
 
     def print(self):
         self.program.module.print(self.state)
@@ -256,21 +263,20 @@ class Program:
         rl_string = self.to_rl_string(string)
         return self.module.from_string(obj, rl_string)
 
-    def load_byte_vector(self, byte_vector, obj):
+    def load_byte_vector(self, byte_vector, obj) -> bool:
         vector = self.module.VectorTint8_tT()
         for byte in byte_vector:
             vector.append(byte - 128)
-        self.module.from_byte_vector(obj, vector)
+        return self.module.from_byte_vector(obj, vector)
 
     def write_binary(self, path: str, obj):
         with open(path, mode="wb") as file:
             file.write(self.as_byte_vector(obj))
             file.flush()
 
-    def load_byte_vector_from_file(self, path: str):
+    def load_byte_vector_from_file(self, path: str, obj) -> bool:
         with open(path, mode="rb") as file:
-            bytes = file.read()
-            self.from_byte_vector(bytes)
+            return self.load_byte_vector(file.read(), obj)
 
     def load_string_from_file(self, path: str, obj) -> bool:
         with open(path, mode="r") as file:

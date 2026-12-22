@@ -23,7 +23,7 @@ def main():
         "-l",
         type=str,
         nargs="?",
-        help="path where to write the output",
+        help="binary state to start from, as --output writes it",
         default="",
     )
     parser.add_argument(
@@ -54,7 +54,8 @@ def main():
 
         state = program.start()
         if args.load != "":
-            state.load(args.load)
+            if not state.load_byte_vector_from_file(args.load):
+                parser.exit(1, f"{args.load} does not hold a state of this game\n")
 
         failed = False
 
