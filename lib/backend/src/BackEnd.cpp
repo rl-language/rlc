@@ -42,6 +42,7 @@ limitations under the License.
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/FileUtilities.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
@@ -318,8 +319,42 @@ static void compile(
 	OS.flush();
 }
 
+// where clang keeps its runtime libraries when it is of the version rlc is
+// built with
+static std::string defaultResourceDir(llvm::StringRef clangPath)
+{
+	auto binDir = llvm::sys::path::parent_path(clangPath);
+	auto installDir = llvm::sys::path::parent_path(binDir);
+	llvm::SmallString<128> resourceDir;
+	llvm::sys::path::append(
+			resourceDir, installDir, "lib", "clang", CLANG_VERSION_MAJOR_STRING);
+	return resourceDir.str().str();
+}
+
+// where clang says it keeps its runtime libraries, or nothing if it does not
+// answer
+static std::string askResourceDir(llvm::StringRef clangPath)
+{
+	llvm::SmallString<128> answer;
+	if (llvm::sys::fs::createTemporaryFile("rlc-resource-dir", "txt", answer))
+		return "";
+	llvm::FileRemover remover(answer);
+
+	std::optional<llvm::StringRef> redirects[] = { std::nullopt,
+																								 answer.str(),
+																								 std::nullopt };
+	if (llvm::sys::ExecuteAndWait(
+					clangPath, { clangPath, "--print-resource-dir" }, {}, redirects) != 0)
+		return "";
+	auto content = llvm::MemoryBuffer::getFile(answer);
+	if (not content)
+		return "";
+	return (*content)->getBuffer().trim().str();
+}
+
 static mlir::LogicalResult getLinkerInvocation(
 		llvm::StringRef clangPath,
+		const std::string& resourceDir,
 		llvm::ArrayRef<string> clangInvocation,
 		llvm::StringRef triple,
 		bool targetWindows,
@@ -344,12 +379,7 @@ static mlir::LogicalResult getLinkerInvocation(
 	clang::driver::Driver driver(
 			clangInvocation[0], triple, engine, "clang LLVM Compiler", VFS);
 	driver.setCheckInputsExist(false);
-	auto binDir = llvm::sys::path::parent_path(clangPath);
-	auto installDir = llvm::sys::path::parent_path(binDir);
-	llvm::SmallVector<char, 4> clangResourceDir;
-	llvm::sys::path::append(clangResourceDir, installDir, "lib", "clang", CLANG_VERSION_MAJOR_STRING);
-	driver.ResourceDir =
-			llvm::StringRef(clangResourceDir.data(), clangResourceDir.size());
+	driver.ResourceDir = resourceDir;
 	if (targetMac and not llvm::sys::Process::GetEnv("SDKROOT"))
 	{
 		if (llvm::sys::fs::exists(
@@ -394,6 +424,23 @@ static mlir::LogicalResult getLinkerInvocation(
 		return mlir::failure();
 	}
 
+	// The driver falls back to a path that does not exist when it does not find
+	// a runtime library, such as the one of the address sanitizer.
+	for (llvm::StringRef arg : LinkCommand->getArguments())
+	{
+		if (not llvm::sys::path::is_absolute(arg) or
+				not llvm::sys::path::filename(arg).contains("clang_rt.") or
+				llvm::sys::fs::exists(arg))
+			continue;
+		llvm::errs() << "error: could not find "
+								 << llvm::sys::path::filename(arg) << ", a runtime library of "
+								 << clangPath << ", in " << resourceDir
+								 << ". Install the runtime libraries of that clang, which some "
+										"distributions package separately, as libclang-rt-dev, or "
+										"select another clang with --clang\n";
+		return mlir::failure();
+	}
+
 	if (verbose)
 	{
 		llvm::errs() << LinkCommand->getExecutable() << " ";
@@ -420,10 +467,12 @@ static mlir::LogicalResult getLinkerInvocation(
 	{
 		bool failed = false;
 		std::string Error;
-		LinkCommand->Execute({}, &Error, &failed);
-		if (failed)
+		int exitCode = LinkCommand->Execute({}, &Error, &failed);
+		if (failed or exitCode != 0)
 		{
-			llvm::errs() << Error;
+			if (not Error.empty())
+				llvm::errs() << Error << "\n";
+			llvm::errs() << "error: linking failed\n";
 			return mlir::failure();
 		}
 	}
@@ -550,8 +599,17 @@ static int linkLibraries(
 	for (auto extraObject : extraObjectFiles)
 		argSource.push_back(extraObject);
 
+	// only the runtimes of the sanitizers and of the fuzzer depend on which
+	// clang is installed, do not run it otherwise
+	std::string resourceDir;
+	if (emitSanitizerInstrumentation or linkAgainstFuzzer)
+		resourceDir = askResourceDir(realPath);
+	if (resourceDir.empty())
+		resourceDir = defaultResourceDir(realPath);
+
 	if (getLinkerInvocation(
 					*maybeRealPath,
+					resourceDir,
 					argSource,
 					info.pimpl->triple.str(),
 					info.isWindows(),
