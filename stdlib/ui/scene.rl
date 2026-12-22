@@ -98,6 +98,11 @@ cls<Int Count, Face[Count] Faces> Cell:
 cls<StringLiteral Name, Kinds...> Field:
     Kinds children...
 
+# The fields Names of the value, in that order, each after its name and
+# shown with the kind of its type, as in NamedFields<["turn", "score"]>.
+cls<Int Count, StringLiteral[Count] Names> NamedFields:
+    Bool unused
+
 # every field of the value, each after its name and shown with the kind of
 # its type: Kinds are those kinds, in the order of the fields
 cls<Kinds...> Fields:
@@ -240,6 +245,47 @@ cls<StringLiteral Name> Select:
 
 cls<StringLiteral Name> Selected:
     Bool unused
+
+# What the exported function F returns for the game and the arguments, as
+# in OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>. F takes the game
+# followed by Int arguments and returns an Int. The click is not legal when
+# the precondition of F does not hold, or when the action rejects the
+# result, as a BInt does with a number out of its bounds.
+cls<Function F, Args...> Call:
+    Args args...
+
+# ---- buttons made from actions
+
+# A row of buttons for Actions, titled after them: ActionButtons<GameEndMove>
+# is a button "End move". The rules of input tell where the arguments of an
+# action come from. One of them can be a choice between values, which makes
+# a button for each value: with an enum argument, ActionButtons<GameTurn>
+# makes the buttons "Turn left", "Turn right" and so on.
+cls<Actions...> ActionButtons:
+    Actions items...
+
+# A button for each value of an argument, titled with the names of the
+# members of an enum, "no" and "yes" for a Bool, or the numbers of a BInt.
+cls Values:
+    Bool unused
+
+# As Values, titled with Names, one for each value from the smallest, as in
+# Choice<["left", "right"]> for a BInt<0, 2>.
+cls<Int Count, StringLiteral[Count] Names> Choice:
+    Bool unused
+
+# Where ActionButtons takes the argument of an action from, by its type or
+# by its path in the action: a Values, a Choice, or what OnClick takes.
+#
+#     map input:
+#         UnitId -> Selected<"unit">
+#         GameHeal.amount -> Constant<1>
+map input:
+    for<T> T -> Values
+
+# the click of a button of the action A
+map action_click:
+    for<A> A -> OnClick<A, input(field_paths(Path<A>))...>
 
 # Simulation events propagate to the first compatible kind on each branch.
 map simulation_events:

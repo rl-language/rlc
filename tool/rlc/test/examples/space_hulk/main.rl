@@ -91,12 +91,12 @@ act action_phase(ctx Board board, frm Faction current_faction) -> ActionPhase:
       }
         subaction*(board) movement = move_unit(board, unit_id)
 
-      act turn(UnitArgType unit_id, DirectionArgType absolute_direction){
+      act turn(UnitArgType unit_id, Direction direction){
         board.unit_id_is_valid(unit_id.value),
-        board.units.get(unit_id.value).can_turn_to(absolute_direction.value, false),
+        board.units.get(unit_id.value).can_turn_to(direction, false),
         board.units.get(unit_id.value).faction() == current_faction
       }
-        board.units.get(unit_id.value).turn_direction(absolute_direction.value, false)
+        board.units.get(unit_id.value).turn_direction(direction, false)
 
       act shoot(UnitArgType unit_id, UnitArgType target_id) {
         board.unit_id_is_valid(unit_id.value),
@@ -203,8 +203,7 @@ fun main() -> Int:
   id.value = 6
   print(score(state, 0))
   state.begin_move(id)
-  let dir : BInt<0, 4>
-  dir.value = Direction::up.value
+  let dir = Direction::up
   state.turn(id, dir)
   state.move(dir)
   state.end_move()
@@ -231,14 +230,12 @@ fun test_game_marine_can_step_forward() -> Bool:
   let game = play()
   let arg : UnitArgType
   arg.value = 1
-  let arg2 : DirectionArgType 
-  arg2.value = 1
   let spawn_point : BInt<0, 6>
   game.place_blip(spawn_point)
   game.place_blip(spawn_point)
   game.toggle_door(arg)
   game.begin_move(arg)
-  game.move(arg2)
+  game.move(Direction::right)
   game.end_move()
   return game.board.units.get(1).x == 6
 
@@ -253,9 +250,7 @@ fun test_game_marine_can_end_turn() -> Bool:
     arg.value = 1
     game.toggle_door(arg)
     game.begin_move(arg)
-    let arg2 : DirectionArgType 
-    arg2.value = 1
-    game.move(arg2)
+    game.move(Direction::right)
     game.end_move()
     game.do_nothing()
 

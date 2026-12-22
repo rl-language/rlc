@@ -236,6 +236,13 @@ gen selection_method(Python language, String name, String value):
 fun selection_value(Python language, String name) -> String:
     return "selected(state, "s + py_string(name) + ")"s
 
+fun function_call(Python language, String name, Vector<String> arguments) -> String:
+    let code = "call(state, "s + py_string(name)
+    for argument in arguments:
+        code.append(", "s + argument)
+    code.append(")")
+    return code
+
 gen clicks_body(Python language, Vector<Int> buttons, Vector<String> clicks):
     """
     buttons = @py_buttons(buttons)@

@@ -32,10 +32,10 @@ static void makeValueTable(mlir::ModuleOp op, mlir::rlc::ValueTable& table)
 			table.add(fun.getUnmangledName(), fun);
 }
 
-static std::string deferredTypeNames(mlir::rlc::FunctionOp fun)
+static std::string deferredTypeNames(mlir::Operation* deferred)
 {
 	std::string names;
-	auto attr = fun->getAttrOfType<mlir::ArrayAttr>(
+	auto attr = deferred->getAttrOfType<mlir::ArrayAttr>(
 			mlir::rlc::deferredTypeNamesAttr);
 	if (not attr)
 		return names;
@@ -138,10 +138,15 @@ mlir::rlc::TypeTable mlir::rlc::makeTypeTable(mlir::ModuleOp mod)
 				traitDefinition.getMetaType().getName(), traitDefinition.getMetaType());
 
 	for (auto usingStatemenet : mod.getOps<mlir::rlc::TypeAliasOp>())
+	{
+		// an alias can be referred to only once what it names is known.
+		if (usingStatemenet->hasAttr(mlir::rlc::deferredTypeNamesAttr))
+			continue;
 		table.add(
 				usingStatemenet.getName(),
 				mlir::rlc::AliasType::get(
 						usingStatemenet.getName(), usingStatemenet.getAliased()));
+	}
 
 	return table;
 }
@@ -444,6 +449,24 @@ static mlir::Type instantiateTemplate(
 	return substitution.apply(cls);
 }
 
+static void emitUnknownTypeName(
+		mlir::ModuleOp module, mlir::Location location, llvm::StringRef name)
+{
+	for (auto alias : module.getOps<mlir::rlc::TypeAliasOp>())
+	{
+		if (alias.getName() != name or
+				not alias->hasAttr(mlir::rlc::deferredTypeNamesAttr))
+			continue;
+		mlir::emitError(location)
+				<< name << " cannot be used here because it refers to "
+				<< deferredTypeNames(alias)
+				<< ", which is not known until actions are type checked";
+		mlir::emitRemark(alias.getLoc()) << "Declared here";
+		return;
+	}
+	mlir::emitError(location) << "No known type named " << name;
+}
+
 static void registerConversions(
 		mlir::TypeConverter& converter,
 		mlir::rlc::TypeTable& types,
@@ -647,8 +670,7 @@ static void registerConversions(
 					if (unknownNames != nullptr)
 						unknownNames->push_back(use.getReadType().str());
 					else
-						mlir::emitError(
-								errorPoint, "No known type named " + use.getReadType());
+						emitUnknownTypeName(module, errorPoint, use.getReadType());
 					return std::nullopt;
 				}
 				if (auto casted = mlir::dyn_cast<mlir::rlc::AliasType>(maybeType))

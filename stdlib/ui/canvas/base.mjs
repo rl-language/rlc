@@ -124,6 +124,14 @@ export function callback(state, name, ...args) {
   return () => state.rl[name](state.game, ...args);
 }
 
+// The number the function name of the game returns, or null when one of args
+// is null or the precondition of the function does not hold.
+export function call(state, name, ...args) {
+  if (args.includes(null)) return null;
+  const effect = callback(state, name, ...args);
+  return effect === null ? null : as_number(effect());
+}
+
 // ---- widgets
 
 // A widget. A clickable one lists its mouse buttons in the static field

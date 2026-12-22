@@ -99,6 +99,25 @@ fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Fields
         if !is_internal(name):
             inspect_value(inspector, child, at_field(pending, path))
 
+fun<Ctx, G, P, V, Int Count, StringLiteral[Count] Names> inspect_children(SceneInspector<G> inspector, NamedFields<Count, Names> kind, V value, Cursor<Ctx, P> pending):
+    let paths : paths_type(Ctx)
+    let i = 0
+    while i < Count:
+        if !has_field(value, Names[i]):
+            error_at(inspector.scope.scene_location, "missing field "s + s(Names[i]))
+        for name, child, path of value, paths:
+            if s(name) == s(Names[i]):
+                inspect_value(inspector, child, at_field(pending, path))
+        i = i + 1
+
+# a target for each button
+fun<Ctx, G, P, V, Actions...> inspect_children(SceneInspector<G> inspector, ActionButtons<Actions...> kind, V value, Cursor<Ctx, P> pending):
+    for name, action of kind:
+        for button in action_buttons(inspector.scope, action):
+            let clicks : Vector<ResolvedClick>
+            clicks.append(button.click)
+            record_target(inspector, kind, clicks)
+
 fun<Ctx, G, P, V, StringLiteral Name, Kinds...> inspect_children(SceneInspector<G> inspector, Field<Name, Kinds...> kind, V value, Cursor<Ctx, P> pending):
     let paths : paths_type(Ctx)
     for name, child, path of value, paths:

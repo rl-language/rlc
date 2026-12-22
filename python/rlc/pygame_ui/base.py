@@ -118,13 +118,22 @@ def select(state, name, value):
 
 
 def callback(state, name, *args):
-    """A call of the function name of the game, or None when its
+    """A click that calls the function name of the game, or None when its
     precondition, if it has one, does not hold."""
     module = state.module
     precondition = getattr(module, "can_" + name, None)
     if precondition is not None and not precondition(state.state, *args):
         return None
     return lambda: getattr(module, name)(state.state, *args)
+
+
+def call(state, name, *args):
+    """What the function name of the game returns, or None when one of args
+    is None or the precondition of the function does not hold."""
+    if None in args:
+        return None
+    effect = callback(state, name, *args)
+    return None if effect is None else effect()
 
 
 # ---- widgets

@@ -104,7 +104,7 @@ gen module_text(JavaScript language, String declared, Child root):
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
       Label, EnumLabel, Cell, Button, Column, Row, Titled, Layers, Styled, Root, Grid, List, Scatter,
-      as_text, as_number, items, callback, select, selected,
+      as_text, as_number, items, call, callback, select, selected,
     } from "./base.mjs";
 
     @declared@// the whole game
@@ -277,6 +277,13 @@ gen selection_method(JavaScript language, String name, String value):
 
 fun selection_value(JavaScript language, String name) -> String:
     return "selected(state, "s + js_string(name) + ")"s
+
+fun function_call(JavaScript language, String name, Vector<String> arguments) -> String:
+    let code = "call(state, "s + js_string(name)
+    for argument in arguments:
+        code.append(", "s + argument)
+    code.append(")")
+    return code
 
 gen clicks_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks):
     """

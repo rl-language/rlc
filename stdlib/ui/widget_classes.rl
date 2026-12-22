@@ -165,8 +165,10 @@ fun joined(String first, String second) -> String:
 # ---- the language of a backend
 
 # What a backend writes for each kind, and how it reads the game. In
-# click_body, optional tells which arguments read a selection, and are
-# missing while nothing is selected. selection_method is the method of a
+# click_body, optional tells which arguments can be missing, as a selection
+# is while nothing is selected. function_call calls a function of the game
+# with the game and arguments, and is missing when it cannot be called or
+# one of them is missing. selection_method is the method of a
 # widget a Select click selects, which tells whether the selection name
 # holds value, and selection_value the value selected under name.
 trait<L> Language:
@@ -192,6 +194,7 @@ trait<L> Language:
     fun clicks_body(L language, Vector<Int> buttons, Vector<String> clicks) -> String
     fun selection_method(L language, String name, String value) -> String
     fun selection_value(L language, String name) -> String
+    fun function_call(L language, String name, Vector<String> arguments) -> String
 
 # ---- declaring classes
 
@@ -297,20 +300,34 @@ fun<Ctx, V, K, G, Language L, P> class_child(K kind, V value, Emitter<G, L> out,
 
 # ---- clicks
 
-# The argument of a click: a constant, the index a path captured, a field
-# of the element it captured, the value of a selection, or a sum of them.
 # The code of an argument of a click, whose event errors point at.
 fun<G, Language L> argument(Emitter<G, L> out, StringLiteral location, BindingExpression expr) -> String:
+    return terms_code(out, location, expr, 0, expr.terms.size())
+
+# The sum of the terms of expr from begin to end: constants, indices a path
+# captured, fields of the elements it captured, the value of a selection or
+# what a function returns.
+fun<G, Language L> terms_code(Emitter<G, L> out, StringLiteral location, BindingExpression expr, Int begin, Int end) -> String:
     let code = ""s
-    let i = 0
-    while i < expr.terms.size():
+    let i = begin
+    while i < end:
         let term = expr.terms.get(i)
-        if i != 0:
+        let next = i + 1
+        if i != begin:
             code.append(" + ")
         if term.position == -2:
-            if expr.terms.size() != 1:
-                error_at(location, "Selected cannot be added to other arguments")
             code.append(selection_value(out.language, s(term.selection)))
+        else if term.position == -3:
+            error_at(location, "Values and Choice are only for the input rules of ActionButtons")
+        else if term.position == -4:
+            let arguments : Vector<String>
+            let j = 0
+            while j < term.argument_sizes.size():
+                let size = term.argument_sizes.get(j)
+                arguments.append(terms_code(out, location, expr, next, next + size))
+                next = next + size
+                j = j + 1
+            code.append(function_call(out.language, s(term.function), arguments))
         else if term.position < 0:
             code.append(to_string(term.constant))
         else if !term.path_index:
@@ -321,11 +338,16 @@ fun<G, Language L> argument(Emitter<G, L> out, StringLiteral location, BindingEx
             code.append(read_number(out.language, out.elements.get(term.position) + "."s + s(term.field)))
         else:
             code.append(index_value(out.language, term.position))
-        i = i + 1
+        if term.position == -2 or term.position == -4:
+            if i != begin or next != end:
+                error_at(location, "Selected and Call cannot be added to other arguments")
+        i = next
     return code
 
-fun reads_selection(BindingExpression expr) -> Bool:
-    return expr.terms.size() == 1 and expr.terms.get(0).position == -2
+# whether the argument has no value at times, as a selection
+fun can_be_missing(BindingExpression expr) -> Bool:
+    let position = expr.terms.get(0).position
+    return position == -2 or position == -4
 
 # The buttons of a widget and the method that builds what a click does,
 # followed by the method that tells whether it is selected when a click
@@ -342,7 +364,7 @@ fun<G, Language L> clicks_of(Emitter<G, L> out, Vector<ResolvedClick> clicks) ->
         let j = 0
         while j < click.arguments.size():
             arguments.append(argument(out, click.location, click.arguments.get(j)))
-            optional.append(reads_selection(click.arguments.get(j)))
+            optional.append(can_be_missing(click.arguments.get(j)))
             j = j + 1
         if click.select and selection.size() == 0:
             selection = selection_method(out.language, s(click.name), arguments.get(0))
@@ -358,8 +380,8 @@ fun<G, Language L> clicks_of(Emitter<G, L> out, Vector<ResolvedClick> clicks) ->
 #
 # A game can show a kind of its own by declaring it and an overload of
 # widget_of for it, which returns the widget of a class built with these
-# functions and the templates of the language. See DirectionPad in
-# tool/rlc/test/examples/space_hulk/direction_pad.rl.
+# functions and the templates of the language, as that of ActionButtons
+# does.
 
 # A button showing title that makes clicks, declared under a name made of
 # the title.
@@ -368,12 +390,6 @@ fun<G, Language L> button_class(Emitter<G, L> out, String title, Vector<Resolved
     if clicks.size() != 0:
         widget.body.append("\n\n"s + clicks_of(out, clicks))
     return declare(out, widget, camel_case(title) + "Button"s, doc)
-
-# A column or a row of children, as base says, named after title as
-# button_class does: "Turn up down" declares TurnUpDown.
-fun<G, Language L> container_class(Emitter<G, L> out, String base, Vector<Emitted> children, String title, String doc) -> Emitted:
-    let widget = widget_class(base, container_body(out.language, children_of(children)), snake_case(title))
-    return declare(out, widget, camel_case(title), doc)
 
 fun contains(Vector<String> names, String name) -> Bool:
     let i = 0
@@ -405,6 +421,18 @@ fun<V, G, Language L, P, StringLiteral Title, Handlers...> widget_of(Button<Titl
     let widget = widget_class("Button"s, button_body(out.language, s(Title)), snake_case(s(Title)))
     widget.caption = s(Title)
     return widget
+
+fun<G, Language L, A> append_buttons(Emitter<G, L> out, A action, Vector<Emitted> widgets):
+    for button in action_buttons(out.scope, action):
+        let clicks : Vector<ResolvedClick>
+        clicks.append(button.click)
+        widgets.append(button_class(out, button.title, clicks, "a button of "s + s(type_name(A))))
+
+fun<V, G, Language L, P, Actions...> widget_of(ActionButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    let widgets : Vector<Emitted>
+    for name, action of kind:
+        append_buttons(out, action, widgets)
+    return widget_class("Row"s, container_body(out.language, children_of(widgets)), "actions"s)
 
 fun<V, G, Language L, P> widget_of(EnumLabel kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
     let widget = widget_class("EnumLabel"s, enum_body(out.language, enum_names(value)), "label"s)
@@ -479,6 +507,20 @@ fun<Ctx, V, G, Language L, P, Kinds...> widget_of(Fields<Kinds...> kind, V value
     for name, f, path of value, paths:
         if !is_internal(name):
             rows.append(titled_field(f, out, expr + "."s + s(name), s(name), at_field(pending, path)))
+    return widget_class("Column"s, container_body(out.language, children_of(rows)), "fields"s)
+
+# The fields Names, as Fields shows them.
+fun<Ctx, V, G, Language L, P, Int Count, StringLiteral[Count] Names> widget_of(NamedFields<Count, Names> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let paths : paths_type(Ctx)
+    let rows : Vector<Emitted>
+    let i = 0
+    while i < Count:
+        if !has_field(value, Names[i]):
+            error_at(out.scope.scene_location, s(type_name(V)) + " has no field named "s + s(Names[i]))
+        for name, f, path of value, paths:
+            if s(name) == s(Names[i]):
+                rows.append(titled_field(f, out, expr + "."s + s(name), s(name), at_field(pending, path)))
+        i = i + 1
     return widget_class("Column"s, container_body(out.language, children_of(rows)), "fields"s)
 
 fun<F, G, Language L, C, P> titled_field(F field, Emitter<G, L> out, String expr, String name, Cursor<C, P> pending) -> Emitted:

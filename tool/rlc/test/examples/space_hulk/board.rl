@@ -121,11 +121,6 @@ cls Board:
     print(to_print)
 
 
-  fun can_move_to(Unit unit, Int absolute_direction) -> Bool:
-    let direction : Direction
-    direction.value = absolute_direction	
-    return self.can_move_to(unit, direction)
-
   fun is_walkable(Int x, Int y) -> Bool:
     if x < 0:
       return false

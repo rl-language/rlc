@@ -106,8 +106,9 @@ namespace mlir::rlc
 
 	ValueTable makeValueTable(mlir::ModuleOp);
 
-	// Name of the attribute that lists, on a function whose signature could not
-	// be resolved before actions were type checked, the unknown type names.
+	// Name of the attribute that lists the unknown type names on what could not
+	// be resolved before actions were type checked: the signature of a function,
+	// a using declaration or the type pattern of a map rule.
 	inline constexpr llvm::StringLiteral deferredTypeNamesAttr =
 			"rlc.deferred_type_names";
 

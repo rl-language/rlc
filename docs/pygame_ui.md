@@ -104,6 +104,8 @@ The second call shows the widget for each element of that field.
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
 | `Field<"name">`, `Field<"name", kind>` | the field `name` of the value, shown with the kind of its type or with `kind` |
 | `Fields<kinds...>` | every field after its name, each with the kind of its type |
+| `NamedFields<["turn", "score"]>` | the fields listed, in that order, as `Fields` shows them |
+| `ActionButtons<actions...>` | buttons made from the actions, see [buttons made from actions](#buttons-made-from-actions) |
 | `List<>`, `List<kind>` | the elements of a vector or an array, stacked vertically |
 
 A `Face{text, color}` gives the text of a cell and its color: a `Palette`
@@ -131,10 +133,14 @@ handler passes `X, Y`.
   Argument names in the game do not matter. Use `Events<OnClick<...>,
   OnRightClick<...>>` for both buttons.
 * `Button<"Pass", OnClick<GamePassTurn>>` is a text button with its click.
-* An argument can be an `Int`, a `BInt` or a `Bool`, which `Constant<0>`
-  and `Constant<1>` give, as in `OnClick<GameGuardReroll, Constant<1>>`.
+* An argument can be an `Int`, a `BInt`, a `Bool` or an enum. `Constant<0>`
+  and `Constant<1>` give a `Bool`, as in
+  `OnClick<GameGuardReroll, Constant<1>>`, and an enum is given by the
+  index of its member.
 
-The compiler resolves generated action types after checking actions.
+Actions generate their types, as `GameMark`, when they are type checked.
+`using` declarations, maps and functions can name them, and class fields
+and actions cannot.
 When generating the UI, the interpreter checks the action against the game,
 the number of arguments and their types. At click time the topmost widget
 under the pointer where the click is legal gets the event, so a unit
@@ -189,6 +195,33 @@ A left click on a unit selects it, and an orange outline marks it. Clicking
 it again clears the selection. A click that reads a selection is not legal
 while nothing is selected, so the overwatch button stays dimmed until a
 unit is chosen. The selection is kept by the interface, not by the game.
+
+## Buttons made from actions
+
+`ActionButtons<GameEndMove, GameTurn>` is a row of buttons titled after the
+actions. The rules of `map input` say where the arguments come from:
+
+```rl
+map input:
+    UnitArgType -> Selected<"unit">
+    GameHeal.amount -> Constant<1>
+
+map to_scene:
+    Board -> Column<ActionButtons<GameOverwatch, GameGuard>, ActionButtons<GameTurn>>
+```
+
+A rule names the type of the argument, or its path in the action, which
+wins over the type. An argument without a rule is a choice, `Values`, with
+one button for each value: the members of an enum, "no" and "yes" for a
+`Bool`, the numbers of a `BInt`. `act turn(UnitArgType id, Direction
+direction)` gives the buttons "Turn left", "Turn right", "Turn up" and
+"Turn down", each acting on the selected unit. `Choice<["low", "high"]>`
+gives other names to the values. An action can have one choice, and an
+`Int` always needs a rule. Write a `Button` by hand where another title is
+better.
+
+Two `using` names of the same type, as two of `BInt<0, 4>`, are one type for
+the rules. Use an enum, or a path, to tell them apart.
 
 ## The list of legal actions
 
@@ -280,19 +313,19 @@ using Map = Style<
     Layers<Field<"map">, Field<"units">>
 >
 
+using Controls = Column<
+    NamedFields<["turn_count", "current_player", "marine_killed", "gsc_killed"]>,
+    ActionButtons<GameBeginMove, GameAssault, GameOverwatch, GameGuard>,
+    ActionButtons<GameTurn>,
+    ...
+>
+
+map input:
+    UnitArgType -> Selected<"unit">
+
 map to_scene:
     Game -> Field<"board">
-    Board -> Row<Map, Column<Status, Column<
-            Row<
-                Button<"Move", OnClick<GameBeginMove, Selected<"unit">>>,
-                Button<"Overwatch", OnClick<GameOverwatch, Selected<"unit">>>,
-                ...
-            >,
-            DirectionPad<"Turn", GameTurn, Selected<"unit">>,
-            DirectionPad<"Step", GameMove>,
-            DicePad<"Roll", GameRollDice>,
-            ...
-        >>>
+    Board -> Row<Map, Controls>
     Board.map -> Grid2D
     Board.map[Int][Int] -> Tile
     Board.units -> Scatter<"x", "y">
@@ -300,19 +333,18 @@ map to_scene:
     UnitKind -> Piece
 
 map simulation_events:
-    for<X, Y> Board.map[Y][X] -> OnClick<Callback<place_at>, X, Y>
+    for<X, Y> Board.map[Y][X] -> OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>
     for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnRightClick<GameShoot, Selected<"unit">, I>>
 ```
 
-A click on a spawn point places a blip. A click on a unit selects it, the
-orders act on the selected unit, and a right click on another unit makes
-the selected one shoot it. The pads are kinds of the game, which
-`direction_pad.rl` declares (see [new kinds](#new-kinds)). The path
-`Board.map[Int][Int]` limits `Tile` to the squares of the map, while other
-fields of type `BInt<0, 5>` keep their default. The tests of the interface,
-`classes_ui.rl` and `canvas_ui.rl`, play it with random clicks, and the
-first also checks along a random game that every legal action has a click
-that does it.
+A click on a spawn point places a blip, whose number `spawn_index` computes
+from the square. A click on a unit selects it, the orders act on the
+selected unit, and a right click on another unit makes the selected one
+shoot it. The path `Board.map[Int][Int]` limits `Tile` to the squares of the
+map, while other fields of type `BInt<0, 5>` keep their default. The tests
+of the interface, `classes_ui.rl` and `canvas_ui.rl`, play it with random
+clicks, and the first also checks along a random game that every legal
+action has a click that does it.
 
 ![space hulk](images/space_hulk_ui.png)
 
@@ -321,49 +353,36 @@ that does it.
 A kind is a class of `ui.scene`, or of a program, with an overload of
 `widget_of` in `ui.widget_classes` that returns its widget: a class, which
 the backend declares once however many places use it. Any class that has
-one can appear in a rule. `direction_pad.rl` declares the pads of space
-hulk, made of buttons:
+one can appear in a rule. `ActionButtons` is written this way, as a row of
+buttons:
 
 ```rl
 import ui.widget_classes
 
-cls<StringLiteral Name, Action, Args...> DirectionPad:
-    Bool unused
+cls<Actions...> ActionButtons:
+    Actions items...
 
-# The button title, which clicks action with the arguments of event
-# followed by value.
-fun<G, Language L, A, E> pad_button(Emitter<G, L> out, A action, E event, String title, Int value) -> Emitted:
-    let click = resolve_click(out.scope, action, event, 1, 1)
-    click.arguments.append(constant_argument(value))
-    let clicks : Vector<ResolvedClick>
-    clicks.append(click)
-    return button_class(out, title, clicks, title + ": a button of a pad"s)
+fun<G, Language L, A> append_buttons(Emitter<G, L> out, A action, Vector<Emitted> widgets):
+    for button in action_buttons(out.scope, action):
+        let clicks : Vector<ResolvedClick>
+        clicks.append(button.click)
+        widgets.append(button_class(out, button.title, clicks, "a button of "s + s(type_name(A))))
 
-fun<Ctx, V, G, Language L, P, StringLiteral Name, A, Args...> widget_of(DirectionPad<Name, A, Args...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let action : A
-    let event : OnClick<A, Args...>
-    let name = s(Name)
-    let vertical : Vector<Emitted>
-    vertical.append(pad_button(out, action, event, name + " up"s, 2))
-    vertical.append(pad_button(out, action, event, name + " down"s, 3))
-    let buttons : Vector<Emitted>
-    buttons.append(pad_button(out, action, event, name + " left"s, 0))
-    buttons.append(container_class(out, "Column"s, vertical, name + " up down"s, name + " up and down"s))
-    buttons.append(pad_button(out, action, event, name + " right"s, 1))
-    let pad = widget_class("Row"s, container_body(out.language, children_of(buttons)), snake_case(name))
-    pad.caption = name
-    return pad
+fun<V, G, Language L, P, Actions...> widget_of(ActionButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    let widgets : Vector<Emitted>
+    for name, action of kind:
+        append_buttons(out, action, widgets)
+    return widget_class("Row"s, container_body(out.language, children_of(widgets)), "actions"s)
 ```
 
-`resolve_click(scope, action, event, button, missing)` checks the click
-of an event against the game, leaving `missing` arguments of the action
-for the generator to append. `button_class` and `container_class` declare
-a button and a column or row, named after their titles, as
-`TurnLeftButton` and `TurnUpDown`, in whichever language the backend
-writes: the same generator gives both the Python and the JavaScript
-classes. `class_widget(value, out, expr, pending)` returns the widget of
-a value with the kind its type maps to, which kinds that contain others
-use for their children.
+`action_buttons(scope, action)` gives the title and the click of each
+button of an action, and `resolve_click(scope, action, event, button)`
+checks the click of any event against the game. `button_class` declares a
+button named after its title, as `TurnLeftButton`, in whichever language
+the backend writes: the same generator gives both the Python and the
+JavaScript classes. `class_widget(value, out, expr, pending)` returns the
+widget of a value with the kind its type maps to, which kinds that contain
+others use for their children.
 
 ## Reporting errors in a generator
 
@@ -404,6 +423,22 @@ including after a reset or a change in collection order.
 
 `Constant<N>` supplies an integer and `Add<A, B>` sums two expressions.
 They can be nested and work with both actions and function callbacks.
+
+`Call<F, args...>` supplies what the function `F` of the UI file returns. It
+takes the game followed by one Int per argument and returns an Int:
+
+```rl
+fun spawn_index(Game game, Int x, Int y) -> Int:
+    ...
+
+map simulation_events:
+    for<X, Y> Board.map[Y][X] -> OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>
+```
+
+The click is legal when the action accepts the result, so `F` can return a
+number out of the bounds of a `BInt`, as -1, where there is nothing to do.
+The renderer calls `F` while drawing, so keep it free of side effects. A
+`Call` can be an argument of another one, but not of `Add`.
 
 ## Checking interactions without a renderer
 

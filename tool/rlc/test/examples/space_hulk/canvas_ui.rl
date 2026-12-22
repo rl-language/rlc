@@ -12,14 +12,15 @@
 # then a turn is refused until a unit is selected, after which it turns
 # the selected unit. Clicking the unit again clears the selection.
 
-# CODE: as_text, as_number, items, callback, select, selected,
+# CODE: as_text, as_number, items, call, callback, select, selected,
 # CODE: // Game.board.map[i0][i1]: Cell
 # CODE-NEXT: class BoardMapCell extends Cell {
 # CODE: static buttons = [1];
 # CODE-EMPTY:
 # CODE-NEXT:   action(state, button) {
 # CODE-NEXT:     if (button === 1) {
-# CODE-NEXT:       return callback(state, "place_at", this.indices[1], this.indices[0]);
+# CODE-NEXT:       const index = call(state, "spawn_index", this.indices[1], this.indices[0]);
+# CODE-NEXT:       if (index === null) return null;
 # CODE: class BoardMapGrid2D extends Grid {
 # CODE-NEXT:   static columns = 1;
 # CODE-NEXT:   static count = 28;
@@ -37,21 +38,20 @@
 # CODE-NEXT:   static x = "x";
 # CODE-NEXT:   static y = "y";
 # CODE-NEXT:   static item = [BoardUnitsKindCell, "kind"];
-# CODE: class TurnTitled extends Titled {
-# CODE-NEXT:   static title = "turn ";
+# CODE: class BoardTurnCountTitled extends Titled {
+# CODE-NEXT:   static title = "turn_count: ";
 # CODE-NEXT:   static child = [Label, "turn_count.value"];
 
 # CODE-LABEL: class TurnUpButton extends Button {
 # CODE: const id = selected(state, "unit");
-# CODE: const absolute_direction = 2;
+# CODE: const direction = 2;
 # CODE: const action = new state.rl.GameTurn();
-# CODE-LABEL: class TurnDirectionPad extends Row {
+# CODE-LABEL: class BoardActionButtons3 extends Row {
 # CODE-NEXT: static children = [
 # CODE-NEXT: ["turn_left", TurnLeftButton, ""],
-# CODE-NEXT: ["turn_up_down", TurnUpDown, ""],
 # CODE-NEXT: ["turn_right", TurnRightButton, ""],
 
-# CODE-LABEL: class KeepRollButton extends Button {
+# CODE-LABEL: class GuardRerollNoButton extends Button {
 # CODE: const do_it = 0;
 # CODE: action.do_it = do_it !== 0;
 

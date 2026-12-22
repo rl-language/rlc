@@ -5,7 +5,6 @@ import board
 import direction
 import bounded_arg
 
-using DirectionArgType = BInt<0, 4>
 using DiceRoll = BInt<1, 7>
 
 act move_unit(ctx Board board, frm UnitArgType unit_id) -> Move:
@@ -16,21 +15,21 @@ act move_unit(ctx Board board, frm UnitArgType unit_id) -> Move:
   frm is_done = false
   while !is_done:
     actions:
-      act turn(UnitArgType id, DirectionArgType absolute_direction) {
+      act turn(UnitArgType id, Direction direction) {
         board.units.size() > id.value,
         0 <= id.value,
-        board.units.get(id.value).can_turn_to(absolute_direction.value, can_turn),
+        board.units.get(id.value).can_turn_to(direction, can_turn),
         unit_id == id,
         can_turn
       }
-      board.units.get(unit_id.value).turn_direction(absolute_direction.value, can_turn)
+      board.units.get(unit_id.value).turn_direction(direction, can_turn)
       can_turn = false
 
-      act move(DirectionArgType absolute_direction) {
-        board.can_move_to(board.units.get(unit_id.value), absolute_direction.value),
+      act move(Direction direction) {
+        board.can_move_to(board.units.get(unit_id.value), direction),
         !has_moved
       }
-      board.units.get(unit_id.value).move(absolute_direction.value)
+      board.units.get(unit_id.value).move(direction)
       has_moved = true
 
       act end_move() 
@@ -63,9 +62,7 @@ fun test_move_move_forward() -> Bool:
   let arg : UnitArgType
   arg.value = 1
   let game = move_unit(board, arg)
-  let arg2 : DirectionArgType 
   board.map[13][6] = 0
-  arg2.value = 1
-  game.move(board, arg2)
+  game.move(board, Direction::right)
   game.end_move(board)
   return board.units.get(1).x == 6

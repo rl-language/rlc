@@ -9,15 +9,14 @@
 #
 #     rlc-pygame tool/rlc/test/examples/space_hulk/ui.rl -i tool/rlc/test/examples/space_hulk
 #
-# A click on a unit selects it, and the orders and the turns act on the
-# selected unit. A right click on a unit makes the selected unit shoot it.
-# Clicks on spawn points place blips. The dice of shooting and of melee
-# are rolled with the buttons of the dice, and every action is also in the
-# list of legal actions, which --actions or the A key shows. classes_ui.rl
-# and canvas_ui.rl test it in Python and in the browser.
+# A click on a unit selects it, and the orders act on the selected unit. A
+# right click on a unit makes the selected unit shoot it. Clicks on spawn
+# points place blips. The dice of shooting and of melee are rolled with the
+# buttons of the dice, and every action is also in the list of legal
+# actions, which --actions or the A key shows. classes_ui.rl and
+# canvas_ui.rl test it in Python and in the browser.
 import main
 import ui.scene
-import direction_pad
 
 # what each square of the map holds: nothing, a wall, a spawn point, an
 # open door and a closed door
@@ -29,7 +28,7 @@ using Tile = Cell<[
     Face{text: "#", color: Rgb{140, 100, 60}}
 ]>
 
-# Translate the clicked square into the spawn point number used by play.
+# The number play gives to the spawn point on a square of the map, or -1.
 fun spawn_index(Game game, Int x, Int y) -> Int:
     if !game.board.is_spawn_point(x, y):
         return -1
@@ -42,19 +41,6 @@ fun spawn_index(Game game, Int x, Int y) -> Int:
             return i
         i = i + 1
     return -1
-
-fun placement_allowed(Game game, Int x, Int y) -> Bool:
-    let i = spawn_index(game, x, y)
-    if i < 0:
-        return false
-    let index : BInt<0, 6>
-    index.value = i
-    return can game.place_blip(index)
-
-fun place_at(Game game, Int x, Int y) {placement_allowed(game, x, y)}:
-    let index : BInt<0, 6>
-    index.value = spawn_index(game, x, y)
-    game.place_blip(index)
 
 # a unit, by its kind: genestealer, marine or blip
 using Piece = Cell<[
@@ -70,46 +56,24 @@ using Map = Style<
     Layers<Field<"map">, Field<"units">>
 >
 
-using Status = Column<
-    Titled<"turn ", Field<"turn_count">>,
-    Titled<"player ", Field<"current_player">>,
-    Titled<"marines killed ", Field<"marine_killed">>,
-    Titled<"genestealers killed ", Field<"gsc_killed">>
+# the state of the game and the orders for the selected unit
+using Controls = Column<
+    NamedFields<["turn_count", "current_player", "marine_killed", "gsc_killed"]>,
+    ActionButtons<GameBeginMove, GameAssault, GameOverwatch, GameGuard>,
+    ActionButtons<GameToggleDoor, GameClearJamming>,
+    ActionButtons<GameTurn>,
+    ActionButtons<GameMove>,
+    ActionButtons<GameEndMove, GameDoNothing, GamePassTurn, GameQuit>,
+    ActionButtons<GameRollDice>,
+    ActionButtons<GameGuardReroll, GameFaceAttacker>
 >
+
+map input:
+    UnitArgType -> Selected<"unit">
 
 map to_scene:
     Game -> Field<"board">
-    # the orders for the selected unit, which action types are only
-    # known in maps
-    Board -> Row<Map, Column<Status, Column<
-            Row<
-                Button<"Move", OnClick<GameBeginMove, Selected<"unit">>>,
-                Button<"Assault", OnClick<GameAssault, Selected<"unit">>>,
-                Button<"Overwatch", OnClick<GameOverwatch, Selected<"unit">>>,
-                Button<"Guard", OnClick<GameGuard, Selected<"unit">>>
-            >,
-            Row<
-                Button<"Door", OnClick<GameToggleDoor, Selected<"unit">>>,
-                Button<"Clear jam", OnClick<GameClearJamming, Selected<"unit">>>
-            >,
-            DirectionPad<"Turn", GameTurn, Selected<"unit">>,
-            DirectionPad<"Step", GameMove>,
-            Row<
-                Button<"End move", OnClick<GameEndMove>>,
-                Button<"Do nothing", OnClick<GameDoNothing>>,
-                Button<"Pass turn", OnClick<GamePassTurn>>,
-                Button<"Quit", OnClick<GameQuit>>
-            >,
-            DicePad<"Roll", GameRollDice>,
-            Row<
-                Button<"Reroll", OnClick<GameGuardReroll, Constant<1>>>,
-                Button<"Keep roll", OnClick<GameGuardReroll, Constant<0>>>
-            >,
-            Row<
-                Button<"Face attacker", OnClick<GameFaceAttacker, Constant<1>>>,
-                Button<"Keep facing", OnClick<GameFaceAttacker, Constant<0>>>
-            >
-        >>>
+    Board -> Row<Map, Controls>
     Board.map -> Grid2D
     Board.map[Int][Int] -> Tile
     Board.units -> Scatter<"x", "y">
@@ -117,5 +81,5 @@ map to_scene:
     UnitKind -> Piece
 
 map simulation_events:
-    for<X, Y> Board.map[Y][X] -> OnClick<Callback<place_at>, X, Y>
+    for<X, Y> Board.map[Y][X] -> OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>
     for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnRightClick<GameShoot, Selected<"unit">, I>>

@@ -92,9 +92,7 @@ cls Unit:
     result = 1
     return result
 
-  fun can_turn_to(Int absolute_direction, Bool genestealer_free_turn) -> Bool:
-    let direction : Direction
-    direction.value = absolute_direction
+  fun can_turn_to(Direction direction, Bool genestealer_free_turn) -> Bool:
     let cost = self.turn_cost(direction, genestealer_free_turn)
     if cost is Int:
       return self.action_points > cost
@@ -103,10 +101,7 @@ cls Unit:
   fun get_weapon_ap_cost() -> Int:
     return 1
 
-  fun turn_direction(Int absolute_direction, Bool genestealer_free_turn):
-    let direction : Direction
-    direction.value = absolute_direction	
-
+  fun turn_direction(Direction direction, Bool genestealer_free_turn):
     self.is_overwatching = false
     self.is_guarding = false
     let cost = self.turn_cost(direction, genestealer_free_turn)
@@ -115,10 +110,7 @@ cls Unit:
       self.direction = direction 
       return 
 
-  fun move(Int absolute_direction):
-    let direction : Direction
-    direction.value = absolute_direction	
-
+  fun move(Direction direction):
     self.x = self.x + direction.to_x()
     self.y = self.y + direction.to_y()
     let cost = self.move_cost(direction)

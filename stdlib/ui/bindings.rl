@@ -1,5 +1,6 @@
 # Resolve a scene branch to checked, backend-independent click descriptions.
 import ui.scene
+import ui.values
 import action
 import diagnostics
 import collections.vector
@@ -14,6 +15,11 @@ cls ArgumentBounds:
     Bool boolean
 
 # Addition is flattened to a sum of constants, indices and field reads.
+#
+# A term that is not an index has a negative position: -1 for a constant, -2
+# for a selection, -3 for the value a button of ActionButtons stands for,
+# and -4 for a call. The terms of the arguments of a call follow it, with
+# their number for each argument in argument_sizes.
 cls BindingTerm:
     Bool path_index
     Int position
@@ -21,6 +27,9 @@ cls BindingTerm:
     StringLiteral field
     # the name of the selection that Selected<Name> reads, with position -2
     StringLiteral selection
+    # the function a call calls, with position -4
+    StringLiteral function
+    Vector<Int> argument_sizes
 
 cls BindingExpression:
     Vector<BindingTerm> terms
@@ -116,9 +125,9 @@ trait<G, T> UICallback:
 fun<Function F> callback_name(Callback<F> callback) -> StringLiteral:
     return function_name(F)
 
-fun callback_arity(type F, type G) -> Int:
-    if !(function_result(F) is Void):
-        return -1
+# the number of Int arguments F takes after the game, or -1 when it takes
+# something else
+fun arity_after_game(type F, type G) -> Int:
     let count = -1
     for A in function_inputs(F):
         if count == -1:
@@ -130,14 +139,27 @@ fun callback_arity(type F, type G) -> Int:
         count = count + 1
     return count
 
+fun callback_arity(type F, type G) -> Int:
+    if !(function_result(F) is Void):
+        return -1
+    return arity_after_game(F, G)
+
+fun call_arity(type F, type G) -> Int:
+    if !(function_result(F) is Int):
+        return -1
+    return arity_after_game(F, G)
+
+fun<G> signature_error(UIScope<G> scope, StringLiteral function, StringLiteral result, Int count):
+    let message = s(function) + " must return "s + s(result) + " and take "s + s(type_name(G))
+    let i = 0
+    while i < count:
+        message.append(", Int")
+        i = i + 1
+    error_at(scope.event_location, message)
+
 fun<G, Function F> check_callback(UIScope<G> scope, Callback<F> callback, Int count):
     if callback_arity(F, G) != count:
-        let message = s(function_name(F)) + " must return Void and take "s + s(type_name(G))
-        let i = 0
-        while i < count:
-            message.append(", Int")
-            i = i + 1
-        error_at(scope.event_location, message)
+        signature_error(scope, function_name(F), "Void", count)
 
 fun<G> require_index(UIScope<G> scope, StringLiteral name, StringLiteral action) -> Int:
     let position = lookup_index(scope, name)
@@ -162,7 +184,7 @@ fun<G, T> resolve_argument(UIScope<G> scope, StringLiteral action, T arg, Bindin
     if arg is UIExpression<G>:
         append_term(scope, action, arg, expr)
     else:
-        error_at(scope.event_location, "expected Index, Constant, Add, Get or Selected in UI event")
+        error_at(scope.event_location, "expected Index, Constant, Add, Get, Selected or Call in UI event")
 
 fun<G, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, Index<Name> arg, BindingExpression expr):
     let term : BindingTerm
@@ -190,6 +212,35 @@ fun<G, StringLiteral Name> append_term(UIScope<G> scope, StringLiteral action, S
     term.position = -2
     term.selection = Name
     expr.terms.append(term)
+
+fun<G, Function F, Args...> append_term(UIScope<G> scope, StringLiteral action, Call<F, Args...> arg, BindingExpression expr):
+    let term : BindingTerm
+    term.position = -4
+    term.function = function_name(F)
+    let nested : BindingExpression
+    for name, argument of arg:
+        let before = nested.terms.size()
+        resolve_argument(scope, action, argument, nested)
+        term.argument_sizes.append(nested.terms.size() - before)
+    if call_arity(F, G) != term.argument_sizes.size():
+        signature_error(scope, function_name(F), "Int", term.argument_sizes.size())
+    expr.terms.append(term)
+    let i = 0
+    while i < nested.terms.size():
+        expr.terms.append(nested.terms.get(i))
+        i = i + 1
+
+# The value a button stands for, which action_buttons fills in.
+fun append_choice(BindingExpression expr):
+    let term : BindingTerm
+    term.position = -3
+    expr.terms.append(term)
+
+fun<G> append_term(UIScope<G> scope, StringLiteral action, Values arg, BindingExpression expr):
+    append_choice(expr)
+
+fun<G, Int Count, StringLiteral[Count] Names> append_term(UIScope<G> scope, StringLiteral action, Choice<Count, Names> arg, BindingExpression expr):
+    append_choice(expr)
 
 # the position of a PathIndex a simulation_events rule captured
 trait<T> PathPosition:
@@ -228,13 +279,14 @@ trait<T> UISelect:
 fun<StringLiteral Name> selection_name(Select<Name> select) -> StringLiteral:
     return Name
 
-fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
-    return resolve_click(scope, action, event, button, 0)
+# the values of an enum argument, which is given by its index
+fun<T> enum_bounds(T value) -> ArgumentBounds:
+    let bounds : ArgumentBounds
+    bounds.bounded = true
+    bounds.high = enum_names(value).size()
+    return bounds
 
-# The click of event, whose last missing arguments the caller appends to
-# the arguments of the result, as a generator that makes one widget for
-# each value of an argument does.
-fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button, Int missing) -> ResolvedClick:
+fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick:
     scope.interactive = true
     let click : ResolvedClick
     click.location = scope.event_location
@@ -244,7 +296,7 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button, Int 
         let expr : BindingExpression
         resolve_argument(scope, click.name, arg, expr)
         click.arguments.append(expr)
-    let count = click.arguments.size() + missing
+    let count = click.arguments.size()
     if action is UISelect:
         if count != 1:
             error_at(scope.event_location, "Select expects one argument, the value to select")
@@ -273,7 +325,10 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button, Int 
                     if argument is UIBounded:
                         click.bounds.append(ui_bounds(argument))
                     else:
-                        error_at(scope.event_location, "UI index requires an Int, BInt or Bool action argument")
+                        if argument is EnumMembers:
+                            click.bounds.append(enum_bounds(argument))
+                        else:
+                            error_at(scope.event_location, "UI index requires an Int, BInt, Bool or enum action argument")
             let expected = click.bounds.size()
             if count != expected:
                 let message = s(type_name(A)) + " expects "s + to_string(expected)
@@ -287,8 +342,7 @@ fun<G, A, E> resolve_click(UIScope<G> scope, A action, E event, Int button, Int 
             error_at(scope.event_location, "UI action cannot be applied to this game")
     return click
 
-# an argument that is the constant value, for resolve_click with missing
-# arguments
+# an argument that is the constant value
 fun constant_argument(Int value) -> BindingExpression:
     let term : BindingTerm
     term.position = -1
@@ -296,6 +350,102 @@ fun constant_argument(Int value) -> BindingExpression:
     let expr : BindingExpression
     expr.terms.append(term)
     return expr
+
+# ---- buttons made from actions
+
+# a button of ActionButtons
+cls ActionButton:
+    String title
+    ResolvedClick click
+
+# "Begin move" for GameBeginMove, an action of Game
+fun action_title(StringLiteral action, StringLiteral game) -> String:
+    let text = s(action)
+    let title = ""s
+    let i = s(game).size()
+    while i < text.size():
+        let c = text.get(i)
+        if title.size() != 0 and c >= 'A' and c <= 'Z':
+            title.append(' ')
+            title.append(c + byte(32))
+        else:
+            title.append(c)
+        i = i + 1
+    return title
+
+# the names of the values of an argument, from the smallest, or none when
+# its type has no list of values
+fun<T> value_names(T argument) -> Vector<String>:
+    let names : Vector<String>
+    if argument is Bool:
+        names.append("no"s)
+        names.append("yes"s)
+    else:
+        if argument is UIBounded:
+            let bounds = ui_bounds(argument)
+            let value = bounds.low
+            while value < bounds.high:
+                names.append(to_string(value))
+                value = value + 1
+        else:
+            if argument is EnumMembers:
+                names = enum_names(argument)
+    return names
+
+# A choice between the values of an argument. The names of the choice
+# replace those of the values.
+trait<T> UIChoice:
+    fun choose_names(T choice, Vector<String> names)
+
+fun choose_names(Values choice, Vector<String> names):
+    return
+
+fun<Int Count, StringLiteral[Count] Names> choose_names(Choice<Count, Names> choice, Vector<String> names):
+    names.clear()
+    let i = 0
+    while i < Count:
+        names.append(s(Names[i]))
+        i = i + 1
+
+# The buttons of action: one, or one for each value of the argument that
+# the input rules make a choice.
+fun<G, A> action_buttons(UIScope<G> scope, A action) -> Vector<ActionButton>:
+    let event : action_click(A)
+    let click = resolve_click(scope, action, event, 1)
+    let title = action_title(type_name(A), type_name(G))
+    let chosen = -1
+    let names : Vector<String>
+    let position = 0
+    for name, source, argument of event, action:
+        if source is UIChoice:
+            let which = click.fields.get(position) + " of "s + s(type_name(A))
+            if chosen != -1:
+                error_at(scope.event_location, "ActionButtons can choose the value of one argument only, say with an input rule where "s + which + " comes from"s)
+            chosen = position
+            names = value_names(argument)
+            let count = names.size()
+            if count == 0:
+                error_at(scope.event_location, "say with an input rule where "s + which + " comes from, since its type has no list of values"s)
+            choose_names(source, names)
+            if names.size() != count:
+                error_at(scope.event_location, which + " has "s + to_string(count) + " values, but its Choice has "s + to_string(names.size()) + " names"s)
+        position = position + 1
+    let buttons : Vector<ActionButton>
+    if chosen == -1:
+        let button : ActionButton
+        button.title = title
+        button.click = click
+        buttons.append(button)
+        return buttons
+    let i = 0
+    while i < names.size():
+        let button : ActionButton
+        button.title = title + " "s + names.get(i)
+        button.click = click
+        button.click.arguments.get(chosen) = constant_argument(click.bounds.get(chosen).low + i)
+        buttons.append(button)
+        i = i + 1
+    return buttons
 
 trait<G, E> UIEvent:
     fun resolve_event(UIScope<G> scope, E handler, Vector<ResolvedClick> out)
