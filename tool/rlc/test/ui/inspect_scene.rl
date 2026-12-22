@@ -2,6 +2,7 @@
 # RUN: rlc %S/callback.rl %s -i %stdlib -i %S/.. --interpret=inspect_inline -o %t
 # RUN: rlc %S/dual_traversal.rl %s -i %stdlib -i %S/.. --interpret=inspect_dual -o %t
 # RUN: rlc %S/action_buttons.rl %s -i %stdlib --interpret=inspect_buttons -o %t
+# RUN: rlc %S/harbor/harbor_ui.rl %s -i %stdlib -i %S/harbor --interpret=inspect_spots -o %t
 # UNSUPPORTED: interpret
 
 import ui.inspect
@@ -54,4 +55,15 @@ fun inspect_buttons() -> Int:
     let give = targets.get(4).clicks.get(0)
     assert(s(give.name) == "GameGive", "expected the first button of give")
     assert(give.arguments.get(0).terms.get(0).constant == 2, "the numbers start from the smallest")
+    return 0
+
+fun inspect_spots() -> Int:
+    let game : Game
+    let targets = resolve_scene(game)
+    assert(targets.size() == 3, "one target for each kind of spot, and the button")
+    let post = targets.get(1).clicks.get(0)
+    assert(s(post.name) == "GamePost", "expected the spots of the guards")
+    assert(post.arguments.size() == 2, "missing an argument")
+    assert(post.arguments.get(0).terms.get(0).position == -5, "the guard is a value of the spot")
+    assert(post.arguments.get(1).terms.get(0).constant == 1, "the place is the second value of the spot")
     return 0

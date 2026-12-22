@@ -9,17 +9,18 @@
 #
 """Shows a game in a pygame window, laid out by the classes that
 stdlib/ui/python_classes.rl writes, with clicks or random legal actions."""
+import os
 import random
 
 from command_line import load_program_from_args, make_rlc_argparse
 from rlc import generate_module, stdlib_file
 
 
-def build_ui(args):
+def build_module(args):
     """Runs the generators of the game with the interpreter and returns the
-    root widget they describe."""
+    module of the classes of its interface."""
     entry = stdlib_file("ui/pygame_entry.rl", args.rlc, args.stdlib)
-    module = generate_module(
+    return generate_module(
         "ui_tree",
         [args.source_file, entry],
         "emit_ui",
@@ -27,18 +28,78 @@ def build_ui(args):
         rlc_includes=list(args.include),
         stdlib=args.stdlib,
     )
-    return module.build()
 
 
-def clickable(root, state):
-    """Whether a widget of the first frame takes clicks."""
-    import pygame
-    from rlc.pygame_ui import Context, Theme, draw, window_size
+def build_ui(args):
+    """The root widget of the interface of the game."""
+    return build_module(args).build()
 
-    pygame.font.init()
-    ctx = Context(Theme())
-    draw(pygame.Surface(window_size(root, state.state, ctx)), root, state.state, ctx, state)
-    return len(ctx.targets) != 0
+
+def clickable(module):
+    """Whether a widget of the interface takes clicks."""
+    return any(isinstance(entry, type) and entry.__module__ == module.__name__
+               and getattr(entry, "buttons", ()) for entry in vars(module).values())
+
+
+def checkpoint_player(program, path, seed=None):
+    """The player of a network that rlc-learn trained."""
+    from ml.ppo.agents import ModelAgent, observe_batch
+    from ml.ppo.env import GameEnv
+    from ml.ppo.model import PolicyValueNet
+
+    env = GameEnv(program, seed=seed, auto_chance=False)
+    agent = ModelAgent(PolicyValueNet.load(path, env.spec).eval())
+
+    def choose(state):
+        env.state.state = state.state
+        observed = observe_batch([env], [0], [env.current_player()])
+        return env.action(int(agent.act(*observed)[0][0]))
+
+    return choose
+
+
+def function_player(where):
+    """The function that where names, as in bots/greedy.py:choose."""
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    path, name = where.rsplit(":", 1)
+    spec = spec_from_file_location("player_" + os.path.basename(path)[:-3], path)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return getattr(module, name)
+
+
+def parse_players(parser, given):
+    """The text after = of each --player N=WHO, by seat."""
+    players = {}
+    for text in given:
+        seat, _, who = text.partition("=")
+        if not seat.isdigit() or not who:
+            parser.error(f"--player expects N=random, N=FILE.py:FUNCTION or N=CHECKPOINT, not {text}")
+        if int(seat) in players:
+            parser.error(f"player {seat} is given twice")
+        players[int(seat)] = who
+    return players
+
+
+def make_player(program, who, seed=None):
+    if who == "random":
+        generator = random.Random(seed)
+        return lambda state: generator.choice(state.legal_actions)
+    if ".py:" in who:
+        return function_player(who)
+    return checkpoint_player(program, who, seed)
+
+
+def only_human(module, players):
+    """The seat left when all others are played by a program, or None."""
+    count = getattr(module, "get_num_players", None)
+    seats = set(range(1 if count is None else int(count()))) - set(players)
+    return seats.pop() if players and len(seats) == 1 else None
+
+
+def parse_viewer(text):
+    return text if text == "all" else int(text)
 
 
 class RandomPlayer:
@@ -84,32 +145,79 @@ def main():
         action="store_true",
         help="show the list of legal actions, which the A key shows or hides",
     )
+    parser.add_argument(
+        "--player",
+        action="append",
+        default=[],
+        metavar="N=WHO",
+        help="who plays the seat N: random, FILE.py:FUNCTION for a function from the state to one "
+        "of its legal_actions, or a checkpoint of rlc-learn. The other seats are played with the mouse",
+    )
+    parser.add_argument(
+        "--delay",
+        type=int,
+        default=15,
+        help="frames before a move of chance or of a --player",
+    )
+    parser.add_argument(
+        "--no-chance",
+        action="store_true",
+        help="choose the outcomes of chance with the mouse instead of at random",
+    )
+    parser.add_argument(
+        "--viewer",
+        type=parse_viewer,
+        default=None,
+        metavar="N",
+        help="the player whose hidden information is shown, or all (default the only seat played "
+        "with the mouse when the others have a --player, otherwise none)",
+    )
+    parser.add_argument(
+        "--assets",
+        default=None,
+        help="the directory of the pictures (default that of the source file)",
+    )
     args = parser.parse_args()
+    players = parse_players(parser, args.player)
+    if players and args.move_every:
+        parser.error("--move-every plays every seat, so it cannot be used with --player")
 
     # pygame is not a dependency of the rlc packages
     try:
-        from rlc.pygame_ui import run
+        from rlc.pygame_ui import Players, run
     except ModuleNotFoundError as error:
         if error.name != "pygame":
             raise
         parser.exit(1, "rlc-pygame needs pygame, install it with: pip install pygame\n")
 
-    root = build_ui(args)
+    interface = build_module(args)
     with load_program_from_args(args, optimize=True) as program:
         state = program.start()
         if args.move_every is None:
-            args.move_every = 0 if clickable(root, state) else 15
-        step = None
+            args.move_every = 0 if players or clickable(interface) else 15
+        step = turns = None
         if args.move_every > 0:
             step = RandomPlayer(state, args.move_every, args.seed)
+        else:
+            seats = {seat: make_player(program, who, args.seed) for seat, who in players.items()}
+            turns = Players(state, seats, args.delay, args.seed, chance=not args.no_chance)
+        viewer = args.viewer
+        if viewer is None:
+            viewer = only_human(program.module, players)
+        assets = args.assets
+        if assets is None:
+            assets = os.path.dirname(os.path.abspath(args.source_file))
         surface = run(
-            root,
+            interface.build(),
             state,
             step=step,
             title=args.source_file,
             fps=args.fps,
             frames=args.frames,
             actions=args.actions,
+            viewer=viewer,
+            assets=assets,
+            players=turns,
         )
         if args.screenshot:
             import pygame

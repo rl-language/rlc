@@ -103,7 +103,9 @@ gen module_text(JavaScript language, String declared, Child root):
     """
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
-      Label, EnumLabel, Cell, Button, Column, Row, Titled, Layers, Styled, Root, Grid, List, Scatter,
+      Node, Label, EnumLabel, Caption, Unseen, Cell, Ring, Picture, PictureOf, Button, FaceButton, LegalRow,
+      Column, Row, Titled, Layers, Styled, When, OwnerOnly, Computed, Root, Grid, List, Scatter, Placed,
+      Spots, Spot,
       as_text, as_number, items, call, callback, select, selected,
     } from "./base.mjs";
 
@@ -145,6 +147,22 @@ gen cell_body(JavaScript language, Vector<Face> faces, Int first):
 gen button_body(JavaScript language, String title):
     """
     static title = @js_string(title)@;
+    """
+
+gen ring_body(JavaScript language, Circle circle):
+    """
+    static radius = @circle.radius@;
+    static width = @circle.width@;
+    static color = @js_color(circle.color)@;
+    """
+
+gen picture_body(JavaScript language, StringLiteral file, Int width, Int height, Vector<String> names):
+    """
+    static file = @js_string(file)@;
+    static size = [@width@, @height@];
+    @if names.size() != 0:
+    static names = @js_strings(names)@;
+    @end
     """
 
 gen enum_body(JavaScript language, Vector<String> names):
@@ -205,6 +223,70 @@ gen scatter_body(JavaScript language, String x, String y, Child item):
     static x = @js_string(x)@;
     static y = @js_string(y)@;
     static item = @js_child(item)@;
+    """
+
+gen asking_body(JavaScript language, StringLiteral function, Bool whole_game, Vector<Child> children):
+    """
+    static function = @js_string(function)@;
+    @if whole_game:
+    static whole_game = true;
+    @end
+    @container_body(language, children)@
+    """
+
+gen placed_body(JavaScript language, StringLiteral x, StringLiteral y, Child item):
+    """
+    static x = @js_string(x)@;
+    static y = @js_string(y)@;
+    static item = @js_child(item)@;
+    """
+
+# ---- the targets and the buttons of an action
+
+fun choice_value(JavaScript language, Int position) -> String:
+    return "this.choices["s + to_string(position) + "]"s
+
+# the [low, high] pairs of the values, with high excluded
+fun js_ranges(Vector<Int> lows, Vector<Int> highs) -> String:
+    let out = "["s
+    let i = 0
+    while i < lows.size():
+        if i != 0:
+            out.append(", ")
+        out.append("["s + to_string(lows.get(i)) + ", "s + to_string(highs.get(i)) + "]"s)
+        i = i + 1
+    out.append("]")
+    return out
+
+gen spots_body(JavaScript language, Vector<Int> lows, Vector<Int> highs, Child item):
+    """
+    static values = @js_ranges(lows, highs)@;
+    static item = @item.name@;
+    """
+
+gen spot_body(JavaScript language, String x, String y, Child content):
+    """
+    static content = @js_child(content)@;
+
+    position(state) {
+      return [@x@, @y@];
+    }
+    """
+
+gen face_body(JavaScript language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value):
+    """
+    static children = [["content", @content.name@, @js_string(content.access)@]];
+
+    shown_action(state) {
+      const action = new state.rl.@action@();
+      @if field.size() != 0 and bounds.bounded:
+      action.@field@.value = @value@;
+      @end
+      @if field.size() != 0 and bounds.boolean:
+      action.@field@ = @value@ !== 0;
+      @end
+      return action;
+    }
     """
 
 # ---- clicks

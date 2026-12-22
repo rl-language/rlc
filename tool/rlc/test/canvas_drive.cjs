@@ -1,12 +1,19 @@
 // Runs the canvas interface of a game in headless Chromium and clicks it
 // with the mouse, for the tests of stdlib/ui/javascript_classes.rl.
 //
-//   canvas_drive.cjs OUTDIR UI.mjs BASE.mjs [--actions] [steps...]
+//   canvas_drive.cjs OUTDIR UI.mjs BASE.mjs [options...] [steps...]
 //
 // OUTDIR holds the game built by wasm_build.py, UI.mjs the generated
 // interface and BASE.mjs stdlib/ui/canvas/base.mjs. The page shows the game
-// started by play, with the list of legal actions beside it if --actions is
-// given. The driver prints the clickable widgets of the first frame, then
+// started by play. The options are
+//
+//   --actions      shows the list of legal actions beside the game
+//   --no-chance    leaves the turns of chance to the steps
+//   --viewer V     shows what the player V, or all, may see
+//   --assets DIR   serves the pictures in DIR, which are missing otherwise
+//   --program N    gives the seat N to a program playing its last legal action
+//
+// The driver waits for chance and the program before each step, and prints the clickable widgets of the first frame, then
 // runs the steps in order:
 //
 //   --click T,B    clicks target T of the last frame with button B (1 or 3),
@@ -19,6 +26,7 @@
 //   --print EXPR   prints EXPR, evaluated in the page, where ui.game is the
 //                  game, ui.state what the widgets see of it and ui.rl the
 //                  wrapper
+//   --pixel X,Y    prints the red, green and blue of a pixel of the canvas
 //   --screenshot F saves a picture of the page
 //
 // It ends by printing the number of errors in the page.
@@ -28,8 +36,14 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const [root, uiModule, baseModule, ...rest] = process.argv.slice(2);
-const actions = rest[0] === "--actions";
-const steps = actions ? rest.slice(1) : rest;
+const options = {};
+let steps = rest;
+while (["--actions", "--no-chance", "--viewer", "--assets", "--program"].includes(steps[0])) {
+  const flag = steps[0] === "--actions" || steps[0] === "--no-chance";
+  options[steps[0].slice(2)] = flag ? true : steps[1];
+  steps = steps.slice(flag ? 1 : 2);
+}
+const viewer = options.viewer === undefined || options.viewer === "all" ? options.viewer : Number(options.viewer);
 
 const page_html = `<!DOCTYPE html>
 <html>
@@ -43,8 +57,17 @@ import { run, gameState, prepare } from "./base.mjs";
 
 await rl.load(createModule);
 const state = gameState(rl, rl.play());
-const ctx = run(build, state, document.getElementById("ui"), { actions: ${actions} });
+const ctx = run(build, state, document.getElementById("ui"), {
+  actions: ${options.actions === true},
+  chance: ${options["no-chance"] !== true},
+  viewer: ${JSON.stringify(viewer ?? null)},
+  assets: "assets",
+  players: ${options.program === undefined ? "{}" : `{ ${Number(options.program)}: (state, legal) => legal[legal.length - 1] }`},
+  delay: 1,
+  random: () => 0.5,
+});
 window.ui = {
+  ctx,
   rl,
   state,
   game: state.game,
@@ -62,7 +85,9 @@ window.ui = {
     try {
       text = String(rl.to_string(state.game));
     } catch (error) {}
-    return JSON.stringify([window.ui.targets(), state.selection]) + text;
+    // with a program, a turn can lead back to the same game
+    const moves = ${options.program === undefined ? 0 : "state.version"};
+    return JSON.stringify([window.ui.targets(), state.selection, moves]) + text;
   },
 };
 window.ready = true;
@@ -72,7 +97,7 @@ window.ready = true;
 `;
 
 const files = { "/index.html": page_html, "/ui.mjs": fs.readFileSync(uiModule), "/base.mjs": fs.readFileSync(baseModule) };
-const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".png": "image/png" };
 const server = http.createServer((request, response) => {
   const name = decodeURIComponent(new URL(request.url, "http://x").pathname);
   const send = (data) => {
@@ -80,7 +105,9 @@ const server = http.createServer((request, response) => {
     response.end(data);
   };
   if (name in files) return send(files[name]);
-  fs.readFile(path.join(root, name), (error, data) => {
+  const asset = name.startsWith("/assets/") && options.assets !== undefined;
+  const file = asset ? path.join(options.assets, name.slice("/assets/".length)) : path.join(root, name);
+  fs.readFile(file, (error, data) => {
     if (error) {
       response.writeHead(404);
       return response.end();
@@ -111,6 +138,10 @@ server.listen(0, "127.0.0.1", async () => {
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
     await page.waitForFunction(() => window.ready === true, null, { timeout: 60000 });
+    // chance and the program have played, and the pictures are there or not
+    const settled = () => page.waitForFunction(() => !window.ui.state.busy
+      && [...window.ui.ctx.pictures.loaded.values()].every(({ status }) => status !== "loading"));
+    await settled();
     const box = await page.locator("#ui").boundingBox();
     const targets = () => page.evaluate(() => window.ui.targets());
     const snapshot = () => page.evaluate(() => window.ui.snapshot());
@@ -134,6 +165,7 @@ server.listen(0, "127.0.0.1", async () => {
 
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
+      await settled();
       if (step === "--click") {
         const [which, button] = steps[++i].split(",");
         const all = await targets();
@@ -162,6 +194,7 @@ server.listen(0, "127.0.0.1", async () => {
           const [target, button] = legal[Math.floor(random() * legal.length)];
           const before = await snapshot();
           await click(target, button);
+          await settled();
           if (before === (await snapshot())) fail(`a legal click on ${target.name} with ${button} did nothing`);
         }
         console.log(`random clicks ${made}`);
@@ -187,6 +220,10 @@ server.listen(0, "127.0.0.1", async () => {
       } else if (step === "--print") {
         const expression = steps[++i];
         console.log(`${expression} = ${await page.evaluate(`String(${expression})`)}`);
+      } else if (step === "--pixel") {
+        const position = steps[++i].split(",").map(Number);
+        const color = await page.evaluate(([x, y]) => [...window.ui.ctx.g.getImageData(x, y, 1, 1).data].slice(0, 3), position);
+        console.log(`pixel ${position} is ${color}`);
       } else if (step === "--screenshot") {
         await page.screenshot({ path: steps[++i] });
       } else {

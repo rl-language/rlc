@@ -51,6 +51,8 @@
 
 - **Function**: `cell_body(JavaScript language, Vector<Face> faces, Int first) -> String`
 - **Function**: `button_body(JavaScript language, String title) -> String`
+- **Function**: `ring_body(JavaScript language, Circle circle) -> String`
+- **Function**: `picture_body(JavaScript language, StringLiteral file, Int width, Int height, Vector<String> names) -> String`
 - **Function**: `enum_body(JavaScript language, Vector<String> names) -> String`
 - **Function**: `container_body(JavaScript language, Vector<Child> children) -> String`
 
@@ -65,6 +67,23 @@
 - **Function**: `grid_body(JavaScript language, Int columns, Int count, Child item) -> String`
 - **Function**: `list_body(JavaScript language, Child item) -> String`
 - **Function**: `scatter_body(JavaScript language, String x, String y, Child item) -> String`
+- **Function**: `asking_body(JavaScript language, StringLiteral function, Bool whole_game, Vector<Child> children) -> String`
+- **Function**: `placed_body(JavaScript language, StringLiteral x, StringLiteral y, Child item) -> String`
+- **Function**: `choice_value(JavaScript language, Int position) -> String`
+
+```text
+ ---- the targets and the buttons of an action
+```
+
+- **Function**: `js_ranges(Vector<Int> lows, Vector<Int> highs) -> String`
+
+```text
+ the [low, high] pairs of the values, with high excluded
+```
+
+- **Function**: `spots_body(JavaScript language, Vector<Int> lows, Vector<Int> highs, Child item) -> String`
+- **Function**: `spot_body(JavaScript language, String x, String y, Child content) -> String`
+- **Function**: `face_body(JavaScript language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String`
 - **Function**: `js_arguments(Vector<String> arguments, Vector<Bool> optional) -> String`
 
 ```text

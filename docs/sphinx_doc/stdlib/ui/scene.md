@@ -68,6 +68,68 @@
 ### Fields
 - `Bool unused`
 
+## Class Caption
+
+```text
+ a fixed text
+```
+
+### Fields
+- `Bool unused`
+
+## Class Unseen
+
+```text
+ nothing, which takes no space and leaves no gap in a Column or a Row
+```
+
+### Fields
+- `Bool unused`
+
+## Class Circle
+
+```text
+ ---- shapes and pictures
+ A circle of a radius in pixels, drawn with a line width pixels wide, or
+ filled when width is 0.
+```
+
+### Fields
+- `Int radius`
+- `Int width`
+- `Color color`
+
+## Class Ring
+
+```text
+ a circle, as in Ring<Circle{radius: 20, width: 4, color: orange}>
+```
+
+### Fields
+- `Bool unused`
+
+## Class Picture
+
+```text
+ The picture in File scaled to Width by Height pixels. The renderer is told
+ in which directory the files are. A file that is missing is drawn as a box
+ with its name.
+```
+
+### Fields
+- `Bool unused`
+
+## Class PictureOf
+
+```text
+ The picture whose file has the shown value in place of {} in Pattern, as in
+ PictureOf<"cards/{}.png", 120, 190>: a number, a text, or the name of the
+ member of an enum.
+```
+
+### Fields
+- `Bool unused`
+
 ## Class Field
 
 ```text
@@ -98,6 +160,43 @@
 
 ### Fields
 - `Kinds... children`
+
+## Class When
+
+```text
+ ---- showing part of the time, and to one player
+
+ The function F of these kinds is one of the interface file, or of the
+ game, that takes the shown value or the whole game.
+ K while F returns true, and otherwise the kind after it, or nothing, as in
+ When<is_over, Label<Text{method: "winner"}>>.
+```
+
+### Fields
+- `K child`
+- `Otherwise... otherwise`
+
+## Class Computed
+
+```text
+ K showing what F returns, as in Computed<cards_left, Label<Text{}>>. There
+ is nothing while the precondition of F does not hold.
+```
+
+### Fields
+- `K child`
+
+## Class OwnerOnly
+
+```text
+ K, only to the player in the field owner of the shown value, or to
+ everyone when that is -1. The others see the kind after K, or nothing. This
+ is how a HiddenInformation is shown.
+```
+
+### Fields
+- `K child`
+- `Otherwise... otherwise`
 
 ## Class Column
 
@@ -155,6 +254,19 @@
  at the column and row its fields X and Y hold, so that over a Grid in
  Layers they appear on the squares of the grid. As in Grid, a kind given
  after Y replaces the kind of the type of the elements.
+```
+
+### Fields
+- `Kinds... children`
+
+## Class Placed
+
+```text
+ The elements of a vector or an array, each centered at the pixel that the
+ functions X and Y give, from the game and the position of the element in
+ the collection. As a Scatter it takes no space, so that it lies over a
+ picture in Layers. Elements at the same pixel are put side by side, and an
+ element is not shown while the precondition of X or Y does not hold.
 ```
 
 ### Fields
@@ -314,6 +426,47 @@
 
 ### Fields
 - `Actions... items`
+
+## Class LegalButtons
+
+```text
+ the buttons of ActionButtons that are legal, without the others
+```
+
+### Fields
+- `Actions... items`
+
+## Class ActionTitle
+
+```text
+ What the button of an action shows instead of its title. The kind shows the
+ action, so that Field<"card", ...> shows the argument the button stands
+ for.
+
+     map button_face:
+         GameWait -> Caption<"Stay in the harbor">
+         GamePlay -> Field<"card", PictureOf<"cards/{}.png", 120, 190>>
+```
+
+### Fields
+- `Bool unused`
+
+## Class ActionSpots
+
+```text
+ A target for each legal Action, with every value of the arguments that the
+ rules of input do not give. Each is centered at the pixel that the
+ functions X and Y give from the game and the arguments of the action, as
+ Ints, and those at the same pixel are put side by side. K is what a target
+ looks like, and what marks it under the mouse. It shows the action, as the
+ kinds of button_face do:
+
+     ActionSpots<GameMove, spot_x, spot_y, Ring<Circle{radius: 20, width: 4}>>
+```
+
+### Fields
+- `Action action`
+- `K child`
 
 ## Class Values
 

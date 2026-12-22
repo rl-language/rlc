@@ -91,6 +91,39 @@ cls Face:
 cls<Int Count, Face[Count] Faces> Cell:
     Bool unused
 
+# a fixed text
+cls<StringLiteral Title> Caption:
+    Bool unused
+
+# nothing, which takes no space and leaves no gap in a Column or a Row
+cls Unseen:
+    Bool unused
+
+# ---- shapes and pictures
+
+# A circle of a radius in pixels, drawn with a line width pixels wide, or
+# filled when width is 0.
+cls Circle:
+    Int radius
+    Int width
+    Color color
+
+# a circle, as in Ring<Circle{radius: 20, width: 4, color: orange}>
+cls<Circle C> Ring:
+    Bool unused
+
+# The picture in File scaled to Width by Height pixels. The renderer is told
+# in which directory the files are. A file that is missing is drawn as a box
+# with its name.
+cls<StringLiteral File, Int Width, Int Height> Picture:
+    Bool unused
+
+# The picture whose file has the shown value in place of {} in Pattern, as in
+# PictureOf<"cards/{}.png", 120, 190>: a number, a text, or the name of the
+# member of an enum.
+cls<StringLiteral Pattern, Int Width, Int Height> PictureOf:
+    Bool unused
+
 # ---- parts of the value
 
 # The field Name of the value, shown with the kind of its type, or with the
@@ -107,6 +140,29 @@ cls<Int Count, StringLiteral[Count] Names> NamedFields:
 # its type: Kinds are those kinds, in the order of the fields
 cls<Kinds...> Fields:
     Kinds children...
+
+# ---- showing part of the time, and to one player
+#
+# The function F of these kinds is one of the interface file, or of the
+# game, that takes the shown value or the whole game.
+
+# K while F returns true, and otherwise the kind after it, or nothing, as in
+# When<is_over, Label<Text{method: "winner"}>>.
+cls<Function F, K, Otherwise...> When:
+    K child
+    Otherwise otherwise...
+
+# K showing what F returns, as in Computed<cards_left, Label<Text{}>>. There
+# is nothing while the precondition of F does not hold.
+cls<Function F, K> Computed:
+    K child
+
+# K, only to the player in the field owner of the shown value, or to
+# everyone when that is -1. The others see the kind after K, or nothing. This
+# is how a HiddenInformation is shown.
+cls<K, Otherwise...> OwnerOnly:
+    K child
+    Otherwise otherwise...
 
 # ---- layout
 
@@ -140,6 +196,14 @@ cls<Kinds...> List:
 cls<StringLiteral X, StringLiteral Y, Kinds...> Scatter:
     Kinds children...
 
+# The elements of a vector or an array, each centered at the pixel that the
+# functions X and Y give, from the game and the position of the element in
+# the collection. As a Scatter it takes no space, so that it lies over a
+# picture in Layers. Elements at the same pixel are put side by side, and an
+# element is not shown while the precondition of X or Y does not hold.
+cls<Function X, Function Y, Kinds...> Placed:
+    Kinds children...
+
 # ---- decoration
 
 # a text before the child, as in Titled<"turn ", Field<"turn">>
@@ -165,8 +229,8 @@ map to_scene:
     for<T> Vector<T> -> List<>
     for<T, Int M> BoundedVector<T, M> -> List<>
     for<Int A, Int B> BInt<A, B> -> Field<"value">
-    for<T> Hidden<T> -> Field<"value">
-    for<T> HiddenInformation<T> -> Field<"value">
+    for<T> Hidden<T> -> Unseen
+    for<T> HiddenInformation<T> -> OwnerOnly<Field<"value">>
     Int, Float, Bool, String -> Label<Text{}>
 
 # ---- helpers for backends
@@ -264,6 +328,35 @@ cls<Function F, Args...> Call:
 cls<Actions...> ActionButtons:
     Actions items...
 
+# the buttons of ActionButtons that are legal, without the others
+cls<Actions...> LegalButtons:
+    Actions items...
+
+# What the button of an action shows instead of its title. The kind shows the
+# action, so that Field<"card", ...> shows the argument the button stands
+# for.
+#
+#     map button_face:
+#         GameWait -> Caption<"Stay in the harbor">
+#         GamePlay -> Field<"card", PictureOf<"cards/{}.png", 120, 190>>
+cls ActionTitle:
+    Bool unused
+
+map button_face:
+    for<T> T -> ActionTitle
+
+# A target for each legal Action, with every value of the arguments that the
+# rules of input do not give. Each is centered at the pixel that the
+# functions X and Y give from the game and the arguments of the action, as
+# Ints, and those at the same pixel are put side by side. K is what a target
+# looks like, and what marks it under the mouse. It shows the action, as the
+# kinds of button_face do:
+#
+#     ActionSpots<GameMove, spot_x, spot_y, Ring<Circle{radius: 20, width: 4}>>
+cls<Action, Function X, Function Y, K> ActionSpots:
+    Action action
+    K child
+
 # A button for each value of an argument, titled with the names of the
 # members of an enum, "no" and "yes" for a Bool, or the numbers of a BInt.
 cls Values:
@@ -302,6 +395,8 @@ map behaviours:
     for<T> T -> PassiveWidget
     for<StringLiteral Title, Handlers...> Button<Title, Handlers...> -> ClickTarget
     for<Int N, Face[N] Faces> Cell<N, Faces> -> ClickTarget
+    for<Circle C> Ring<C> -> ClickTarget
+    for<StringLiteral P, Int W, Int H> PictureOf<P, W, H> -> ClickTarget
 
 # A matrix is an outer array of rows. Keep both simulation steps so
 # row-level events and cell paths work just as in two explicit grids.

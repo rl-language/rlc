@@ -15,8 +15,9 @@
 
  A term that is not an index has a negative position: -1 for a constant, -2
  for a selection, -3 for the value a button of ActionButtons stands for,
- and -4 for a call. The terms of the arguments of a call follow it, with
- their number for each argument in argument_sizes.
+ -4 for a call, and -5 for the value a target of ActionSpots stands for,
+ whose number among them is constant. The terms of the arguments of a call
+ follow it, with their number for each argument in argument_sizes.
 ```
 
 ### Fields
@@ -80,6 +81,20 @@
 ### Fields
 - `String title`
 - `ResolvedClick click`
+- `Int chosen`
+
+## Class ActionValues
+
+```text
+ ---- targets for the values of an action
+ The click of an action whose free arguments are terms with position -5,
+ and the values of each: from low, to high excluded.
+```
+
+### Fields
+- `ResolvedClick click`
+- `Vector<Int> lows`
+- `Vector<Int> highs`
 
 ## Class Cursor
 
@@ -176,6 +191,13 @@
 ```text
  The buttons of action: one, or one for each value of the argument that
  the input rules make a choice.
+```
+
+- **Function**: `action_values<G, A>(UIScope<G> scope, A action) -> ActionValues`
+- **Function**: `check_position<G, F : Function>(UIScope<G> scope, Call<F> position, Int count)`
+
+```text
+ Checks that F gives a pixel from the game and count Ints.
 ```
 
 - **Function**: `collect_events<G, E>(UIScope<G> scope, E handler, Vector<ResolvedClick> out)`

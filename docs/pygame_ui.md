@@ -24,6 +24,21 @@ applied by a click, and the A key shows or hides it. `--screenshot
 shot.png` saves the last frame, which together with `--frames` is handy
 without a display (`SDL_VIDEODRIVER=dummy`).
 
+A game with chance, whose `get_current_player` returns -1 when nobody
+decides, plays those turns by itself, at random and after a short pause
+(`--delay`, in frames). `--no-chance` leaves them to the mouse, to choose
+the outcomes. `--player` gives a seat to a program, and while a
+program or chance has the turn nothing can be clicked:
+
+```bash
+rlc-pygame game_ui.rl --player 1=random
+rlc-pygame game_ui.rl --player 1=network.pt --viewer 0
+rlc-pygame game_ui.rl --player 0=bots.py:choose --player 1=bots.py:choose
+```
+
+`network.pt` is a checkpoint of `rlc-learn`, and `choose` a function that
+receives the state and returns one of its `legal_actions`.
+
 The window is described by types. `stdlib/ui/scene.rl` describes a scene
 independently of the library that draws it: the `map to_scene` rules give
 each type of the game a kind, such as a label, a grid or a column. A
@@ -50,7 +65,11 @@ Without any customization:
 * enums become an `EnumLabel`, the name of their member;
 * arrays become a `Grid` with as many columns as elements;
 * `Vector` and `BoundedVector` become a `List`;
-* `BInt`, `Hidden` and `HiddenInformation` show their `value` field;
+* `BInt` shows its `value` field;
+* `HiddenInformation` shows its `value` field to the player in its field
+  `owner`, or to everyone when that is -1, as the observation of a trained
+  player does; the others see nothing;
+* `Hidden` shows nothing, since nobody knows its value;
 * `Int`, `Float`, `Bool` and `String` become a `Label` with their text.
 
 Other containers, such as a class of the game that wraps a vector, are
@@ -113,6 +132,16 @@ The second call shows the widget for each element of that field.
 | `Field<"name">`, `Field<"name", kind>` | the field `name` of the value, shown with the kind of its type or with `kind` |
 | `Fields<kinds...>` | every field after its name, each with the kind of its type |
 | `NamedFields<["turn", "score"]>` | the fields listed, in that order, as `Fields` shows them |
+| `Caption<"text">` | a fixed text |
+| `Unseen` | nothing |
+| `Picture<"map.png", width, height>`, `PictureOf<"cards/{}.png", width, height>` | a picture, see [pictures and places](#pictures-and-places) |
+| `Ring<Circle{radius, width, color}>` | a circle with a line `width` pixels wide, or a filled one without `width` |
+| `Placed<x, y>`, `Placed<x, y, kind>` | the elements of a vector or an array, each centered at the pixel that the functions `x` and `y` give |
+| `ActionSpots<action, x, y, kind>` | a target for each legal value of an action, at the pixel that `x` and `y` give |
+| `When<function, kind>`, `When<function, kind, otherwise>` | `kind` while the function returns true, see [showing part of the time](#showing-part-of-the-time) |
+| `Computed<function, kind>` | `kind` showing what the function returns |
+| `OwnerOnly<kind>`, `OwnerOnly<kind, otherwise>` | `kind` to the player in the field `owner` of the value |
+| `LegalButtons<actions...>` | the buttons of `ActionButtons` that are legal now |
 | `ActionButtons<actions...>` | buttons made from the actions, see [buttons made from actions](#buttons-made-from-actions) |
 | `List<>`, `List<kind>` | the elements of a vector or an array, stacked vertically |
 
@@ -123,6 +152,101 @@ in the color of the theme.
 
 `Cell` is declared as `cls<Int Count, Face[Count] Faces> Cell`, and `Count`
 is deduced from the faces given, so it prints as `Cell<3, [...]>`.
+
+## Showing part of the time
+
+`When` and `Computed` call a function of the interface file, or of the
+game, that takes the shown value or the whole game. The compiler finds the
+function, so a wrong name is an error, and the generator checks what it
+takes and returns.
+
+```rl
+fun is_sailing(Harbor board) -> Bool:
+    return board.phase == Phase::sailing
+
+fun guards_left(Harbor board) -> Int:
+    return int(!board.guards[0].posted) + int(!board.guards[1].posted)
+
+map to_scene:
+    Harbor -> Column<
+        When<is_sailing, Titled<"the die shows ", Field<"die">>, Caption<"rolling the die">>,
+        Titled<"guards left ", Computed<guards_left, Label<Text{}>>>
+    >
+```
+
+What shows nothing takes no space, and leaves no gap in a `Column` or a
+`Row`. Its clicks are not there either.
+
+A `HiddenInformation` is shown to its owner only. The runtime knows who
+looks: `--viewer 0` of `rlc-pygame`, `run(root, state, viewer=0)` in Python
+and `run(build, state, canvas, { viewer: 0 })` in JavaScript. Without a
+viewer only what everyone knows is shown, and `all` shows everything. When
+`--player` leaves a single seat to the mouse, `rlc-pygame` shows what that
+seat sees. This hides values from the screen, not from the program: in a
+browser the whole game is in the memory of the page.
+`OwnerOnly<Field<"value">, Picture<"back.png", 60, 90>>` shows the others
+something else, and a rule such as
+`for<T> Hidden<T> -> Field<"value">` shows what nobody knows.
+
+The spots, the buttons and the list of legal actions are those of the
+player who has the turn, whoever looks. They can tell what that player
+holds, as the cards they may play, so two people who should not see each
+other's cards need a program for one seat, or a scene that shows such
+actions with `When`.
+
+## Pictures and places
+
+A game whose board is a picture places things at pixels, counted from the
+top left corner of the picture. `Placed` and `ActionSpots` take no space,
+so they lie over the picture in `Layers`:
+
+```rl
+fun place_x(Game game, Int place) -> Int:
+    return PLACE_X[place]
+
+fun ship_x(Game game, Int ship) -> Int:
+    return PLACE_X[game.board.ships[ship].place.value]
+
+using Map = Layers<
+    Picture<"map.png", 520, 320>,
+    Field<"ships", Placed<ship_x, ship_y>>,
+    ActionSpots<GameSail, place_x, place_y, Ring<Circle{radius: 16, width: 4, color: orange}>>
+>
+
+map to_scene:
+    Harbor -> Row<Map, LegalButtons<GameWait>>
+    Harbor.ships[Int] -> Field<"captain", PictureOf<"ship_{}.png", 30, 30>>
+```
+
+* `PictureOf` puts the value in place of `{}`: a number, a text or the name
+  of the member of an enum.
+* The pictures are read from the directory of the interface file, or from
+  `--assets`. `run` takes it as `assets`, which in a browser is a URL. A
+  picture that is missing is drawn as a box with its name.
+* The functions of `Placed` take the game and the position of the element.
+  With a precondition, an element is not shown while it does not hold, as
+  a piece that is not on the board.
+* `ActionSpots` has a target for each legal value of the arguments, of any
+  number of them, and none for what is not legal. Its functions take the
+  game and the arguments of the action in order, as `Int`s. The rules of
+  `map input` give arguments as for
+  [buttons](#buttons-made-from-actions), such as the selected unit.
+* A spot looks like its kind, which shows the action:
+  `Field<"guard", PictureOf<"guard_{}.png", 18, 18>>` shows the argument
+  `guard`. No green outline is added, and the outline under the mouse
+  follows the kind, a circle for a `Ring`.
+* Elements, or spots, at the same pixel are put side by side.
+
+The legal actions are computed after each move, not in each frame. A Python
+program that changes `state.state` without `state.step` adds 1 to
+`state.version`, and in a browser `redraw` does it.
+
+`tool/rlc/test/ui/harbor` is a small game with a picture, places, a die and
+a secret for each player, whose interface is one file:
+
+```bash
+rlc-pygame tool/rlc/test/ui/harbor/harbor_ui.rl -i tool/rlc/test/ui/harbor --player 1=random
+```
 
 ## Click handlers
 
@@ -225,8 +349,17 @@ one button for each value: the members of an enum, "no" and "yes" for a
 direction)` gives the buttons "Turn left", "Turn right", "Turn up" and
 "Turn down", each acting on the selected unit. `Choice<["low", "high"]>`
 gives other names to the values. An action can have one choice, and an
-`Int` always needs a rule. Write a `Button` by hand where another title is
-better.
+`Int` always needs a rule.
+
+Buttons that are not legal are dimmed. `LegalButtons` leaves them out
+instead. The rules of `map button_face` say what a button shows in place of
+its title. The kind shows the action, with the value the button stands for:
+
+```rl
+map button_face:
+    GameWait -> Caption<"Stay in the harbor">
+    GamePlay -> Field<"card", PictureOf<"cards/{}.png", 120, 190>>
+```
 
 Two `using` names of the same type, as two of `BInt<0, 4>`, are one type for
 the rules. Use an enum, or a path, to tell them apart.
@@ -392,6 +525,74 @@ JavaScript classes. `class_widget(value, out, expr, pending)` returns the
 widget of a value with the kind its type maps to, which kinds that contain
 others use for their children.
 
+A kind that draws something new writes the body of its class. This one,
+from `tool/rlc/test/ui/new_kind.rl`, is a bar for a number:
+
+```rl
+import ui.scene
+import ui.python_classes
+import ui.javascript_classes
+
+# A bar whose length says how large a number is between 0 and Max.
+cls<Int Max, Int Width> Bar:
+    Bool unused
+
+gen bar_body(Python language, Int most, Int width):
+    """
+    def measure(self, value, ctx):
+        return (@width@, 12)
+
+    def draw(self, surface, value, ctx):
+        surface.fill(ctx.theme.cell, self.rect)
+        filled = self.rect.w * max(0, as_number(value)) // @most@
+        surface.fill("green4", (self.rect.topleft, (filled, self.rect.h)))
+    """
+
+gen bar_body(JavaScript language, Int most, Int width):
+    """
+    measure(value, ctx) {
+      return [@width@, 12];
+    }
+
+    draw(value, ctx) {
+      const { x, y, w, h } = this.rect;
+      ctx.g.fillStyle = ctx.theme.cell;
+      ctx.g.fillRect(x, y, w, h);
+      ctx.g.fillStyle = "green";
+      ctx.g.fillRect(x, y, w * Math.max(0, as_number(value)) / @most@, h);
+    }
+    """
+
+fun<Int Max, Int Width, V, G, P> widget_of(Bar<Max, Width> kind, V value, Emitter<G, Python> out, String expr, P pending) -> Emitted:
+    return widget_class("Node"s, bar_body(out.language, Max, Width), "bar"s)
+
+fun<Int Max, Int Width, V, G, P> widget_of(Bar<Max, Width> kind, V value, Emitter<G, JavaScript> out, String expr, P pending) -> Emitted:
+    return widget_class("Node"s, bar_body(out.language, Max, Width), "bar"s)
+
+map to_scene:
+    Game -> Field<"health", Bar<10, 100>>
+```
+
+* `widget_class(base, body, attribute)` is a class that derives from `base`,
+  a class of `rlc.pygame_ui.base` or of `ui/canvas/base.mjs`, with `body`,
+  and which its parent calls `attribute`. The generator declares it, names
+  it after the path it shows and adds the clicks on it. `gen` functions
+  write the body in one language, and only the languages used are needed.
+* `measure` returns the size of the widget, or `None` (`null`) when it
+  shows nothing now. The parent then sets `self.rect`, and `draw` draws the
+  value in it. `ctx.theme` has the colors and sizes, and `ctx.state` the
+  game. A widget that is not a rectangle marks itself in `outline`.
+* `declare(out, widget, name, doc)` declares a class that is not the widget
+  itself, as those of the buttons above, and `children_of(widgets)` turns
+  such classes into the children of a container.
+* A widget that shows its children in another way derives from `Container`
+  and defines `arrange`, which returns its size from `self.sizes`, and
+  `place`, which places the children in `self.shown`.
+
+The `action` of a clickable widget returns an action such as `GameMark`.
+Functions that take an `AnyGameAction`, as `to_string`, need it converted:
+`any = module.AnyGameAction()`, then `any.assign(action)`.
+
 ## Reporting errors in a generator
 
 Import `diagnostics` to report an interpreter error at the rule that
@@ -494,6 +695,14 @@ await rl.load(createModule);
 const state = gameState(rl, rl.play());
 run(build, state, document.getElementById("canvas"), { actions: true });
 ```
+
+The options of `run` are `actions`, `theme`, `viewer`, `assets`, the URL of
+the directory of the pictures, `delay`, the milliseconds before a move of
+chance or of a program, and `players`, which gives seats to functions:
+`{ players: { 1: (state, legal) => legal[0] } }`. With `chance: false` its
+outcomes are chosen with the mouse, as they are when the program is built
+without `stdlib/learn.rl`, which players and the list of actions need. `random`
+replaces `Math.random` for the rolls of chance.
 
 `module.mjs` is the program compiled by emcc, and `tool/rlc/test/wasm_build.py`
 builds it with its wrapper. `tool/rlc/test/canvas_drive.cjs` plays such a

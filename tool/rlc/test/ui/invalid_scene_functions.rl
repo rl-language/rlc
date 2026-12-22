@@ -1,0 +1,84 @@
+# RUN: split-file %s %t
+# RUN: not rlc %t/returns.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RETURNS
+# RUN: not rlc %t/takes.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TAKES
+# RUN: not rlc %t/three.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=THREE
+# RUN: not rlc %t/position.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=POSITION
+# RUN: not rlc %t/placed.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=PLACED
+# RUN: not rlc %t/values.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=VALUES
+# RUN: not rlc %t/owner.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
+# RUN: not rlc %t/field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
+# UNSUPPORTED: interpret
+
+# Functions that the kinds of a scene cannot use.
+
+# RETURNS: returns.rl:3:13: error: points must return Bool
+# TAKES: takes.rl:3:13: error: is_even must take only Game
+# FIELD: field.rl:3:13: error: is_even must take only Game or Int[3]
+# THREE: three.rl:3:13: error: When takes one kind and the one to show otherwise, received 3 kinds
+# POSITION: position.rl:3:13: error: across must return Int and take Game, Int, Int
+# PLACED: placed.rl:3:13: error: points must return Int and take Game, Int
+# VALUES: values.rl:3:13: error: say with an input rule where amount of GameBid comes from, since its type has no list of values
+# OWNER: owner.rl:3:13: error: Game has no field named owner
+
+#--- game.rl
+import ui.scene
+import action
+import bounded_arg
+
+@classes
+act play() -> Game:
+    frm slots : Int[3]
+    act put(BInt<0, 3> slot, BInt<0, 2> side)
+    act bid(Int amount)
+
+fun points(Game game) -> Int:
+    return 1
+
+fun is_over(Game game) -> Bool:
+    return game.is_done()
+
+fun is_even(Int value) -> Bool:
+    return value % 2 == 0
+
+fun across(Game game, Int slot) -> Int:
+    return slot * 10
+
+#--- returns.rl
+import game
+map to_scene:
+    Game -> When<points, Label<Text{}>>
+
+#--- takes.rl
+import game
+map to_scene:
+    Game -> When<is_even, Label<Text{}>>
+
+#--- field.rl
+import game
+map to_scene:
+    Game -> Field<"slots", When<is_even, List<>>>
+
+#--- three.rl
+import game
+map to_scene:
+    Game -> When<is_over, Caption<"a">, Caption<"b">, Caption<"c">>
+
+#--- position.rl
+import game
+map to_scene:
+    Game -> ActionSpots<GamePut, across, across, Ring<Circle{radius: 5}>>
+
+#--- placed.rl
+import game
+map to_scene:
+    Game -> Field<"slots", Placed<points, points>>
+
+#--- values.rl
+import game
+map to_scene:
+    Game -> ActionSpots<GameBid, across, across, Ring<Circle{radius: 5}>>
+
+#--- owner.rl
+import game
+map to_scene:
+    Game -> OwnerOnly<Label<Text{}>>

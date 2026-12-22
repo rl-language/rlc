@@ -12,7 +12,10 @@ enclosing collections, outermost first. A widget measures the value its
 parent gives it, is placed in a rectangle and draws the value.
 """
 import ctypes
+import os
+import random
 from dataclasses import dataclass, replace
+from itertools import product
 from operator import attrgetter
 
 import pygame
@@ -33,12 +36,43 @@ class Theme:
     selected: tuple = (235, 140, 20)
 
 
-class Context:
-    """The theme of a frame, and the clickable widgets drawn in it."""
+class Pictures:
+    """The pictures of a game, read once from the directory assets."""
 
-    def __init__(self, theme, state=None):
+    def __init__(self, assets="."):
+        self.assets = assets
+        self.scaled = {}
+
+    def get(self, file, size):
+        """The picture in file scaled to size, or None when there is none."""
+        key = (file, size)
+        if key not in self.scaled:
+            self.scaled[key] = self.load(file, size)
+        return self.scaled[key]
+
+    def load(self, file, size):
+        try:
+            image = pygame.image.load(os.path.join(self.assets, file))
+        except (OSError, pygame.error):
+            return None
+        # smoothscale only takes pictures without a palette
+        picture = pygame.Surface(image.get_size(), pygame.SRCALPHA, 32)
+        picture.blit(image, (0, 0))
+        return pygame.transform.smoothscale(picture, size)
+
+
+class Context:
+    """The theme of a frame, and the clickable widgets drawn in it.
+
+    viewer is the player who looks at the game, who does not see what only
+    other players know. It is None for someone who only sees what everyone
+    knows, and "all" for someone who sees everything."""
+
+    def __init__(self, theme, state=None, viewer=None, pictures=None):
         self.theme = theme
         self.state = state
+        self.viewer = viewer
+        self.pictures = pictures or Pictures()
         self.targets = []
         self.font = pygame.font.Font(None, theme.font_size)
         self.styles = {}
@@ -47,9 +81,9 @@ class Context:
         """A context with other sizes, sharing the targets and the state."""
         key = tuple(sorted(sizes.items()))
         if key not in self.styles:
-            self.styles[key] = Context(replace(self.theme, **sizes))
+            self.styles[key] = Context(replace(self.theme, **sizes), pictures=self.pictures)
         styled = self.styles[key]
-        styled.state, styled.targets = self.state, self.targets
+        styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
         return styled
 
     def render(self, text):
@@ -117,12 +151,34 @@ def select(state, name, value):
     return effect
 
 
+def moment(state):
+    """What changes whenever the legal clicks can change, or None when the
+    state does not count its moves."""
+    version = getattr(state, "version", None)
+    if version is None:
+        return None
+    return version, getattr(state, "busy", False), tuple(sorted(selection(state).items()))
+
+
+def allowed(module, name, args):
+    """Whether the precondition of the function name, if it has one, holds."""
+    precondition = getattr(module, "can_" + name, None)
+    return precondition is None or precondition(*args)
+
+
+def ask(state, name, value):
+    """What the function name returns for value, or None when its
+    precondition does not hold."""
+    if not allowed(state.module, name, (value,)):
+        return None
+    return getattr(state.module, name)(value)
+
+
 def callback(state, name, *args):
     """A click that calls the function name of the game, or None when its
     precondition, if it has one, does not hold."""
     module = state.module
-    precondition = getattr(module, "can_" + name, None)
-    if precondition is not None and not precondition(state.state, *args):
+    if not allowed(module, name, (state.state,) + args):
         return None
     return lambda: getattr(module, name)(state.state, *args)
 
@@ -145,11 +201,15 @@ class Node:
 
     buttons = ()
     rect = pygame.Rect(0, 0, 0, 0)
+    # whether a legal click is marked, and an illegal one drawn in a shade
+    marked = True
+    shaded = False
 
     def __init__(self, indices):
         self.indices = indices
 
     def measure(self, value, ctx):
+        """The size of the widget, or None when there is nothing to show."""
         return (0, 0)
 
     def place(self, rect):
@@ -157,6 +217,11 @@ class Node:
 
     def draw(self, surface, value, ctx):
         pass
+
+    def outline(self, surface, color, width, inset=0):
+        """Marks the widget, inset pixels inside its border."""
+        pygame.draw.rect(surface, color, self.rect.inflate(-2 * inset, -2 * inset), width,
+                         border_radius=3)
 
     def action(self, state, button):
         """An action to apply, a function to call, or None."""
@@ -182,11 +247,9 @@ class Label(Node):
 
 
 class Caption(Label):
-    """A fixed text."""
+    """The fixed text title."""
 
-    def __init__(self, title):
-        super().__init__(())
-        self.title = title
+    title = ""
 
     def text(self, value):
         return self.title
@@ -222,8 +285,81 @@ class Cell(Node):
         surface.blit(image, image.get_rect(center=self.rect.center))
 
 
+class Unseen(Node):
+    """A value that is not shown."""
+
+    def measure(self, value, ctx):
+        return None
+
+
+class Ring(Node):
+    """A circle of radius pixels, drawn with a line width pixels wide, or
+    filled when width is 0. color is None for that of the theme."""
+
+    radius = 0
+    width = 0
+    color = None
+
+    def measure(self, value, ctx):
+        return (2 * self.radius, 2 * self.radius)
+
+    def draw(self, surface, value, ctx):
+        color = pygame.Color(self.color) if self.color else ctx.theme.active
+        pygame.draw.circle(surface, color, self.rect.center, self.radius, self.width)
+
+    def outline(self, surface, color, width, inset=0):
+        pygame.draw.circle(surface, color, self.rect.center, self.radius - inset, width)
+
+
+class Picture(Node):
+    """The picture in file scaled to size, or a box with its name when it
+    is missing."""
+
+    file = ""
+    size = (0, 0)
+
+    def file_of(self, value):
+        return self.file
+
+    def measure(self, value, ctx):
+        return self.size
+
+    def draw(self, surface, value, ctx):
+        file = self.file_of(value)
+        picture = ctx.pictures.get(file, self.size)
+        if picture is not None:
+            surface.blit(picture, self.rect)
+            return
+        clip = surface.get_clip()
+        surface.set_clip(self.rect.clip(clip))
+        surface.fill(ctx.theme.cell, self.rect)
+        pygame.draw.rect(surface, ctx.theme.text, self.rect, 1)
+        name = ctx.render(file)
+        place = name.get_rect(center=self.rect.center)
+        # a name that does not fit shows its beginning
+        place.left = max(place.left, self.rect.left + 2)
+        surface.blit(name, place)
+        surface.set_clip(clip)
+
+
+class PictureOf(Picture):
+    """The picture whose name has the value in place of {} in file: the
+    name in names for the member of an enum, otherwise its text."""
+
+    names = None
+
+    def file_of(self, value):
+        if self.names:
+            text = self.names[as_number(value)]
+        else:
+            text = as_text(getattr(value, "value", value))
+        return self.file.replace("{}", text)
+
+
 class Button(Node):
     """The caption title in a padded rectangle."""
+
+    shaded = True
 
     def measure(self, value, ctx):
         return tuple(n + 2 * ctx.theme.padding for n in ctx.font.size(self.title))
@@ -239,10 +375,22 @@ class Button(Node):
 
 
 class Layout(Node):
+    """Children that measure None show nothing now, and are left out. A
+    layout of such children shows nothing either, as does an empty one that
+    hides."""
+
+    hides = False
+
     def measure(self, value, ctx):
         self.gap = ctx.theme.gap
-        self.shown = self.parts(value)
-        self.sizes = [child.measure(part, ctx) for child, part in self.shown]
+        parts = self.parts(value, ctx)
+        sizes = [child.measure(part, ctx) for child, part in parts]
+        # the positions in parts of the children that are shown
+        self.kept = [i for i, size in enumerate(sizes) if size is not None]
+        self.shown = [parts[i] for i in self.kept]
+        self.sizes = [sizes[i] for i in self.kept]
+        if not self.kept and (parts or self.hides):
+            return None
         return self.arrange()
 
     def draw(self, surface, value, ctx):
@@ -264,7 +412,7 @@ class Container(Layout):
             setattr(self, attribute, node)
             self.nodes.append((node, reader(access)))
 
-    def parts(self, value):
+    def parts(self, value, ctx):
         return [(node, read(value)) for node, read in self.nodes]
 
 
@@ -297,7 +445,8 @@ class Titled(Row):
 
     def __init__(self, indices):
         make, access = self.child
-        self.children = [("caption", lambda _: Caption(self.title), ""), ("content", make, access)]
+        caption = type("TitleCaption", (Caption,), {"title": self.title})
+        self.children = [("caption", caption, ""), ("content", make, access)]
         super().__init__(indices)
 
 
@@ -312,6 +461,101 @@ class Layers(Container):
         super().place(rect)
         for (child, _), size in zip(self.shown, self.sizes):
             child.place(pygame.Rect(self.rect.topleft, size))
+
+    def outline(self, surface, color, width, inset=0):
+        # what shows a single child is marked as the child is
+        if len(self.shown) == 1:
+            self.shown[0][0].outline(surface, color, width, inset)
+        else:
+            super().outline(surface, color, width, inset)
+
+
+class When(Layers):
+    """The first child while the function of the game returns true for the
+    value, or for the whole game, and otherwise the second, if there is
+    one."""
+
+    function = ""
+    whole_game = False
+    hides = True
+
+    def ask(self, value, ctx):
+        if ctx.state is None:
+            return None
+        return ask(ctx.state, self.function, ctx.state.state if self.whole_game else value)
+
+    def parts(self, value, ctx):
+        chosen = 0 if self.ask(value, ctx) else 1
+        return [(node, read(value)) for node, read in self.nodes[chosen:chosen + 1]]
+
+
+class Computed(When):
+    """The child showing what the function of the game returns."""
+
+    def parts(self, value, ctx):
+        result = self.ask(value, ctx)
+        if result is None:
+            return []
+        return [(node, read(result)) for node, read in self.nodes]
+
+
+class OwnerOnly(Layers):
+    """The first child when the viewer may see the value, which its field
+    owner tells, and otherwise the second, if there is one."""
+
+    hides = True
+
+    def parts(self, value, ctx):
+        owner = as_number(value.owner)
+        chosen = 0 if owner == -1 or ctx.viewer in ("all", owner) else 1
+        return [(node, read(value)) for node, read in self.nodes[chosen:chosen + 1]]
+
+
+class FaceButton(Container):
+    """A button that shows its child, which receives the action that
+    shown_action builds, instead of a title."""
+
+    shaded = True
+    face = None
+
+    def shown_action(self, state):
+        return None
+
+    def parts(self, value, ctx):
+        if ctx.state is None:
+            return []
+        if self.face is None:
+            self.face = self.shown_action(ctx.state)
+        return [(node, read(self.face)) for node, read in self.nodes]
+
+    def measure(self, value, ctx):
+        size = super().measure(value, ctx) or (0, 0)
+        return tuple(n + 2 * ctx.theme.padding for n in size)
+
+    def arrange(self):
+        return self.sizes[0] if self.sizes else (0, 0)
+
+    def place(self, rect):
+        super().place(rect)
+        for (child, _), size in zip(self.shown, self.sizes):
+            child.place(centered(size, self.rect.center))
+
+    def draw(self, surface, value, ctx):
+        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        super().draw(surface, value, ctx)
+
+
+class LegalRow(Row):
+    """The buttons that a click can press now."""
+
+    hides = True
+
+    def parts(self, value, ctx):
+        parts = super().parts(value, ctx)
+        if ctx.state is None:
+            return parts
+        return [(node, part) for node, part in parts
+                if any(prepare(ctx.state, node, button) is not None for button in node.buttons)]
 
 
 class Styled(Layers):
@@ -348,19 +592,19 @@ class Grid(Layout):
         self.items = [make(indices + (i,)) for i in range(self.count)]
         self.read = reader(access)
 
-    def parts(self, value):
+    def parts(self, value, ctx):
         return [(node, self.read(value[i])) for i, node in enumerate(self.items)]
 
     def arrange(self):
         self.cell = tuple(max((size[a] for size in self.sizes), default=0) for a in (0, 1))
-        rows = -(-len(self.sizes) // self.columns)
+        rows = -(-self.count // self.columns)
         return tuple(max(0, n * extent + self.gap * (n - 1))
                      for n, extent in zip((self.columns, rows), self.cell))
 
     def place(self, rect):
         super().place(rect)
         w, h = self.cell
-        for i, (child, _) in enumerate(self.shown):
+        for i, (child, _) in zip(self.kept, self.shown):
             row, column = divmod(i, self.columns)
             child.place((self.rect.x + column * (w + self.gap),
                          self.rect.y + row * (h + self.gap), w, h))
@@ -377,7 +621,7 @@ class Elements:
         self.items = []
         self.read = reader(self.item[1])
 
-    def parts(self, value):
+    def parts(self, value, ctx):
         elements = items(value)
         while len(self.items) < len(elements):
             self.items.append(self.item[0](self.indices + (len(self.items),)))
@@ -408,9 +652,108 @@ class Scatter(Elements, Layout):
 
     def place(self, rect):
         super().place(rect)
-        for (child, _), (column, row) in zip(self.shown, self.at):
+        for i, (child, _) in zip(self.kept, self.shown):
+            column, row = self.at[i]
             child.place((self.rect.x + column * self.pitch,
                          self.rect.y + row * self.pitch, self.side, self.side))
+
+
+def centered(size, center):
+    rect = pygame.Rect((0, 0), size)
+    rect.center = center
+    return rect
+
+
+class Centered(Layout):
+    """Children centered at the pixels in at, one for each of the parts,
+    counted from the top left corner of the layout, where those at the same
+    pixel are put side by side. It takes no space."""
+
+    def arrange(self):
+        return (0, 0)
+
+    def place(self, rect):
+        super().place(rect)
+        groups = {}
+        for i, (child, _), size in zip(self.kept, self.shown, self.sizes):
+            groups.setdefault(self.at[i], []).append((child, size))
+        for (x, y), group in groups.items():
+            width = sum(w for _, (w, _) in group) + self.gap * (len(group) - 1)
+            left = self.rect.x + x - width // 2
+            for child, (w, h) in group:
+                child.place((left, self.rect.y + y - h // 2, w, h))
+                left += w + self.gap
+
+
+class Placed(Elements, Centered):
+    """The elements at the pixels that the functions x and y of the game
+    give, from the game and the position of the element. An element is not
+    shown while the precondition of one of them does not hold."""
+
+    x = y = ""
+
+    def parts(self, value, ctx):
+        self.at = []
+        if ctx.state is None:
+            return []
+        shown = []
+        for i, part in enumerate(super().parts(value, ctx)):
+            position = (call(ctx.state, self.x, i), call(ctx.state, self.y, i))
+            if None not in position:
+                self.at.append(position)
+                shown.append(part)
+        return shown
+
+
+# ---- targets for the legal values of an action
+
+
+class Spot(Layers):
+    """A target for an action with the values choices of its free
+    arguments. content is a (class, fields) pair, which shows the action."""
+
+    content = None
+    # a spot is only there while it is legal, so nothing else tells it
+    marked = False
+
+    def __init__(self, indices, choices):
+        self.children = [("shown_content",) + tuple(self.content)]
+        super().__init__(indices)
+        self.choices = choices
+
+    def position(self, state):
+        return (None, None)
+
+
+class Spots(Centered):
+    """A target of the class item for each legal choice among values, the
+    values of each free argument of an action."""
+
+    values = []
+    item = None
+
+    def __init__(self, indices):
+        super().__init__(indices)
+        self.items = [self.item(indices, choices) for choices in product(*self.values)]
+        self.moment = None
+
+    def parts(self, value, ctx):
+        if ctx.state is None:
+            return []
+        # the legal actions only change with a move
+        now = moment(ctx.state)
+        if now is None or now != self.moment:
+            self.moment = now
+            self.legal, self.at = [], []
+            for spot in self.items:
+                action = prepare(ctx.state, spot, 1)
+                if action is None:
+                    continue
+                position = spot.position(ctx.state)
+                if None not in position:
+                    self.legal.append((spot, action))
+                    self.at.append(position)
+        return self.legal
 
 
 # ---- the list of legal actions
@@ -455,11 +798,14 @@ class ActionList(Layout):
         self.actions = module.enumerate(module.AnyGameAction())
         self.items = [ActionItem(move, as_text(module.to_string(move)))
                       for move in items(self.actions)]
+        self.moment = None
 
-    def parts(self, value):
-        if self.state.is_done():
-            return []
-        return [(item, value) for item in self.items if self.state.can_apply(item.move)]
+    def parts(self, value, ctx):
+        now = moment(self.state)
+        if now is None or now != self.moment:
+            self.moment = now
+            self.legal = [item for item in self.items if prepare(self.state, item, 1) is not None]
+        return [(item, value) for item in self.legal]
 
     def measure(self, value, ctx):
         return super().measure(value, ctx.restyled(self.style))
@@ -503,30 +849,29 @@ def draw_child(child, surface, value, ctx):
     """Draws child, then marks it if a click on it is legal now."""
     child.draw(surface, value, ctx)
     if ctx.state is not None and child.is_selected(ctx.state):
-        pygame.draw.rect(surface, ctx.theme.selected, child.rect, 3, border_radius=3)
+        child.outline(surface, ctx.theme.selected, 3)
     if not child.buttons:
         return
     ctx.targets.append(child)
-    if ctx.state is None:
+    if ctx.state is None or not child.marked:
         return
     enabled = {b for b in child.buttons if prepare(ctx.state, child, b) is not None}
-    if not enabled and isinstance(child, Button):
+    if not enabled and child.shaded:
         shade = pygame.Surface(child.rect.size)
         shade.fill(ctx.theme.background)
         shade.set_alpha(165)
         surface.blit(shade, child.rect)
     if 1 in enabled:
-        pygame.draw.rect(surface, ctx.theme.active, child.rect, 2, border_radius=3)
+        child.outline(surface, ctx.theme.active, 2)
     if 3 in enabled:
         # Keep the second cue visible when both buttons are legal.
-        pygame.draw.rect(surface, ctx.theme.secondary, child.rect.inflate(-4, -4),
-                         2, border_radius=2)
+        child.outline(surface, ctx.theme.secondary, 2, inset=2)
 
 
 def prepare(state, node, button):
     """What clicking node with button would do now, or None when it is not
-    legal."""
-    if state.is_done():
+    legal, as nothing is while a program has the turn."""
+    if state.is_done() or getattr(state, "busy", False):
         return None
     effect = node.action(state, button)
     if effect is None or callable(effect):
@@ -554,6 +899,8 @@ def dispatch(ctx, state, event):
         return False
     if callable(effect):
         effect()
+        if hasattr(state, "version"):
+            state.version += 1
     else:
         state.step(effect)
     return True
@@ -563,17 +910,73 @@ def hover(surface, ctx, pos):
     for button in (1, 3):
         node, effect = hit(ctx, pos, button, ctx.state)
         if node is not None:
-            pygame.draw.rect(surface, ctx.theme.hover, node.rect, 3, border_radius=3)
+            node.outline(surface, ctx.theme.hover, 3)
             return True
     return False
+
+
+# ---- players that are not at the mouse
+
+CHANCE = -1
+
+
+def current_player(state):
+    """The player who has the turn, CHANCE when nobody does, or None when
+    the game is over."""
+    if state.is_done():
+        return None
+    function = getattr(state.module, "get_current_player", None)
+    return 0 if function is None else as_number(function(state.state))
+
+
+class Players:
+    """Plays the turns of chance, at random, and those of the seats given to
+    a program, a function from the state to one of its legal actions. Each
+    move comes after delay frames, while which nothing can be clicked.
+    Without chance, its turns are left to the mouse."""
+
+    def __init__(self, state, seats=None, delay=15, seed=None, chance=True):
+        self.state = state
+        self.seats = dict(seats or {})
+        self.random = random.Random(seed)
+        if chance:
+            self.seats.setdefault(CHANCE, lambda state: self.random.choice(state.legal_actions))
+        self.delay = delay
+        self.waited = 0
+        self.update()
+
+    def update(self):
+        """The program that has the turn, or None."""
+        program = self.seats.get(current_player(self.state))
+        self.state.busy = program is not None
+        return program
+
+    def __call__(self):
+        """Called once a frame."""
+        program = self.update()
+        if program is None:
+            self.waited = 0
+            return
+        self.waited += 1
+        if self.waited <= self.delay:
+            return
+        self.waited = 0
+        action = program(self.state)
+        if action is None or not self.state.can_apply(action):
+            raise ValueError(f"the program of player {current_player(self.state)} "
+                             "did not choose a legal action")
+        self.state.step(action)
+        self.update()
 
 
 # ---- frames
 
 
-def window_size(root, value, ctx):
+def window_size(root, value, ctx, state=None):
     pad = ctx.theme.padding
-    width, height = root.measure(value, ctx)
+    if state is not None:
+        ctx.state = state
+    width, height = root.measure(value, ctx) or (0, 0)
     return (max(1, width + 2 * pad), max(1, height + 2 * pad))
 
 
@@ -581,22 +984,25 @@ def draw(surface, root, value, ctx, state=None):
     """Lays root out for value inside the padding of surface and draws it."""
     pad = ctx.theme.padding
     ctx.state = state
-    root.place(pygame.Rect((pad, pad), root.measure(value, ctx)))
+    root.place(pygame.Rect((pad, pad), root.measure(value, ctx) or (0, 0)))
     ctx.targets.clear()
     surface.fill(ctx.theme.background)
     root.draw(surface, value, ctx)
 
 
-def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False):
+def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False,
+        viewer=None, assets=".", players=None):
     """Shows state until the window is closed or, when given, for frames
     frames, calling step before each frame without a move. With actions,
     the list of legal actions is shown beside the game. The A key shows or
-    hides it."""
+    hides it. viewer is the player who looks, as in Context, assets the
+    directory of the pictures, and players a Players, called before each
+    frame."""
     theme = theme or Theme()
     pygame.display.init()
     pygame.font.init()
     try:
-        ctx = Context(theme)
+        ctx = Context(theme, state, viewer, Pictures(assets))
         listed = None
         def shown():
             nonlocal listed
@@ -605,7 +1011,7 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             if listed is None:
                 listed = WithActionList(root, state)
             return listed
-        surface = pygame.display.set_mode(window_size(shown(), state.state, ctx))
+        surface = pygame.display.set_mode(window_size(shown(), state.state, ctx, state))
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
         draw(surface, shown(), state.state, ctx, state)
@@ -618,9 +1024,11 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 actions = not actions
             moved = any(dispatch(ctx, state, event)
                         for event in events if event.type == pygame.MOUSEBUTTONDOWN)
+            if players:
+                players()
             if step and not moved:
                 step()
-            wanted = window_size(shown(), state.state, ctx)
+            wanted = window_size(shown(), state.state, ctx, state)
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)
             draw(surface, shown(), state.state, ctx, state)

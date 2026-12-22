@@ -27,14 +27,44 @@ export const defaultTheme = {
   selected: "rgb(235, 140, 20)",
 };
 
+// The pictures of a game, loaded once from the URL assets. Since a browser
+// loads them while the game is shown, changed is called after each.
+export class Pictures {
+  constructor(assets = ".") {
+    this.assets = assets;
+    this.loaded = new Map();
+    this.changed = () => {};
+  }
+
+  // The picture in file, and whether it is ready, loading or missing.
+  get(file) {
+    if (!this.loaded.has(file)) {
+      const entry = { image: new Image(), status: "loading" };
+      this.loaded.set(file, entry);
+      const settle = (status) => () => {
+        entry.status = status;
+        this.changed();
+      };
+      entry.image.onload = settle("ready");
+      entry.image.onerror = settle("missing");
+      entry.image.src = `${this.assets}/${file.split("/").map(encodeURIComponent).join("/")}`;
+    }
+    return this.loaded.get(file);
+  }
+}
+
 // The theme of a frame, the canvas it draws on, and the clickable widgets
-// drawn in it.
+// drawn in it. viewer is the player who looks at the game, who does not see
+// what only other players know. It is null for someone who only sees what
+// everyone knows, and "all" for someone who sees everything.
 export class Context {
-  constructor(theme, canvas, state = null) {
+  constructor(theme, canvas, state = null, viewer = null, pictures = null) {
     this.theme = theme;
     this.canvas = canvas;
     this.g = canvas.getContext("2d");
     this.state = state;
+    this.viewer = viewer;
+    this.pictures = pictures ?? new Pictures();
     this.targets = [];
     this.styles = new Map();
   }
@@ -42,9 +72,10 @@ export class Context {
   // A context with other sizes, sharing the targets and the state.
   restyled(sizes) {
     const key = JSON.stringify(sizes);
-    if (!this.styles.has(key)) this.styles.set(key, new Context({ ...this.theme, ...sizes }, this.canvas));
+    if (!this.styles.has(key)) this.styles.set(key, new Context({ ...this.theme, ...sizes }, this.canvas, null, null, this.pictures));
     const styled = this.styles.get(key);
     styled.state = this.state;
+    styled.viewer = this.viewer;
     styled.targets = this.targets;
     return styled;
   }
@@ -116,11 +147,27 @@ export function select(state, name, value) {
   };
 }
 
+// What changes whenever the legal clicks can change.
+function moment(state) {
+  return JSON.stringify([state.version, state.busy, state.selection]);
+}
+
+// Whether the precondition of the function name, if it has one, holds.
+function allowed(rl, name, args) {
+  const precondition = rl["can_" + name];
+  return precondition === undefined || precondition(...args);
+}
+
+// What the function name of the game returns for value, or null when its
+// precondition does not hold.
+export function ask(state, name, value) {
+  return allowed(state.rl, name, [value]) ? state.rl[name](value) : null;
+}
+
 // A call of the function name of the game, or null when its precondition,
 // if it has one, does not hold.
 export function callback(state, name, ...args) {
-  const precondition = state.rl["can_" + name];
-  if (precondition !== undefined && !precondition(state.game, ...args)) return null;
+  if (!allowed(state.rl, name, [state.game, ...args])) return null;
   return () => state.rl[name](state.game, ...args);
 }
 
@@ -138,6 +185,9 @@ export function call(state, name, ...args) {
 // buttons and builds what a click does in action.
 export class Node {
   static buttons = [];
+  // whether a legal click is marked, and an illegal one drawn in a shade
+  static marked = true;
+  static shaded = false;
 
   constructor(indices) {
     this.indices = indices;
@@ -148,6 +198,7 @@ export class Node {
     return this.constructor.buttons;
   }
 
+  // The size of the widget, or null when there is nothing to show.
   measure(value, ctx) {
     return [0, 0];
   }
@@ -157,6 +208,15 @@ export class Node {
   }
 
   draw(value, ctx) {}
+
+  // Marks the widget with a line, inset pixels inside its border.
+  outline(ctx, color, width, inset = 0) {
+    const { x, y, w, h } = this.rect;
+    ctx.g.strokeStyle = color;
+    ctx.g.lineWidth = width;
+    roundedRect(ctx.g, { x: x + inset, y: y + inset, w: w - 2 * inset, h: h - 2 * inset }, 3);
+    ctx.g.stroke();
+  }
 
   // An action to apply, a function to call, or null.
   action(state, button) {
@@ -184,15 +244,12 @@ export class Label extends Node {
   }
 }
 
-// A fixed text.
+// The fixed text title.
 export class Caption extends Label {
-  constructor(title) {
-    super([]);
-    this.title = title;
-  }
+  static title = "";
 
   text(value) {
-    return this.title;
+    return this.constructor.title;
   }
 }
 
@@ -233,9 +290,109 @@ export class Cell extends Node {
   }
 }
 
+// A value that is not shown.
+export class Unseen extends Node {
+  measure(value, ctx) {
+    return null;
+  }
+}
+
+// A circle of radius pixels, drawn with a line width pixels wide, or filled
+// when width is 0. color is null for that of the theme.
+export class Ring extends Node {
+  static radius = 0;
+  static width = 0;
+  static color = null;
+
+  measure(value, ctx) {
+    return [2 * this.constructor.radius, 2 * this.constructor.radius];
+  }
+
+  // A line width pixels wide whose outer border has the given radius.
+  circle(g, radius, width) {
+    const { x, y, w, h } = this.rect;
+    g.beginPath();
+    g.arc(x + w / 2, y + h / 2, Math.max(0, radius - width / 2), 0, 2 * Math.PI);
+  }
+
+  draw(value, ctx) {
+    const { radius, width, color } = this.constructor;
+    this.circle(ctx.g, radius, width);
+    if (width === 0) {
+      ctx.g.fillStyle = color ?? ctx.theme.active;
+      ctx.g.fill();
+    } else {
+      ctx.g.strokeStyle = color ?? ctx.theme.active;
+      ctx.g.lineWidth = width;
+      ctx.g.stroke();
+    }
+  }
+
+  outline(ctx, color, width, inset = 0) {
+    this.circle(ctx.g, this.constructor.radius - inset, width);
+    ctx.g.strokeStyle = color;
+    ctx.g.lineWidth = width;
+    ctx.g.stroke();
+  }
+}
+
+// The picture in file scaled to size, or a box with its name when it is
+// missing.
+export class Picture extends Node {
+  static file = "";
+  static size = [0, 0];
+
+  file_of(value) {
+    return this.constructor.file;
+  }
+
+  measure(value, ctx) {
+    return this.constructor.size;
+  }
+
+  draw(value, ctx) {
+    const { x, y, w, h } = this.rect;
+    const file = this.file_of(value);
+    const { image, status } = ctx.pictures.get(file);
+    const g = ctx.g;
+    if (status === "ready") {
+      g.drawImage(image, x, y, w, h);
+      return;
+    }
+    g.fillStyle = ctx.theme.cell;
+    g.fillRect(x, y, w, h);
+    if (status === "loading") return;
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.strokeStyle = ctx.theme.text;
+    g.lineWidth = 2;
+    g.stroke();
+    // a name that does not fit shows its beginning
+    const width = ctx.textSize(file)[0];
+    ctx.write(file, x + Math.max(2, (w - width) / 2), y + h / 2, "left");
+    g.restore();
+  }
+}
+
+// The picture whose name has the value in place of {} in file: the name in
+// names for the member of an enum, otherwise its text.
+export class PictureOf extends Picture {
+  static names = null;
+
+  file_of(value) {
+    const { file, names } = this.constructor;
+    if (names !== null) return file.replaceAll("{}", () => names[as_number(value)]);
+    const bounded = typeof value === "object" && value !== null && "value" in value;
+    return file.replaceAll("{}", () => as_text(bounded ? value.value : value));
+  }
+}
+
 // The text title in a padded rectangle.
 export class Button extends Node {
   static title = "";
+  static shaded = true;
 
   measure(value, ctx) {
     return ctx.textSize(this.constructor.title).map((n) => n + 2 * ctx.theme.padding);
@@ -253,11 +410,22 @@ export class Button extends Node {
 // ---- layouts: a layout shows [child, value of the child] pairs that parts
 // returns, and decides where each child goes
 
+//
+// Children that measure null show nothing now, and are left out. A layout of
+// such children shows nothing either, as does an empty one that hides.
+
 export class Layout extends Node {
+  static hides = false;
+
   measure(value, ctx) {
     this.gap = ctx.theme.gap;
-    this.shown = this.parts(value);
-    this.sizes = this.shown.map(([child, part]) => child.measure(part, ctx));
+    const parts = this.parts(value, ctx);
+    const sizes = parts.map(([child, part]) => child.measure(part, ctx));
+    // the positions in parts of the children that are shown
+    this.kept = [...sizes.keys()].filter((i) => sizes[i] !== null);
+    this.shown = this.kept.map((i) => parts[i]);
+    this.sizes = this.kept.map((i) => sizes[i]);
+    if (this.kept.length === 0 && (parts.length !== 0 || this.constructor.hides)) return null;
     return this.arrange();
   }
 
@@ -281,7 +449,7 @@ export class Container extends Layout {
     }
   }
 
-  parts(value) {
+  parts(value, ctx) {
     return this.nodes.map(([node, read]) => [node, read(value)]);
   }
 }
@@ -312,12 +480,6 @@ export class Row extends Column {
   static axis = 0;
 }
 
-class Fixed extends Caption {
-  constructor(indices, title) {
-    super(title);
-  }
-}
-
 // The fixed text title before child, a [class, fields] pair.
 export class Titled extends Row {
   static title = "";
@@ -326,7 +488,7 @@ export class Titled extends Row {
   constructor(indices) {
     const [make, access] = new.target.child;
     const title = new.target.title;
-    super(indices, [["caption", class extends Fixed { constructor(i) { super(i, title); } }, ""], ["content", make, access]]);
+    super(indices, [["caption", class extends Caption { static title = title; }, ""], ["content", make, access]]);
   }
 }
 
@@ -343,6 +505,102 @@ export class Layers extends Container {
       const [w, h] = this.sizes[i];
       child.place({ x: rect.x, y: rect.y, w, h });
     });
+  }
+
+  // What shows a single child is marked as the child is.
+  outline(ctx, color, width, inset = 0) {
+    if (this.shown.length === 1) this.shown[0][0].outline(ctx, color, width, inset);
+    else super.outline(ctx, color, width, inset);
+  }
+}
+
+// The first child while the static field function of the game returns true
+// for the value, or for the whole game, and otherwise the second, if there
+// is one.
+export class When extends Layers {
+  static function = "";
+  static whole_game = false;
+  static hides = true;
+
+  ask(value, ctx) {
+    if (ctx.state === null) return null;
+    return ask(ctx.state, this.constructor.function, this.constructor.whole_game ? ctx.state.game : value);
+  }
+
+  parts(value, ctx) {
+    const chosen = this.ask(value, ctx) ? 0 : 1;
+    return this.nodes.slice(chosen, chosen + 1).map(([node, read]) => [node, read(value)]);
+  }
+}
+
+// The child showing what the function of the game returns.
+export class Computed extends When {
+  parts(value, ctx) {
+    const result = this.ask(value, ctx);
+    return result === null ? [] : this.nodes.map(([node, read]) => [node, read(result)]);
+  }
+}
+
+// The first child when the viewer may see the value, which its field owner
+// tells, and otherwise the second, if there is one.
+export class OwnerOnly extends Layers {
+  static hides = true;
+
+  parts(value, ctx) {
+    const owner = as_number(value.owner);
+    const chosen = owner === -1 || ctx.viewer === "all" || ctx.viewer === owner ? 0 : 1;
+    return this.nodes.slice(chosen, chosen + 1).map(([node, read]) => [node, read(value)]);
+  }
+}
+
+// A button that shows its child, which receives the action that shown_action
+// builds, instead of a title.
+export class FaceButton extends Container {
+  static shaded = true;
+  face = null;
+
+  shown_action(state) {
+    return null;
+  }
+
+  parts(value, ctx) {
+    if (ctx.state === null) return [];
+    this.face ??= this.shown_action(ctx.state);
+    return this.nodes.map(([node, read]) => [node, read(this.face)]);
+  }
+
+  measure(value, ctx) {
+    return (super.measure(value, ctx) ?? [0, 0]).map((n) => n + 2 * ctx.theme.padding);
+  }
+
+  arrange() {
+    return this.sizes[0] ?? [0, 0];
+  }
+
+  place(rect) {
+    super.place(rect);
+    this.shown.forEach(([child], i) => {
+      const [w, h] = this.sizes[i];
+      child.place({ x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h });
+    });
+  }
+
+  draw(value, ctx) {
+    ctx.g.fillStyle = ctx.theme.cell;
+    roundedRect(ctx.g, this.rect, 4);
+    ctx.g.fill();
+    super.draw(value, ctx);
+  }
+}
+
+// The buttons that a click can press now.
+export class LegalRow extends Row {
+  static hides = true;
+
+  parts(value, ctx) {
+    const parts = super.parts(value, ctx);
+    if (ctx.state === null) return parts;
+    return parts.filter(([node]) => node.buttons.some((button) => prepare(ctx.state, node, button) !== null));
   }
 }
 
@@ -383,14 +641,14 @@ export class Grid extends Layout {
     this.read = reader(access);
   }
 
-  parts(value) {
+  parts(value, ctx) {
     return this.items.map((node, i) => [node, this.read(value.at(i))]);
   }
 
   arrange() {
     this.cell = [0, 1].map((a) => Math.max(0, ...this.sizes.map((size) => size[a])));
-    const columns = this.constructor.columns;
-    const rows = Math.ceil(this.sizes.length / columns);
+    const { columns, count } = this.constructor;
+    const rows = Math.ceil(count / columns);
     return [columns, rows].map((n, a) => Math.max(0, n * this.cell[a] + this.gap * (n - 1)));
   }
 
@@ -398,9 +656,9 @@ export class Grid extends Layout {
     super.place(rect);
     const [w, h] = this.cell;
     const columns = this.constructor.columns;
-    this.shown.forEach(([child], i) => {
-      const row = Math.floor(i / columns);
-      const column = i % columns;
+    this.shown.forEach(([child], k) => {
+      const row = Math.floor(this.kept[k] / columns);
+      const column = this.kept[k] % columns;
       child.place({ x: rect.x + column * (w + this.gap), y: rect.y + row * (h + this.gap), w, h });
     });
   }
@@ -418,7 +676,7 @@ function elements(base) {
       this.read = reader(this.constructor.item[1]);
     }
 
-    parts(value) {
+    parts(value, ctx) {
       const found = items(value);
       while (this.items.length < found.length) {
         this.items.push(new this.constructor.item[0]([...this.indices, this.items.length]));
@@ -454,9 +712,120 @@ export class Scatter extends elements(Layout) {
   place(rect) {
     super.place(rect);
     this.shown.forEach(([child], i) => {
-      const [column, row] = this.at[i];
+      const [column, row] = this.at[this.kept[i]];
       child.place({ x: rect.x + column * this.pitch, y: rect.y + row * this.pitch, w: this.side, h: this.side });
     });
+  }
+}
+
+// Children centered at the pixels in at, one for each of the parts, counted
+// from the top left corner of the layout, where those at the same pixel are
+// put side by side. It takes no space.
+class Centered extends Layout {
+  arrange() {
+    return [0, 0];
+  }
+
+  place(rect) {
+    super.place(rect);
+    const groups = new Map();
+    this.shown.forEach(([child], i) => {
+      const [x, y] = this.at[this.kept[i]];
+      const key = `${x},${y}`;
+      if (!groups.has(key)) groups.set(key, { x, y, children: [] });
+      groups.get(key).children.push([child, this.sizes[i]]);
+    });
+    for (const { x, y, children } of groups.values()) {
+      const width = children.reduce((sum, [, [w]]) => sum + w, 0) + this.gap * (children.length - 1);
+      let left = rect.x + x - Math.floor(width / 2);
+      for (const [child, [w, h]] of children) {
+        child.place({ x: left, y: rect.y + y - Math.floor(h / 2), w, h });
+        left += w + this.gap;
+      }
+    }
+  }
+}
+
+// The elements at the pixels that the functions x and y of the game give,
+// from the game and the position of the element. An element is not shown
+// while the precondition of one of them does not hold.
+export class Placed extends elements(Centered) {
+  static x = "";
+  static y = "";
+
+  parts(value, ctx) {
+    this.at = [];
+    if (ctx.state === null) return [];
+    const { x, y } = this.constructor;
+    return super.parts(value, ctx).filter((part, i) => {
+      const position = [call(ctx.state, x, i), call(ctx.state, y, i)];
+      if (position.includes(null)) return false;
+      this.at.push(position);
+      return true;
+    });
+  }
+}
+
+// ---- targets for the legal values of an action
+
+// A target for an action with the values choices of its free arguments. The
+// static field content is a [class, fields] pair, which shows the action.
+export class Spot extends Layers {
+  static content = null;
+  // a spot is only there while it is legal, so nothing else tells it
+  static marked = false;
+
+  constructor(indices, choices) {
+    super(indices, [["shown_content", ...new.target.content]]);
+    this.choices = choices;
+  }
+
+  position(state) {
+    return [null, null];
+  }
+}
+
+// Every choice of a value from each of the [low, high] pairs.
+function product(ranges) {
+  let choices = [[]];
+  for (const [low, high] of ranges) {
+    const values = Array.from({ length: high - low }, (_, i) => low + i);
+    choices = choices.flatMap((choice) => values.map((value) => [...choice, value]));
+  }
+  return choices;
+}
+
+// A target of the class item for each legal choice among values, the values
+// of each free argument of an action.
+export class Spots extends Centered {
+  static values = [];
+  static item = null;
+
+  constructor(indices) {
+    super(indices);
+    const { values, item } = this.constructor;
+    this.items = product(values).map((choices) => new item(indices, choices));
+    this.moment = null;
+  }
+
+  parts(value, ctx) {
+    if (ctx.state === null) return [];
+    // the legal actions only change with a move
+    const now = moment(ctx.state);
+    if (now !== this.moment) {
+      this.moment = now;
+      this.legal = [];
+      this.at = [];
+      for (const spot of this.items) {
+        const action = prepare(ctx.state, spot, 1);
+        if (action === null) continue;
+        const position = spot.position(ctx.state);
+        if (position.includes(null)) continue;
+        this.legal.push([spot, action]);
+        this.at.push(position);
+      }
+    }
+    return this.legal;
   }
 }
 
@@ -501,17 +870,22 @@ export class ActionList extends Layout {
     super([]);
     this.state = state;
     const rl = state.rl;
-    if (typeof rl.enumerate !== "function" || typeof rl.AnyGameAction !== "function") {
+    if (!enumerates(rl)) {
       throw new Error("the list of actions needs enumerate and to_string of the actions: build the game with stdlib/learn.rl");
     }
     // the actions are views into the vector, which must stay alive
     this.actions = rl.enumerate(new rl.AnyGameAction());
     this.items = this.actions.toArray().map((move) => new ActionItem(move, `${rl.to_string(move)}`));
+    this.moment = null;
   }
 
-  parts(value) {
-    if (this.state.is_done()) return [];
-    return this.items.filter((item) => this.state.can_apply(item.move)).map((item) => [item, value]);
+  parts(value, ctx) {
+    const now = moment(this.state);
+    if (now !== this.moment) {
+      this.moment = now;
+      this.legal = this.items.filter((item) => prepare(this.state, item, 1) !== null);
+    }
+    return this.legal.map((item) => [item, value]);
   }
 
   measure(value, ctx) {
@@ -560,41 +934,28 @@ class WithActionList extends Row {
 // Draws child, then marks it if a click on it is legal now.
 export function drawChild(child, value, ctx) {
   child.draw(value, ctx);
-  if (ctx.state !== null && child.is_selected(ctx.state)) {
-    ctx.g.strokeStyle = ctx.theme.selected;
-    ctx.g.lineWidth = 3;
-    roundedRect(ctx.g, child.rect, 3);
-    ctx.g.stroke();
-  }
+  if (ctx.state !== null && child.is_selected(ctx.state)) child.outline(ctx, ctx.theme.selected, 3);
   if (child.buttons.length === 0) return;
   ctx.targets.push(child);
-  if (ctx.state === null) return;
+  if (ctx.state === null || !child.constructor.marked) return;
   const enabled = child.buttons.filter((b) => prepare(ctx.state, child, b) !== null);
   const g = ctx.g;
   const r = child.rect;
-  if (enabled.length === 0 && child instanceof Button) {
+  if (enabled.length === 0 && child.constructor.shaded) {
     g.globalAlpha = 165 / 255;
     g.fillStyle = ctx.theme.background;
     g.fillRect(r.x, r.y, r.w, r.h);
     g.globalAlpha = 1;
   }
-  g.lineWidth = 2;
-  if (enabled.includes(1)) {
-    g.strokeStyle = ctx.theme.active;
-    roundedRect(g, { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, 3);
-    g.stroke();
-  }
-  if (enabled.includes(3)) {
-    // Keep the second cue visible when both buttons are legal.
-    g.strokeStyle = ctx.theme.secondary;
-    roundedRect(g, { x: r.x + 3, y: r.y + 3, w: r.w - 6, h: r.h - 6 }, 2);
-    g.stroke();
-  }
+  if (enabled.includes(1)) child.outline(ctx, ctx.theme.active, 2, 1);
+  // Keep the second cue visible when both buttons are legal.
+  if (enabled.includes(3)) child.outline(ctx, ctx.theme.secondary, 2, 3);
 }
 
-// What clicking node with button would do now, or null when it is not legal.
+// What clicking node with button would do now, or null when it is not legal,
+// as nothing is while a program has the turn.
 export function prepare(state, node, button) {
-  if (state.is_done()) return null;
+  if (state.is_done() || state.busy) return null;
   const effect = node.action(state, button);
   if (effect === null || typeof effect === "function") return effect;
   return state.can_apply(effect) ? effect : null;
@@ -622,8 +983,10 @@ export function hit(ctx, position, button, state) {
 export function dispatch(ctx, state, position, button) {
   const [, effect] = hit(ctx, position, button, state);
   if (effect === null) return false;
-  if (typeof effect === "function") effect();
-  else state.step(effect);
+  if (typeof effect === "function") {
+    effect();
+    state.version++;
+  } else state.step(effect);
   return true;
 }
 
@@ -637,15 +1000,91 @@ export function gameState(rl, game) {
     game,
     // the values Select clicks chose, by name
     selection: {},
+    // counts the changes of the game, for those who keep what they computed
+    // from it
+    version: 0,
+    // whether a program has the turn
+    busy: false,
     is_done: () => game.is_done(),
     can_apply: (action) => rl.can_apply(action, game),
-    step: (action) => rl.apply(action, game),
+    step(action) {
+      rl.apply(action, game);
+      this.version++;
+    },
   };
+}
+
+// ---- players that are not at the mouse
+
+const CHANCE = -1;
+
+// The player who has the turn, CHANCE when nobody does, or null when the game
+// is over.
+export function currentPlayer(state) {
+  if (state.is_done()) return null;
+  const { get_current_player } = state.rl;
+  return get_current_player === undefined ? 0 : as_number(get_current_player(state.game));
+}
+
+// Whether the actions of the game can be listed.
+function enumerates(rl) {
+  return typeof rl.enumerate === "function" && typeof rl.AnyGameAction === "function";
+}
+
+// Plays the turns of chance, at random, and those of the seats given to a
+// program, a function from the state and its legal actions to one of them.
+// Each move comes after delay milliseconds, while which nothing can be
+// clicked. random returns numbers as Math.random does, and moved is called
+// after each move. Without chance, or without enumerate of the actions,
+// which a program built with stdlib/learn.rl has, its turns are left to the
+// mouse.
+export class Players {
+  constructor(state, moved, { seats = {}, delay = 500, random = Math.random, chance = true } = {}) {
+    this.state = state;
+    this.moved = moved;
+    this.delay = delay;
+    this.seats = { ...seats };
+    if (chance && enumerates(state.rl)) this.seats[CHANCE] ??= (_, legal) => legal[Math.floor(random() * legal.length)];
+    this.timer = null;
+    this.actions = null;
+  }
+
+  // The legal actions, which need enumerate of the actions of the game.
+  legal() {
+    const { rl } = this.state;
+    if (this.actions === null) {
+      if (!enumerates(rl)) {
+        throw new Error("programs need enumerate of the actions: build the game with stdlib/learn.rl");
+      }
+      // the actions are views into the vector, which must stay alive
+      this.vector = rl.enumerate(new rl.AnyGameAction());
+      this.actions = this.vector.toArray();
+    }
+    return this.actions.filter((action) => this.state.can_apply(action));
+  }
+
+  // Called after the game changed: plays a move later if a program has the
+  // turn.
+  update() {
+    const player = currentPlayer(this.state);
+    const program = this.seats[player];
+    this.state.busy = program !== undefined;
+    clearTimeout(this.timer);
+    if (program === undefined) return;
+    this.timer = setTimeout(() => {
+      const action = program(this.state, this.legal());
+      if (!action || !this.state.can_apply(action)) {
+        throw new Error(`the program of player ${player} did not choose a legal action`);
+      }
+      this.state.step(action);
+      this.moved();
+    }, this.delay);
+  }
 }
 
 export function canvasSize(root, value, ctx) {
   const pad = ctx.theme.padding;
-  const [w, h] = root.measure(value, ctx);
+  const [w, h] = root.measure(value, ctx) ?? [0, 0];
   return [Math.max(1, w + 2 * pad), Math.max(1, h + 2 * pad)];
 }
 
@@ -653,7 +1092,7 @@ export function canvasSize(root, value, ctx) {
 export function draw(root, value, ctx, state = null) {
   const pad = ctx.theme.padding;
   ctx.state = state;
-  const [w, h] = root.measure(value, ctx);
+  const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
   ctx.g.fillStyle = ctx.theme.background;
@@ -665,10 +1104,7 @@ function hover(root, ctx, position) {
   for (const button of [1, 3]) {
     const [node] = hit(ctx, position, button, ctx.state);
     if (node !== null) {
-      ctx.g.strokeStyle = ctx.theme.hover;
-      ctx.g.lineWidth = 3;
-      roundedRect(ctx.g, node.rect, 3);
-      ctx.g.stroke();
+      node.outline(ctx, ctx.theme.hover, 3);
       return;
     }
   }
@@ -677,12 +1113,17 @@ function hover(root, ctx, position) {
 // Shows the game of state on canvas and applies the clicks on it. Options
 // are theme, sizes and colors replacing those of defaultTheme, and actions,
 // which shows the list of legal actions beside the game. The A key shows or
-// hides it. Returns the context, whose redraw method draws the game again
-// after it changed from outside, and whose showActions method shows or
-// hides the list.
+// hides it. viewer is the player who looks, as in Context, and assets the URL
+// of the directory of the pictures. players gives seats to programs, as in
+// { 1: (state, legal) => legal[0] }, and delay is how long they and chance
+// wait before a move, in milliseconds, with random in place of Math.random.
+// With chance false, its outcomes are chosen with the mouse.
+// Returns the context, whose redraw method draws the game again after it
+// changed from outside, and whose showActions method shows or hides the list.
 export function run(build, state, canvas, options = {}) {
   const root = new build();
-  const ctx = new Context({ ...defaultTheme, ...(options.theme ?? {}) }, canvas);
+  const ctx = new Context({ ...defaultTheme, ...(options.theme ?? {}) }, canvas, state,
+    options.viewer ?? null, new Pictures(options.assets));
   let actions = options.actions ?? false;
   let listed = null;
   const shown = () => {
@@ -691,7 +1132,7 @@ export function run(build, state, canvas, options = {}) {
     return listed;
   };
   let pointer = null;
-  ctx.redraw = () => {
+  const render = () => {
     const [w, h] = canvasSize(shown(), state.game, ctx);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
@@ -700,9 +1141,21 @@ export function run(build, state, canvas, options = {}) {
     draw(shown(), state.game, ctx, state);
     if (pointer) hover(shown(), ctx, pointer);
   };
+  const players = new Players(state, () => changed(), {
+    seats: options.players, delay: options.delay, random: options.random, chance: options.chance,
+  });
+  const changed = () => {
+    players.update();
+    render();
+  };
+  ctx.pictures.changed = render;
+  ctx.redraw = () => {
+    state.version++;
+    changed();
+  };
   ctx.showActions = (show) => {
     actions = show;
-    ctx.redraw();
+    render();
   };
   window.addEventListener("keydown", (event) => {
     if (event.key === "a" || event.key === "A") ctx.showActions(!actions);
@@ -714,16 +1167,16 @@ export function run(build, state, canvas, options = {}) {
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
   canvas.addEventListener("mousedown", (event) => {
     const button = { 0: 1, 2: 3 }[event.button];
-    if (button !== undefined && dispatch(ctx, state, position(event), button)) ctx.redraw();
+    if (button !== undefined && dispatch(ctx, state, position(event), button)) changed();
   });
   canvas.addEventListener("mousemove", (event) => {
     pointer = position(event);
-    ctx.redraw();
+    render();
   });
   canvas.addEventListener("mouseleave", () => {
     pointer = null;
-    ctx.redraw();
+    render();
   });
-  ctx.redraw();
+  changed();
   return ctx;
 }

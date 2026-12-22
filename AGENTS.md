@@ -227,3 +227,19 @@ function signatures are, and resolved after `typeCheckActions`
 whose template parameters are not resolved yet. `makeTypeTable` and the
 overload resolution of maps skip what is still marked. The test is
 `tool/rlc/test/deferred_using.rl`.
+
+## Pictures, places and players in the interfaces
+
+`ui.scene` has kinds for games with artwork: `Picture`, `PictureOf`,
+`Placed`, `ActionSpots`, `Ring`, `When`, `Computed`, `OwnerOnly` and
+`LegalButtons`, and `map button_face`. Both runtimes,
+`python/rlc/pygame_ui/base.py` and `stdlib/ui/canvas/base.mjs`, must change
+together. A widget that measures `None` (`null`) is left out by its parent,
+with its gap and its clicks. `Spots` and the action list compute the legal
+actions once per move, and know of moves by the `version` of the state.
+`HiddenInformation` is drawn only for the viewer in its `owner`, and `Hidden`
+for nobody. `Players` plays chance (player -1) and the seats given to
+programs. The acceptance test is `tool/rlc/test/ui/harbor`, a game whose
+interface is one file for both backends. With 155 spots plus 3100 candidate
+two-argument actions, a pygame frame takes about 1.3 ms, and 7 ms after a
+move.

@@ -43,7 +43,7 @@ class Game:
 
 
 def frame(root, value, ctx, state=None):
-    surface = pygame.Surface(window_size(root, value, ctx))
+    surface = pygame.Surface(window_size(root, value, ctx, state))
     draw(surface, root, value, ctx, state)
     return surface
 
@@ -231,3 +231,160 @@ def test_the_action_list_wraps_into_columns(ctx):
     frame(actions, None, ctx, game)
     x = [item.rect.x for item, _ in actions.shown]
     assert x[0] == x[1] < x[2]
+
+
+class First(Label):
+    pass
+
+
+class IsShort(base.When):
+    function = "is_short"
+    children = [("text", Text, "")]
+
+
+class ShortOrNot(base.When):
+    function = "is_short"
+    children = [("text", Text, ""), ("other", type("Long", (base.Caption,), {"title": "long"}), "")]
+
+
+class Several(Column):
+    children = [("a", First, "a"), ("b", IsShort, "b"), ("c", First, "a")]
+
+
+class Module:
+    """The functions of a game, as its wrapper exposes them."""
+
+    def __init__(self, player=lambda game: 0):
+        self.get_current_player = player
+
+    def is_short(self, value):
+        return len(value) < 4
+
+
+def with_module(game, **options):
+    game.module = Module(**options)
+    game.state = game
+    game.version = 0
+    return game
+
+
+def test_what_shows_nothing_leaves_no_gap(ctx):
+    game = with_module(Game())
+    several = Several(())
+    long = SimpleNamespace(a="one", b="longer")
+    frame(several, long, ctx, game)
+    assert [part for _, part in several.shown] == ["one", "one"]
+    first, last = several.a.rect, several.c.rect
+    assert last.top == first.bottom + 2
+    frame(several, SimpleNamespace(a="one", b="two"), ctx, game)
+    assert several.c.rect.top > last.top
+    # a layout whose children show nothing shows nothing either
+    assert Styled.measure(type("Only", (Styled,), {"children": [("b", IsShort, "b")]})(()), long, ctx) is None
+    other = ShortOrNot(())
+    frame(other, "longer", ctx, game)
+    assert other.shown[0][0].text(None) == "long"
+
+
+class Secret(base.OwnerOnly):
+    children = [("value", Text, "value")]
+
+
+def test_a_secret_is_shown_to_its_owner(ctx):
+    for owner, viewer, seen in ((0, 0, True), (0, 1, False), (0, None, False), (-1, None, True), (1, "all", True)):
+        ctx.viewer = viewer
+        size = Secret(()).measure(SimpleNamespace(value="x", owner=owner), ctx)
+        assert (size is not None) == seen
+
+
+class Dot(base.Ring):
+    radius = 5
+    width = 2
+    color = "orange"
+
+
+class NumberSpot(base.Spot):
+    content = (Dot, "")
+    buttons = (1,)
+
+    def position(self, state):
+        return (10 + 20 * (self.choices[0] // 2), 30)
+
+    def action(self, state, button):
+        return self.choices[0]
+
+
+class NumberSpots(base.Spots):
+    values = [range(0, 6)]
+    item = NumberSpot
+
+
+class Counted(Game):
+    asked = 0
+
+    def can_apply(self, action):
+        self.asked += 1
+        return super().can_apply(action)
+
+    def step(self, action):
+        super().step(action)
+        self.legal.discard(action)
+        self.version += 1
+
+
+def test_spots_are_the_legal_actions_and_asked_once_a_move(ctx):
+    game = with_module(Counted([0, 1, 4]))
+    spots = NumberSpots(())
+    surface = pygame.Surface((100, 60))
+    draw(surface, spots, None, ctx, game)
+    assert [spot.choices for spot in ctx.targets] == [(0,), (1,), (4,)]
+    # the first two share a pixel, so they are side by side
+    assert [spot.rect.center for spot in ctx.targets] == [(4, 30), (16, 30), (50, 30)]
+    # a ring has no rectangle around it
+    corner = ctx.targets[2].rect.topleft
+    assert surface.get_at(corner)[:3] == ctx.theme.background
+    asked = game.asked
+    draw(surface, spots, None, ctx, game)
+    assert game.asked == asked
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(50, 30), button=1)
+    assert dispatch(ctx, game, event) and game.applied == [4]
+    draw(surface, spots, None, ctx, game)
+    assert [spot.choices for spot in ctx.targets] == [(0,), (1,)]
+    assert ctx.targets[1].rect.center == (16, 30)
+
+
+def test_players_wait_and_choose_legal_actions():
+    turn = [-1]
+    game = with_module(Counted(["roll", "a", "b"]), player=lambda game: turn[0])
+    game.legal_actions = ["roll"]
+    players = base.Players(game, {1: lambda state: "nothing"}, delay=1)
+    assert game.busy
+    players()
+    assert game.applied == []
+    players()
+    assert game.applied == ["roll"]
+    turn[0] = 0
+    players()
+    assert not game.busy
+    turn[0] = 1
+    players()
+    with pytest.raises(ValueError, match="player 1"):
+        players()
+
+
+def test_pictures_are_loaded_once_and_can_be_missing(ctx, tmp_path):
+    image = pygame.Surface((4, 4))
+    image.fill((10, 200, 30))
+    pygame.image.save(image, str(tmp_path / "card_2.png"))
+    ctx.pictures = base.Pictures(tmp_path)
+
+    class Card(base.PictureOf):
+        file = "card_{}.png"
+        size = (12, 8)
+
+    surface = frame(Card(()), SimpleNamespace(value=2), ctx)
+    assert surface.get_size() == (12, 8) and surface.get_at((5, 5))[:3] == (10, 200, 30)
+    (tmp_path / "card_2.png").unlink()
+    surface = frame(Card(()), 2, ctx)
+    assert surface.get_at((5, 5))[:3] == (10, 200, 30)
+    surface = frame(Card(()), 3, ctx)
+    assert surface.get_at((0, 0))[:3] == ctx.theme.text

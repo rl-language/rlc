@@ -40,8 +40,8 @@ fun show() -> Int:
     # TREE-NEXT: {{^}}    Field<"value">,
     # TREE-NEXT: {{^}}    List,
     # TREE-NEXT: {{^}}    List,
-    # TREE-NEXT: {{^}}    Field<"value">,
-    # TREE-NEXT: {{^}}    Field<"value">
+    # TREE-NEXT: {{^}}    Unseen,
+    # TREE-NEXT: {{^}}    OwnerOnly<Field<"value">>
     # TREE-NEXT: {{^}}>
     static_print(to_scene(Game))
     # TREE: remark: Fields<Label<Text{}>, Label<Text{}>>
@@ -60,6 +60,9 @@ fun show() -> Int:
 # CHECK-LABEL: class HistoryList(List):
 # CHECK-NEXT: item = (Label, "")
 # CHECK-LABEL: class SecretTitled(Titled):
-# CHECK: child = (Label, "secret.value")
+# CHECK: child = (Unseen, "secret")
+# CHECK-LABEL: class PointsOwnerOnly(OwnerOnly):
+# CHECK-NEXT: children = [
+# CHECK-NEXT: ("value", Label, "value"),
 # CHECK-LABEL: class PointsTitled(Titled):
-# CHECK: child = (Label, "points.value")
+# CHECK: child = (PointsOwnerOnly, "points")

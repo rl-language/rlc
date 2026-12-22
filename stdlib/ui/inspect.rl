@@ -118,6 +118,34 @@ fun<Ctx, G, P, V, Actions...> inspect_children(SceneInspector<G> inspector, Acti
             clicks.append(button.click)
             record_target(inspector, kind, clicks)
 
+fun<Ctx, G, P, V, Actions...> inspect_children(SceneInspector<G> inspector, LegalButtons<Actions...> kind, V value, Cursor<Ctx, P> pending):
+    for name, action of kind:
+        for button in action_buttons(inspector.scope, action):
+            let clicks : Vector<ResolvedClick>
+            clicks.append(button.click)
+            record_target(inspector, kind, clicks)
+
+# one target for all the values
+fun<Ctx, G, P, V, A, Function X, Function Y, K> inspect_children(SceneInspector<G> inspector, ActionSpots<A, X, Y, K> kind, V value, Cursor<Ctx, P> pending):
+    let clicks : Vector<ResolvedClick>
+    clicks.append(action_values(inspector.scope, kind.action).click)
+    record_target(inspector, kind, clicks)
+
+fun<Ctx, G, P, V, Function F, K, Otherwise...> inspect_children(SceneInspector<G> inspector, When<F, K, Otherwise...> kind, V value, Cursor<Ctx, P> pending):
+    for name, child of kind:
+        inspect_kind(inspector, child, value, pending)
+
+fun<Ctx, G, P, V, K, Otherwise...> inspect_children(SceneInspector<G> inspector, OwnerOnly<K, Otherwise...> kind, V value, Cursor<Ctx, P> pending):
+    for name, child of kind:
+        inspect_kind(inspector, child, value, pending)
+
+fun<Ctx, G, P, V, Function F, K> inspect_children(SceneInspector<G> inspector, Computed<F, K> kind, V value, Cursor<Ctx, P> pending):
+    let result : function_result(F)
+    inspect_kind(inspector, kind.child, result, pending)
+
+fun<Ctx, G, P, V, Function X, Function Y, Kinds...> inspect_children(SceneInspector<G> inspector, Placed<X, Y, Kinds...> kind, V value, Cursor<Ctx, P> pending):
+    inspect_collection(inspector, kind, value, 1, pending)
+
 fun<Ctx, G, P, V, StringLiteral Name, Kinds...> inspect_children(SceneInspector<G> inspector, Field<Name, Kinds...> kind, V value, Cursor<Ctx, P> pending):
     let paths : paths_type(Ctx)
     for name, child, path of value, paths:

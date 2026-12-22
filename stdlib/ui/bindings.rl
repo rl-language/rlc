@@ -18,8 +18,9 @@ cls ArgumentBounds:
 #
 # A term that is not an index has a negative position: -1 for a constant, -2
 # for a selection, -3 for the value a button of ActionButtons stands for,
-# and -4 for a call. The terms of the arguments of a call follow it, with
-# their number for each argument in argument_sizes.
+# -4 for a call, and -5 for the value a target of ActionSpots stands for,
+# whose number among them is constant. The terms of the arguments of a call
+# follow it, with their number for each argument in argument_sizes.
 cls BindingTerm:
     Bool path_index
     Int position
@@ -148,6 +149,18 @@ fun call_arity(type F, type G) -> Int:
     if !(function_result(F) is Int):
         return -1
     return arity_after_game(F, G)
+
+fun returns_bool(type F) -> Bool:
+    return function_result(F) is Bool
+
+# whether F takes only a V
+fun takes_only(type F, type V) -> Bool:
+    let count = 0
+    for A in function_inputs(F):
+        if !(A is V):
+            return false
+        count = count + 1
+    return count == 1
 
 fun<G> signature_error(UIScope<G> scope, StringLiteral function, StringLiteral result, Int count):
     let message = s(function) + " must return "s + s(result) + " and take "s + s(type_name(G))
@@ -357,6 +370,8 @@ fun constant_argument(Int value) -> BindingExpression:
 cls ActionButton:
     String title
     ResolvedClick click
+    # the number of the argument that has a button for each value, or -1
+    Int chosen
 
 # "Begin move" for GameBeginMove, an action of Game
 fun action_title(StringLiteral action, StringLiteral game) -> String:
@@ -435,6 +450,7 @@ fun<G, A> action_buttons(UIScope<G> scope, A action) -> Vector<ActionButton>:
         let button : ActionButton
         button.title = title
         button.click = click
+        button.chosen = -1
         buttons.append(button)
         return buttons
     let i = 0
@@ -442,10 +458,49 @@ fun<G, A> action_buttons(UIScope<G> scope, A action) -> Vector<ActionButton>:
         let button : ActionButton
         button.title = title + " "s + names.get(i)
         button.click = click
+        button.chosen = chosen
         button.click.arguments.get(chosen) = constant_argument(click.bounds.get(chosen).low + i)
         buttons.append(button)
         i = i + 1
     return buttons
+
+# ---- targets for the values of an action
+
+# The click of an action whose free arguments are terms with position -5,
+# and the values of each: from low, to high excluded.
+cls ActionValues:
+    ResolvedClick click
+    Vector<Int> lows
+    Vector<Int> highs
+
+fun<G, A> action_values(UIScope<G> scope, A action) -> ActionValues:
+    let event : action_click(A)
+    let values : ActionValues
+    values.click = resolve_click(scope, action, event, 1)
+    let position = 0
+    for name, source, argument of event, action:
+        if source is UIChoice:
+            let bounds = values.click.bounds.get(position)
+            if bounds.boolean:
+                bounds.high = 2
+            else if !bounds.bounded:
+                error_at(scope.event_location, "say with an input rule where "s + values.click.fields.get(position) + " of "s + s(type_name(A)) + " comes from, since its type has no list of values"s)
+            let term : BindingTerm
+            term.position = -5
+            term.constant = values.lows.size()
+            let expr : BindingExpression
+            expr.terms.append(term)
+            values.click.arguments.get(position) = expr
+            values.lows.append(bounds.low)
+            values.highs.append(bounds.high)
+        position = position + 1
+    return values
+
+# Checks that F gives a pixel from the game and count Ints.
+fun<G, Function F> check_position(UIScope<G> scope, Call<F> position, Int count):
+    if call_arity(F, G) != count:
+        scope.event_location = scope.scene_location
+        signature_error(scope, function_name(F), "Int", count)
 
 trait<G, E> UIEvent:
     fun resolve_event(UIScope<G> scope, E handler, Vector<ResolvedClick> out)

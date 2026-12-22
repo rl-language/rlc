@@ -182,7 +182,21 @@
 - **Function**: `widget_of<Count : Int, Faces, V, G, L : Language, P>(Cell<Count, Faces> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `widget_of<V, G, L : Language, P, Title : StringLiteral, Handlers>(Button<Title, Handlers...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `append_buttons<G, L : Language, A>(Emitter<G, L> out, A action, Vector<Emitted> widgets)`
+- **Function**: `append_buttons<G, L : Language, A, C>(Emitter<G, L> out, A action, C path, String doc, Vector<Emitted> widgets)`
+- **Function**: `action_widget<K, A, G, L : Language>(K kind, A action, Emitter<G, L> out, StringLiteral location) -> Child`
+
+```text
+ The widget of kind showing action. Errors in it point at location.
+```
+
 - **Function**: `widget_of<V, G, L : Language, P, Actions>(ActionButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<V, G, L : Language, P, Actions>(LegalButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<V, G, L : Language, P, A, X : Function, Y : Function, K>(ActionSpots<A, X, Y, K> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<Title : StringLiteral, V, G, L : Language, P>(Caption<Title> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<V, G, L : Language, P>(Unseen kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<C : Circle, V, G, L : Language, P>(Ring<C> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<File : StringLiteral, Width : Int, Height : Int, V, G, L : Language, P>(Picture<File, Width, Height> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<Pattern : StringLiteral, Width : Int, Height : Int, V, G, L : Language, P>(PictureOf<Pattern, Width, Height> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `widget_of<V, G, L : Language, P>(EnumLabel kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `children_of(Vector<Emitted> widgets) -> Vector<Child>`
 
@@ -199,6 +213,22 @@
 - **Function**: `widget_of<Ctx, V, G, L : Language, P, Title : StringLiteral, K>(Titled<Title, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 - **Function**: `widget_of<Ctx, V, G, L : Language, P, S : Sizes, K>(Style<S, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 - **Function**: `widget_of<Ctx, V, G, L : Language, P, K, Handlers>(WithEvents<K, Handlers...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `asks_game<G, L : Language, V, F : Function>(Emitter<G, L> out, V value, Call<F> asked) -> Bool`
+
+```text
+ ---- children shown by what a function returns, and to one player
+ whether F takes the whole game instead of the shown value
+```
+
+- **Function**: `one_or_other<G, L : Language>(Emitter<G, L> out, StringLiteral name, Vector<Child> children) -> Vector<Child>`
+
+```text
+ the children of a kind that shows the first or the second
+```
+
+- **Function**: `widget_of<Ctx, V, G, L : Language, P, F : Function, K, Otherwise>(When<F, K, Otherwise...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `widget_of<Ctx, V, G, L : Language, P, K, Otherwise>(OwnerOnly<K, Otherwise...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `widget_of<Ctx, V, G, L : Language, P, F : Function, K>(Computed<F, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 - **Function**: `widget_of<Ctx, V, G, L : Language, P, Name : StringLiteral, Kinds>(Field<Name, Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 
 ```text
@@ -238,6 +268,10 @@
 - **Function**: `widget_of<Ctx, G, L : Language, P, T, M : Int, X : StringLiteral, Y : StringLiteral, Kinds>(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 - **Function**: `widget_of<Ctx, G, L : Language, P, T, X : StringLiteral, Y : StringLiteral, Kinds>(Scatter<X, Y, Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 - **Function**: `widget_of<Ctx, G, L : Language, P, T, N : Int, X : StringLiteral, Y : StringLiteral, Kinds>(Scatter<X, Y, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `placed_widget<Ctx, G, L : Language, P, T, X : Function, Y : Function, Kinds>(Placed<X, Y, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `widget_of<Ctx, G, L : Language, P, T, M : Int, X : Function, Y : Function, Kinds>(Placed<X, Y, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `widget_of<Ctx, G, L : Language, P, T, X : Function, Y : Function, Kinds>(Placed<X, Y, Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+- **Function**: `widget_of<Ctx, G, L : Language, P, T, N : Int, X : Function, Y : Function, Kinds>(Placed<X, Y, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
 
 ## Traits
 
@@ -256,6 +290,11 @@
  one of them is missing. selection_method is the method of a
  widget a Select click selects, which tells whether the selection name
  holds value, and selection_value the value selected under name.
+ choice_value is the value of a free argument that a target of ActionSpots
+ stands for. asking_body is a widget that shows its children by what a
+ function returns for the value, or for the whole game. face_body is a
+ button showing content, a widget that receives action, whose argument field
+ has the value of the button when field is not empty.
 ```
 
 - **Function**: `root_value(L language) -> String`
@@ -281,6 +320,14 @@
 - **Function**: `selection_method(L language, String name, String value) -> String`
 - **Function**: `selection_value(L language, String name) -> String`
 - **Function**: `function_call(L language, String name, Vector<String> arguments) -> String`
+- **Function**: `choice_value(L language, Int position) -> String`
+- **Function**: `ring_body(L language, Circle circle) -> String`
+- **Function**: `picture_body(L language, StringLiteral file, Int width, Int height, Vector<String> names) -> String`
+- **Function**: `asking_body(L language, StringLiteral function, Bool whole_game, Vector<Child> children) -> String`
+- **Function**: `placed_body(L language, StringLiteral x, StringLiteral y, Child item) -> String`
+- **Function**: `spots_body(L language, Vector<Int> lows, Vector<Int> highs, Child item) -> String`
+- **Function**: `spot_body(L language, String x, String y, Child content) -> String`
+- **Function**: `face_body(L language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String`
 
 ## Trait ClassKind
 

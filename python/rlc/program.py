@@ -53,6 +53,9 @@ class State:
     def __init__(self, program):
         self.program = program
         self.state = self.module.play()
+        # Counts the changes of the game, for those who keep what they
+        # computed from it. Whoever changes state directly adds to it.
+        self.version = 0
 
     @property
     def num_actions(self):
@@ -103,6 +106,7 @@ class State:
         return [actions[i] for i in self.legal_actions_indicies]
 
     def reset(self, seed=None, options=None, path_to_binary_state=None):
+        self.version += 1
         if path_to_binary_state == None:
             self.state = self.program.module.play()
         else:
@@ -117,6 +121,7 @@ class State:
             ), "found a state with no valid actions, yet the game is not terminated"
             return
         self.program.module.apply(action, self.state)
+        self.version += 1
 
     def can_apply(self, action) -> bool:
         return self.program.module.can_apply(action, self.state)
@@ -125,18 +130,22 @@ class State:
         return self.program.module.as_byte_vector(obj, self.state)
 
     def load_string(self, string: str) -> bool:
+        self.version += 1
         return self.program.module.load_string(string, self.state)
 
     def load_byte_vector(self, byte_vector):
+        self.version += 1
         self.program.module.load_byte_vector(byte_vector, self.state)
 
     def write_binary(self, path: str):
         self.program.module.write_binary(path, self.state)
 
     def load_byte_vector_from_file(self, path: str):
+        self.version += 1
         self.program.module.load_string_from_file(path, self.state)
 
     def load_string_from_file(self, path: str) -> bool:
+        self.version += 1
         return self.program.module.load_string_from_file(path, self.state)
 
     def print(self):

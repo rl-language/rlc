@@ -3,7 +3,7 @@ tests of stdlib/ui/python_classes.rl. The Python counterpart of
 canvas_drive.cjs.
 
     classes_drive.py PYSCRIPT SOURCE STDLIB INCLUDE [--random N] [--actions]
-                     [--coverage N]
+                     [--coverage N] [--chance]
 
 Prints the clickable widgets of the first frame, then makes N clicks chosen
 among the legal ones with a fixed seed, each of which must change the game,
@@ -14,6 +14,8 @@ With --coverage N, then plays N random actions and checks before each one
 that every legal action, as enumerate lists them, has a click that does
 what the action does, with some selection. The program must be built with
 stdlib/learn.rl, as rlc.program does.
+
+With --chance, the turns of chance are played at random before each frame.
 """
 import argparse
 import os
@@ -27,7 +29,8 @@ import pygame
 from command_line import load_program_from_args, make_rlc_argparse
 from rlc import generate_module, stdlib_file
 from rlc.pygame_ui.base import (
-    Context, Theme, WithActionList, as_text, dispatch, draw, prepare, selection, window_size,
+    Context, Theme, WithActionList, Players, as_text, dispatch, draw, prepare, selection,
+    window_size,
 )
 
 parser = argparse.ArgumentParser()
@@ -38,6 +41,7 @@ parser.add_argument("include")
 parser.add_argument("--random", type=int, default=0)
 parser.add_argument("--actions", action="store_true")
 parser.add_argument("--coverage", type=int, default=0)
+parser.add_argument("--chance", action="store_true")
 options = parser.parse_args()
 
 args = make_rlc_argparse("drive", description="class drive").parse_args(
@@ -101,7 +105,7 @@ def selections(ctx, state):
     return found
 
 
-def uncovered(ctx, state, moves):
+def uncovered(ctx, state, moves, frame):
     """The legal moves that no click does, with any selection."""
     module = state.module
     wanted = {}
@@ -114,6 +118,8 @@ def uncovered(ctx, state, moves):
         for choice in selections(ctx, state):
             chosen.clear()
             chosen.update(choice)
+            # a selection can change which widgets are there
+            frame()
             for node in ctx.targets:
                 for button in node.buttons:
                     effect = prepare(state, node, button)
@@ -122,6 +128,7 @@ def uncovered(ctx, state, moves):
     finally:
         chosen.clear()
         chosen.update(saved)
+        frame()
     return sorted(wanted.values())
 
 
@@ -137,8 +144,12 @@ with load_program_from_args(args, optimize=True) as program:
     pygame.font.init()
     ctx = Context(Theme())
 
+    players = Players(state, delay=0, seed=1) if options.chance else None
+
     def frame():
-        surface = pygame.Surface(window_size(root, state.state, ctx))
+        while players and players.update():
+            players()
+        surface = pygame.Surface(window_size(root, state.state, ctx, state))
         draw(surface, root, state.state, ctx, state)
 
     frame()
@@ -191,7 +202,7 @@ with load_program_from_args(args, optimize=True) as program:
         played = 0
         while played < options.coverage and not state.is_done():
             frame()
-            for missing in uncovered(ctx, state, moves):
+            for missing in uncovered(ctx, state, moves, frame):
                 if missing not in checked:
                     print(f"FAIL: no click does {missing}")
                     checked.add(missing)

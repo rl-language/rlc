@@ -11,6 +11,6 @@
 stdlib/ui/python_classes.rl writes, which build on the widgets of base.py.
 See play_ui.py for the rlc-pygame command."""
 from .base import (
-    ActionList, Context, Theme, WithActionList, as_text, dispatch, draw, hover, run,
+    ActionList, Context, Pictures, Players, Theme, WithActionList, as_text, dispatch, draw, hover, run,
     selected, selection, window_size,
 )

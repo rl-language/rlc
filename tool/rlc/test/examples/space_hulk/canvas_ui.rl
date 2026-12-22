@@ -2,7 +2,7 @@
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # RUN: node --check %t.mjs
 # RUN: %wasm_build %S/ui.rl %t.out %stdlib/learn.rl -i %S 2>/dev/null
-# RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --actions --click ActionItem:0,1 --click ActionItem:0,1 --click TurnUpButton,1 --click BoardUnitsKindCell:0,1 --print "JSON.stringify(ui.state.selection)" --click TurnUpButton,1 --click BoardUnitsKindCell:0,1 --print "JSON.stringify(ui.state.selection)" --refused --random 150 | FileCheck %s
+# RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --actions --no-chance --click ActionItem:0,1 --click ActionItem:0,1 --click TurnUpButton,1 --click BoardUnitsKindCell:0,1 --print "JSON.stringify(ui.state.selection)" --click TurnUpButton,1 --click BoardUnitsKindCell:0,1 --print "JSON.stringify(ui.state.selection)" --refused --random 150 | FileCheck %s
 # REQUIRES: has_wasm, has_playwright
 # UNSUPPORTED: interpret
 

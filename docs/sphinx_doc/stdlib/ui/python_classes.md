@@ -34,6 +34,8 @@
 
 - **Function**: `cell_body(Python language, Vector<Face> faces, Int first) -> String`
 - **Function**: `button_body(Python language, String title) -> String`
+- **Function**: `ring_body(Python language, Circle circle) -> String`
+- **Function**: `picture_body(Python language, StringLiteral file, Int width, Int height, Vector<String> names) -> String`
 - **Function**: `enum_body(Python language, Vector<String> names) -> String`
 - **Function**: `py_child(Child child) -> String`
 
@@ -49,6 +51,18 @@
 - **Function**: `grid_body(Python language, Int columns, Int count, Child item) -> String`
 - **Function**: `list_body(Python language, Child item) -> String`
 - **Function**: `scatter_body(Python language, String x, String y, Child item) -> String`
+- **Function**: `asking_body(Python language, StringLiteral function, Bool whole_game, Vector<Child> children) -> String`
+- **Function**: `placed_body(Python language, StringLiteral x, StringLiteral y, Child item) -> String`
+- **Function**: `choice_value(Python language, Int position) -> String`
+
+```text
+ ---- the targets and the buttons of an action
+```
+
+- **Function**: `py_ranges(Vector<Int> lows, Vector<Int> highs) -> String`
+- **Function**: `spots_body(Python language, Vector<Int> lows, Vector<Int> highs, Child item) -> String`
+- **Function**: `spot_body(Python language, String x, String y, Child content) -> String`
+- **Function**: `face_body(Python language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String`
 - **Function**: `py_buttons(Vector<Int> buttons) -> String`
 
 ```text

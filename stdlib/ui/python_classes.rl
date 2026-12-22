@@ -90,6 +90,22 @@ gen button_body(Python language, String title):
     title = @py_string(title)@
     """
 
+gen ring_body(Python language, Circle circle):
+    """
+    radius = @circle.radius@
+    width = @circle.width@
+    color = @py_color(circle.color)@
+    """
+
+gen picture_body(Python language, StringLiteral file, Int width, Int height, Vector<String> names):
+    """
+    file = @py_string(file)@
+    size = (@width@, @height@)
+    @if names.size() != 0:
+    names = @py_strings(names)@
+    @end
+    """
+
 gen enum_body(Python language, Vector<String> names):
     """
     names = @py_strings(names)@
@@ -150,6 +166,66 @@ gen scatter_body(Python language, String x, String y, Child item):
     """
     x, y = @py_string(x)@, @py_string(y)@
     item = @py_child(item)@
+    """
+
+gen asking_body(Python language, StringLiteral function, Bool whole_game, Vector<Child> children):
+    """
+    function = @py_string(function)@
+    @if whole_game:
+    whole_game = True
+    @end
+    @container_body(language, children)@
+    """
+
+gen placed_body(Python language, StringLiteral x, StringLiteral y, Child item):
+    """
+    x, y = @py_string(x)@, @py_string(y)@
+    item = @py_child(item)@
+    """
+
+# ---- the targets and the buttons of an action
+
+fun choice_value(Python language, Int position) -> String:
+    return "self.choices["s + to_string(position) + "]"s
+
+fun py_ranges(Vector<Int> lows, Vector<Int> highs) -> String:
+    let out = "["s
+    let i = 0
+    while i < lows.size():
+        if i != 0:
+            out.append(", ")
+        out.append("range("s + to_string(lows.get(i)) + ", "s + to_string(highs.get(i)) + ")"s)
+        i = i + 1
+    out.append("]")
+    return out
+
+gen spots_body(Python language, Vector<Int> lows, Vector<Int> highs, Child item):
+    """
+    values = @py_ranges(lows, highs)@
+    item = @item.name@
+    """
+
+gen spot_body(Python language, String x, String y, Child content):
+    """
+    content = @py_child(content)@
+
+    def position(self, state):
+        return @x@, @y@
+    """
+
+gen face_body(Python language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value):
+    """
+    children = [("content", @content.name@, @py_string(content.access)@)]
+
+    def shown_action(self, state):
+        action = state.module.@action@()
+        @if field.size() != 0 and bounds.bounded:
+        action.@field@.value = @value@
+        @end
+        @if field.size() != 0 and bounds.boolean:
+        action.@field@ = @value@ != 0
+        @end
+        return action
     """
 
 # ---- clicks
