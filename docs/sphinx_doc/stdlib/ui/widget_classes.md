@@ -133,12 +133,23 @@
 
 ```text
  ---- clicks
- The argument of a click: a constant, the index a path captured, a field
- of the element it captured, the value of a selection, or a sum of them.
  The code of an argument of a click, whose event errors point at.
 ```
 
-- **Function**: `reads_selection(BindingExpression expr) -> Bool`
+- **Function**: `terms_code<G, L : Language>(Emitter<G, L> out, StringLiteral location, BindingExpression expr, Int begin, Int end) -> String`
+
+```text
+ The sum of the terms of expr from begin to end: constants, indices a path
+ captured, fields of the elements it captured, the value of a selection or
+ what a function returns.
+```
+
+- **Function**: `can_be_missing(BindingExpression expr) -> Bool`
+
+```text
+ whether the argument has no value at times, as a selection
+```
+
 - **Function**: `clicks_of<G, L : Language>(Emitter<G, L> out, Vector<ResolvedClick> clicks) -> String`
 
 ```text
@@ -154,17 +165,10 @@
 
  A game can show a kind of its own by declaring it and an overload of
  widget_of for it, which returns the widget of a class built with these
- functions and the templates of the language. See DirectionPad in
- tool/rlc/test/examples/space_hulk/direction_pad.rl.
+ functions and the templates of the language, as that of ActionButtons
+ does.
  A button showing title that makes clicks, declared under a name made of
  the title.
-```
-
-- **Function**: `container_class<G, L : Language>(Emitter<G, L> out, String base, Vector<Emitted> children, String title, String doc) -> Emitted`
-
-```text
- A column or a row of children, as base says, named after title as
- button_class does: "Turn up down" declares TurnUpDown.
 ```
 
 - **Function**: `contains(Vector<String> names, String name) -> Bool`
@@ -177,6 +181,8 @@
 
 - **Function**: `widget_of<Count : Int, Faces, V, G, L : Language, P>(Cell<Count, Faces> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `widget_of<V, G, L : Language, P, Title : StringLiteral, Handlers>(Button<Title, Handlers...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `append_buttons<G, L : Language, A>(Emitter<G, L> out, A action, Vector<Emitted> widgets)`
+- **Function**: `widget_of<V, G, L : Language, P, Actions>(ActionButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `widget_of<V, G, L : Language, P>(EnumLabel kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `children_of(Vector<Emitted> widgets) -> Vector<Child>`
 
@@ -204,6 +210,12 @@
 
 ```text
  Each field but the frame's resume index after its name, in a column.
+```
+
+- **Function**: `widget_of<Ctx, V, G, L : Language, P, Count : Int, Names>(NamedFields<Count, Names> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted`
+
+```text
+ The fields Names, as Fields shows them.
 ```
 
 - **Function**: `titled_field<F, G, L : Language, C, P>(F field, Emitter<G, L> out, String expr, String name, Cursor<C, P> pending) -> Emitted`
@@ -238,8 +250,10 @@
 ```text
  ---- the language of a backend
  What a backend writes for each kind, and how it reads the game. In
- click_body, optional tells which arguments read a selection, and are
- missing while nothing is selected. selection_method is the method of a
+ click_body, optional tells which arguments can be missing, as a selection
+ is while nothing is selected. function_call calls a function of the game
+ with the game and arguments, and is missing when it cannot be called or
+ one of them is missing. selection_method is the method of a
  widget a Select click selects, which tells whether the selection name
  holds value, and selection_value the value selected under name.
 ```
@@ -266,6 +280,7 @@
 - **Function**: `clicks_body(L language, Vector<Int> buttons, Vector<String> clicks) -> String`
 - **Function**: `selection_method(L language, String name, String value) -> String`
 - **Function**: `selection_value(L language, String name) -> String`
+- **Function**: `function_call(L language, String name, Vector<String> arguments) -> String`
 
 ## Trait ClassKind
 

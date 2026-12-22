@@ -12,6 +12,11 @@
 
 ```text
  Addition is flattened to a sum of constants, indices and field reads.
+
+ A term that is not an index has a negative position: -1 for a constant, -2
+ for a selection, -3 for the value a button of ActionButtons stands for,
+ and -4 for a call. The terms of the arguments of a call follow it, with
+ their number for each argument in argument_sizes.
 ```
 
 ### Fields
@@ -20,6 +25,8 @@
 - `Int constant`
 - `StringLiteral field`
 - `StringLiteral selection`
+- `StringLiteral function`
+- `Vector<Int> argument_sizes`
 
 ## Class BindingExpression
 
@@ -63,6 +70,17 @@
 - `StringLiteral scene_location`
 - `StringLiteral event_location`
 
+## Class ActionButton
+
+```text
+ ---- buttons made from actions
+ a button of ActionButtons
+```
+
+### Fields
+- `String title`
+- `ResolvedClick click`
+
 ## Class Cursor
 
 ```text
@@ -104,6 +122,7 @@
 - **Function**: `unbind_indices<G>(UIScope<G> scope, Int start)`
 - **Function**: `ui_bounds<Lo : Int, Hi : Int>(BInt<Lo, Hi> value) -> ArgumentBounds`
 - **Function**: `callback_name<F : Function>(Callback<F> callback) -> StringLiteral`
+- **Function**: `signature_error<G>(UIScope<G> scope, StringLiteral function, StringLiteral result, Int count)`
 - **Function**: `check_callback<G, F : Function>(UIScope<G> scope, Callback<F> callback, Int count)`
 - **Function**: `require_index<G>(UIScope<G> scope, StringLiteral name, StringLiteral action) -> Int`
 - **Function**: `resolve_argument<G, T>(UIScope<G> scope, StringLiteral action, T arg, BindingExpression expr)`
@@ -112,23 +131,51 @@
 - **Function**: `append_term<G, N : Int>(UIScope<G> scope, StringLiteral action, Constant<N> arg, BindingExpression expr)`
 - **Function**: `append_term<G, L, R>(UIScope<G> scope, StringLiteral action, Add<L, R> arg, BindingExpression expr)`
 - **Function**: `append_term<G, Name : StringLiteral>(UIScope<G> scope, StringLiteral action, Selected<Name> arg, BindingExpression expr)`
+- **Function**: `append_term<G, F : Function, Args>(UIScope<G> scope, StringLiteral action, Call<F, Args...> arg, BindingExpression expr)`
+- **Function**: `append_choice(BindingExpression expr)`
+
+```text
+ The value a button stands for, which action_buttons fills in.
+```
+
+- **Function**: `append_term<G>(UIScope<G> scope, StringLiteral action, Values arg, BindingExpression expr)`
+- **Function**: `append_term<G, Count : Int, Names>(UIScope<G> scope, StringLiteral action, Choice<Count, Names> arg, BindingExpression expr)`
 - **Function**: `path_position<N : Int>(PathIndex<Int, N> index) -> Int`
 - **Function**: `append_term<G, I, Name : StringLiteral>(UIScope<G> scope, StringLiteral action, Get<I, Name> arg, BindingExpression expr)`
 - **Function**: `selection_name<Name : StringLiteral>(Select<Name> select) -> StringLiteral`
-- **Function**: `resolve_click<G, A, E>(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick`
-- **Function**: `resolve_click<G, A, E>(UIScope<G> scope, A action, E event, Int button, Int missing) -> ResolvedClick`
+- **Function**: `enum_bounds<T>(T value) -> ArgumentBounds`
 
 ```text
- The click of event, whose last missing arguments the caller appends to
- the arguments of the result, as a generator that makes one widget for
- each value of an argument does.
+ the values of an enum argument, which is given by its index
 ```
 
+- **Function**: `resolve_click<G, A, E>(UIScope<G> scope, A action, E event, Int button) -> ResolvedClick`
 - **Function**: `constant_argument(Int value) -> BindingExpression`
 
 ```text
- an argument that is the constant value, for resolve_click with missing
- arguments
+ an argument that is the constant value
+```
+
+- **Function**: `action_title(StringLiteral action, StringLiteral game) -> String`
+
+```text
+ "Begin move" for GameBeginMove, an action of Game
+```
+
+- **Function**: `value_names<T>(T argument) -> Vector<String>`
+
+```text
+ the names of the values of an argument, from the smallest, or none when
+ its type has no list of values
+```
+
+- **Function**: `choose_names(Values choice, Vector<String> names)`
+- **Function**: `choose_names<Count : Int, Names>(Choice<Count, Names> choice, Vector<String> names)`
+- **Function**: `action_buttons<G, A>(UIScope<G> scope, A action) -> Vector<ActionButton>`
+
+```text
+ The buttons of action: one, or one for each value of the argument that
+ the input rules make a choice.
 ```
 
 - **Function**: `collect_events<G, E>(UIScope<G> scope, E handler, Vector<ResolvedClick> out)`
@@ -175,6 +222,15 @@
 ## Trait UISelect
 
 - **Function**: `selection_name(T select) -> StringLiteral`
+
+## Trait UIChoice
+
+```text
+ A choice between the values of an argument. The names of the choice
+ replace those of the values.
+```
+
+- **Function**: `choose_names(T choice, Vector<String> names)`
 
 ## Trait UIEvent
 

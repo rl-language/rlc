@@ -73,4 +73,5 @@
 
 - **Function**: `selection_method(Python language, String name, String value) -> String`
 - **Function**: `selection_value(Python language, String name) -> String`
+- **Function**: `function_call(Python language, String name, Vector<String> arguments) -> String`
 - **Function**: `clicks_body(Python language, Vector<Int> buttons, Vector<String> clicks) -> String`

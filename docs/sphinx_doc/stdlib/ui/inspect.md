@@ -28,6 +28,13 @@
 - **Function**: `inspect_children<Ctx, G, P, V, Kinds>(SceneInspector<G> inspector, List<Kinds...> kind, V value, Cursor<Ctx, P> pending)`
 - **Function**: `inspect_children<Ctx, G, P, V, X : StringLiteral, Y : StringLiteral, Kinds>(SceneInspector<G> inspector, Scatter<X, Y, Kinds...> kind, V value, Cursor<Ctx, P> pending)`
 - **Function**: `inspect_children<Ctx, G, P, V, Kinds>(SceneInspector<G> inspector, Fields<Kinds...> kind, V value, Cursor<Ctx, P> pending)`
+- **Function**: `inspect_children<Ctx, G, P, V, Count : Int, Names>(SceneInspector<G> inspector, NamedFields<Count, Names> kind, V value, Cursor<Ctx, P> pending)`
+- **Function**: `inspect_children<Ctx, G, P, V, Actions>(SceneInspector<G> inspector, ActionButtons<Actions...> kind, V value, Cursor<Ctx, P> pending)`
+
+```text
+ a target for each button
+```
+
 - **Function**: `inspect_children<Ctx, G, P, V, Name : StringLiteral, Kinds>(SceneInspector<G> inspector, Field<Name, Kinds...> kind, V value, Cursor<Ctx, P> pending)`
 - **Function**: `inspect_children<Ctx, G, P, V, Kinds>(SceneInspector<G> inspector, Column<Kinds...> kind, V value, Cursor<Ctx, P> pending)`
 - **Function**: `inspect_children<Ctx, G, P, V, Kinds>(SceneInspector<G> inspector, Row<Kinds...> kind, V value, Cursor<Ctx, P> pending)`

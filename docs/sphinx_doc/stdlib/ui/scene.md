@@ -79,6 +79,16 @@
 ### Fields
 - `Kinds... children`
 
+## Class NamedFields
+
+```text
+ The fields Names of the value, in that order, each after its name and
+ shown with the kind of its type, as in NamedFields<["turn", "score"]>.
+```
+
+### Fields
+- `Bool unused`
+
 ## Class Fields
 
 ```text
@@ -274,6 +284,53 @@
 - `Bool unused`
 
 ## Class Selected
+
+### Fields
+- `Bool unused`
+
+## Class Call
+
+```text
+ What the exported function F returns for the game and the arguments, as
+ in OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>. F takes the game
+ followed by Int arguments and returns an Int. The click is not legal when
+ the precondition of F does not hold, or when the action rejects the
+ result, as a BInt does with a number out of its bounds.
+```
+
+### Fields
+- `Args... args`
+
+## Class ActionButtons
+
+```text
+ ---- buttons made from actions
+ A row of buttons for Actions, titled after them: ActionButtons<GameEndMove>
+ is a button "End move". The rules of input tell where the arguments of an
+ action come from. One of them can be a choice between values, which makes
+ a button for each value: with an enum argument, ActionButtons<GameTurn>
+ makes the buttons "Turn left", "Turn right" and so on.
+```
+
+### Fields
+- `Actions... items`
+
+## Class Values
+
+```text
+ A button for each value of an argument, titled with the names of the
+ members of an enum, "no" and "yes" for a Bool, or the numbers of a BInt.
+```
+
+### Fields
+- `Bool unused`
+
+## Class Choice
+
+```text
+ As Values, titled with Names, one for each value from the smallest, as in
+ Choice<["left", "right"]> for a BInt<0, 2>.
+```
 
 ### Fields
 - `Bool unused`

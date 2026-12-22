@@ -84,4 +84,5 @@
 
 - **Function**: `selection_method(JavaScript language, String name, String value) -> String`
 - **Function**: `selection_value(JavaScript language, String name) -> String`
+- **Function**: `function_call(JavaScript language, String name, Vector<String> arguments) -> String`
 - **Function**: `clicks_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks) -> String`
