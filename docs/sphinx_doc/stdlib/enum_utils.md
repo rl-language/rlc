@@ -1,9 +1,18 @@
 # enum_utils.rl
 
+## Class EnumRange
+
+### Methods
+- **Function**: `get(Int x) -> T`
+- **Function**: `size() -> Int`
+
+## Free Functions
+
+- **Function**: `range<T : Enum>(T t) -> EnumRange<T>`
+
 ## Traits
 
 ## Trait Enum
-
 
 ```text
 
@@ -23,10 +32,8 @@ limitations under the License.
 
 ```
 
- - **Function**: `max(T obj)  -> Int`
-- **Function**: `is_enum(T obj)  -> Bool`
-- **Function**: `as_int(T obj)  -> Int`
-- **Function**: `from_int(T obj, Int new_value) `
-- **Function**: `as_string_literal(T obj)  -> StringLiteral`
-
-
+- **Function**: `max(T obj) -> Int`
+- **Function**: `is_enum(T obj) -> Bool`
+- **Function**: `as_int(T obj) -> Int`
+- **Function**: `from_int(T obj, Int new_value)`
+- **Function**: `as_string_literal(T obj) -> StringLiteral`

@@ -2,7 +2,7 @@
 
 ## Free Functions
 
-- **Function**: `max(Int a, Int b)  -> Int`
+- **Function**: `max(Int a, Int b) -> Int`
 
 ```text
  Copyright 2024 Massimo Fioravanti
@@ -21,12 +21,12 @@
  returns the max between two numbers
 ```
 
- - **Function**: `min(Int a, Int b)  -> Int`
+- **Function**: `min(Int a, Int b) -> Int`
 
 ```text
  retursn the min between two numbers
 ```
 
- - **Function**: `sqrt(Float f)  -> Float`
-- **Function**: `abs(Int a)  -> Int`
-
+- **Function**: `sqrt(Float f) -> Float`
+- **Function**: `abs(Int a) -> Int`
+- **Function**: `near(Float value, Float target, Float distance) -> Bool`
