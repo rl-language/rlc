@@ -1,5 +1,7 @@
 # Value template arguments
 
+See the [language reference](sphinx_doc/language-reference.md) for current syntax and the [interface guide](pygame_ui.md) for examples in a complete generator.
+
 A template parameter declared with a type in place of a trait receives a
 value of that type instead of a type:
 

@@ -1,10 +1,10 @@
-# The RL language rationale.
+# Why Rulebook uses actions
 
-The `Rulebook` (or `rl` for short) is a domain specific-language that tries to reduce the complexity of writing simulations, such as those used in reinforcement learning, game programming, and similar other domains. This document explains the rationale behind it.
+Tic-tac-toe has a short rulebook. Why does implementing it require keeping track of so much state? This note compares a hand-written state machine with a Rulebook action function.
 
-If you want to jump directly into the code, try it out as described in the main page instead instead. If you want to read about the project rationale, read it [here](./where_we_are_going.md). If you want to see a quick description of what the `rlc` tool is capable of, instead of the `rl` language, you can see video [here](https://www.youtube.com/watch?v=tMnBo3TGIbU).
+See the [language tour](sphinx_doc/language_tour.md) for current syntax, [project direction](where_we_are_going.md) for background, or the [compiler demonstration](https://www.youtube.com/watch?v=tMnBo3TGIbU) for a walkthrough.
 
-### The Complexity of writing games and rule heavy simulations.
+## Implementing the rules of a game
 
 Most games and many simulations have a very programmatic nature, yet they rarely are implemented in a way that resembles their procedural essence. Consider the game Tic Tac Toe, Wikipedia specifies the rules of the game as the following:
 > Tic-tac-toe [...] is a paper-and-pencil game for two players who take turns marking the spaces in a three-by-three grid with X or O. The player who succeeds in placing three of their marks in a horizontal, vertical, or diagonal row is the winner.
@@ -51,20 +51,20 @@ class TicTacToe:
     self.next_resumption_point = NormalTurn
     self.winner = None
 
-  def is_done(self) -> Bool:
+  def is_done(self) -> bool:
     return self.next_resumption_point == Ended
 
-  def can_mark(self, x: int, y, int) -> Bool:
-    return self.next_resumpion_point == NormalTurn and
-           x >= 0 and x < 3 and y >= 3 and y <= 3 and
-           not self.board.is_set(x, y)
+  def can_mark(self, x: int, y: int) -> bool:
+    return (self.next_resumption_point == NormalTurn and
+           0 <= x < 3 and 0 <= y < 3 and
+           not self.board.is_set(x, y))
 
   def mark(self, x: int, y: int):
     assert self.can_mark(x, y)
     self.board.set_marked_by_current_player(x, y)
 
     if self.board.three_in_a_line():
-      self.next_resumption_point == Ended
+      self.next_resumption_point = Ended
       self.winner = self.current_player
     else:
       self.current_player = (self.current_player + 1) % 2
@@ -83,7 +83,7 @@ if state.can_mark(1, 2):
   state.mark(1, 2)
 
 if state.is_done():
-  print "the game is over"
+  print("the game is over")
 ```
 Indeed, this is exactly how game code and code similar to games is written. Here is the [TicTacToe](https://github.com/google-deepmind/open_spiel/blob/master/open_spiel/games/tic_tac_toe/tic_tac_toe.cc#L95) apply action from `Google Deepmind open_spiel`
 ```cpp

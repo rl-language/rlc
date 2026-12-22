@@ -1,40 +1,16 @@
-# RLC and GYM
+# Build a Gym-style environment in Python
 
-[Paper on RLC and GYM](https://arxiv.org/abs/2504.19625)
+Use `SingleRLCEnvironment` to expose a Rulebook simulation to a training loop. This guide covers action masks, observations, rewards, multiplayer turns, hidden information and chance. You supply the adapter for your chosen [Gymnasium](https://gymnasium.farama.org) interface.
 
-This document assumes the reader is already familiar with reinforcement learning and [GYM-style environments](https://gymnasium.farama.org). It is intended as a reference for those who wish to wrap their own Rulebook environments in a GYM-style wrapper to ensure interoperability with existing reinforcement learning algorithms.
-
-It also assumes you are familiar with Rulebook. If not, we recommend starting with the [base tutorial](./tutorial.md).
-
-In this document, you will learn:
-
-- How to install `rlc-core`, a minimal pip package that depends only on NumPy and offers basic functionality.
-- How to import an example program into Python.
-- How to use `RLCSingleEnvironment` to access essential features when building your custom wrapper.
-
-Specifically, we will cover:
-- Handling tensor serialization, including custom serialization methods.
-- Accessing the current action table and the subset of valid actions.
-- Retrieving returns and rewards.
-- Checking for the end of a game.
-- Managing secret information and handling randomness.
-
-Since there are many Gym-like wrappers, we provide general functions that you can reuse to implement a wrapper with the interface that best fits your use case.
-
+For an introduction to Rulebook, see the [environment tutorial](tutorial.md). For background on the design, see the [paper](https://arxiv.org/abs/2504.19625).
 
 ## Installing `rl_language_core`
 
-This section assumes that you want to replace the default tools provided by RLC. The standard `rlc` pip package includes a dependency on PyTorch to allow users to quickly test their RLC programs. However, this setup may not be suitable if you plan to use a custom version of PyTorch or a different machine learning framework altogether.
+Use the core package if you manage your own training dependencies. Install it in your active virtual environment.
 
-To address this, we provide the `rl_language_core` package—a minimal alternative that includes only the essential components needed to run RLC programs. It also comes with supporting Python code that depends solely on NumPy.
-
-To install it, run:
-
+```bash
+python -m pip install rl_language_core numpy
 ```
-pip install rl_language_core
-pip install numpy
-```
-
 
 ## Example Program
 
@@ -56,9 +32,9 @@ fun score(Game game, Int player_id) -> Float:
     if !game.is_done():
         return 0.0
     let winner = -1
-    if game.g1.value == (game.g2.value + 1) % 3:
+    if game.g1.value == (game.g2.value + 2) % 3:
         winner = 0
-    if game.g2.value == (game.g1.value + 1) % 3:
+    if game.g2.value == (game.g1.value + 2) % 3:
         winner = 1
 
     if winner == -1:
@@ -80,13 +56,31 @@ Now that we have a Rulebook file, let's write a Python module to load it:
 from rlc import compile
 
 with compile(["./rockpaperscissor.rl"]) as program:
+    program.dump()
 ```
 
-This snippet compiles the `rockpaperscissor.rl` file on the fly and returns a `Program` object—a wrapper that provides useful utilities like string conversions and formatted printing.
+`compile` builds the Python wrapper and native library in a temporary directory. `program.dump()` lists the available action names.
 
-If you prefer not to use just-in-time (JIT) compilation—for example, if you don’t want to include the RLC compiler with your distribution—you can precompile the Rulebook program ahead of time and load it directly. *(TODO: Show how to do this.)*
+### Reuse a compiled game
 
-However, our goal is not just to load the program and access its functions directly. Instead, we want to interact with it through a GYM-compatible interface. For that, we wrap it in a `SingleRLCEnvironment`.
+To build once on Linux, include `learn.rl` just as the Python helper does. Run these commands in the directory containing the game.
+
+```bash
+learn=$(python -c 'from rlc import stdlib_file; print(stdlib_file("learn.rl"))')
+rlc rockpaperscissor.rl "$learn" --python -o wrapper.py
+rlc rockpaperscissor.rl "$learn" --shared --pylib -o lib.so
+```
+
+Keep both outputs together and load the wrapper from Python on a compatible system.
+
+```python
+from rlc import Program
+
+with Program("./wrapper.py") as program:
+    program.dump()
+```
+
+The remaining examples use `compile` so that edits to the game take effect on each run.
 
 ```python
 from rlc import compile
@@ -107,7 +101,7 @@ For this wrapper to work correctly, certain information must be present and prop
 Specifically, it checks that:
 
 - A main action `play()` exists, and its coroutine return type is `Game`.
-- A scoring function `score(Game game, Int player_id)` is defined and returns either a `float` or `int`.
+- The game provides `fun score(Game game, Int player_id) -> Float` or a `score` field on `Game`.
 - Every action's arguments implement the `Enumerable` trait. This trait is required to enumerate all possible actions and construct action tables.
 
 Additionally, `exit_on_invalid_env` will emit warnings if the program contains objects meant to be used in training (e.g., tensors) but that lack a valid serialization strategy.
@@ -128,15 +122,12 @@ This will trigger a warning like the following:
 WARNING: obj.local_var is of type Int, which is not tensorable. Replace it instead with a BInt with appropriate bounds, specify how to serialize it, or wrap it in a Hidden object. It will be ignored by machine learning.
 ```
 
-These warnings help ensure that your environment is fully compatible with GPU-based training and other downstream machine learning tasks.
-
-
-Very well, now that we have a valid environment, let’s take a closer look at what it contains.
+A field omitted from the observation still exists in the simulation. Check that the agent can see the information it needs. Remove `local_var` before continuing.
 
 A `SingleRLCEnvironment` includes:
 * A game state, created by executing the user-defined `play` action.
 * References to user-defined functions such as `score` and `get_current_player`.
-* A table of all possible moves, allowing each move to be mapped to a unique integer.
+* An action table for the current group of choices. The same index can refer to different actions on different turns.
 * A copy of the current player’s score and the score received in the previous step.
 
 ## Dumping the State
@@ -164,9 +155,9 @@ with compile(["./rockpaperscissor.rl"]) as program:
 ```
 
 In this example, the serialized state is a one-hot representation:
-- The first three floats represent the three possible values for player 1—rock, paper, and scissors.
+- The first three floats encode the first move in declaration order (paper, rock, scissors).
 - The next three floats do the same for player 2.
-- The final float indicates the current player. Since we haven’t defined a function to determine the current player, this value defaults to zero.
+- The Python wrapper’s `get_state()` uses observer 0 and sets the final float to zero. Use `env.get_current_player()` to find out who acts next.
 
 ```
 [[[1.]]
@@ -195,7 +186,7 @@ Running this program will print:
 
 ```
 Here are the game actions:
-['player1_move {g1: paper} ', 'player1_move {g1: rock} ', 'player1_move {g1: scissor} ']
+[player1_move {g1: paper}, player1_move {g1: rock}, player1_move {g1: scissor}]
 ```
 
 ## Valid Actions
@@ -217,8 +208,9 @@ The mask has the fixed policy width. It contains zeros for moves whose precondit
 
 ## Applying actions
 
-To advance the state, there is a very simple function, `step` which accepts the index of the action to execute and returns the reward of that action, measured as the difference between the score before the action has been executed and the score after the action has been executed.
-```
+Pass a legal slot index to `step`. It returns the change in the acting player’s score since that player’s previous update.
+
+```python
 with compile(["./rockpaperscissor.rl"]) as program:
     exit_on_invalid_env(program)
     env = SingleRLCEnvironment(program, solve_randomness=True)
@@ -258,24 +250,26 @@ You can also query the score obtained in the most recent step, instead of the cu
 with compile(["./rockpaperscissor.rl"]) as program:
     exit_on_invalid_env(program)
     env = SingleRLCEnvironment(program, solve_randomness=True)
-    print(env.last_score)
+    env.step(1)
+    env.step(2)
+    print(env.step_score(0))
 ```
 
 ```
-[0.0]
+1.0
 ```
 
 ## End of the Game
 
-There are two ways to check whether the game has ended. The first is by using `is_done_underlying()`:
+There are two ways to check whether the game has ended. The first is by using `is_done_underling()`:
 
 ```python
-with compile(["./file.rl"]) as program:
+with compile(["./rockpaperscissor.rl"]) as program:
     exit_on_invalid_env(program)
     env = SingleRLCEnvironment(program, solve_randomness=True)
     env.step(1)
     env.step(2)
-    print(env.is_done_underlying())
+    print(env.is_done_underling())
 ```
 
 This checks whether the game has reached a terminal state. The output in this example is:
@@ -300,7 +294,7 @@ fun get_current_player(Game game) -> Int:
     return 1
 ```
 
-You can get the ID of the player who needs to act next with:
+Recompile after adding these functions. Run the following snippets inside the `with compile(...) as program` block. Each starts a new game.
 
 ```python
 env = SingleRLCEnvironment(program, solve_randomness=True)
@@ -318,36 +312,23 @@ This prints:
 
 ## Multiplayer End of Game
 
-If we check the score in a multiplayer setup, we might notice something unexpected:
-
-```python
-env = SingleRLCEnvironment(program, solve_randomness=True)
-print(env.current_score)
-```
-
-```
-[1.0, 0.0]
-```
-
-We now see two values, one for each player. However, they don't sum to zero, which is unusual in a zero-sum game.
-
-This behavior occurs because each player only observes the game from their own perspective. The score is updated for a player only after they take an action. To ensure that each player gets to observe the final state, the system automatically adds a fake final move for each one.
+Each step updates the acting player's score. When player 1 plays scissors against rock, the game ends and player 1 receives a loss. Player 0 still needs to receive the win. Call `step` once for each remaining player until `is_done_for_everyone()` returns `True`. During these final steps, the wrapper ignores the action index.
 
 ```python
 env = SingleRLCEnvironment(program, solve_randomness=True)
 print(env.current_score)
 env.step(1)
 print(env.current_score)
-env.step(0)
+env.step(2)
 print(env.current_score)
-print(env.is_done_underlying())
+print(env.is_done_underling())
 print(env.is_done_for_everyone())
 env.step(1)  # fake final action; the argument can be anything
 print(env.current_score)
 print(env.is_done_for_everyone())
 ```
 
-`is_done_underlying` checks if the actual game logic has reached a terminal state.
+`is_done_underling` checks if the actual game logic has reached a terminal state.
 `is_done_for_everyone` checks if all players have had the chance to observe the final state.
 Only after `is_done_for_everyone` returns `True` will the scores reflect the full outcome of the game.
 
@@ -365,7 +346,7 @@ True
 
 You can specify that certain actions belong to a special player `-1`, which represents a random agent:
 
-```python
+```rlc
 fun get_num_players() -> Int:
     return 1
 
@@ -423,9 +404,9 @@ fun score(Game game, Int player_id) -> Float:
     if !game.is_done():
         return 0.0
     let winner = -1
-    if game.g1.value.value == (game.g2.value.value + 1) % 3:
+    if game.g1.value.value == (game.g2.value.value + 2) % 3:
         winner = 0
-    if game.g2.value.value == (game.g1.value.value + 1) % 3:
+    if game.g2.value.value == (game.g1.value.value + 2) % 3:
         winner = 1
 
     if winner == -1:
@@ -447,13 +428,13 @@ fun get_current_player(Game game) -> Int:
 Running the following:
 
 ```python
-with compile(["./file.rl"]) as program:
+with compile(["./rockpaperscissor.rl"]) as program:
     exit_on_invalid_env(program)
     env = SingleRLCEnvironment(program, solve_randomness=True)
     print(env.get_state())
 ```
 
-will produce a serialized state where the player's actions are omitted, and only the current player ID is included.
+produces an observation containing only the trailing zero. Both hidden moves are omitted.
 
 `HiddenInformation` works similarly but allows you to specify which player is permitted to view the hidden data.
 
@@ -468,7 +449,7 @@ fun size_as_observation_tensor(T obj) -> Int
 
 For example, to serialize the `Gesture` enum as a single float instead of a one-hot vector:
 
-```python
+```rlc
 fun write_in_observation_tensor(Gesture obj, Int observer_id, Vector<Float> output, Int counter):
     output[counter] = 2.0 * ((float(obj.value) / float(max(obj))) - 0.5)
     counter = counter + 1
@@ -479,7 +460,7 @@ fun size_as_observation_tensor(Gesture obj) -> Int:
 
 The line:
 
-```python
+```rlc
 output[counter] = 2.0 * ((float(obj.value) / float(max(obj))) - 0.5)
 ```
 
@@ -493,7 +474,7 @@ This maps the three enum values to `-1.0`, `0.0`, and `1.0`.
 
 When writing to the output vector, it is guaranteed that there is enough space, but you must manually update the `counter` to track how many floats you've written:
 
-```python
+```rlc
 counter = counter + 1
 ```
 

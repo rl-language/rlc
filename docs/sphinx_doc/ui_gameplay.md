@@ -102,6 +102,7 @@ It is responsible for:
 
 ---
 
+(view-rulebook-pattern)=
 ## The View–Rulebook Pattern
 
 A simple yet powerful way to integrate **Rulebook** into an MVC-like architecture is by allowing Rulebook to take over both the **Model** and **Controller** roles.

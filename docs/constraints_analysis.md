@@ -1,8 +1,8 @@
-# CONSTRAINT ANALYSIS
+# Constraint analysis
 
-Here I will discuss briefly how the compiler pass `--rlc-test-function-constraints-analysis` works (I will try to avoid details as they are boring and not trivial to understand).
+This design note describes a backward analysis that estimates which input ranges can produce a given Boolean result.
 
-## INTRODUCTION:
+## Example
 
 We want to extract some information about how the input variables of a function will influence the output result, which for simplicity it is a boolean value.
 
@@ -29,7 +29,7 @@ The pass is based on the standard MLIR [Dense Backward DataFlow Analysis](https:
 
 So conceptually we start from the "return" and we traverse the call graph in reverse, extracting some information in the meantime.
 
-## LATTICE AND JOIN
+## Lattice and join
 
 In the lattice we can keep track of the ranges of the variables by storing a map, with the **key** a pair `<mlir::Value, bool>` (which represents the variable and the relative output it produces) and **value** a `<llvm::ConstantRange>`.
 
@@ -37,13 +37,13 @@ The join operation of the analysis is the union of two ranges already defined in
 
 *NOTE:* the TOP value of the range is `[MIN_INT,MAX_INT]` and the BOTTOM value is simply an empty entry.
 
-# TRANSFER FUNCTION
+## Transfer functions
 
 Each important operation which has a transfer function in the analysis has an interface **mlir::rlc::ConstraintsAnalyzable**.
 
 We will briefly discuss here what happens in all the interesting operations (at a very high level and omitting implementation magic):
 
-### ARITHMETIC OPERATION
+### Arithmetic operation
 
 Since the analysis is backward, we need to start from the result and calculate the range of the operands. 
 
@@ -53,23 +53,23 @@ So we extract the ranges of the result and the value of the constant and we perf
 
 If for example the range of 'result' is TOP, then also the 'result' will be set to TOP.
 
-### YIELD OPERATION
+### Yield operation
 
 When encountering a function return, we just take the constant and put it in the lattice (as in `return true`) or we evaluate the ranges retrieved from the expression (as in `return a<10`).
 
-### CONDITIONAL BRANCH OPERATION
+### Conditional branch operation
 
 In a branch we just take the expression in it and retrieve its ranges, depending on the relational operation (less,equal,greater equal,...) and update the lattice accordingly.
 
 Moreover when in this particular operation we also need to peek at the lattice of the next branches, in order to understand which of the two values (a_TRUE or a_FALSE) to update.
 
-### BUILTIN ASSIGN OPERATION
+### Builtin assign operation
 
 With this operation we need to be extremely careful, as it does not represent an SSA value.
 
 So in this operation we just evaluate the cases like `a=a+1`, but something more could be explored in the future.
 
-## WHAT TO DO NEXT:
+## What to do next
 
 The analysis works and most of the operations are detached from their IR representation up to a certain point, of course if you do `a>5` or `5<a` you need to correctly retrieve the information "5" from the IR.
 

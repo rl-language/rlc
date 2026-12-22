@@ -1,12 +1,11 @@
-# Graphic engines and machine learning
+# Game engines and machine learning
 
-
-Machine learning is being unleashed onto the world with tremendous force. Year by year, machines solve more and more problems once considered intractable and achieve superhuman results.
+A game engine typically waits for input and draws a frame. A training loop needs to advance many simulations, inspect observations and evaluate rewards. How can both use the same rules?
 
 ![ML performance](./imgs/ml_progress.jpeg)
 
-Reasoning and general game-playing still stand unsolved. We have no doubt algorithm improvements will soon yield superhuman performance in those categories too.
-Here is a picture taken from https://proceedings.mlr.press/v202/schwarzer23a/schwarzer23a.pdf.
+The [Atari study by Schwarzer et al.](https://proceedings.mlr.press/v202/schwarzer23a/schwarzer23a.pdf) illustrates the computational cost of training agents.
+
 The X axis is the average competence at 26 Atari games achieved by various algorithms, where 1 is the human-level ability, while the Y axis is how many hours of A100 GPUs took on average to get there.
 
 ![Reinforcement learning game progress](./imgs/rl_game_progress.webp)

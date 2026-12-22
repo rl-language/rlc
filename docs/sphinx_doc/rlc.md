@@ -1,9 +1,8 @@
-# RLC
+# Compiler and tools
 
-This document describes the architecture of `RLC`, the rulebook compiler, and of the other tools of the RLC suite. The intent is to provide a high level description of how the various parts of Rulebook fit into a product built on top of it, as well as a description of RLC command line facilities. More exhaustive descriptions of all tools can be found in the [reference](./language-reference.md).
+The [LLVM](https://llvm.org)-based `rlc` compiler reads Rulebook source files and their imports. Choose an executable to run a standalone program, a shared library and bindings to embed it, or the interpreter to run a generator. See the [language reference](language-reference.md#rlc) for command examples.
 
-
-RLC is a [LLVM](https://llvm.org) based compiler, it ingest one or more rulebook files and various possible outputs depending on the user request.
+The diagram shows how the compiler and companion tools use the same sources.
 
 ```{graphviz}
 
@@ -59,8 +58,7 @@ RLC produces:
 The `rlc` executable supports a large number of command line flags.  Most of
 them mirror the options of typical C/C++ compilers.  The options can be grouped
 in a few categories: **introspection**, **output generation**, **compilation** and
-**miscellaneous** features.  Below is a short description of every available
-flag.
+**miscellaneous** features.  Run `rlc --help` for the options supported by your installed version.
 
 ### Introspection options
 

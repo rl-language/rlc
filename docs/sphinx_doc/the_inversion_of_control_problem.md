@@ -1,9 +1,8 @@
-# Interactive Inversion of control
+# Interactive inversion of control
 
-When imperative [complex interactive subsystems](#complex-interactive-subsystems) are subjected to [inversion of control](https://en.wikipedia.org/wiki/Inversion_of_control) (**IOC**), they [become superlinearly harder](#the-mental-burden) to reason about, refactor, and maintain. Imperative languages provide low overhead [solutions](#mitigations-coroutines) to this problem, but when the complexity of the **interactive subsystems** increases, the probability of being able to use those features [decreases](#the-limits-of-coroutines).
+Suppose a player selects a unit, chooses a destination and confirms the move. If an event loop delivers each click to a different callback, where does the program remember which decision comes next?
 
-Here are practical examples of real-world code that is hard to reason about, has inverted control, and is interactive.
-
+This is a form of [inversion of control](https://en.wikipedia.org/wiki/Inversion_of_control). The following examples show how it affects [interactive subsystems](#complex-interactive-subsystems) and when [coroutines](#mitigations-coroutines) can help.
 
 * Blender’s stateful [user input event manager](https://github.com/blender/blender/blob/main/source/blender/windowmanager/intern/wm_event_system.cc). Because the event loop owns the timing of every mouse‑move, key‑press, and redraw, a small logic change (say, deferring key‑repeat) can subtly reorder callbacks. Reproducing a bug in similar **scenarios may require replaying** an entire input trace, and unit tests must mock dozens of event types to reach a single branch.
 * Anaconda installer’s stateful [UI pages](https://github.com/rhinstaller/anaconda/blob/main/pyanaconda/ui/gui/spokes/storage.py). The installer UI pages (spokes) can appear in any order depending on earlier answers. Tests that assert “if option X then page Y collects field Z” must replicate many permutations; a new optional component multiplies the permutation space, inflating test suites and increasing the risk of missed edge cases.

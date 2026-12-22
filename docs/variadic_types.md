@@ -1,5 +1,7 @@
 # Variadic classes and type transformations
 
+See the [language reference](sphinx_doc/language-reference.md) for current syntax and the [interface guide](pygame_ui.md) for examples in a complete generator.
+
 A trailing type parameter with `...` binds zero or more types. In a class
 body, place the dots after the field name to declare one field per element.
 

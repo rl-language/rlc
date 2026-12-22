@@ -1,7 +1,6 @@
-# Where we are going and what RL will do once we get there.
+# Project direction
 
-
-Machine learning is being unleashed onto the world with tremendous force. Year by year, machines solve more and more problems considered untractable and achieve super-human results.
+This historical note explains why the project brings game programming and machine learning together. For current workflows, see the [game interface guide](pygame_ui.md) and [environment tutorial](sphinx_doc/tutorial.md).
 
 ![ML performances](../imgs/ml_progress.jpeg)
 

@@ -1,10 +1,8 @@
-# Tutorial for RL people
+# Build a reinforcement learning environment
 
-The `Rulebook` language is designed, among other things, to help you use reinforcement learning techniques. It does so by helping you write simulated environments in which machine learning agents can learn, without requiring the user to write any code related to machine learning, beside specifying minimal and maximal bounds of variables.
+This tutorial takes you from a first Rulebook program to a simulation that a learning agent can play. You define the decisions available at each turn and how to score a game. The bundled training tools use those rules to interact with the simulation.
 
-The `RL` language does not provide new reinforcement learning methods; instead, it concerns itself with the issue of writing simulations only. You can use any learning algorithm you wish when using an `RL` language simulation.
-
-Of course, included in the `RL` language package are off-the-shelf machine learning algorithms for those who do not have the skill required to write a custom solution. We will see how a user with no machine learning knowledge can still use `RL` and obtain solutions for their own optimization problems.
+If you already have a training loop, see the [Gym-style environment guide](gym_tutorial.md) for the Python API.
 
 ## Requirements
 
@@ -16,25 +14,22 @@ Optionally, you can install:
 * Visual Studio Code, for which we provide syntax highlighting and autocomplete plugins. They are called `rl-lsp` and `rl-language`.
 
 ## Installation
-You can install the `RL` compiler, autocomplete support, and machine learning dependencies by opening a terminal and running:
+Create a virtual environment and install the compiler and training tools. These commands use a Linux or macOS shell.
+
 ```bash
-mkdir rl_example # or simply create a folder in windows
-cd rl_example # or open a vscode in that folder
-python3 -m venv .venv # from vscode shell, or another shell
+mkdir rl_example
+cd rl_example
+python3 -m venv .venv
 source .venv/bin/activate
-pip install rl_language
-```
-
-This command creates a virtual environment separate from your computer environment so that you can try `rlc` without polluting your machine.
-
-If this command completes successfully, you can validate that the installation has been successful with:
-```bash
+python -m pip install rl_language
 rlc --help
 ```
 
+On Windows, use `py -m venv .venv` and activate it in PowerShell with `.venv\Scripts\Activate.ps1`. The last command should print the compiler options.
+
 Now we can write a very simple hello world program to see how it works. Create a file called `example.rl` in the current directory, and fill it with the following content:
 
-```python
+```rlc
 import serialization.print
 
 fun main() -> Int:
@@ -42,7 +37,7 @@ fun main() -> Int:
     return 0
 ```
 
-As you can see, the language has a Python-like syntax, although you can already notice that in `RL` types are not optional; they must always be present. We can now compile the program and see it run:
+Indentation defines the function body. The `-> Int` annotation declares the return type of `main`. Compile and run the program from the directory containing `example.rl`.
 
 ```bash
 rlc example.rl -o executable

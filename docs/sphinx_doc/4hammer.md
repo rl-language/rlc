@@ -1,8 +1,6 @@
 # 4Hammer
 
-Our flagship example is **4Hammer** ([source code](https://github.com/rl-language/4Hammer)), a reinforcement learning environment that encodes **extremely complex interactive sequences** in just \~5,000 lines of code—including the graphics.
-
-Thanks to Rulebook, 4Hammer automatically gains:
+[4Hammer](https://github.com/rl-language/4Hammer) is a game and reinforcement learning environment. This walkthrough follows the decisions a player makes and shows how the same rules support several uses.
 
 *  Reinforcement learning support
 *  Fuzzer-based testing
@@ -656,8 +654,6 @@ The following graph shows the how the control flow may evolve when rolling a die
 ```{tikz}
 :libs: arrows.meta,calc,positioning,fit,backgrounds,shadows,shapes.geometric
 :align: center
-:format: svg                 # crisp in HTML; PDF is vector already
-:dpi: 120                    # fallback for PNG builders
 
    \begin{tikzpicture}[
        font=\sffamily\small,
@@ -898,14 +894,14 @@ The rulebook code is as well executed by python scripts that load the wrapper an
 Since the rules are the same between the engine and python, python can connect over network to the engine and issue commands related to rulebook components.
 
 ### Fuzzer
-The rulebook libraries have been designed to expose a [finite interactive program](./language_tour.html#finite-interactive-programs). This allows to automatically compile a [fuzzer](./language_tour.html#automatic-testing), which stresses the controller of the environment for free.
+The rulebook libraries have been designed to expose a [finite interactive program](./language_tour.md#finite-interactive-programs). This allows to automatically compile a [fuzzer](./language_tour.md#automatic-testing), which stresses the controller of the environment for free.
 
 
 ## Self configuring UI
 
-One of the objective of the Rulebook is to be able to modify rules and have the UI automatically adapt to them. We achieve this using the language [action classes](./language_tour.md#action-statements-classes). Here is a example, the godot script that handles the [game board](https://github.com/rl-language/4Hammer/blob/master/scripts/boardl.gd#L22) so that whenever an action related to selecting the board is possible, the eligible locations glow yellow.
+One of the objective of the Rulebook is to be able to modify rules and have the UI automatically adapt to them. We achieve this using the language [action classes](./language_tour.md#action-statement-classes). Here is a example, the godot script that handles the [game board](https://github.com/rl-language/4Hammer/blob/master/scripts/boardl.gd#L22) so that whenever an action related to selecting the board is possible, the eligible locations glow yellow.
 
-```godot
+```gdscript
 # triggers after every action
 func on_state_changed():
 	for quad in quads.values():

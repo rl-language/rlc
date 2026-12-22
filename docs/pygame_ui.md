@@ -1,5 +1,16 @@
 # Showing games with pygame and in a browser
 
+To try a complete example, run the following commands from the repository root with `rlc-pygame` on your path. Click an empty square to make a move. Press A to toggle the list of legal actions.
+
+```bash
+python -m pip install pygame
+rlc-pygame tool/rlc/test/ui/tic_tac_toe_ui.rl -i tool/rlc/test --actions
+```
+
+For a web build, see [The browser](#the-browser). Both backends use the same scene description.
+
+## Run a game
+
 `rlc-pygame` opens a game window. Interactive scenes wait for clicks.
 Scenes without clickable widgets play a random legal action every 15
 frames. To enable autoplay explicitly, run
@@ -7,9 +18,6 @@ frames. To enable autoplay explicitly, run
 ```bash
 rlc-pygame game.rl --move-every 15
 ```
-
-pygame is not installed with the rlc packages: install it with
-`pip install pygame` before running `rlc-pygame`.
 
 `--actions` shows the list of the legal actions beside the game, each
 applied by a click, and the A key shows or hides it. `--screenshot
@@ -72,7 +80,7 @@ map simulation_events:
 
 Then run `rlc-pygame game_ui.rl`. The kinds are configured by their
 template arguments, which are values written as literals (see
-[value template arguments](value_template_arguments.md)), so you can print
+[value template arguments](sphinx_doc/language-reference.md#value-template-arguments)), so you can print
 the widget type selected at each path.
 
 ```rl

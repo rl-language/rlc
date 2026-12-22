@@ -27,7 +27,7 @@ class RLCLexer(RegexLexer):
             (r'[\@()\[\]{}.,;:\|]', Punctuation),
 
             # Top-level keywords
-            (r'\b(subaction|act|fun|trait|cls|enum|import|actions|ref|frm|ctx)\b', Keyword.Namespace),
+            (r'\b(subaction|act|fun|gen|map|trait|cls|enum|import|actions|ref|frm|ctx)\b', Keyword.Namespace),
 
             # Control flow
             (r'\b(const|in|if|else|while|is|of|return|let|for|req|using|break|continue)\b', Keyword.Reserved),
@@ -41,6 +41,8 @@ class RLCLexer(RegexLexer):
             # Numbers (integers and floats)
             (r'\b\d+\.\d+\b', Number.Float),
             (r'\b\d+\b', Number.Integer),
+
+            (r'"""', String.Delimiter),
 
             # String literal
             (r'"[^"\n]*"', String.Double),
@@ -59,6 +61,8 @@ class RLCLexer(RegexLexer):
 
 
 lexers['rlc'] = RLCLexer()
+lexers['rl'] = lexers['rlc']
+myst_heading_anchors = 5
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
