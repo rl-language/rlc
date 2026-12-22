@@ -438,6 +438,29 @@ produces an observation containing only the trailing zero. Both hidden moves are
 
 `HiddenInformation` works similarly but allows you to specify which player is permitted to view the hidden data.
 
+### Gotcha: values computed from a secret are visible
+
+`Hidden` protects the value it wraps, not what you compute from it. Every other `frm` variable of a type that can be observed, such as a `Bool`, an enum or a `BInt`, is part of the observation of every player, including the flags that only control a loop:
+
+```rlc
+@classes
+act play() -> Game:
+    frm secret : Hidden<BInt<0, 10>>
+    act draw(BInt<0, 10> card)
+    secret.value = card
+    frm is_high = card > 5   # every player sees this, and learns about the card
+    act guess(Bool high)
+```
+
+**Nothing warns you about it.** The warning about types that are not tensorable is printed for an `Int` or a `Float`, which are left out of the observation, and not for a `Bool`, which is in it. Wrap the derived value too:
+
+```rlc
+    frm is_high : Hidden<Bool>
+    is_high.value = card > 5
+```
+
+A test that compares `observation_tensor_size` with the number you expect notices when a new variable becomes visible.
+
 ## Custom Tensor Representation
 
 Your machine learning algorithms might require custom tensor representations different from the default one provided. You can define these by implementing two simple functions:
