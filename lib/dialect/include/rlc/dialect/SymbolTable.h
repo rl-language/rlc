@@ -58,6 +58,18 @@ namespace mlir::rlc
 			return iter->second;
 		}
 
+		// the values of name in the innermost scope where one satisfies filter
+		template<typename Filter>
+		llvm::ArrayRef<T> getIf(llvm::StringRef name, Filter filter) const
+		{
+			auto iter = values.find(name);
+			if (iter != values.end() and llvm::any_of(iter->second, filter))
+				return iter->second;
+			if (parent == nullptr)
+				return {};
+			return parent->getIf(name, filter);
+		}
+
 		void add(llvm::StringRef name, T value)
 		{
 			assert(value != nullptr);

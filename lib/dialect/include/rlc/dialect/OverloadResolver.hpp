@@ -85,6 +85,10 @@ namespace mlir::rlc
 				mlir::FunctionType concrete);
 
 		private:
+		// the values a call to name can refer to
+		llvm::ArrayRef<mlir::Value> candidates(
+				llvm::StringRef name, bool isMemberCall) const;
+
 		ValueTable* symbolTable;
 		mlir::Operation* errorEmitter;
 		mlir::DenseMap<mlir::Type, bool> isTemplate;

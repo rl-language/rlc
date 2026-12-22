@@ -295,6 +295,17 @@ static mlir::Value findBestMatch(
 	return templates[0];
 }
 
+llvm::ArrayRef<mlir::Value> mlir::rlc::OverloadResolver::candidates(
+		llvm::StringRef name, bool isMemberCall) const
+{
+	// in x.name() a variable called name does not hide the function
+	if (isMemberCall)
+		return symbolTable->getIf(name, [](mlir::Value value) {
+			return mlir::isa<mlir::FunctionType>(value.getType());
+		});
+	return symbolTable->get(name);
+}
+
 mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		mlir::Location callPoint,
 		bool isMemberCall,
@@ -331,7 +342,7 @@ mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		auto _ = logError(errorEmitter, error);
 	}
 
-	for (auto candidate : symbolTable->get(name))
+	for (auto candidate : candidates(name, isMemberCall))
 	{
 		if (not mlir::isa<mlir::FunctionType>(candidate.getType()))
 			continue;
@@ -370,7 +381,7 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 		mlir::TypeRange arguments)
 {
 	llvm::SmallVector<mlir::Value, 2> matching;
-	for (auto candidate : symbolTable->get(name))
+	for (auto candidate : candidates(name, isMemberCall))
 	{
 		auto casted = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
 		if (not casted)
