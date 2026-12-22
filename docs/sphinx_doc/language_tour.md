@@ -16,7 +16,7 @@ fun main() -> Int:
     return 0
 ```
 
-Its defining innovation is the concept of **action functions**—a mechanism designed to handle complex interactions—enhanced with **SPIN** properties. Rulebook carefully combines multiple uncommon languages features in a imperative language that is more than the sum of the parts.
+An **action function** can pause for input and resume later. Its caller owns the event loop, so the same function can serve a UI, a test or a learning agent.
 
 ## Action Functions
 
@@ -64,9 +64,9 @@ Thanks to this **no-main loop ownership**, you can write **interactive programs*
 
 **Precondition checkability** means the framework that owns the main loop can proactively validate user inputs—without embedding logic directly into the action function.
 
-Consider this installer example: it prompts the user for a valid installation path, asks whether to include experimental content, and performs the installation based on that input.
+The installer asks for a destination and whether to include experimental content. The installer snippets use pseudocode for the UI, filesystem and installation helpers.
 
-```rlc
+```text
 import string
 
 act installer() -> Installer:
@@ -84,7 +84,7 @@ fun main() -> Int:
     let path = "wrong_path"s
     if can installer.select_location(path):
         installer.select_location(path)
-        installer.install_experimental_content(False)
+        installer.install_experimental_content(false)
     return 0
 ```
 
@@ -105,10 +105,15 @@ In many interactive systems, it’s useful—or even necessary—to **save and r
 Let’s say you wrote a simple rock-paper-scissors game. After player 1 selects a move, you want to test every possible response from player 2 to find a winning one.
 
 ```rlc
+import serialization.print
+
 enum Gesture:
     rock
     paper
     scissor
+
+fun player2_wins(Gesture first, Gesture second) -> Bool:
+    return second.value == (first.value + 1) % 3
 
 act play() -> Game:
     act select(frm Gesture player1)
@@ -130,6 +135,7 @@ fun main() -> Int:
 
     copy = state
     copy.select(Gesture::paper)  # you win
+    return 0
 ```
 
 Because Rulebook supports serialization, you can **copy coroutine states**, explore different branches, and test all valid user interactions from any point. This makes techniques like automated testing, state-space exploration, and replay debugging straightforward and effective.
@@ -143,10 +149,15 @@ Sometimes the framework needs access to internal coroutine state—such as a var
 Revisiting the rock-paper-scissors example, suppose you want to read which move player 1 selected without executing the full game logic:
 
 ```rlc
+import serialization.print
+
 enum Gesture:
     rock
     paper
     scissor
+
+fun player2_wins(Gesture first, Gesture second) -> Bool:
+    return second.value == (first.value + 1) % 3
 
 act play() -> Game:
     act select(frm Gesture player1)
@@ -160,6 +171,7 @@ fun main() -> Int:
     let state = play()
     state.select(Gesture::rock)
     print(state.player1) # rock
+    return 0
 ```
 
 In Rulebook, any variable marked with the `frm` keyword is **automatically accessible** from outside the coroutine. This allows you to treat action functions as lightweight **stateful objects**—like classes. If a concept is naturally **procedural**, you can model it as a coroutine. If it’s naturally **structural**, you can define it as a class. Rulebook supports both approaches seamlessly.
@@ -168,13 +180,13 @@ In Rulebook, any variable marked with the `frm` keyword is **automatically acces
 
 ## SPIN Function Implications
 
-When used in an interpreted language or in combination with Rulebook’s [action statement classes](#action-statements-classes), **SPIN functions** unlock advanced techniques for managing **complex interactive systems**.
+When used in an interpreted language or in combination with Rulebook’s [action statement classes](#action-statement-classes), **SPIN functions** unlock advanced techniques for managing **complex interactive systems**.
 
 In addition to cleanly separating **UI framework concerns** from **application logic**, SPIN functions allow you to **store**, **load**, **print**, **replay**, and **modify** both the program’s state and its execution trace.
 
 Here’s an example: this interactive program selects random actions, applies them to a state, stores the resulting actions in a trace, and later replays that trace on a new instance of the program.
 
-```rlc
+```text
 @classes
 act installer() -> Installer:
     show_path_screen_prompt()
@@ -192,7 +204,7 @@ fun main() -> Int:
     while !state.is_done():
         let action = select_random_valid_action(state)
         apply(state, action)
-        trace.append(state)
+        trace.append(action)
 
     state = installer()
     for action in trace:
@@ -223,7 +235,7 @@ In interactive systems, you may want to **delay** the execution of an action—s
 
 Here’s an example. A rendering loop polls GUI events, converts them into actions, queues them, and applies them with a delay:
 
-```rlc
+```text
 @classes
 act installer() -> Installer:
     show_path_screen_prompt()
@@ -301,7 +313,9 @@ By treating actions as first-class values, Rulebook allows you to **schedule and
 Rulebook enables this with a mechanism for composing action functions. Here’s an example of how to structure a compound interaction like rolling two dice, with the added ability to reroll based on the outcome:
 
 ```rlc
-act roll_2_dice(Int num_faces) -> RollDice:
+import serialization.print
+
+act roll_2_dice(frm Int num_faces) -> RollDice:
     act roll(frm Int first) {first > 0, first <= num_faces}
     act roll(frm Int second) {second > 0, second <= num_faces}
 
@@ -319,6 +333,7 @@ fun main() -> Int:
     sequence.roll(4)
     print(sequence.roll.first)  # 3
     print(sequence.roll.second) # 4
+    return 0
 ```
 
 The keyword `subaction*` exposes the inner action function's interface to the outside world—**until it completes**. This lets you structure your logic as **nested interactive sequences**, where each subsequence can be reused, composed, and tested in isolation.
@@ -415,7 +430,8 @@ Because of their finiteness, these systems are excellent candidates for classic 
 
 Here’s a Rulebook example that explores all valid states of a simple tic-tac-toe game using `enumerate`, and verifies that the program never crashes, regardless of the user’s input.
 
-```rlc
+```text
+# Pseudocode using application-specific board helpers
 @classes
 act play() -> Game:
     frm board : Board
@@ -433,11 +449,11 @@ act play() -> Game:
 fun main() -> Int:
     let frontier : Vector<Game>
     let any_action : AnyGameAction
-    let actions = enumerate(any_action) # contains 9 elements
+    let moves = enumerate(any_action) # contains 9 elements
     frontier.append(play())
     while !frontier.empty():
         let state = frontier.pop()
-        for action in actions:
+        for action in moves:
             if can apply(action, state):
                 frontier.append(state)
                 apply(action, frontier.back())
@@ -621,7 +637,8 @@ Imagine you’re building a UI for a tic-tac-toe game. You’ve created 9 square
 
 Using action classes, you can achieve all of that with minimal coupling:
 
-```rlc
+```text
+# Pseudocode using application-specific board helpers
 @classes
 act play() -> Game:
     frm board : Board
@@ -640,8 +657,8 @@ cls UISquare:
     Int x
     Int y
 
-    def update(Game state):
-        let action = GameMark
+    fun update(Game state):
+        let action : GameMark
         action.x = x
         action.y = y
         if can apply(action, state):
@@ -719,7 +736,7 @@ More on interoperability [here](./interoperating.md).
 
 ## Remote Execution
 
-Since Rulebook supports [serialization](#serializable) for [action statement classes](#action-statement-classes) and is [interoperable](compatibility) across multiple languages, **remote execution** can be implemented at the **action trace level**.
+Since Rulebook supports [serialization](#serializable) for [action statement classes](#action-statement-classes) and is [interoperable](#compatibility) across multiple languages, **remote execution** can be implemented at the **action trace level**.
 
 That means:
 
@@ -763,7 +780,4 @@ The only performance trade-off comes from serialization:
 
 Importantly, **any other language offering equivalent serialization guarantees would face similar trade-offs**. Rulebook just makes the implications explicit.
 
-We benchmark performance against C++ in the official language paper.
-
-> *ToDo: Add link to the paper after de-anonymization.*
-
+To measure native execution locally, see [Running benchmarks](building.md#running-benchmarks).

@@ -1,12 +1,12 @@
 # Interoperation with engines and languages
 
-This page describes how you can connect Rulebook to other languages. It is not particularly hard to implement a new wrapper generator for RLC, the [python wrapper generator](https://github.com/rl-language/rlc/blob/master/lib/conversions/src/RLCToPython.cpp) takes ~1000 lines of code. We could have implemented the wrappers for any language, we just picked those that seemed more relevant to us. If you do need support for a new language or some language feature, contact us.
+Use generated bindings to call Rulebook from your host application. Generate the bindings and the library from the same revision of the Rulebook sources so that their data layouts and function signatures agree.
 
 ## C Interop
 
-We achieve interoperability with C almost trivially since Rulebook has the same ABI as C.
+The generated C header describes the ABI. Use its declarations when allocating objects and calling exported functions.
 
-### Calling rulebook from C
+### Calling Rulebook from C
 * Each Rulebook class is mapped onto a C struct. Each alternative is mapped on a struct with a union and a integer inside. You have to manually invoke the init, assign and drop method whenever you allocate, copy or destroy a rlc datastructure (unless the method is not available at all, which means that the datastructure is trivially initializable, copiable or destructible).
 * Every enum is mapped on a struct with a integer inside.
 * Every Action Function frame is mapped on a struct with the frm variables and a integer inside.
@@ -21,7 +21,7 @@ fun to_invoke() -> Int {true}:
 ```
 You can emit the compiled library and wrapper with the following RLC commands:
 ```bash
-rlc file.rl -o lib.a --compile # uses linux naming conventions
+rlc file.rl --compile -o file.o
 rlc file.rl -o header.h --header
 ```
 
@@ -43,11 +43,11 @@ int main() {
 
 Finally you can compile with any compiler, in this example clang
 ```bash
-clang file.c lib.a -o executable
+clang file.c file.o -o executable
 ./executable
 ```
 
-Here is a example that uses the most important features of rlc:
+Here is an example that uses the most important features of rlc:
 ```rlc
 # file.rl
 import collections.vector
@@ -99,8 +99,8 @@ int main() {
 compile with
 ```bash
 rlc /tmp/file.rl -o /tmp/header.h --header
-clang /tmp/file.c -o /tmp/lib.a -c
-rlc /tmp/file.rl /tmp/lib.a -o /tmp/exec
+clang /tmp/file.c -o /tmp/file.o -c
+rlc /tmp/file.rl /tmp/file.o -o /tmp/exec
 /tmp/exec # [15]
 ```
 
@@ -108,9 +108,7 @@ This example shows most of the functionalities you may need in C, there is only 
 
 ### Calling C from rulebook
 
-In rulebook, you can declare a function with extern to specify that it is a external function to be found at link time. Here is how you do it:
-
-Declare a function extern
+Use `ext fun` to declare a function supplied at link time. Save this example as `/tmp/file.rl`.
 ```rlc
 import serialization.print
 
@@ -121,12 +119,12 @@ fun main() -> Int:
     return 0
 
 ```
-generate the header so you get checks that you have not messed up the signature in C.
+Generate the header so the C compiler can check the signature.
 ```
 rlc /tmp/file.rl -o /tmp/header.h --header
 ```
 
-write the c
+Save the implementation as `/tmp/file.c`.
 
 ```c
 #include <stdbool.h>
@@ -142,10 +140,10 @@ void rl_call_external__int64_t_r_int64_t(int64_t *result, int64_t *arg) {
 }
 ```
 
-compile and run
+Compile the C object and pass it to the Rulebook linker.
 ```
-clang /tmp/file.c -o /tmp/lib.a -c
-rlc /tmp/file.rl -o /tmp/exec /tmp/lib.a
+clang /tmp/file.c -o /tmp/file.o -c
+rlc /tmp/file.rl -o /tmp/exec /tmp/file.o
 /tmp/exec # 100
 ```
 
@@ -201,8 +199,8 @@ int main() {
 compile with
 ```bash
 rlc /tmp/file.rl -o /tmp/header.h --header
-clang++ /tmp/file.cpp -o /tmp/lib.a -c -fno-exceptions
-rlc /tmp/file.rl /tmp/lib.a -o /tmp/exec
+clang++ /tmp/file.cpp -o /tmp/file.o -c -fno-exceptions
+rlc /tmp/file.rl /tmp/file.o -o /tmp/exec
 /tmp/exec # [15]
 ```
 
@@ -247,8 +245,8 @@ if state.can_add(context, 10):
 
 You can execute the program with the following commands
 ```
-rlc /tmp/file.rl --python -o /tmp/wrapper.py                                                                                   master ✭ ✱ ◼
-rlc /tmp/file.rl --shared -o /tmp/lib.so                                                                                       master ✭ ✱ ◼
+rlc /tmp/file.rl --python -o /tmp/wrapper.py
+rlc /tmp/file.rl --shared --pylib -o /tmp/lib.so
 (.venv) ~/r/rlc ❯❯❯ python /tmp/file.py
 ```
 
@@ -285,7 +283,7 @@ wrapper.send_10_to_python(callback)
 ```
 
 ```bash
-rlc /tmp/file.rl --shared -o /tmp/lib.so --pylib
+rlc /tmp/file.rl --shared --pylib -o /tmp/lib.so
 rlc /tmp/file.rl --python -o /tmp/wrapper.py
 python /tmp/file.py
 ```

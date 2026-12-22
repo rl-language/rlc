@@ -1,8 +1,6 @@
-# Rulebook Language
+# Rulebook language reference
 
-This document explains the language features of `Rulebook` and the features of the `rlc` compiler. The generated documentation of the `rlc` standard library can be found in this repository as well.
-
-This is a technical document intended for advanced programmers. If you are a new user of Rulebook, refer instead to the [rlc repository page](https://github.com/rl-language/rlc) and to the [blackjack tutorial](https://github.com/rl-language/rlc?tab=readme-ov-file).
+Use this page to look up syntax, type rules and compiler options. For a first example, start with the [language tour](language_tour.md) or the [reinforcement learning tutorial](tutorial.md). The [standard library](stdlib/index.rst) lists module APIs.
 
 ```{contents} Language reference
 :local:
@@ -19,6 +17,7 @@ import serialization.print
 
 fun main() -> Int:
     print("hello world")
+    return 0
 ```
 
 You can compile it from the command line with:
@@ -43,38 +42,35 @@ The compilation pipeline works as follows:
 
 ### Static and Shared Libraries
 
-If you only wish to compile the program but not link it against the standard library, you can instead use the following command:
+On Linux, `--compile` emits a relocatable object. To build a static archive, pass the object to `ar`.
 
 ```bash
-rlc example.rl -o example.a --compile # -o example.lib on Windows
+rlc example.rl --compile -o example.o
+ar rcs libexample.a example.o
 ```
 
-This will produce a static library that will only depend on symbols exposed by the rlc runtime, as well as malloc and free. The compiled program will contain the symbol `rl_main`, but will not contain the symbol `main`, allowing you to redefine it if you wish. A pure `rl` program does not require invoking global functions before or after its execution. Therefore, you can just link a pure rl program in any program of your own and simply use its functions.
-
-If you wish to create a dynamic library, you can do so with the command:
+Link the runtime into the final executable when using the archive. To let `rlc` link a shared library directly, run the following command.
 
 ```bash
-rlc example.rl -o example.so --shared # -o example.dll on Windows
+rlc example.rl --shared -o libexample.so
 ```
-
-This command will link the runtime library into the .so file, generating a dependency on whatever libc rlc finds in the system. The command will not define a `main` symbol, allowing you to use the shared object as you wish.
 
 ### C/CPP and Python Wrappers
 
-At the moment, `rlc` can automatically generate C/CPP and Python wrappers, allowing you to use `rlc` programs from those languages.
+Generate a C header for the functions exported by your library.
 
-* C headers can be generated with:
-  ```bash
-  rlc file.rl --header -o file.h
-  ```
-  This can then be included in a C/CPP program. You can take a look at the `rlc` [tests](https://github.com/rl-language/rlc/blob/master/tool/rlc/test/wrappers/action_with_frame_vars.rl) to see how to do this.
+```bash
+rlc example.rl --header -o example.h
+```
 
-Similarly, you can run:
-  ```bash
-  rlc file.rl --python wrapper.py
-  rlc file.rl -o lib.so --shared
-  ```
-  to produce a library you can import from Python. Once again, refer to the [examples](https://github.com/rl-language/rlc/blob/master/tool/rlc/test/wrappers/action_with_frame_vars.rl) to see how to achieve this.
+For Python on Linux, generate a wrapper and its companion library from the same sources. Keep both files together so the wrapper can find the library.
+
+```bash
+rlc example.rl --python -o wrapper.py
+rlc example.rl --shared --pylib -o lib.so
+```
+
+See [Interoperation](interoperating.md) for examples of calling Rulebook from a host program.
 
 ### Optimization Level and Debug Symbols
 
@@ -211,7 +207,9 @@ Member variables whose names start with `_`, such as `_player_turn`, are not acc
 
 The default value of a member when an object is constructed can be overridden by defining the `init` method:
 ```rlc
-class IntegerThatStartsAt3:
+import serialization.print
+
+cls IntegerThatStartsAt3:
   Int x
   fun init():
     self.x = 3
@@ -1014,6 +1012,8 @@ fun use_play():
 ```
 That is, when you were writing `play`, you expressed points of the program where the program was to be suspended, waiting for input from the invoker of `play`. In our particular example, it does not make much sense to do so. Here is a more realistic one:
 ```rlc
+import serialization.print
+
 # Implements a vending machine that expects
 # coins to be inserted by the user
 act vending_machine(frm Int target_cost) -> VendingMachine:
@@ -1043,6 +1043,8 @@ Variable declarations, action statement arguments, and action function arguments
 
 For example:
 ```rlc
+import serialization.print
+
 act vending_machine(frm Int target_cost) -> VendingMachine:
     while target_cost != 0:
         act insert_coin(Int coin_value) {coin_value == 1 or coin_value == 5 or coin_value == 10}
@@ -1052,6 +1054,7 @@ fun main() -> Int:
     let machine = vending_machine(16)
     print(machine.target_cost)  # 16
     # print(machine.coin_value)  # does not compile
+    return 0
 ```
 
 When a variable marked `frm` is promoted to be a local variable, it becomes a member of the class declared by the action function, in this case, the class `VendingMachine`. If a variable is used across actions, it must be marked as `frm`. This is necessary because to be used across actions, the variable must be saved somewhere between actions invocations by the users. If you forget to mark a variable as `frm`, the compiler will prompt you to do so if you use it between actions.
@@ -1062,6 +1065,8 @@ You can also mark variables not used across actions as `frm`. This is useful to 
 
 For example:
 ```rlc
+import serialization.print
+
 act vending_machine(ctx Int target_cost, frm Int target_cost2) -> VendingMachine:
     while target_cost != 0:
         act insert_coin(Int coin_value) {coin_value == 1 or coin_value == 5 or coin_value == 10}
@@ -1075,6 +1080,7 @@ fun main() -> Int:
     machine.insert_coin(x, 1)
     print(x)  # 15
     print(y)  # 16
+    return 0
 ```
 
 Since `target_cost2` is marked `frm`, it is copied within the variable `machine`, thus modifying `target_cost2` does not change `y`. `target_cost` is marked as `ctx`, and is not saved within the class `VendingMachine`. It must be passed every time a member function of `machine` (except `is_done`) is invoked.
@@ -1115,7 +1121,7 @@ fun f():
 
 Actions statements are used to express alternative actions, meaning actions that can be performed in any order. For example:
 ```rlc
-act vending_machine(frm Int target_cost2) -> VendingMachine:
+act vending_machine(frm Int target_cost) -> VendingMachine:
     while target_cost != 0:
         actions:
             act insert_5_coin()
@@ -1146,7 +1152,7 @@ act vending_machine(frm Int target_cost) -> VendingMachine:
             act insert_10_coin()
                 target_cost = target_cost - 10
 
-act vending_machine_times_two(Int first, Int second) -> VendingMachinePair:
+act vending_machine_times_two(Int first, frm Int second) -> VendingMachinePair:
     subaction* first_machine = vending_machine(first)
     subaction* second_machine = vending_machine(second)
 
@@ -1159,32 +1165,14 @@ fun main() -> Int:
     return 0
 ```
 
-The function `vending_machine_times_two` is lowered to the following piece of code:
-```rlc
-act vending_machine_times_two(Int first, Int second) -> VendingMachinePair:
-    frm first_machine = vending_machine(first)
-    while !first_machine.is_done():
-        act insert_5_coin() {can first_machine.insert_5_coin()}
-            first_machine.insert_5_coin()
-        act insert_1_coin() {can first_machine.insert_1_coin()}
-            first_machine.insert_1_coin()
-        act insert_10_coin() {can first_machine.insert_1_coin()}
-            first_machine.insert_10_coin()
+The outer action exposes the first machine’s choices until that machine finishes. The next call then goes to the second machine. Its initial cost is marked `frm` because it is needed after the first machine has suspended execution.
 
-    frm second_machine = vending_machine(second)
-    while !second_machine.is_done():
-        act insert_5_coin() {can second_machine.insert_5_coin()}
-            second_machine.insert_5_coin()
-        act insert_1_coin() {can second_machine.insert_1_coin()}
-            second_machine.insert_1_coin()
-        act insert_10_coin() {can second_machine.insert_1_coin()}
-            second_machine.insert_10_coin()
-```
-That is, the computation of the outer action function will not resume until the inner action function named by the subaction statement is terminated.
+### Forwarding context
 
-If you instead wish to execute a single action statement, instead of executing them all the way to the end, you can use the subaction syntax without `*`. For example:
+Use `subaction*(first)` to pass a context argument to each resumed action. Both machines below draw from the same balance.
+
 ```rlc
-act vending_machine(frm Int target_cost) -> VendingMachine:
+act vending_machine(ctx Int target_cost) -> VendingMachine:
     while target_cost != 0:
         actions:
             act insert_5_coin()
@@ -1196,7 +1184,7 @@ act vending_machine(frm Int target_cost) -> VendingMachine:
 
 act vending_machine_times_two(frm Int first) -> VendingMachinePair:
     subaction*(first) first_machine = vending_machine(first)
-    subaction*(first) second_machine = vending_machine(second)
+    subaction*(first) second_machine = vending_machine(first)
 
 fun main() -> Int:
     let state = vending_machine_times_two(10)
@@ -1207,92 +1195,92 @@ fun main() -> Int:
     return 1
 ```
 
-This example shows how to share state between two subactions. The inner vending machines have their `target_cost` variable marked as `ctx`, and thus owned by the caller. The caller, `vending_machine_first_times_two`, uses two `subaction*` to execute both actions until the `target_cost` reaches 0. Since `target_cost` is zero, they will reach zero at the same time, so when the `first_machine` terminates, so immediately does `second_machine`, and thus `vending_machine_times_two`. The significant improvement is that with the syntax `subaction*(first)`, we are forwarding `first` to every invocation of methods of the subactions, removing the requirement for the function `main` to do so. `main` can simply invoke `state.insert_5_coin()`, unaware of how the state is organized within vending machines.
+After two five-unit coins, `first` is zero. The second machine starts with that balance and immediately finishes. The caller only supplies the coins. The outer action passes its stored balance to each inner action.
 
 #### Alternative subaction statement
-Sometimes you may require to execute one subaction among many depending on the state of the program. For example, maybe the user can select if they wish to play tic tac toe or chess, and then they play the selected game. In this case you can use a subaction statement on a alternative type, provided that all the types of the alternative describe a action function.
 
-Here is a example
+An alternative can hold one of several action frames. Here the first decision selects a game. Only that game’s actions are then available.
+
 ```rlc
 act tic_tac_toe() -> TicTacToe:
-    # omitted
+    act mark()
 
 act chess() -> Chess:
-    # omitted
+    act move()
 
 act play() -> Game:
     frm game : TicTacToe | Chess
     act play_chess(Bool do_it)
     if do_it:
-       game = tic_tac_toe()
+        game = chess()
     else:
-        game = chess
+        game = tic_tac_toe()
     subaction* game
+
+fun main() -> Int:
+    let state = play()
+    state.play_chess(true)
+    if can state.mark():
+        return 1
+    state.move()
+    return 0
 ```
 
 #### Subaction statements on multiple values
-Sometimes you may wish to express the concept that multiple sub actions are executing in parallel, and that the user can advance any of them in any order. For example, immagine a game where any player can perform its own actions indipendently from other players. In that situation you can use subaction statements with multiple values. Here is a example where player can play both tic tac toe and chess at the same time.
+
+To let the caller advance either game, keep both frames and list them in one `subaction*` statement. The outer action waits until both games finish.
 
 ```rlc
 act tic_tac_toe() -> TicTacToe:
-    # omitted
+    act mark()
 
 act chess() -> Chess:
-    # omitted
+    act move()
 
 act play() -> Game:
-    frm tic = tic_tac_toe()
-    frm chess = chess
-    subaction* tic, chess
-```
-
-
-### Context Variables in Subaction Statements
-
-An important language feature built into subaction statements and context variables is the ability to share data between distinct subactions. Let's look at an example:
-
-```rlc
-act vending_machine(ctx Int target_cost) -> VendingMachine:
-    while target_cost != 0:
-        act insert_1_coin()
-        target_cost = target_cost - 1
-
-act vending_machine_times_two(Int first, Int second) -> VendingMachinePair:
-    let first_machine = vending_machine(first)
-    let second_machine = vending_machine(second)
-
-    while !first_machine.is_done() and !second_machine.is_done():
-        subaction
-```
-
-This example illustrates how to use context variables with subactions. Here is a more detailed version:
-
-```rlc
-act vending_machine(ctx Int target_cost) -> VendingMachine:
-    while target_cost != 0:
-        act insert_1_coin()
-        target_cost = target_cost - 1
-
-act vending_machine_times_two(Int first, Int second) -> VendingMachinePair:
-    frm first_machine = vending_machine(first)
-    frm second_machine = vending_machine(second)
-
-    while !first_machine.is_done() and !second_machine.is_done():
-        subaction first_machine
-        subaction second_machine
+    frm first = tic_tac_toe()
+    frm second = chess()
+    subaction* first, second
 
 fun main() -> Int:
-    let state = vending_machine_times_two(10, 2)
-    state.insert_5_coin()
-    state.insert_1_coin()
-    state.insert_5_coin()
-    state.insert_1_coin()
+    let state = play()
+    state.move()
+    if state.is_done() or !can state.mark():
+        return 1
+    state.mark()
     if state.is_done():
         return 0
     return 1
 ```
 
-In this case, `vending_machine_times_two` is set up to handle two vending machines in parallel. Each machine runs independently but shares the control flow. This allows for flexible and efficient handling of multiple actions.
+### Context Variables in Subaction Statements
+
+Use `subaction` without the star to forward a single step. This example alternates between two independent balances. The outer frame keeps each machine and its balance across calls.
+
+```rlc
+act vending_machine(ctx Int target_cost) -> VendingMachine:
+    while target_cost > 0:
+        act insert_1_coin()
+        target_cost = target_cost - 1
+
+act vending_machine_pair(frm Int first, frm Int second) -> VendingMachinePair:
+    frm left = vending_machine(first)
+    frm right = vending_machine(second)
+    while !left.is_done() or !right.is_done():
+        if !left.is_done():
+            subaction(first) left
+        if !right.is_done():
+            subaction(second) right
+
+fun main() -> Int:
+    let state = vending_machine_pair(2, 1)
+    state.insert_1_coin()  # left
+    state.insert_1_coin()  # right
+    state.insert_1_coin()  # left
+    if state.is_done():
+        return 0
+    return 1
+```
 
 ### Return Statements
 
