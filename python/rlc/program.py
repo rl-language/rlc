@@ -412,6 +412,11 @@ def generate_module(name, sources=[], entry="main", **kwargs) -> ModuleType:
     result as the module name."""
     output = Path(mkdtemp()) / f"{name}.py"
     generate(sources, entry, output=output, **kwargs)
+    return load_generated_module(name, output)
+
+
+def load_generated_module(name, output) -> ModuleType:
+    """Imports as the module name a file that generate wrote earlier."""
     # not cached like import_file: each generation is a new module
     loader = machinery.SourceFileLoader(name, str(output))
     module = util.module_from_spec(util.spec_from_loader(name, loader))

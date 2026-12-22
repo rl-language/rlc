@@ -16,8 +16,6 @@ Use `rlc-pygame game_ui.rl --hotseat` with a game that defines
 targets and shows a fixed cover. The next player presses **Ready** to set
 the viewer. The game must still use `OwnerOnly` for private content.
 The terminal display has no viewer. Keep it safe for everyone.
-The launcher builds the scene, wrapper and library in parallel on each launch.
-
 ## Run a game
 
 `rlc-pygame` opens a game window. Interactive scenes wait for clicks.
@@ -27,6 +25,21 @@ frames. To enable autoplay explicitly, run
 ```bash
 rlc-pygame game.rl --move-every 15
 ```
+
+Given a source file, `rlc-pygame` compiles the game and generates its
+interface at each launch. Build them once to start at once afterwards:
+
+```bash
+rlc game_ui.rl $STDLIB/learn.rl --shared -O2 -o lib.so
+rlc game_ui.rl $STDLIB/learn.rl --python -o wrapper.py
+rlc game_ui.rl $STDLIB/ui/pygame_entry.rl --interpret=emit_ui -o ui.py
+rlc-pygame wrapper.py --ui ui.py
+```
+
+`$STDLIB` is the directory `lib/rlc/stdlib` of the installation. The three
+files must come from the same sources. `rlc_add_pygame` of the CMake package
+builds them, and only after a change. Pictures are looked for next to the
+file given, so give `--assets` when they are not next to the wrapper.
 
 `--actions` shows the list of the legal actions beside the game, each
 applied by a click, and the A key shows or hides it. `--screenshot

@@ -73,15 +73,14 @@ def make_rlc_argparse(name, description):
 def load_program_from_args(
     args, optimize=False, extra_source_files=[], gen_python_methods=True, parallel=False
 ):
-    assert (
-        which(args.rlc) is not None
-    ), "could not find executable {}, use --rlc <path_to_rlc> to configure it".format(
-        args.rlc
-    )
-
     if args.source_file.endswith(".py"):
         return Program(args.source_file)
     else:
+        assert (
+            which(args.rlc) is not None
+        ), "could not find executable {}, use --rlc <path_to_rlc> to configure it".format(
+            args.rlc
+        )
         includes = [include for include in args.include]
         return compile(
             [args.source_file] + extra_source_files,

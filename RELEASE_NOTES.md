@@ -25,5 +25,9 @@ a target of `ActionSpots` give the numbers inside them in order.
 `EveryIndex` gives the functions of a `Placed` the indices of the enclosing
 collections.
 
+`rlc-pygame wrapper.py --ui ui.py` shows a game that was built before,
+without the compiler. `rlc_add_pygame` builds these files, so its targets
+only compile the game after a change.
+
 Generators that write a `Placed` or a `Spot` of their own now give
 `placed_body` and `spot_body` the code of a position instead of two names.

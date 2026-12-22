@@ -452,7 +452,7 @@ The environment does not have to be active: the compiler installed with the pack
 
 `rlc_add_fuzzer(<name> INPUT <file> [INCLUDES <dir>...] [RUNS <n>] [SEED <n>] [MAX_LEN <n>])` adds a target that builds and runs a fuzzer of the function `fuzz`. Without `RUNS` it runs until it finds a failure. It needs clang and its compiler-rt libraries. Set the CMake variable `RLC_CLANG` to use another clang than the one in `PATH`.
 
-`rlc_add_pygame(<name> INPUT <file> [INCLUDES <dir>...])` adds the target `<name>`, which shows a [game interface](game-interfaces.md) in a window, and `<name>-preview`, which draws it into `<name>.png` without a display.
+`rlc_add_pygame(<name> INPUT <file> [INCLUDES <dir>...])` adds the target `<name>`, which shows a [game interface](game-interfaces.md) in a window, and `<name>-preview`, which draws it into `<name>.png` without a display. The game and its interface are only built again after a change.
 
 The installed tools are also the executables `rlc::rlc`, `rlc::learn`, `rlc::play` and `rlc::pygame`, for targets of your own. The Python tools take the path of the compiler:
 

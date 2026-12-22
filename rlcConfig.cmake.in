@@ -240,7 +240,9 @@ endfunction()
 # rlc_add_pygame(<name> INPUT <ui.rl> [INCLUDES <dir>...])
 #
 # Adds the target <name>, which shows the interface of a game in a window,
-# and <name>-preview, which draws it into <name>.png without a display.
+# and <name>-preview, which draws it into <name>.png without a display. Both
+# show the wrapper, the library and the interface that <name>-files builds in
+# the directory <name>-pygame, which are only built again after a change.
 function(rlc_add_pygame NAME)
     cmake_parse_arguments(PARSE_ARGV 1 RLC "" INPUT INCLUDES)
     _rlc_check_arguments(rlc_add_pygame)
@@ -249,11 +251,27 @@ function(rlc_add_pygame NAME)
         message(FATAL_ERROR "rlc_add_pygame: rlc-pygame is not installed next to rlc")
     endif()
 
-    set(SHOW $<TARGET_FILE:rlc::pygame> "${RLC_INPUT}" --rlc $<TARGET_FILE:rlc::rlc>
-        ${INCLUDE_ARGUMENTS} --move-every 0)
+    set(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${NAME}-pygame")
+    set(STDLIB "${RLC_PREFIX}/lib/rlc/stdlib")
+    # named after the target, as python loads two libraries of one name once
+    set(LIBRARY lib${NAME}_pygame${CMAKE_SHARED_LIBRARY_SUFFIX})
+    set(GAME "${STDLIB}/learn.rl" -O2 ${INCLUDE_ARGUMENTS})
+    _rlc_add_command(${NAME} "${RLC_INPUT}" "${DIRECTORY}/${LIBRARY}" ${GAME} --shared)
+    _rlc_add_command(${NAME} "${RLC_INPUT}" "${DIRECTORY}/wrapper.py"
+        ${GAME} --python --wrapper-library=${LIBRARY})
+    _rlc_add_command(${NAME} "${RLC_INPUT}" "${DIRECTORY}/ui.py"
+        "${STDLIB}/ui/pygame_entry.rl" --interpret=emit_ui ${INCLUDE_ARGUMENTS})
+    add_custom_target(${NAME}-files DEPENDS
+        "${DIRECTORY}/${LIBRARY}" "${DIRECTORY}/wrapper.py" "${DIRECTORY}/ui.py")
+
+    get_filename_component(ASSETS "${RLC_INPUT}" DIRECTORY)
+    set(SHOW $<TARGET_FILE:rlc::pygame> "${DIRECTORY}/wrapper.py" --ui "${DIRECTORY}/ui.py"
+        --assets "${ASSETS}" --move-every 0)
     add_custom_target(${NAME} COMMAND ${SHOW} USES_TERMINAL VERBATIM)
     add_custom_target(${NAME}-preview
         COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=dummy ${SHOW}
             --frames 2 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.png"
         VERBATIM)
+    add_dependencies(${NAME} ${NAME}-files)
+    add_dependencies(${NAME}-preview ${NAME}-files)
 endfunction()

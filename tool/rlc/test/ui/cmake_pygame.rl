@@ -4,6 +4,9 @@
 # RUN: cmake -G Ninja -S %t -B %t/build -Drlc_DIR=%t/prefix/share/rlc/cmake -DGAME=%S/tic_tac_toe_ui.rl -DGAME_DIRECTORY=%S/..
 # RUN: ninja -C %t/build show-preview
 # RUN: python -c "import sys; assert open(sys.argv[1], 'rb').read(4)[1:] == b'PNG'" %t/build/show.png
+# a second run has nothing to build
+# RUN: ninja -C %t/build -n show-files | FileCheck %s
+# CHECK: no work to do
 # REQUIRES: has_cmake, has_pygame
 # UNSUPPORTED: interpret
 

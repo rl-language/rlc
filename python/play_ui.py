@@ -14,12 +14,14 @@ import os
 import random
 
 from command_line import load_program_from_args, make_rlc_argparse
-from rlc import generate_module, stdlib_file
+from rlc import generate_module, load_generated_module, stdlib_file
 
 
 def build_module(args):
-    """Runs the generators of the game with the interpreter and returns the
-    module of the classes of its interface."""
+    """The module of the classes of the interface of the game: the file of
+    --ui, or what the generators of the game write, run with the interpreter."""
+    if getattr(args, "ui", None) is not None:
+        return load_generated_module("ui_tree", args.ui)
     entry = stdlib_file("ui/pygame_entry.rl", args.rlc, args.stdlib)
     return generate_module(
         "ui_tree",
@@ -134,6 +136,13 @@ class RandomPlayer:
 
 def main():
     parser = make_rlc_argparse("rlc-pygame", description="shows a game with pygame")
+    parser.add_argument(
+        "--ui",
+        default=None,
+        metavar="FILE.py",
+        help="the interface that rlc GAME.rl STDLIB/ui/pygame_entry.rl --interpret=emit_ui -o FILE.py wrote, "
+        "instead of generating it. A source file that is a python wrapper needs it",
+    )
     parser.add_argument("--hotseat", action="store_true", help="cover private turns until the next player confirms")
     parser.add_argument(
         "--move-every",
@@ -188,6 +197,8 @@ def main():
         help="the directory of the pictures (default that of the source file)",
     )
     args = parser.parse_args()
+    if args.source_file.endswith(".py") and args.ui is None:
+        parser.error("a python wrapper does not contain the interface, give the one of the same game with --ui FILE.py")
     players = parse_players(parser, args.player)
     if args.hotseat and (args.viewer is not None or args.move_every):
         parser.error("--hotseat controls the viewer and requires manual turns")
