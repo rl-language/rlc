@@ -967,12 +967,14 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 				"different one");
 		return nullptr;
 	}
+	// checked before creating the builder, which visits the whole module, since
+	// every action asks for this again after each one that is type checked
+	if (auto type = mlir::dyn_cast<mlir::rlc::ClassType>(fun.getResultTypes()[0]);
+			type and type.isInitialized())
+		return fun;
+
 	mlir::rlc::ModuleBuilder builder(
 			fun->getParentOfType<mlir::ModuleOp>(), parentSymbolTable);
-
-	if (mlir::cast<mlir::rlc::ClassType>(builder.typeOfAction(fun))
-					.isInitialized())
-		return fun;
 
 	builder.getRewriter().setInsertionPointToStart(&fun.getBody().front());
 	if (mlir::isa<mlir::rlc::UnderTypeCheckMarker>(fun.getBody().front().front()))

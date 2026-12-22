@@ -96,34 +96,39 @@ namespace mlir::rlc
 		llvm::SmallVector<mlir::rlc::InplaceInitializeOp, 2> inplaceInitialize;
 
 		llvm::SmallVector<mlir::Type, 2> types;
-		op.walk([&](mlir::rlc::ConstructOp op) {
+		llvm::SmallVector<mlir::Type, 2> aliased;
+		op.walk([&](mlir::Operation* current) {
+			if (auto alias = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(current))
+				aliased.push_back(alias.getAliased());
+			if (auto init = mlir::dyn_cast<mlir::rlc::InplaceInitializeOp>(current))
+				inplaceInitialize.push_back(init);
+			auto construct = mlir::dyn_cast<mlir::rlc::ConstructOp>(current);
 			// compile time functions are evaluated, not lowered
-			if (op->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+			if (not construct or
+					construct->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 				return;
-			ops.push_back(op);
-			types.push_back(op.getType());
+			ops.push_back(construct);
+			types.push_back(construct.getType());
 		});
 
-		op.walk(
-				[&](mlir::rlc::TypeAliasOp op) { types.push_back(op.getAliased()); });
+		llvm::append_range(types, aliased);
+		for (auto init : inplaceInitialize)
+			types.push_back(init.getValue().getType());
+		for (auto declaration : op.getOps<mlir::rlc::ClassDeclaration>())
+			types.push_back(declaration.getType());
+		for (auto action : op.getOps<mlir::rlc::ActionFunction>())
+			types.push_back(action.getClassType());
 
-		op.walk([&](mlir::rlc::InplaceInitializeOp op) {
-			inplaceInitialize.push_back(op);
-			types.push_back(op.getValue().getType());
-		});
-
-		op.walk(
-				[&](mlir::rlc::ClassDeclaration op) { types.push_back(op.getType()); });
-
-		op.walk([&](mlir::rlc::ActionFunction op) {
-			types.push_back(op.getClassType());
-		});
-
+		llvm::DenseSet<mlir::Type> roots;
 		llvm::DenseMap<mlir::Type, mlir::Value> typeToFunction;
 
 		// emits the needed declarations for each subtypes
 		for (auto type : types)
 		{
+			// many operations have the same type, and walking it is slow
+			if (not roots.insert(type).second)
+				continue;
+
 			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
 				if (typeToFunction.contains(subtype) ||
 						isZeroInitializedScalar(subtype))

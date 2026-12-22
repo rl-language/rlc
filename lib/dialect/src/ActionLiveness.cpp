@@ -67,28 +67,20 @@ namespace mlir::rlc
 
 			mlir::ChangeResult joinAndMark(
 					const ActionValueLivenessLattice& after,
-					const mlir::DenseSet<mlir::Value>& justUsed,
-					const mlir::DenseSet<mlir::Value>& justDefined)
+					llvm::ArrayRef<mlir::Value> justUsed,
+					llvm::ArrayRef<mlir::Value> justDefined)
 			{
 				bool changed = false;
-				if (join(after) == mlir::ChangeResult::Change)
-					changed = true;
+				for (auto entry : after.content)
+					if (not llvm::is_contained(justDefined, entry) and
+							content.insert(entry).second)
+						changed = true;
 				for (auto used : justUsed)
-				{
-					if (not content.contains(used))
-					{
-						content.insert(used);
+					if (content.insert(used).second)
 						changed = true;
-					}
-				}
 				for (auto defined : justDefined)
-				{
-					if (content.contains(defined))
-					{
-						content.erase(defined);
+					if (content.erase(defined))
 						changed = true;
-					}
-				}
 				if (changed)
 					return mlir::ChangeResult::Change;
 
@@ -110,46 +102,32 @@ namespace mlir::rlc
 			using mlir::dataflow::DenseBackwardDataFlowAnalysis<
 					ActionValueLivenessLattice>::DenseBackwardDataFlowAnalysis;
 
+			// the values whose liveness is computed, the others are ignored
+			void setTracked(const llvm::DenseSet<mlir::Value>* values)
+			{
+				tracked = values;
+			}
+
 			private:
-			static bool isOfInterest(mlir::Operation* op)
+			const llvm::DenseSet<mlir::Value>* tracked = nullptr;
+
+			llvm::SmallVector<mlir::Value, 2> onlyTracked(mlir::ValueRange values)
 			{
-				// if nobody defined it, it is a block argument, only functions have
-				// block argument, thus is a function argument
-				if (op == nullptr)
-					return true;
-
-				if (mlir::isa<mlir::rlc::DeclarationStatement>(op))
-					return true;
-
-				if (mlir::isa<mlir::rlc::ActionStatement>(op))
-					return true;
-
-				return false;
+				llvm::SmallVector<mlir::Value, 2> out;
+				for (auto value : values)
+					if (tracked->contains(value))
+						out.push_back(value);
+				return out;
 			}
 
-			static DenseSet<mlir::Value> getJustUsed(mlir::Operation* op)
+			llvm::SmallVector<mlir::Value, 2> getJustUsed(mlir::Operation* op)
 			{
-				llvm::DenseSet<mlir::Value> toAdd;
-				for (auto operand : op->getOperands())
-				{
-					auto* definingOp = operand.getDefiningOp();
-					if (isOfInterest(definingOp))
-					{
-						toAdd.insert(operand);
-					}
-				}
-				return toAdd;
+				return onlyTracked(op->getOperands());
 			}
 
-			static DenseSet<mlir::Value> getJustDefined(mlir::Operation* op)
+			llvm::SmallVector<mlir::Value, 2> getJustDefined(mlir::Operation* op)
 			{
-				llvm::DenseSet<mlir::Value> toKill;
-				if (isOfInterest(op))
-				{
-					for (auto result : op->getResults())
-						toKill.insert(result);
-				}
-				return toKill;
+				return onlyTracked(op->getResults());
 			}
 
 			mlir::LogicalResult visitOperation(
@@ -230,7 +208,9 @@ namespace mlir::rlc
 		class ActionLiveness
 		{
 			public:
-			explicit ActionLiveness(mlir::rlc::ActionFunction action)
+			ActionLiveness(
+					mlir::rlc::ActionFunction action,
+					const llvm::DenseSet<mlir::Value>& tracked)
 					: entry(action), config()
 			{
 				config.setInterprocedural(false);
@@ -238,6 +218,7 @@ namespace mlir::rlc
 				solver->load<mlir::dataflow::DeadCodeAnalysis>();
 				solver->load<mlir::dataflow::SparseConstantPropagation>();
 				analysis = solver->load<ActionValueLivenessAnalysis>(symbolTable);
+				analysis->setTracked(&tracked);
 				auto res = solver->initializeAndRun(action);
 			}
 
@@ -305,53 +286,121 @@ namespace mlir::rlc
 		{
 			moveCastsNearUses(getOperation());
 			for (auto fun : getOperation().getOps<mlir::rlc::ActionFunction>())
+				validate(fun);
+		}
+
+		private:
+		static bool isLocal(mlir::Value value)
+		{
+			return not mlir::isa<mlir::rlc::FrameType>(value.getType()) and
+						 not mlir::isa<mlir::rlc::ContextType>(value.getType());
+		}
+
+		// The operations that are, or contain, an action statement.
+		static llvm::DenseSet<mlir::Operation*> operationsWithActions(
+				mlir::rlc::ActionFunction fun)
+		{
+			llvm::DenseSet<mlir::Operation*> out;
+			fun.walk([&](mlir::rlc::ActionStatement statement) {
+				for (mlir::Operation* op = statement; op != fun;
+						 op = op->getParentOp())
+					if (not out.insert(op).second)
+						return;
+			});
+			return out;
+		}
+
+		// Returns false if value is surely not used after an action statement that
+		// follows its definition, which holds for most of them: those whose uses
+		// all come before the next operation of the block that has actions. A path
+		// that leaves the block and enters it again defines the value again.
+		static bool mayBeUsedAcrossActions(
+				mlir::Value value,
+				const llvm::DenseSet<mlir::Operation*>& withActions)
+		{
+			auto* block = value.getParentBlock();
+			if (not block->getParent()->hasOneBlock())
+				return true;
+
+			auto* current = value.getDefiningOp();
+			current = current == nullptr ? &block->front() : current->getNextNode();
+			while (current != nullptr and not withActions.contains(current))
+				current = current->getNextNode();
+			if (current == nullptr)
+				return false;
+
+			return llvm::any_of(value.getUsers(), [&](mlir::Operation* user) {
+				auto* ancestor = block->findAncestorOpInBlock(*user);
+				return ancestor == nullptr or ancestor == current or
+							 current->isBeforeInBlock(ancestor);
+			});
+		}
+
+		void validate(mlir::rlc::ActionFunction fun)
+		{
+			auto withActions = operationsWithActions(fun);
+			llvm::DenseSet<mlir::Value> candidates;
+			auto addCandidate = [&](mlir::Value value) {
+				if (isLocal(value) and mayBeUsedAcrossActions(value, withActions))
+					candidates.insert(value);
+			};
+			for (auto arg : fun.getBody().front().getArguments())
+				addCandidate(arg);
+			fun.walk([&](mlir::Operation* op) {
+				if (mlir::isa<
+								mlir::rlc::DeclarationStatement,
+								mlir::rlc::ActionStatement>(op))
+					for (auto result : op->getResults())
+						addCandidate(result);
+			});
+
+			if (candidates.empty())
+				return;
+
+			detail::ActionLiveness liveness(fun, candidates);
+			auto isInvalid = [&](mlir::Value value) {
+				return candidates.contains(value) and
+							 liveness.isUsedAcrossActions(fun, value);
+			};
+
+			for (auto arg : fun.getBody().front().getArguments())
 			{
-				detail::ActionLiveness liveness(fun);
-				for (auto arg : fun.getBody().front().getArguments())
-				{
-					if ((not mlir::isa<mlir::rlc::FrameType>(arg.getType()) and
-							 not mlir::isa<mlir::rlc::ContextType>(arg.getType())) and
-							liveness.isUsedAcrossActions(fun, arg))
-					{
-						auto _ = mlir::rlc::logError(
-								fun,
-								"Action function argument declared as a local variable, but it "
-								"is "
-								"used in different actions. Rewrite it as frm <name> if this "
-								"was intended, this will move it to the action frame.");
-						signalPassFailure();
-					}
-				}
-
-				fun.walk([&, this](mlir::rlc::DeclarationStatement statemenet) {
-					if (not mlir::isa<mlir::rlc::FrameType>(statemenet.getType()) and
-							liveness.isUsedAcrossActions(fun, statemenet))
-					{
-						auto _ = mlir::rlc::logError(
-								statemenet,
-								"Declaration statement declared as a local variable, but it is "
-								"used in different actions. Rewrite it as frm <name> if this "
-								"was intended, this will move it to the action frame.");
-						signalPassFailure();
-					}
-				});
-
-				fun.walk([&, this](mlir::rlc::ActionStatement statemenet) {
-					for (auto res : statemenet.getResults())
-						if ((not mlir::isa<mlir::rlc::FrameType>(res.getType()) and
-								 not mlir::isa<mlir::rlc::ContextType>(res.getType())) and
-								liveness.isUsedAcrossActions(fun, res))
-						{
-							auto _ = mlir::rlc::logError(
-									statemenet,
-									"Action statement declaration is local, but it "
-									"is "
-									"used in different actions. Rewrite it as frm <name> if this "
-									"was intended, this will move it to the action frame.");
-							signalPassFailure();
-						}
-				});
+				if (not isInvalid(arg))
+					continue;
+				auto _ = mlir::rlc::logError(
+						fun,
+						"Action function argument declared as a local variable, but it "
+						"is "
+						"used in different actions. Rewrite it as frm <name> if this "
+						"was intended, this will move it to the action frame.");
+				signalPassFailure();
 			}
+
+			fun.walk([&, this](mlir::rlc::DeclarationStatement statement) {
+				if (not isInvalid(statement))
+					return;
+				auto _ = mlir::rlc::logError(
+						statement,
+						"Declaration statement declared as a local variable, but it is "
+						"used in different actions. Rewrite it as frm <name> if this "
+						"was intended, this will move it to the action frame.");
+				signalPassFailure();
+			});
+
+			fun.walk([&, this](mlir::rlc::ActionStatement statement) {
+				for (auto result : statement.getResults())
+				{
+					if (not isInvalid(result))
+						continue;
+					auto _ = mlir::rlc::logError(
+							statement,
+							"Action statement declaration is local, but it "
+							"is "
+							"used in different actions. Rewrite it as frm <name> if this "
+							"was intended, this will move it to the action frame.");
+					signalPassFailure();
+				}
+			});
 		}
 	};
 

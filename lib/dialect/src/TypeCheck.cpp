@@ -1507,10 +1507,16 @@ static mlir::LogicalResult checkSignaturesHaveNoDependentCalls(
 	return mlir::success();
 }
 
-static bool mentionsUnevaluatedCall(mlir::Operation* op)
+// known holds the answer for the types already visited: there are few of them
+// and those of classes are large.
+static bool mentionsUnevaluatedCall(
+		mlir::Operation* op, llvm::DenseMap<mlir::Type, bool>& known)
 {
-	auto isOffending = [](mlir::Type type) {
-		return containsUnevaluatedCall(type);
+	auto isOffending = [&](mlir::Type type) {
+		auto [entry, isNew] = known.try_emplace(type, false);
+		if (isNew)
+			entry->second = containsUnevaluatedCall(type);
+		return entry->second;
 	};
 	bool offends = llvm::any_of(op->getResultTypes(), isOffending) or
 								 llvm::any_of(op->getOperandTypes(), isOffending);
@@ -1530,6 +1536,7 @@ static bool mentionsUnevaluatedCall(mlir::Operation* op)
 static mlir::LogicalResult checkNoUnevaluatedCompileTimeCalls(mlir::ModuleOp op)
 {
 	mlir::Operation* offender = nullptr;
+	llvm::DenseMap<mlir::Type, bool> known;
 	op->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* current) {
 		if (mlir::isa<mlir::rlc::CompileTimeFunctionOp>(current))
 			return mlir::WalkResult::skip();
@@ -1545,7 +1552,7 @@ static mlir::LogicalResult checkNoUnevaluatedCompileTimeCalls(mlir::ModuleOp op)
 				return mlir::WalkResult::skip();
 		}
 
-		if (not mentionsUnevaluatedCall(current))
+		if (not mentionsUnevaluatedCall(current, known))
 			return mlir::WalkResult::advance();
 		offender = current;
 		return mlir::WalkResult::interrupt();
@@ -1670,6 +1677,8 @@ static mlir::LogicalResult checkNoCompileTimeValuesAtRunTime(mlir::ModuleOp op)
 {
 	mlir::Operation* offender = nullptr;
 	mlir::Type offendingType;
+	// the answer for the types already visited, since those of classes are large
+	llvm::DenseMap<mlir::Type, bool> known;
 	op->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* current) {
 		if (mlir::isa<mlir::rlc::CompileTimeFunctionOp, mlir::rlc::StaticPrintOp>(
 						current))
@@ -1680,7 +1689,12 @@ static mlir::LogicalResult checkNoCompileTimeValuesAtRunTime(mlir::ModuleOp op)
 			if (mlir::isa<mlir::rlc::TypeType>(call.getResult().getType()))
 				return mlir::WalkResult::skip();
 		auto check = [&](mlir::Type type) {
-			if (offender != nullptr or not mlir::rlc::isCompileTimeOnlyType(type))
+			if (offender != nullptr)
+				return;
+			auto [entry, isNew] = known.try_emplace(type, false);
+			if (isNew)
+				entry->second = mlir::rlc::isCompileTimeOnlyType(type);
+			if (not entry->second)
 				return;
 			offender = current;
 			offendingType = type;

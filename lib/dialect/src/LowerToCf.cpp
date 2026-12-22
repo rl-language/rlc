@@ -542,71 +542,74 @@ static mlir::LogicalResult flatten(
 	return mlir::LogicalResult::success();
 }
 
+// Flattens the first operation at or after start, in the order of the blocks,
+// that has a body, and sets start to where the search has to continue: what
+// comes before is flat already, and stays so. Sets start to null when there is
+// none left.
+static mlir::LogicalResult flattenNext(
+		mlir::Operation*& start,
+		mlir::IRRewriter& rewriter,
+		FlatteningContext& context)
+{
+	auto* op = start;
+	auto* block = op->getBlock();
+	auto* previous = op->getPrevNode();
+	bool flattened = true;
+	auto result =
+			llvm::TypeSwitch<mlir::Operation*, mlir::LogicalResult>(op)
+					.Case<
+							mlir::rlc::ReturnStatement,
+							mlir::rlc::IfStatement,
+							mlir::rlc::StatementList,
+							mlir::rlc::ExpressionStatement,
+							mlir::rlc::ExpressionBlockOp,
+							mlir::rlc::DeclarationStatement,
+							mlir::rlc::WhileStatement,
+							mlir::rlc::ActionsStatement,
+							mlir::rlc::ShortCircuitingAnd,
+							mlir::rlc::ShortCircuitingOr,
+							mlir::rlc::BreakStatement,
+							mlir::rlc::ContinueStatement>([&](auto statement) {
+						return flatten(statement, rewriter, context);
+					})
+					.Default([&](mlir::Operation*) {
+						flattened = false;
+						return mlir::success();
+					});
+	if (result.failed())
+		return result;
+
+	// the body of a flattened operation takes its place in the same block, and
+	// in the ones after it
+	if (not flattened)
+		start = op->getNextNode();
+	else if (previous != nullptr)
+		start = previous->getNextNode();
+	else
+		start = block->empty() ? nullptr : &block->front();
+
+	while (start == nullptr)
+	{
+		block = block->getNextNode();
+		if (block == nullptr)
+			break;
+		start = block->empty() ? nullptr : &block->front();
+	}
+	return mlir::success();
+}
+
 static mlir::LogicalResult squashCF(
 		mlir::rlc::FunctionOp& op, mlir::IRRewriter& rewriter)
 {
-	bool foundOne = true;
 	FlatteningContext flatteningContext;
-	auto dispatch = [&]<typename T>() -> mlir::LogicalResult {
-		for (auto child : op.getBody().getOps<T>())
-		{
-			foundOne = true;
-			return flatten(child, rewriter, flatteningContext);
-		}
-		return mlir::LogicalResult::success();
-	};
+	if (op.getBody().empty() or op.getBody().front().empty())
+		return mlir::success();
 
-	while (foundOne)
-	{
-		foundOne = false;
-		if (auto res = dispatch.operator()<mlir::rlc::ReturnStatement>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::IfStatement>(); res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::StatementList>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::ExpressionStatement>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::ExpressionBlockOp>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::DeclarationStatement>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::WhileStatement>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::ActionsStatement>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::ShortCircuitingAnd>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::ShortCircuitingOr>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::BreakStatement>();
-				res.failed())
-			return res;
-
-		if (auto res = dispatch.operator()<mlir::rlc::ContinueStatement>();
-				res.failed())
-			return res;
-	}
-	return mlir::LogicalResult::success();
+	auto* next = &op.getBody().front().front();
+	while (next != nullptr)
+		if (flattenNext(next, rewriter, flatteningContext).failed())
+			return mlir::failure();
+	return mlir::success();
 }
 
 // Keep the overload available throughout template and action lowering. Once

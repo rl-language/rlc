@@ -82,23 +82,30 @@ namespace mlir::rlc
 		llvm::SmallVector<mlir::rlc::ImplicitAssignOp, 2> ops;
 		llvm::SmallVector<mlir::Type, 2> types;
 		// compile time functions assign values when they are evaluated
-		op.walk([&](mlir::rlc::ImplicitAssignOp op) {
-			if (op->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		llvm::SmallVector<mlir::Type, 2> aliased;
+		op.walk([&](mlir::Operation* current) {
+			if (auto alias = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(current))
+				aliased.push_back(alias.getAliased());
+			auto assign = mlir::dyn_cast<mlir::rlc::ImplicitAssignOp>(current);
+			if (not assign or
+					assign->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
 				return;
-			ops.push_back(op);
-			types.push_back(op.getLhs().getType());
+			ops.push_back(assign);
+			types.push_back(assign.getLhs().getType());
 		});
-		op.walk(
-				[&](mlir::rlc::TypeAliasOp op) { types.push_back(op.getAliased()); });
-		op.walk(
-				[&](mlir::rlc::ClassDeclaration op) { types.push_back(op.getType()); });
-		op.walk([&](mlir::rlc::ActionFunction op) {
-			types.push_back(op.getClassType());
-		});
+		llvm::append_range(types, aliased);
+		for (auto declaration : op.getOps<mlir::rlc::ClassDeclaration>())
+			types.push_back(declaration.getType());
+		for (auto action : op.getOps<mlir::rlc::ActionFunction>())
+			types.push_back(action.getClassType());
 
+		llvm::DenseSet<mlir::Type> roots;
 		llvm::DenseSet<mlir::Type> visited;
 		for (auto type : types)
 		{
+			// many operations have the same type, and walking it is slow
+			if (not roots.insert(type).second)
+				continue;
 			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
 				if (!visited.insert(subtype).second or isCopiedScalar(subtype) or
 						mlir::isa<mlir::rlc::OwningPtrType>(subtype) or
