@@ -65,6 +65,7 @@ UI, Controller and Gameplay Programming
    :maxdepth: 3
    :caption: UIs, Controllers, Gameplay:
 
+   game-interfaces.md
    ui_gameplay.md 
    4hammer.md
    board_games.md

@@ -4,6 +4,11 @@ This document explains the language features of `Rulebook` and the features of t
 
 This is a technical document intended for advanced programmers. If you are a new user of Rulebook, refer instead to the [rlc repository page](https://github.com/rl-language/rlc) and to the [blackjack tutorial](https://github.com/rl-language/rlc?tab=readme-ov-file).
 
+```{contents} Language reference
+:local:
+:depth: 4
+```
+
 ## RLC
 
 `rlc` is the Rulebook compiler. It has a command-line interface similar to that of gcc and clang. Given a minimal `rl` file:
@@ -97,7 +102,12 @@ Primitive types are:
 * **Bool**, an 8-bit type with the same behavior as C++ bool.
   * For Bool types, the following built-in operations are defined: `and`, `or`, `!`. `and` and `or` are short-circuiting.
 * **StringLiteral**, a reference to a zero-terminated string literal.
-* **OwningPtrType**, a special type used to implement the standard library. (ToDo: explain how it works)
+* **`OwningPtr<T>`**, a pointer to storage for elements of type `T`.
+  The standard library uses it inside `Vector<T>`. The vector tracks the
+  size and capacity, constructs new storage when it grows, and destroys
+  the old elements before freeing that storage. References into the old
+  allocation become invalid. Use `Vector<T>` from `collections.vector`
+  for a dynamically sized sequence.
 
 ### Enum Types
 
@@ -218,11 +228,18 @@ The default destruction behavior can be overridden by defining a custom `drop` m
 
 ### Function Types
 
-ToDo: explain how they work.
+A function signature describes its parameter types in declaration order
+and its result type. For example, `fun scale(Int x, Float factor) -> Float`
+has two inputs, `Int` and `Float`, and one result, `Float`. If the
+declaration omits the result, `function_result` reports `Void`.
+
+A signature alone does not identify a particular function. To pass a
+specific declaration to a generator, use a [function reference](#function-references).
+The compiler can then inspect both the signature and the declared name.
 
 ### Functions
 
-RLC functions can be declared only in the global scope of a program. The simplest function that can be declared is a function with no arguments and no return values:
+Free functions are declared at global scope. A function declared inside a class is a member function. The simplest function that can be declared is a function with no arguments and no return values:
 ```rlc
 fun NAME():
   return
@@ -251,7 +268,137 @@ Functions whose names start with `_`, such as `_add`, are not visible from outsi
 
 #### Template Functions
 
-ToDo.
+Write template parameters between the declaration keyword and the name.
+A bare parameter such as `T` stands for a type. A function call deduces
+the parameters by matching the declared argument types against the
+types of the arguments. The compiler checks the resulting specialization
+with the concrete types.
+
+```rlc
+cls<T> Box:
+    T value
+
+fun<T> unbox(Box<T> box) -> T:
+    return box.value
+
+fun main() -> Int:
+    let box : Box<Int>
+    box.value = 42
+    return unbox(box) - 42
+```
+
+Here `unbox(box)` deduces `T` as `Int`. An occurrence of the same
+parameter in another argument must agree. A trait before a type
+parameter restricts which types can match it.
+
+##### Value template arguments
+
+A parameter declared with a value type, such as `Int N`, binds a
+constant. The value contributes to the identity of the specialization.
+Inside the function, `N` can be used as an integer or an array length.
+It cannot serve as a variable's type.
+
+```rlc
+cls Column:
+    StringLiteral name
+    Bool optional
+
+cls<Int N, Column[N] Columns> Schema:
+    Bool strict
+
+using Log = Schema<[Column{"time"}, Column{name: "message", optional: true}]>
+
+fun<Int N, Column[N] Columns> count(Schema<N, Columns> schema) -> Int:
+    return N
+
+fun main() -> Int:
+    let schema : Log
+    return count(schema) - 2
+```
+
+The array literal supplies the omitted length. `Schema<2, [...]>` spells
+it explicitly. The function pattern names both parameters. An explicit
+length must agree with the number of elements.
+
+Value arguments accept literals for `Int`, `Byte`, `Float`, `Bool`,
+`StringLiteral`, enums, and arrays, classes and alternatives composed of
+these types. A named `const` declaration cannot replace a literal here.
+
+* Give class fields in declaration order or by name. Use one style per
+  literal. Omitted fields take their defaults, so `Column{"time"}` and
+  `Column{name: "time", optional: false}` denote the same value.
+* An enum member can be qualified or inferred from the expected type.
+  Qualify the member when several branches of an alternative would accept
+  its name. An ambiguous literal is an error.
+* Split long lists across lines inside the brackets. A `using` alias can
+  name the resulting specialization.
+
+##### Function references
+
+A `Function` parameter accepts the unquoted name of a unique,
+non-template free function. An overloaded name, member function or
+function template is rejected. Two functions with the same signature
+but different names give distinct specializations.
+
+```rlc
+cls<Function F> Handler:
+    Bool enabled
+
+fun increment(Int n) -> Int:
+    return n + 1
+
+fun accepts_numbers(type F) -> Bool:
+    for A in function_inputs(F):
+        if !(A is Int):
+            return false
+    return function_result(F) is Int
+
+fun<Function F> valid(Handler<F> handler) -> Bool:
+    return accepts_numbers(F)
+
+fun main() -> Int:
+    let handler : Handler<increment>
+    if valid(handler):
+        return 0
+    return 1
+```
+
+The reference supplies compile-time metadata without adding a field to
+`Handler`. A generator can inspect the signature and emit a call using
+`function_name(F)`. Calling an unconstrained `F` directly is unsupported.
+
+##### Variadic types and pack expansion
+
+A trailing type parameter with `...` captures zero or more types.
+Dots after a field name expand that field once per type, in order.
+Dots after a type argument forward the pack to another specialization.
+
+```rlc
+cls<T...> Record:
+    T values...
+    Bool dirty
+
+fun<T...> copy_record(Record<T...> row) -> Record<T...>:
+    return row
+
+fun main() -> Int:
+    let row : Record<Int, Bool>
+    row.values_0 = 7
+    row.values_1 = true
+    let other = copy_record(row)
+    return other.values_0 - 7
+```
+
+The fields are `values_0`, `values_1` and `dirty`. For `Record<>` only
+`dirty` remains. Avoid declaring fields that collide with generated
+names. A pack expands types in a trailing argument position. The
+function still takes one value.
+
+A compile-time list such as `field_types(T)` or `alternative_types(T)`
+can supply a pack. `Record<field_types(T)...>` forwards the types.
+`Record<encode(field_types(T))...>` calls the type function `encode`
+once per element, then supplies its results. An empty expansion makes
+no calls. A bare pack in a scalar position is an error.
 
 #### Compile Time Functions
 
@@ -383,6 +530,14 @@ These builtin compile time functions describe a type:
 | `alternative_types(T)` | the list of the types of the alternative `T` |
 | `array_size(T)` | the number of elements of the array `T` |
 | `element_type(T)` | the type of the elements of the array `T` |
+| `function_name(F)` | the name of a function reference as a `StringLiteral` |
+| `function_inputs(F)` | the list of parameter types in declaration order |
+| `function_result(F)` | the return type, or `Void` for a function with no result |
+| `source_location(call)` | the selected result location of a type-returning compile-time call |
+| `path_root(P)` | the type at the start of a path |
+| `path_steps(P)` | the ordered list of field and index step types, excluding the root |
+| `field_paths(P)` | child paths for the fields at path `P`, in declaration order |
+| `indexed_path(P)` | the path obtained by appending one index step to `P` |
 
 The functions that describe a class, an alternative or an array fail at compile time when `T` is a different kind of type, so test the kind first. In an expression, an array type must be written after `type`, as in `array_size(type Int[4])`, because `Int[4]` there indexes `Int`. `element_type(T)` returns a type, so outside compile time functions it can only be used where a type is expected, as in `let x : element_type(Point[4])`.
 
@@ -463,7 +618,7 @@ fun<T> describe(T value) -> Int:
     return 0
 ```
 
-Compile time functions cannot be member functions, cannot have template parameters and cannot be overloaded. For now their calls cannot be written in class fields or global `using` aliases, and calls whose arguments depend on template parameters cannot be written in function signatures. Evaluation stops with an error after 128 nested calls.
+Compile-time functions must be free functions. Type patterns allow overloads and deduction of template parameters as described in [Type Patterns and Maps](#type-patterns-and-maps). Calls cannot appear in class field types or global `using` aliases. Calls that depend on template parameters must occur in the function body, outside its signature. Evaluation stops with an error after 128 nested calls.
 
 #### Static Print
 
@@ -486,6 +641,327 @@ fun main() -> Int:
 ```
 
 Inside a compile time function it prints each time a call is evaluated, in a template function whose argument depends on the template parameters it prints once for each instantiation, elsewhere it prints once when the enclosing function is type checked. It can print the values that compile time function calls accept as arguments. `static_print(x)` on a variable is an error.
+
+### Type Patterns and Maps
+
+Use a type pattern to select a compile-time function by the structure
+of a type. `type T` accepts any type, `type<Int> T` accepts only `Int`,
+and `type<T[N]> A` matches an array. In the last form `A` names the
+whole array type. Declare `T` and `Int N` as template parameters to
+capture its element type and length.
+
+```rlc
+fun<T, Int N> element(type<T[N]> A) -> type:
+    return T
+
+fun element(type T) -> type:
+    return T
+
+fun main() -> Int:
+    let n : element(Int[4])
+    let flag : element(Bool)
+    if n is Int:
+        if flag is Bool:
+            return 0
+    return 1
+```
+
+Overloads must agree on arity, parameter kinds and result kind. A
+pattern is more specific if the other pattern accepts it and the
+reverse does not hold. The compiler chooses a unique most specific
+match once the arguments are concrete. Incomparable best matches are
+ambiguous. Declaration order and import order do not break ties.
+
+#### Declaring a map
+
+A `map` groups one-input, type-returning overloads. Each line gives
+one or more input patterns followed by `->` and the result type.
+A comma creates a separate overload for each input. A leading `for<...>`
+declares parameters local to the line. Every input on that line must
+allow deduction of every declared parameter.
+
+```rlc
+cls<T, Int N> Block:
+    T[N] entries
+
+map storage:
+    Bool, Byte -> Byte
+    for<T, Int N> T[N] -> Block<storage(T), N>
+    for<T> T -> T
+
+fun main() -> Int:
+    let data : storage(Bool[4])
+    static_print(type storage(Bool[4]))
+    if data is Block<Byte, 4>:
+        return 0
+    return 1
+```
+
+The array rule has the same pattern and result as
+`fun<T, Int N> storage(type<T[N]> A) -> type` with body
+`return Block<storage(T), N>`. The fallback matches any type. Add
+overloads in another `map storage` block or with a type-pattern
+function. Give a recursive map a terminating rule for each leaf.
+
+The compiler registers the patterns before checking the results.
+Map results can refer to action classes generated while checking
+action bodies. A type needed earlier in a declaration must already
+be available when the compiler checks that declaration.
+
+#### Locating the selected rule
+
+`source_location(storage(Bool))` returns the location of the selected
+result as a `StringLiteral` in `file:line:column` form. Two rules
+returning the same type can have different locations. A bare type
+such as `source_location(Byte)` has no selected result and is rejected.
+Inside an interpreted generator, import `diagnostics` and pass the
+location and a message to `error_at` to stop at the responsible rule.
+
+### Paths and Index Bindings
+
+A path identifies a type in context. For example, a serializer might
+store two integer fields differently or override the representation
+of a field only when reached through a particular parent.
+
+```rlc
+cls Reading:
+    Int time
+    Int count
+    Int flags
+
+cls Archive:
+    Reading latest
+    Reading[8] history
+
+map wire:
+    Int -> Int
+    Reading.time -> Float
+    Path<Reading, "flags"> -> Byte
+    Archive.latest.time -> Bool
+    for<I> Archive.history[I] -> Reading
+
+fun main() -> Int:
+    static_print(type wire(Archive.latest.time))
+    static_print(type wire(Archive.latest.flags))
+    static_print(type wire(Archive.latest.count))
+    return 0
+```
+
+The three calls print `Bool`, `Byte` and `Int`, respectively.
+For a path argument a map searches in this order.
+
+1. Try patterns for the full path, such as `Archive.latest.time`.
+2. Remove one leading step at a time, rooting each remaining path
+   at its enclosing type. Here the next candidate is `Reading.time`.
+3. If no path matches, apply the ordinary rules to the leaf type,
+   here `Int`. An unrestricted fallback participates at this stage.
+
+Specificity resolves competing rules at the same stage. An ambiguity
+is an error. The search stops at the first stage with matches.
+A call with just `Reading` has no enclosing path. Ordinary compile-time
+functions can accept a path as data without this map lookup.
+
+#### Writing paths
+
+In a type position, `Archive.history[I].flags` abbreviates
+`Path<Archive, "history", I, "flags">`. The first argument is the
+root type. A string names a field and a type denotes an index step.
+A field must exist on its owner. An index follows the element type of
+an array or the result of a member `get(Int)`, removing a returned
+reference. An unknown field or a non-indexable owner is an error.
+
+A dotted field distinguishes path syntax from array syntax. `T[N]`
+still declares an array. Use `Path<T, Int>` to start with an index
+when `T` is itself a collection. In a value expression, ordinary
+field access and subscripting continue to read values.
+
+#### Constructing and capturing indices
+
+Start at `Path<Root>`. `field_paths(P)` returns a compile-time list
+of child paths in field declaration order. It retains the full prefix
+of `P`. `indexed_path(P)` appends an index to an indexable path.
+These operations let a generic traversal construct the same paths
+that a map author writes by hand.
+
+```rlc
+cls Matrix:
+    Int[3][2] cells
+
+cls<X, Y> Coordinates:
+    Bool selected
+
+map coordinates:
+    for<X, Y> Matrix.cells[Y][X] -> Coordinates<X, Y>
+
+fun main() -> Int:
+    static_print(field_paths(type Path<Matrix>))
+    static_print(type coordinates(indexed_path(indexed_path(Matrix.cells))))
+    return 0
+```
+
+The first index selects a row and the second selects a column.
+An automatically constructed step has type `PathIndex<Int, N>`,
+where `N` counts preceding index steps from zero. Fields do not
+increase the count. The second call therefore selects
+`Coordinates<PathIndex<Int, 1>, PathIndex<Int, 0>>`. Shortening a path
+during lookup preserves the original positions.
+
+Write `Matrix.cells[Int][Int]` to match the two integer indices without
+capturing them. A parameter such as `X` captures a **type** describing
+a binding. Its position identifies which enclosing collection supplies
+the runtime index. A backend can read that index when visiting an
+element. No particular row or column is known when the map is checked.
+
+#### Inspecting a path
+
+Use `path_root(P)` to recover the starting type and `path_steps(P)`
+to examine the route from the root to the leaf. Both require a path.
+The list excludes the root, so `path_steps(type Path<LogBook>)` is
+empty. A field becomes `PathField<"name">`. An index retains its
+original type, including any captured position.
+
+```rlc
+cls Entry:
+    Int code
+
+cls LogBook:
+    Entry[8] entries
+
+fun inspect_path(type P) -> type:
+    static_print(path_root(P))
+    static_print(path_steps(P))
+    return path_root(P)
+
+fun main() -> Int:
+    let book : inspect_path(LogBook.entries[Int].code)
+    if book is LogBook:
+        return 0
+    return 1
+```
+
+The calls print `LogBook` and
+`[PathField<"entries">, Int, PathField<"code">]`. Replacing the
+argument with `indexed_path(LogBook.entries)` gives the same root
+and the steps `[PathField<"entries">, PathIndex<Int, 0>]`.
+
+Like `field_paths(P)`, the step list can be expanded into a variadic
+class with `Record<path_steps(P)...>` inside a compile-time function.
+The standard library module `ui.scene` declares `PathField` and
+`PathIndex` for matching the generated types. The reflection builtins
+themselves need no UI import.
+
+### Field Iteration
+
+In an ordinary function, `for name, value of object:` visits the
+fields of a class in declaration order. Omit `name` if only the values
+are needed. The optional name is a `StringLiteral`. The compiler checks
+the body separately for each concrete field type.
+
+```rlc
+cls Counts:
+    Int accepted
+    Int skipped
+
+cls Enabled:
+    Bool first
+    Bool second
+
+fun<A, B> total(A counts, B enabled) -> Int:
+    let result = 0
+    for name, count, flag of counts, enabled:
+        if flag is Bool:
+            if count is Int:
+                if flag:
+                    result = result + count
+    return result
+
+fun main() -> Int:
+    let counts : Counts
+    counts.skipped = 4
+    let enabled : Enabled
+    enabled.second = true
+    return total(counts, enabled) - 4
+```
+
+Parallel iteration pairs fields by **position**. The first object
+supplies the name, so the second pair above is named `"skipped"`.
+Each variable has its own field type. Different classes must have
+equal field counts. When the counts depend on template arguments,
+the check takes place once those arguments are known.
+
+Use one loop variable per input, plus the optional leading name.
+For an alternative the loop visits its member types and the name
+describes the member type. In a compile-time function use
+`for F in field_types(T):` to iterate over types.
+
+### Format Strings and Generators
+
+Import `string` for the formatting helpers. A `gen` declaration is
+shorthand for a function returning `String` whose body returns one
+multiline format string. Generators support template parameters,
+member functions and ordinary overload resolution.
+
+```rlc
+import string
+
+cls Point:
+    Int x
+    Int y
+
+gen<T> describe(T value):
+    """
+    @for name, field of value:
+        @name@ = @field@
+    @end
+    """
+
+fun emit() -> String:
+    let point : Point
+    point.x = 2
+    point.y = 5
+    return describe(point)
+```
+
+Save this example as `point.rl` and run
+`rlc point.rl --interpret=emit -o point.txt` with the standard library
+on the include path. The file contains two lines, `x = 2` and `y = 5`,
+with no trailing newline. A generator can also run in a compiled program.
+
+#### Text and substitution
+
+* Put the opening `"""` on a line followed only by an optional
+  leader character. Put the closing `"""` first on its line after
+  indentation. The closing indentation sets the margin removed
+  from each line. Keep blank lines empty and use consistent indentation.
+* The default leader is `@`. Choose `$`, `?` or a backtick immediately
+  after the opening quotes to change it throughout the string.
+  Double the leader to insert it literally. With the default leader,
+  `@"` inserts a quote. Leave a space before a string literal in an
+  expression, as in `@ "text"@`. Backslashes are literal.
+* Enclose an expression between leaders, as in `@x + y@`.
+  Strings are inserted without quotes. A `Formattable` implementation
+  can customize insertion. Other values use `append_to_string`.
+  Use `@to_string(name)@` when the output needs a quoted string.
+* A multiline insertion aligns subsequent nonempty lines with the
+  insertion column. The opening newline is omitted and one trailing
+  newline is removed after expansion. Leave a final empty line to
+  retain a newline.
+
+#### Conditional and repeated text
+
+Write `@if condition:`, `@else if condition:`, `@else:` and `@end`
+on separate lines. Both `@for item in items:` and
+`@for name, field of value:` use the corresponding loop rules.
+Loop variables are local to the block. Use `join(items, separator)`
+for a separated array or vector.
+
+Directive lines emit no text. Align the branches and `@end` with
+the opening directive. The first nonblank body line determines
+the extra indentation removed from the block. Subsequent lines
+can add indentation relative to that first line.
+
+For a complete example combining maps, path reflection and generators,
+see [Showing games with pygame and in a browser](game-interfaces.md).
 
 ### Action Functions
 
@@ -945,14 +1421,53 @@ ref x = ref_returning_exp()
 
 In this case, `x` is not a new variable but a reference to the variable returned by `ref_returning_exp()`.
 
-### Frame Declarations Statements
+### Frame Declaration Statements
 
 These special declaration statements are explained in the action function section.
 
-### Declaration Statements Destruction
+### Destruction of Local Variables
 
-When declaration statements go out of scope, they are destroyed by invoking the member function `drop`.
+When a local variable goes out of scope, the compiler calls `drop` on its value. A reference does not own the value it refers to.
 
 ### Call Expressions
 
-To be added.
+A free function call supplies its arguments in declaration order.
+A member call such as `counter.read()` supplies the receiver as
+`self`. The compiler uses argument types to resolve overloads and
+deduce template parameters. A call to a function without a result
+can stand alone as a statement.
+
+```rlc
+cls Counter:
+    Int value
+
+    fun read() -> Int:
+        return self.value
+
+    fun entry() -> ref Int:
+        return self.value
+
+fun increment(Int n):
+    n = n + 1
+
+fun main() -> Int:
+    let counter : Counter
+    counter.value = 4
+    let snapshot = counter.read()
+    ref current = counter.entry()
+    increment(current)
+    if snapshot == 4:
+        return counter.read() - 5
+    return 1
+```
+
+Here `snapshot` keeps the value returned by `read`. The declaration
+`ref current` binds to the storage returned by `entry`, so changing
+the parameter of `increment` changes `counter.value`. The referenced
+storage must remain valid for every use of `current`.
+
+A [compile-time function](#compile-time-functions) can also produce a
+type. In `let data : storage(Bool[4])`, the compiler evaluates the
+call to determine the declared type. In an expression such as
+`static_print(type storage(Bool[4]))`, the `type` keyword makes the
+type interpretation explicit.

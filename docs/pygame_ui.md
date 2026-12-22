@@ -72,7 +72,7 @@ map simulation_events:
 
 Then run `rlc-pygame game_ui.rl`. The kinds are configured by their
 template arguments, which are values written as literals (see
-[value template arguments](value_template_arguments.md)), so you can print
+[value template arguments](sphinx_doc/language-reference.md#value-template-arguments)), so you can print
 the widget type selected at each path.
 
 ```rl
