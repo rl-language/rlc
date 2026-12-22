@@ -131,6 +131,12 @@ fun<FrameType, AllActionsVariant> gen_python_methods(FrameType state_var, AllAct
   parse_action_optimized(x, serialized, 0)
   enumerate(x).size()
   equal(variant, variant)
+  # the type of each action, which python can build on its own
+  for field of variant:
+    using ActionType = type(field)
+    let action : ActionType
+    to_string(action)
+    print(action)
   let v : Vector<Float>
   to_observation_tensor(state, 0, v)
   print(variant)

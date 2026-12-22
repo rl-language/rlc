@@ -745,7 +745,7 @@ namespace mlir::rlc
 				w.writenl("end");
 			}
 
-			w.writenl("raise \"", name, " invoked with incorrect arguments types)\"")
+			w.writenl("raise \"", name, " invoked with incorrect argument types\"")
 					.endLine();
 		}
 		w.writenl("end");

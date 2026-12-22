@@ -1635,18 +1635,21 @@ class AbortRewriter: public mlir::OpConversionPattern<mlir::rlc::AbortOp>
 			mlir::TypeConverter& converter,
 			mlir::MLIRContext* ctx,
 			mlir::LLVM::LLVMFuncOp puts,
+			mlir::LLVM::LLVMFuncOp fflush,
 			mlir::LLVM::LLVMFuncOp libcAbort,
 			llvm::StringMap<mlir::LLVM::GlobalOp>& stringsCache,
 			mlir::StringRef abort = "")
 			: mlir::OpConversionPattern<mlir::rlc::AbortOp>::OpConversionPattern(
 						converter, ctx),
 				puts(puts),
+				fflush(fflush),
 				libCAbort(libcAbort),
 				stringsCache(&stringsCache),
 				abort(abort)
 	{
 	}
 	mutable mlir::LLVM::LLVMFuncOp puts;
+	mutable mlir::LLVM::LLVMFuncOp fflush;
 	mutable mlir::LLVM::LLVMFuncOp libCAbort;
 	llvm::StringMap<mlir::LLVM::GlobalOp>* stringsCache;
 	llvm::StringRef abort;
@@ -1681,6 +1684,15 @@ class AbortRewriter: public mlir::OpConversionPattern<mlir::rlc::AbortOp>
 						puts.getSymName(),
 						mlir::ValueRange({ global }));
 			}
+			// abort does not flush the output, which is buffered when it is not a
+			// terminal, and the message would be lost. A null file flushes all.
+			auto allFiles = rewriter.create<mlir::LLVM::ZeroOp>(
+					op.getLoc(), mlir::LLVM::LLVMPointerType::get(op.getContext()));
+			rewriter.create<mlir::LLVM::CallOp>(
+					op.getLoc(),
+					mlir::TypeRange(rewriter.getI32Type()),
+					fflush.getSymName(),
+					mlir::ValueRange({ allFiles }));
 			rewriter.create<mlir::LLVM::CallOp>(
 					op.getLoc(),
 					mlir::TypeRange(),
@@ -2337,6 +2349,13 @@ namespace mlir::rlc
 							rewriter.getI32Type(),
 							{ mlir::LLVM::LLVMPointerType::get(&getContext()) }));
 
+			auto fflush = rewriter.create<mlir::LLVM::LLVMFuncOp>(
+					getOperation().getLoc(),
+					"fflush",
+					mlir::LLVM::LLVMFunctionType::get(
+							rewriter.getI32Type(),
+							{ mlir::LLVM::LLVMPointerType::get(&getContext()) }));
+
 			auto free = rewriter.create<mlir::LLVM::LLVMFuncOp>(
 					getOperation().getLoc(),
 					"free",
@@ -2433,6 +2452,7 @@ namespace mlir::rlc
 							converter,
 							&getContext(),
 							puts,
+							fflush,
 							libcAbort,
 							stringsCache,
 							abort_symbol);

@@ -351,8 +351,7 @@ direction)` gives the buttons "Turn left", "Turn right", "Turn up" and
 gives other names to the values. An action can have one choice, and an
 `Int` always needs a rule.
 
-Buttons that are not legal are dimmed. `LegalButtons` leaves them out
-instead. The rules of `map button_face` say what a button shows in place of
+The rules of `map button_face` say what a button shows in place of
 its title. The kind shows the action, with the value the button stands for:
 
 ```rl
@@ -360,6 +359,11 @@ map button_face:
     GameWait -> Caption<"Stay in the harbor">
     GamePlay -> Field<"card", PictureOf<"cards/{}.png", 120, 190>>
 ```
+
+A button whose action is not legal stays in its place, dimmed.
+`LegalButtons<GameMove>` takes the same actions and rules, and shows only
+the buttons that are legal now. Use it for an action with many values of
+which few are legal at a time, as a move to one of a hundred places.
 
 Two `using` names of the same type, as two of `BInt<0, 4>`, are one type for
 the rules. Use an enum, or a path, to tell them apart.
@@ -589,9 +593,9 @@ map to_scene:
   and defines `arrange`, which returns its size from `self.sizes`, and
   `place`, which places the children in `self.shown`.
 
-The `action` of a clickable widget returns an action such as `GameMark`.
-Functions that take an `AnyGameAction`, as `to_string`, need it converted:
-`any = module.AnyGameAction()`, then `any.assign(action)`.
+The `action` of a clickable widget returns an action such as `GameMark`,
+which `to_string` accepts. Functions that only take an `AnyGameAction` need
+it converted: `any = module.AnyGameAction()`, then `any.assign(action)`.
 
 ## Reporting errors in a generator
 

@@ -499,7 +499,7 @@ namespace mlir::rlc
 		w.writenl(
 				 "raise TypeError(\"",
 				 name,
-				 " invoked with incorrect arguments types)\")")
+				 " invoked with incorrect argument types\")")
 				.endLine();
 	}
 
