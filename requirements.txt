@@ -2,4 +2,5 @@ vulture
 pytest
 pylint
 lit
+matplotlib
 -r run-requirements.txt

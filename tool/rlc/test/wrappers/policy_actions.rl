@@ -67,22 +67,18 @@ other.step(0)
 other.step(0)
 assert str(other.actions()[0]).startswith("end_game")
 
-# The LLM sees local indices, including gaps for illegal choices.
-from io import StringIO
-from rlc import run_game
-
-class Player:
-    def chat(self, message, player_id):
-        if "ACTION: INDEX" in message:
-            assert "0: pick" in message and "2: skip" in message
-            assert "1: pick" not in message
-        return "ACTION: 2"
-
-trace = StringIO()
-list(run_game(Player(), program, "", StringIO(), trace))
-assert [line.split()[0] for line in trace.getvalue().splitlines()] == [
-    "begin", "skip", "finish", "end_game"
-]
+# Legal actions have local indices, including gaps for illegal choices.
+trace = []
+state = program.start()
+while not state.is_done():
+    legal = state.legal_actions_indicies
+    names = [str(state.actions[index]).split()[0] for index in legal]
+    if "pick" in names:
+        assert legal == [0, 2] and names == ["pick", "skip"]
+    action = state.actions[legal[-1]]
+    trace.append(str(action))
+    state.step(action)
+assert [line.split()[0] for line in trace] == ["begin", "skip", "finish", "end_game"]
 
 # Replay does not need to build the policy tables.
 def unexpected_enumeration(*args):
@@ -91,6 +87,6 @@ def unexpected_enumeration(*args):
 wrapper.enumerate = wrapper.policy_action_tables = unexpected_enumeration
 replay_program = Program(wrapper)
 replay = replay_program.start()
-for line in trace.getvalue().splitlines():
+for line in trace:
     replay.step(replay_program.parse_action(line))
 assert replay.is_done()

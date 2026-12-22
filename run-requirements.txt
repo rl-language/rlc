@@ -1,5 +1,4 @@
 torch
 numpy
 tensorboard
-matplotlib
 standard-imghdr; python_version >= '3.13'
