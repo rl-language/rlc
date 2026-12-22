@@ -655,25 +655,28 @@ Expected<mlir::Value> Parser::multyplicativeExpression()
 {
 	TRY(exp, unaryExpression());
 
-	auto location = getCurrentSourcePos();
-	if (accept<Token::Mult>())
+	while (true)
 	{
-		TRY(rhs, multyplicativeExpression());
-		return builder.create<mlir::rlc::MultOp>(location, unkType(), *exp, *rhs);
+		auto location = getCurrentSourcePos();
+		if (accept<Token::Mult>())
+		{
+			TRY(rhs, unaryExpression());
+			*exp = builder.create<mlir::rlc::MultOp>(location, unkType(), *exp, *rhs);
+		}
+		else if (accept<Token::Divide>())
+		{
+			TRY(rhs, unaryExpression());
+			*exp = builder.create<mlir::rlc::DivOp>(location, unkType(), *exp, *rhs);
+		}
+		else if (accept<Token::Module>())
+		{
+			TRY(rhs, unaryExpression());
+			*exp = builder.create<mlir::rlc::ReminderOp>(
+					location, unkType(), *exp, *rhs);
+		}
+		else
+			return std::move(*exp);
 	}
-	if (accept<Token::Divide>())
-	{
-		TRY(rhs, multyplicativeExpression());
-		return builder.create<mlir::rlc::DivOp>(location, unkType(), *exp, *rhs);
-	}
-	if (accept<Token::Module>())
-	{
-		TRY(rhs, multyplicativeExpression());
-		return builder.create<mlir::rlc::ReminderOp>(
-				location, unkType(), *exp, *rhs);
-	}
-
-	return std::move(*exp);
 }
 
 /**
