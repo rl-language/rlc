@@ -312,6 +312,20 @@ export class Row extends Column {
   static axis = 0;
 }
 
+// A row of the clickable children that have a legal click now.
+export class LegalRow extends Row {
+  measure(value, ctx) {
+    this.state = ctx.state;
+    return super.measure(value, ctx);
+  }
+
+  parts(value) {
+    const parts = super.parts(value);
+    if (this.state === null) return parts;
+    return parts.filter(([node]) => node.buttons.some((b) => prepare(this.state, node, b) !== null));
+  }
+}
+
 class Fixed extends Caption {
   constructor(indices, title) {
     super(title);

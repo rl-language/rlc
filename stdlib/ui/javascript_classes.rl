@@ -103,7 +103,7 @@ gen module_text(JavaScript language, String declared, Child root):
     """
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
-      Label, EnumLabel, Cell, Button, Column, Row, Titled, Layers, Styled, Root, Grid, List, Scatter,
+      Label, EnumLabel, Cell, Button, Column, Row, LegalRow, Titled, Layers, Styled, Root, Grid, List, Scatter,
       as_text, as_number, items, call, callback, select, selected,
     } from "./base.mjs";
 

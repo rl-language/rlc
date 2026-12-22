@@ -289,6 +289,21 @@ class Row(Column):
     axis = 0
 
 
+class LegalRow(Row):
+    """A row of the clickable children that have a legal click now."""
+
+    def measure(self, value, ctx):
+        self.state = ctx.state
+        return super().measure(value, ctx)
+
+    def parts(self, value):
+        parts = super().parts(value)
+        if self.state is None:
+            return parts
+        return [(node, part) for node, part in parts
+                if any(prepare(self.state, node, b) is not None for b in node.buttons)]
+
+
 class Titled(Row):
     """The fixed text title before child, a (class, fields) pair."""
 

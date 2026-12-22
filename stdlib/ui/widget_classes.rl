@@ -434,6 +434,12 @@ fun<V, G, Language L, P, Actions...> widget_of(ActionButtons<Actions...> kind, V
         append_buttons(out, action, widgets)
     return widget_class("Row"s, container_body(out.language, children_of(widgets)), "actions"s)
 
+fun<V, G, Language L, P, Actions...> widget_of(LegalButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    let widgets : Vector<Emitted>
+    for name, action of kind:
+        append_buttons(out, action, widgets)
+    return widget_class("LegalRow"s, container_body(out.language, children_of(widgets)), "actions"s)
+
 fun<V, G, Language L, P> widget_of(EnumLabel kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
     let widget = widget_class("EnumLabel"s, enum_body(out.language, enum_names(value)), "label"s)
     widget.caption = short_name(type_name(V))

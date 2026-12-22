@@ -114,6 +114,7 @@ The second call shows the widget for each element of that field.
 | `Fields<kinds...>` | every field after its name, each with the kind of its type |
 | `NamedFields<["turn", "score"]>` | the fields listed, in that order, as `Fields` shows them |
 | `ActionButtons<actions...>` | buttons made from the actions, see [buttons made from actions](#buttons-made-from-actions) |
+| `LegalButtons<actions...>` | the same buttons, without those that are not legal now |
 | `List<>`, `List<kind>` | the elements of a vector or an array, stacked vertically |
 
 A `Face{text, color}` gives the text of a cell and its color: a `Palette`
@@ -227,6 +228,11 @@ direction)` gives the buttons "Turn left", "Turn right", "Turn up" and
 gives other names to the values. An action can have one choice, and an
 `Int` always needs a rule. Write a `Button` by hand where another title is
 better.
+
+A button whose action is not legal stays in its place, dimmed.
+`LegalButtons<GameMove>` takes the same actions and rules, and shows only
+the buttons that are legal now. Use it for an action with many values of
+which few are legal at a time, as a move to one of a hundred places.
 
 Two `using` names of the same type, as two of `BInt<0, 4>`, are one type for
 the rules. Use an enum, or a path, to tell them apart.

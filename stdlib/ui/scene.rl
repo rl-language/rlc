@@ -264,6 +264,11 @@ cls<Function F, Args...> Call:
 cls<Actions...> ActionButtons:
     Actions items...
 
+# As ActionButtons, showing only the buttons whose action is legal now, for
+# actions with many values of which few are legal at a time.
+cls<Actions...> LegalButtons:
+    Actions items...
+
 # A button for each value of an argument, titled with the names of the
 # members of an enum, "no" and "yes" for a Bool, or the numbers of a BInt.
 cls Values:

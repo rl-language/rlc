@@ -118,6 +118,13 @@ fun<Ctx, G, P, V, Actions...> inspect_children(SceneInspector<G> inspector, Acti
             clicks.append(button.click)
             record_target(inspector, kind, clicks)
 
+fun<Ctx, G, P, V, Actions...> inspect_children(SceneInspector<G> inspector, LegalButtons<Actions...> kind, V value, Cursor<Ctx, P> pending):
+    for name, action of kind:
+        for button in action_buttons(inspector.scope, action):
+            let clicks : Vector<ResolvedClick>
+            clicks.append(button.click)
+            record_target(inspector, kind, clicks)
+
 fun<Ctx, G, P, V, StringLiteral Name, Kinds...> inspect_children(SceneInspector<G> inspector, Field<Name, Kinds...> kind, V value, Cursor<Ctx, P> pending):
     let paths : paths_type(Ctx)
     for name, child, path of value, paths:

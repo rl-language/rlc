@@ -30,6 +30,7 @@
 - **Function**: `inspect_children<Ctx, G, P, V, Kinds>(SceneInspector<G> inspector, Fields<Kinds...> kind, V value, Cursor<Ctx, P> pending)`
 - **Function**: `inspect_children<Ctx, G, P, V, Count : Int, Names>(SceneInspector<G> inspector, NamedFields<Count, Names> kind, V value, Cursor<Ctx, P> pending)`
 - **Function**: `inspect_children<Ctx, G, P, V, Actions>(SceneInspector<G> inspector, ActionButtons<Actions...> kind, V value, Cursor<Ctx, P> pending)`
+- **Function**: `inspect_children<Ctx, G, P, V, Actions>(SceneInspector<G> inspector, LegalButtons<Actions...> kind, V value, Cursor<Ctx, P> pending)`
 
 ```text
  a target for each button

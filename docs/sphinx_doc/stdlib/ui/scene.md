@@ -315,6 +315,16 @@
 ### Fields
 - `Actions... items`
 
+## Class LegalButtons
+
+```text
+ As ActionButtons, showing only the buttons whose action is legal now, for
+ actions with many values of which few are legal at a time.
+```
+
+### Fields
+- `Actions... items`
+
 ## Class Values
 
 ```text

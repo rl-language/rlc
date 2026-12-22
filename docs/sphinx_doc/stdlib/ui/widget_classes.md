@@ -183,6 +183,7 @@
 - **Function**: `widget_of<V, G, L : Language, P, Title : StringLiteral, Handlers>(Button<Title, Handlers...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `append_buttons<G, L : Language, A>(Emitter<G, L> out, A action, Vector<Emitted> widgets)`
 - **Function**: `widget_of<V, G, L : Language, P, Actions>(ActionButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
+- **Function**: `widget_of<V, G, L : Language, P, Actions>(LegalButtons<Actions...> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `widget_of<V, G, L : Language, P>(EnumLabel kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted`
 - **Function**: `children_of(Vector<Emitted> widgets) -> Vector<Child>`
 
