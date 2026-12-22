@@ -234,8 +234,11 @@ gen asking_body(JavaScript language, StringLiteral function, Bool whole_game, Ve
     @container_body(language, children)@
     """
 
-gen placed_body(JavaScript language, StringLiteral x, StringLiteral y, Child item):
+gen placed_body(JavaScript language, Bool stack, StringLiteral x, StringLiteral y, Child item):
     """
+    @if stack:
+    static stack = true;
+    @end
     static x = @js_string(x)@;
     static y = @js_string(y)@;
     static item = @js_child(item)@;

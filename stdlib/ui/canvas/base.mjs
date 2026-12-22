@@ -123,6 +123,7 @@ export function items(collection) {
     for (let i = 0; i < collection.size(); i++) found.push(collection.get(i));
     return found;
   }
+  if (typeof collection._data?.get === "function") return items(collection._data);
   return Array.from(collection);
 }
 
@@ -733,7 +734,7 @@ class Centered extends Layout {
     const groups = new Map();
     this.shown.forEach(([child], i) => {
       const [x, y] = this.at[this.kept[i]];
-      const key = `${x},${y}`;
+      const key = this.constructor.stack ? i : `${x},${y}`;
       if (!groups.has(key)) groups.set(key, { x, y, children: [] });
       groups.get(key).children.push([child, this.sizes[i]]);
     });

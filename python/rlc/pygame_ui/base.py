@@ -115,6 +115,9 @@ def items(collection):
     if hasattr(collection, "size") and hasattr(collection, "get"):
         found = (collection.get(i) for i in range(collection.size()))
         return [getattr(item, "contents", item) for item in found]
+    # BoundedVector wraps a Vector. Its forwarding methods may be unused.
+    if hasattr(getattr(collection, "_data", None), "get"):
+        return items(collection._data)
     return list(collection)
 
 
@@ -679,6 +682,11 @@ class Centered(Layout):
         super().place(rect)
         groups = {}
         for i, (child, _), size in zip(self.kept, self.shown, self.sizes):
+            if getattr(self, "stack", False):
+                x, y = self.at[i]
+                w, h = size
+                child.place((self.rect.x + x - w // 2, self.rect.y + y - h // 2, w, h))
+                continue
             groups.setdefault(self.at[i], []).append((child, size))
         for (x, y), group in groups.items():
             width = sum(w for _, (w, _) in group) + self.gap * (len(group) - 1)
@@ -994,7 +1002,7 @@ def draw(surface, root, value, ctx, state=None):
 
 
 def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False,
-        viewer=None, assets=".", players=None):
+        viewer=None, assets=".", players=None, hotseat=False):
     """Shows state until the window is closed or, when given, for frames
     frames, calling step before each frame without a move. With actions,
     the list of legal actions is shown beside the game. The A key shows or
@@ -1014,10 +1022,25 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             if listed is None:
                 listed = WithActionList(root, state)
             return listed
-        surface = pygame.display.set_mode(window_size(shown(), state.state, ctx, state))
+        from .hotseat import Hotseat
+        handoff = Hotseat(state, ctx, players) if hotseat else None
+
+        def size():
+            if handoff:
+                handoff.update()
+                return handoff.size(shown())
+            return window_size(shown(), state.state, ctx, state)
+
+        def paint():
+            if handoff:
+                handoff.paint(surface, shown())
+            else:
+                draw(surface, shown(), state.state, ctx, state)
+
+        surface = pygame.display.set_mode(size())
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
-        draw(surface, shown(), state.state, ctx, state)
+        paint()
         count = 0
         while frames is None or count < frames:
             events = pygame.event.get()
@@ -1025,16 +1048,16 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 break
             if any(event.type == pygame.KEYDOWN and event.key == pygame.K_a for event in events):
                 actions = not actions
-            moved = any(dispatch(ctx, state, event)
+            moved = any((handoff.click(event) if handoff else dispatch(ctx, state, event))
                         for event in events if event.type == pygame.MOUSEBUTTONDOWN)
             if players:
                 players()
             if step and not moved:
                 step()
-            wanted = window_size(shown(), state.state, ctx, state)
+            wanted = size()
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)
-            draw(surface, shown(), state.state, ctx, state)
+            paint()
             if pygame.mouse.get_focused():
                 hover(surface, ctx, pygame.mouse.get_pos())
             pygame.display.flip()

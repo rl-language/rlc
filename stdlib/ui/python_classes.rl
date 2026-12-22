@@ -177,8 +177,11 @@ gen asking_body(Python language, StringLiteral function, Bool whole_game, Vector
     @container_body(language, children)@
     """
 
-gen placed_body(Python language, StringLiteral x, StringLiteral y, Child item):
+gen placed_body(Python language, Bool stack, StringLiteral x, StringLiteral y, Child item):
     """
+    @if stack:
+    stack = True
+    @end
     x, y = @py_string(x)@, @py_string(y)@
     item = @py_child(item)@
     """

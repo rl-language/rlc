@@ -9,6 +9,15 @@ rlc-pygame tool/rlc/test/ui/tic_tac_toe_ui.rl -i tool/rlc/test --actions
 
 For a web build, see [The browser](#the-browser). Both backends use the same scene description.
 
+## Pass a shared screen between players
+
+Use `rlc-pygame game_ui.rl --hotseat` with a game that defines
+`get_current_player(Game)`. At a seat change the launcher clears click
+targets and shows a fixed cover. The next player presses **Ready** to set
+the viewer. The game must still use `OwnerOnly` for private content.
+The terminal display has no viewer. Keep it safe for everyone.
+The launcher builds the scene, wrapper and library in parallel on each launch.
+
 ## Run a game
 
 `rlc-pygame` opens a game window. Interactive scenes wait for clicks.
@@ -154,6 +163,14 @@ in the color of the theme.
 is deduced from the faces given, so it prints as `Cell<3, [...]>`.
 
 ## Showing part of the time
+
+Use `Placed<x, y, StackAtPoint, kind>` to center pieces at exactly the
+same pixel, with later pieces drawn on top. Without `StackAtPoint` they
+sit side by side.
+
+A computed collection can use `Computed<marks, List<Field<"number", Label<Text{}>>>>`.
+Its fields and indices refer to the returned collection. Simulation paths
+do not extend into that result. Bind clicks on the UI widgets themselves.
 
 `When` and `Computed` call a function of the interface file, or of the
 game, that takes the shown value or the whole game. The compiler finds the

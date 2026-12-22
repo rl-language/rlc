@@ -201,6 +201,9 @@ cls<StringLiteral X, StringLiteral Y, Kinds...> Scatter:
 # the collection. As a Scatter it takes no space, so that it lies over a
 # picture in Layers. Elements at the same pixel are put side by side, and an
 # element is not shown while the precondition of X or Y does not hold.
+cls StackAtPoint:
+    Bool unused
+
 cls<Function X, Function Y, Kinds...> Placed:
     Kinds children...
 

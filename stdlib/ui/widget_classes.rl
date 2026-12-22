@@ -204,7 +204,7 @@ trait<L> Language:
     fun ring_body(L language, Circle circle) -> String
     fun picture_body(L language, StringLiteral file, Int width, Int height, Vector<String> names) -> String
     fun asking_body(L language, StringLiteral function, Bool whole_game, Vector<Child> children) -> String
-    fun placed_body(L language, StringLiteral x, StringLiteral y, Child item) -> String
+    fun placed_body(L language, Bool stack, StringLiteral x, StringLiteral y, Child item) -> String
     fun spots_body(L language, Vector<Int> lows, Vector<Int> highs, Child item) -> String
     fun spot_body(L language, String x, String y, Child content) -> String
     fun face_body(L language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String
@@ -683,7 +683,7 @@ fun<Ctx, G, Language L, P, K, T> class_element(K kind, T element, Emitter<G, L> 
     for name, child of kind:
         if child is UIIndex:
             error_at(out.scope.scene_location, "use a path capture, as in for<I> Game.units[I], instead of a named Index")
-        else:
+        else if !(child is StackAtPoint):
             assert(!given, "only one element widget can be given")
             result = class_simulation(child, element, out, expr, pending)
             given = true
@@ -749,7 +749,11 @@ fun<Ctx, G, Language L, P, T, Function X, Function Y, Kinds...> placed_widget(Pl
     check_position(out.scope, y, 1)
     let element_expr = vector_element(out.language, expr, index_value(out.language, out.elements.size()))
     let item = item_of(kind, element, out, element_expr, pending)
-    return widget_class("Placed"s, placed_body(out.language, function_name(X), function_name(Y), item), "placed"s)
+    let stack = false
+    for name, child of kind:
+        if child is StackAtPoint:
+            stack = true
+    return widget_class("Placed"s, placed_body(out.language, stack, function_name(X), function_name(Y), item), "placed"s)
 
 fun<Ctx, G, Language L, P, T, Int M, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let element : T

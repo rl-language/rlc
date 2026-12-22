@@ -9,6 +9,7 @@
 #
 """Shows a game in a pygame window, laid out by the classes that
 stdlib/ui/python_classes.rl writes, with clicks or random legal actions."""
+from concurrent.futures import ThreadPoolExecutor
 import os
 import random
 
@@ -126,6 +127,7 @@ class RandomPlayer:
 
 def main():
     parser = make_rlc_argparse("rlc-pygame", description="shows a game with pygame")
+    parser.add_argument("--hotseat", action="store_true", help="cover private turns until the next player confirms")
     parser.add_argument(
         "--move-every",
         type=int,
@@ -179,6 +181,8 @@ def main():
     )
     args = parser.parse_args()
     players = parse_players(parser, args.player)
+    if args.hotseat and (args.viewer is not None or args.move_every):
+        parser.error("--hotseat controls the viewer and requires manual turns")
     if players and args.move_every:
         parser.error("--move-every plays every seat, so it cannot be used with --player")
 
@@ -190,9 +194,16 @@ def main():
             raise
         parser.exit(1, "rlc-pygame needs pygame, install it with: pip install pygame\n")
 
-    interface = build_module(args)
-    with load_program_from_args(args, optimize=True) as program:
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        scene = pool.submit(build_module, args)
+        program = load_program_from_args(args, optimize=True, parallel=True)
+        interface = scene.result()
+    with program:
         state = program.start()
+        if args.hotseat:
+            if not hasattr(program.module, "get_current_player"):
+                parser.error("--hotseat requires get_current_player(Game)")
+            args.move_every = 0
         if args.move_every is None:
             args.move_every = 0 if players or clickable(interface) else 15
         step = turns = None
@@ -218,6 +229,7 @@ def main():
             viewer=viewer,
             assets=assets,
             players=turns,
+            hotseat=args.hotseat,
         )
         if args.screenshot:
             import pygame

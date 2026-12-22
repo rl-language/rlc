@@ -67,7 +67,7 @@ fun<G, V, C, P> inspect_value(SceneInspector<G> inspector, V value, Cursor<C, P>
 fun<Ctx, G, P, K, V> inspect_element(SceneInspector<G> inspector, K kind, V value, Cursor<Ctx, P> pending):
     let given = false
     for name, child of kind:
-        if !(child is UIIndex):
+        if !(child is UIIndex) and !(child is StackAtPoint):
             if given:
                 error_at(inspector.scope.scene_location, "only one element widget can be given")
             inspect_simulation(inspector, child, value, pending)
