@@ -104,9 +104,9 @@ gen module_text(JavaScript language, String declared, Child root):
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
       Node, Label, EnumLabel, Caption, Unseen, Cell, Ring, Picture, PictureOf, Button, FaceButton, LegalRow,
-      Column, Row, Titled, Layers, Styled, When, OwnerOnly, Computed, Root, Grid, List, Scatter, Placed,
+      Column, Row, Wrap, Titled, Layers, Styled, When, OwnerOnly, Computed, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
-      as_text, as_number, items, call, callback, select, selected,
+      as_text, as_number, items, call, pixel, callback, select, selected,
     } from "./base.mjs";
 
     @declared@// the whole game
@@ -187,17 +187,26 @@ gen titled_body(JavaScript language, String title, Child child):
     static child = @js_child(child)@;
     """
 
+fun js_style_entry(StringLiteral name, String value, String text):
+    if text.size() != 0:
+        text.append(", ")
+    text.append(s(name) + ": "s + value)
+
 fun js_size(StringLiteral name, Size given, String text):
     if given is Int:
-        if text.size() != 0:
-            text.append(", ")
-        text.append(s(name) + ": "s + to_string(given))
+        js_style_entry(name, to_string(given), text)
 
 fun js_style(Sizes sizes) -> String:
     let text = ""s
     js_size("cell_size", sizes.cell, text)
     js_size("font_size", sizes.font, text)
     js_size("gap", sizes.gap, text)
+    if s(sizes.face) != ""s:
+        js_style_entry("font_face", js_string(sizes.face), text)
+    if as_int(sizes.weight) == 1:
+        js_style_entry("bold", "false"s, text)
+    if as_int(sizes.weight) == 2:
+        js_style_entry("bold", "true"s, text)
     return "{ "s + text + " }"s
 
 gen styled_body(JavaScript language, Sizes sizes, Vector<Child> children):
@@ -225,23 +234,34 @@ gen scatter_body(JavaScript language, String x, String y, Child item):
     static item = @js_child(item)@;
     """
 
-gen asking_body(JavaScript language, StringLiteral function, Bool whole_game, Vector<Child> children):
+gen wrap_body(JavaScript language, Int width, Vector<Child> children):
+    """
+    static width = @width@;
+    @container_body(language, children)@
+    """
+
+gen asking_body(JavaScript language, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children):
     """
     static function = @js_string(function)@;
     @if whole_game:
     static whole_game = true;
     @end
+    @if viewer:
+    static asks_viewer = true;
+    @end
     @container_body(language, children)@
     """
 
-gen placed_body(JavaScript language, Bool stack, StringLiteral x, StringLiteral y, Child item):
+gen placed_body(JavaScript language, Bool stack, String position, Child item):
     """
     @if stack:
     static stack = true;
     @end
-    static x = @js_string(x)@;
-    static y = @js_string(y)@;
     static item = @js_child(item)@;
+
+    position(state, i) {
+      return @position@;
+    }
     """
 
 # ---- the targets and the buttons of an action
@@ -267,12 +287,12 @@ gen spots_body(JavaScript language, Vector<Int> lows, Vector<Int> highs, Child i
     static item = @item.name@;
     """
 
-gen spot_body(JavaScript language, String x, String y, Child content):
+gen spot_body(JavaScript language, String position, Child content):
     """
     static content = @js_child(content)@;
 
     position(state) {
-      return [@x@, @y@];
+      return @position@;
     }
     """
 
@@ -364,11 +384,16 @@ fun selection_value(JavaScript language, String name) -> String:
     return "selected(state, "s + js_string(name) + ")"s
 
 fun function_call(JavaScript language, String name, Vector<String> arguments) -> String:
-    let code = "call(state, "s + js_string(name)
-    for argument in arguments:
-        code.append(", "s + argument)
-    code.append(")")
-    return code
+    return named_call("call"s, js_string(name), arguments)
+
+fun pixel_call(JavaScript language, String name, Vector<String> arguments) -> String:
+    return named_call("pixel"s, js_string(name), arguments)
+
+fun pair(JavaScript language, String x, String y) -> String:
+    return "["s + x + ", "s + y + "]"s
+
+fun viewer_value(JavaScript language) -> String:
+    return "state.viewer"s
 
 gen clicks_body(JavaScript language, Vector<Int> buttons, Vector<String> clicks):
     """

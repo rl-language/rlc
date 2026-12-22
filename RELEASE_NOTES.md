@@ -7,3 +7,16 @@ same precedence. For example, `24 / 6 / 2` evaluates to 2. Through 0.5.1
 it evaluated to 8. Write `24 / (6 / 2)` to retain that result. Check mixed
 chains in random number calculations, board indexing and scoring before
 replaying stored games.
+
+## Python scripts
+
+`State.step` raises `ValueError` on an action that is not legal, instead of
+printing it and going on.
+
+## Interfaces
+
+New in `ui.scene`: `Wrap`, `PlacedAt`, `ActionSpotsAt`, fonts in `Style`,
+and functions that take the viewer. Seats can be given to players written in
+Rulebook, with `--player 1=rl:choose` or `players: { 1: "rl:choose" }`.
+Generators that write a `Placed` or a `Spot` of their own now give
+`placed_body` and `spot_body` the code of a position instead of two names.

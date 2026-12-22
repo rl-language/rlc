@@ -25,6 +25,9 @@ export const defaultTheme = {
   secondary: "rgb(102, 55, 180)",
   hover: "rgb(0, 156, 234)",
   selected: "rgb(235, 140, 20)",
+  // a font file, or names of fonts as in CSS
+  font_face: "",
+  bold: false,
 };
 
 // The pictures of a game, loaded once from the URL assets. Since a browser
@@ -51,6 +54,25 @@ export class Pictures {
     }
     return this.loaded.get(file);
   }
+
+  // The CSS name of a font: face itself, or that of the file face when it
+  // has a dot, which is null until the file is loaded.
+  font(face) {
+    if (!face.includes(".")) return face || null;
+    if (!this.loaded.has(face)) {
+      const entry = { status: "loading", name: `rlc font ${this.loaded.size}` };
+      this.loaded.set(face, entry);
+      const url = `${this.assets}/${face.split("/").map(encodeURIComponent).join("/")}`;
+      const font = new FontFace(entry.name, `url("${url}")`);
+      const settle = (status) => () => {
+        entry.status = status;
+        this.changed();
+      };
+      font.load().then(() => document.fonts.add(font)).then(settle("ready"), settle("missing"));
+    }
+    const { status, name } = this.loaded.get(face);
+    return status === "ready" ? `"${name}"` : null;
+  }
 }
 
 // The theme of a frame, the canvas it draws on, and the clickable widgets
@@ -69,6 +91,13 @@ export class Context {
     this.styles = new Map();
   }
 
+  // Says to the state who looks, for the functions of the game that take the
+  // viewer: a player, -1 for nobody, or -2 for "all".
+  look(state) {
+    this.state = state;
+    if (state !== null) state.viewer = { null: -1, all: -2 }[this.viewer] ?? this.viewer;
+  }
+
   // A context with other sizes, sharing the targets and the state.
   restyled(sizes) {
     const key = JSON.stringify(sizes);
@@ -82,7 +111,9 @@ export class Context {
 
   // pygame's default font at size n is about 0.7 n pixels high
   get font() {
-    return `${Math.round(this.theme.font_size * 0.7)}px sans-serif`;
+    const face = this.pictures.font(this.theme.font_face);
+    const size = Math.round(this.theme.font_size * 0.7);
+    return `${this.theme.bold ? "bold " : ""}${size}px ${face ? `${face}, ` : ""}sans-serif`;
   }
 
   textSize(text) {
@@ -150,7 +181,7 @@ export function select(state, name, value) {
 
 // What changes whenever the legal clicks can change.
 function moment(state) {
-  return JSON.stringify([state.version, state.busy, state.selection]);
+  return JSON.stringify([state.version, state.busy, state.viewer, state.selection]);
 }
 
 // Whether the precondition of the function name, if it has one, holds.
@@ -159,10 +190,10 @@ function allowed(rl, name, args) {
   return precondition === undefined || precondition(...args);
 }
 
-// What the function name of the game returns for value, or null when its
+// What the function name of the game returns for args, or null when its
 // precondition does not hold.
-export function ask(state, name, value) {
-  return allowed(state.rl, name, [value]) ? state.rl[name](value) : null;
+export function ask(state, name, ...args) {
+  return allowed(state.rl, name, args) ? state.rl[name](...args) : null;
 }
 
 // A call of the function name of the game, or null when its precondition,
@@ -178,6 +209,15 @@ export function call(state, name, ...args) {
   if (args.includes(null)) return null;
   const effect = callback(state, name, ...args);
   return effect === null ? null : as_number(effect());
+}
+
+// The pixel in the fields x and y of what the function name of the game
+// returns, or two null when there is none, as in call.
+export function pixel(state, name, ...args) {
+  const effect = args.includes(null) ? null : callback(state, name, ...args);
+  if (effect === null) return [null, null];
+  const { x, y } = effect();
+  return [as_number(x), as_number(y)];
 }
 
 // ---- widgets
@@ -495,6 +535,50 @@ export class Titled extends Row {
   }
 }
 
+// Whether the children of node can continue on the next line of a Wrap:
+// those of a list, and the buttons of a row of buttons.
+function flows(node) {
+  if (node.buttons.length !== 0) return false;
+  if (node instanceof List) return true;
+  return node instanceof Row && !(node instanceof Titled) && node.nodes.every(([child]) => child.buttons.length !== 0);
+}
+
+// Children side by side in lines of at most width pixels.
+export class Wrap extends Container {
+  static width = 0;
+  static hides = true;
+
+  parts(value, ctx) {
+    return super.parts(value, ctx).flatMap(([node, part]) => (flows(node) ? node.parts(part, ctx) : [[node, part]]));
+  }
+
+  arrange() {
+    this.at = [];
+    let [x, y, height, widest] = [0, 0, 0, 0];
+    for (const [w, h] of this.sizes) {
+      if (x !== 0 && x + w > this.constructor.width) {
+        x = 0;
+        y += height + this.gap;
+        height = 0;
+      }
+      this.at.push([x, y]);
+      widest = Math.max(widest, x + w);
+      height = Math.max(height, h);
+      x += w + this.gap;
+    }
+    return [widest, y + height];
+  }
+
+  place(rect) {
+    super.place(rect);
+    this.shown.forEach(([child], i) => {
+      const [x, y] = this.at[i];
+      const [w, h] = this.sizes[i];
+      child.place({ x: rect.x + x, y: rect.y + y, w, h });
+    });
+  }
+}
+
 // Children over each other from the top left corner, the first at the
 // bottom.
 export class Layers extends Container {
@@ -523,11 +607,14 @@ export class Layers extends Container {
 export class When extends Layers {
   static function = "";
   static whole_game = false;
+  // whether the function takes the viewer too
+  static asks_viewer = false;
   static hides = true;
 
   ask(value, ctx) {
     if (ctx.state === null) return null;
-    return ask(ctx.state, this.constructor.function, this.constructor.whole_game ? ctx.state.game : value);
+    const { function: name, whole_game, asks_viewer } = this.constructor;
+    return ask(ctx.state, name, whole_game ? ctx.state.game : value, ...(asks_viewer ? [ctx.state.viewer] : []));
   }
 
   parts(value, ctx) {
@@ -749,19 +836,19 @@ class Centered extends Layout {
   }
 }
 
-// The elements at the pixels that the functions x and y of the game give,
-// from the game and the position of the element. An element is not shown
-// while the precondition of one of them does not hold.
+// The elements at the pixels that position gives, with functions of the
+// game, for the element at i. An element is not shown while the precondition
+// of one of them does not hold.
 export class Placed extends elements(Centered) {
-  static x = "";
-  static y = "";
+  position(state, i) {
+    return [null, null];
+  }
 
   parts(value, ctx) {
     this.at = [];
     if (ctx.state === null) return [];
-    const { x, y } = this.constructor;
     return super.parts(value, ctx).filter((part, i) => {
-      const position = [call(ctx.state, x, i), call(ctx.state, y, i)];
+      const position = this.position(ctx.state, i);
       if (position.includes(null)) return false;
       this.at.push(position);
       return true;
@@ -1034,8 +1121,27 @@ function enumerates(rl) {
   return typeof rl.enumerate === "function" && typeof rl.AnyGameAction === "function";
 }
 
+// The player that the function name of the game chooses for. It takes a copy
+// of the game, the player who has the turn and a random number, and returns
+// an AnyGameAction.
+export function rulebookPlayer(rl, name, random = Math.random) {
+  if (typeof rl[name] !== "function") {
+    throw new Error(`rl:${name} needs a function ${name}(Game game, Int player, Int random) -> AnyGameAction in the game`);
+  }
+  return (state) => {
+    const game = state.game.clone();
+    try {
+      return rl[name](game, currentPlayer(state), Math.floor(random() * 2 ** 31));
+    } finally {
+      game.dispose();
+    }
+  };
+}
+
 // Plays the turns of chance, at random, and those of the seats given to a
-// program, a function from the state and its legal actions to one of them.
+// program: a function from the state and its legal actions to one of them,
+// "random", or "rl:" and the name of a function of the game, as in
+// rulebookPlayer.
 // Each move comes after delay milliseconds, while which nothing can be
 // clicked. random returns numbers as Math.random does, and moved is called
 // after each move. Without chance, or without enumerate of the actions,
@@ -1046,8 +1152,19 @@ export class Players {
     this.state = state;
     this.moved = moved;
     this.delay = delay;
-    this.seats = { ...seats };
-    if (chance && enumerates(state.rl)) this.seats[CHANCE] ??= (_, legal) => legal[Math.floor(random() * legal.length)];
+    const anyLegal = (_, legal) => legal[Math.floor(random() * legal.length)];
+    // the programs that need no list of the legal actions
+    this.alone = new Set();
+    this.seats = {};
+    for (const [seat, who] of Object.entries(seats)) {
+      if (who === "random") this.seats[seat] = anyLegal;
+      else if (typeof who === "function") this.seats[seat] = who;
+      else if (typeof who === "string" && who.startsWith("rl:")) {
+        this.seats[seat] = rulebookPlayer(state.rl, who.slice(3), random);
+        this.alone.add(this.seats[seat]);
+      } else throw new Error(`player ${seat} is a function, "random" or "rl:" and the name of a function, not ${who}`);
+    }
+    if (chance && enumerates(state.rl)) this.seats[CHANCE] ??= anyLegal;
     this.timer = null;
     this.actions = null;
   }
@@ -1075,7 +1192,7 @@ export class Players {
     clearTimeout(this.timer);
     if (program === undefined) return;
     this.timer = setTimeout(() => {
-      const action = program(this.state, this.legal());
+      const action = program(this.state, this.alone.has(program) ? null : this.legal());
       if (!action || !this.state.can_apply(action)) {
         throw new Error(`the program of player ${player} did not choose a legal action`);
       }
@@ -1087,6 +1204,7 @@ export class Players {
 
 export function canvasSize(root, value, ctx) {
   const pad = ctx.theme.padding;
+  ctx.look(ctx.state);
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   return [Math.max(1, w + 2 * pad), Math.max(1, h + 2 * pad)];
 }
@@ -1094,7 +1212,7 @@ export function canvasSize(root, value, ctx) {
 // Lays root out for value inside the padding of the canvas and draws it.
 export function draw(root, value, ctx, state = null) {
   const pad = ctx.theme.padding;
-  ctx.state = state;
+  ctx.look(state);
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
@@ -1118,7 +1236,7 @@ function hover(root, ctx, position) {
 // which shows the list of legal actions beside the game. The A key shows or
 // hides it. viewer is the player who looks, as in Context, and assets the URL
 // of the directory of the pictures. players gives seats to programs, as in
-// { 1: (state, legal) => legal[0] }, and delay is how long they and chance
+// { 1: "rl:choose", 2: (state, legal) => legal[0] }, and delay is how long they and chance
 // wait before a move, in milliseconds, with random in place of Math.random.
 // With chance false, its outcomes are chosen with the mouse.
 // Returns the context, whose redraw method draws the game again after it

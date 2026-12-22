@@ -200,13 +200,17 @@ trait<L> Language:
     fun selection_method(L language, String name, String value) -> String
     fun selection_value(L language, String name) -> String
     fun function_call(L language, String name, Vector<String> arguments) -> String
+    fun pixel_call(L language, String name, Vector<String> arguments) -> String
+    fun pair(L language, String x, String y) -> String
+    fun viewer_value(L language) -> String
     fun choice_value(L language, Int position) -> String
     fun ring_body(L language, Circle circle) -> String
     fun picture_body(L language, StringLiteral file, Int width, Int height, Vector<String> names) -> String
-    fun asking_body(L language, StringLiteral function, Bool whole_game, Vector<Child> children) -> String
-    fun placed_body(L language, Bool stack, StringLiteral x, StringLiteral y, Child item) -> String
+    fun wrap_body(L language, Int width, Vector<Child> children) -> String
+    fun asking_body(L language, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
+    fun placed_body(L language, Bool stack, String position, Child item) -> String
     fun spots_body(L language, Vector<Int> lows, Vector<Int> highs, Child item) -> String
-    fun spot_body(L language, String x, String y, Child content) -> String
+    fun spot_body(L language, String position, Child content) -> String
     fun face_body(L language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String
 
 # ---- declaring classes
@@ -394,6 +398,15 @@ fun<G, Language L> clicks_of(Emitter<G, L> out, Vector<ResolvedClick> clicks) ->
         text.append("\n\n"s + trimmed(selection))
     return text
 
+# a call of the helper of the runtimes with the function name of the game,
+# which a string literal of the language gives
+fun named_call(String helper, String name, Vector<String> arguments) -> String:
+    let code = helper + "(state, "s + name
+    for argument in arguments:
+        code.append(", "s + argument)
+    code.append(")")
+    return code
+
 # ---- for the generators of games
 #
 # A game can show a kind of its own by declaring it and an overload of
@@ -492,20 +505,58 @@ fun<V, G, Language L, P, Actions...> widget_of(LegalButtons<Actions...> kind, V 
         append_buttons(out, action, widgets)
     return widget_class("LegalRow"s, container_body(out.language, children_of(widgets)), "actions"s)
 
-fun<V, G, Language L, P, A, Function X, Function Y, K> widget_of(ActionSpots<A, X, Y, K> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
-    let values = action_values(out.scope, kind.action)
-    let click = values.click
-    let x : Call<X>
-    let y : Call<Y>
-    check_position(out.scope, x, click.arguments.size())
-    check_position(out.scope, y, click.arguments.size())
+# ---- pixels that functions of the game give
+
+# the arguments of a function, with the viewer after them when it takes it
+fun<Language L> with_viewer(L language, Vector<String> arguments, Bool viewer) -> Vector<String>:
+    let given = arguments
+    if viewer:
+        given.append(viewer_value(language))
+    return given
+
+# the pixel that X and Y give from the game and arguments
+fun<G, Language L, Function X, Function Y> position_code(Emitter<G, L> out, Call<X> x, Call<Y> y, Vector<String> arguments) -> String:
+    let count = arguments.size()
+    let across = with_viewer(out.language, arguments, check_position(out.scope, x, count))
+    let down = with_viewer(out.language, arguments, check_position(out.scope, y, count))
+    return pair(out.language, function_call(out.language, s(function_name(X)), across), function_call(out.language, s(function_name(Y)), down))
+
+# the pixel that F gives from the game and arguments
+fun<G, Language L, Function F> position_code(Emitter<G, L> out, Call<F> position, Vector<String> arguments) -> String:
+    let given = with_viewer(out.language, arguments, check_pixel(out.scope, position, arguments.size()))
+    return pixel_call(out.language, s(function_name(F)), given)
+
+# what the functions of a Placed take after the game
+fun element_argument() -> Vector<String>:
+    let arguments : Vector<String>
+    arguments.append("i"s)
+    return arguments
+
+fun<G, Language L> click_arguments(Emitter<G, L> out, ResolvedClick click) -> Vector<String>:
     let arguments : Vector<String>
     let i = 0
     while i < click.arguments.size():
         arguments.append(argument(out, click.location, click.arguments.get(i)))
         i = i + 1
-    let content = action_widget(kind.child, kind.action, out, out.scope.scene_location)
-    let body = trimmed(spot_body(out.language, function_call(out.language, s(function_name(X)), arguments), function_call(out.language, s(function_name(Y)), arguments), content))
+    return arguments
+
+fun<V, G, Language L, P, A, Function X, Function Y, K> widget_of(ActionSpots<A, X, Y, K> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    let values = action_values(out.scope, kind.action)
+    let x : Call<X>
+    let y : Call<Y>
+    let position = position_code(out, x, y, click_arguments(out, values.click))
+    return spots_widget(out, kind.action, kind.child, values, position)
+
+fun<V, G, Language L, P, A, Function F, K> widget_of(ActionSpotsAt<A, F, K> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    let values = action_values(out.scope, kind.action)
+    let where : Call<F>
+    let position = position_code(out, where, click_arguments(out, values.click))
+    return spots_widget(out, kind.action, kind.child, values, position)
+
+fun<G, Language L, A, K> spots_widget(Emitter<G, L> out, A action, K kind, ActionValues values, String position) -> Emitted:
+    let click = values.click
+    let content = action_widget(kind, action, out, out.scope.scene_location)
+    let body = trimmed(spot_body(out.language, position, content))
     let clicks : Vector<ResolvedClick>
     clicks.append(click)
     let title = action_title(type_name(A), type_name(G))
@@ -567,6 +618,9 @@ fun<Ctx, V, G, Language L, P, Kinds...> widget_of(Column<Kinds...> kind, V value
 fun<Ctx, V, G, Language L, P, Kinds...> widget_of(Row<Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return widget_class("Row"s, container_body(out.language, kinds_of(kind, value, out, expr, pending)), "row"s)
 
+fun<Ctx, V, G, Language L, P, Int Width, Kinds...> widget_of(Wrap<Width, Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return widget_class("Wrap"s, wrap_body(out.language, Width, kinds_of(kind, value, out, expr, pending)), "wrap"s)
+
 fun<Ctx, V, G, Language L, P, Kinds...> widget_of(Layers<Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return widget_class("Layers"s, container_body(out.language, kinds_of(kind, value, out, expr, pending)), "layers"s)
 
@@ -590,9 +644,9 @@ fun<Ctx, V, G, Language L, P, K, Handlers...> widget_of(WithEvents<K, Handlers..
 
 # whether F takes the whole game instead of the shown value
 fun<G, Language L, V, Function F> asks_game(Emitter<G, L> out, V value, Call<F> asked) -> Bool:
-    if takes_only(F, V):
+    if asks_about(F, V):
         return false
-    if !takes_only(F, G):
+    if !asks_about(F, G):
         let message = s(function_name(F)) + " must take only "s + s(type_name(G))
         if !(value is G):
             message.append(" or "s + s(type_name(V)))
@@ -611,7 +665,7 @@ fun<Ctx, V, G, Language L, P, Function F, K, Otherwise...> widget_of(When<F, K, 
     let asked : Call<F>
     let whole_game = asks_game(out, value, asked)
     let children = one_or_other(out, "When", kinds_of(kind, value, out, expr, pending))
-    return widget_class("When"s, asking_body(out.language, function_name(F), whole_game, children), "when"s)
+    return widget_class("When"s, asking_body(out.language, function_name(F), whole_game, asks_viewer(F), children), "when"s)
 
 fun<Ctx, V, G, Language L, P, K, Otherwise...> widget_of(OwnerOnly<K, Otherwise...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     if !has_field(value, "owner"):
@@ -625,7 +679,7 @@ fun<Ctx, V, G, Language L, P, Function F, K> widget_of(Computed<F, K> kind, V va
     let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
     let widgets : Vector<Emitted>
     widgets.append(class_kind(kind.child, result, out, ""s, detached))
-    return widget_class("Computed"s, asking_body(out.language, function_name(F), whole_game, children_of(widgets)), "computed"s)
+    return widget_class("Computed"s, asking_body(out.language, function_name(F), whole_game, asks_viewer(F), children_of(widgets)), "computed"s)
 
 # A field is not a widget: its parent passes the field to the widget of
 # the field.
@@ -745,15 +799,20 @@ fun<Ctx, G, Language L, P, T, Int N, StringLiteral X, StringLiteral Y, Kinds...>
 fun<Ctx, G, Language L, P, T, Function X, Function Y, Kinds...> placed_widget(Placed<X, Y, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let x : Call<X>
     let y : Call<Y>
-    check_position(out.scope, x, 1)
-    check_position(out.scope, y, 1)
+    return elements_at(kind, element, position_code(out, x, y, element_argument()), out, expr, pending)
+
+fun<Ctx, G, Language L, P, T, Function F, Kinds...> placed_widget(PlacedAt<F, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let where : Call<F>
+    return elements_at(kind, element, position_code(out, where, element_argument()), out, expr, pending)
+
+fun<Ctx, G, Language L, P, K, T> elements_at(K kind, T element, String position, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let element_expr = vector_element(out.language, expr, index_value(out.language, out.elements.size()))
     let item = item_of(kind, element, out, element_expr, pending)
     let stack = false
     for name, child of kind:
         if child is StackAtPoint:
             stack = true
-    return widget_class("Placed"s, placed_body(out.language, stack, function_name(X), function_name(Y), item), "placed"s)
+    return widget_class("Placed"s, placed_body(out.language, stack, position, item), "placed"s)
 
 fun<Ctx, G, Language L, P, T, Int M, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let element : T
@@ -764,4 +823,15 @@ fun<Ctx, G, Language L, P, T, Function X, Function Y, Kinds...> widget_of(Placed
     return placed_widget(kind, element, out, expr, pending)
 
 fun<Ctx, G, Language L, P, T, Int N, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return placed_widget(kind, value[0], out, expr, pending)
+
+fun<Ctx, G, Language L, P, T, Int M, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let element : T
+    return placed_widget(kind, element, out, expr, pending)
+
+fun<Ctx, G, Language L, P, T, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let element : T
+    return placed_widget(kind, element, out, expr, pending)
+
+fun<Ctx, G, Language L, P, T, Int N, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return placed_widget(kind, value[0], out, expr, pending)

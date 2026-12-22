@@ -153,14 +153,25 @@ fun call_arity(type F, type G) -> Int:
 fun returns_bool(type F) -> Bool:
     return function_result(F) is Bool
 
-# whether F takes only a V
-fun takes_only(type F, type V) -> Bool:
+# whether F takes a V, and maybe the viewer after it
+fun asks_about(type F, type V) -> Bool:
     let count = 0
     for A in function_inputs(F):
-        if !(A is V):
-            return false
+        if count == 0:
+            if !(A is V):
+                return false
+        else:
+            if !(A is Int):
+                return false
         count = count + 1
-    return count == 1
+    return count == 1 or count == 2
+
+# whether a function that asks_about something also takes the viewer
+fun asks_viewer(type F) -> Bool:
+    let count = 0
+    for A in function_inputs(F):
+        count = count + 1
+    return count == 2
 
 fun<G> signature_error(UIScope<G> scope, StringLiteral function, StringLiteral result, Int count):
     let message = s(function) + " must return "s + s(result) + " and take "s + s(type_name(G))
@@ -496,11 +507,27 @@ fun<G, A> action_values(UIScope<G> scope, A action) -> ActionValues:
         position = position + 1
     return values
 
-# Checks that F gives a pixel from the game and count Ints.
-fun<G, Function F> check_position(UIScope<G> scope, Call<F> position, Int count):
-    if call_arity(F, G) != count:
+# Checks that F gives a coordinate from the game and count Ints. Returns
+# whether it takes the viewer after them.
+fun<G, Function F> check_position(UIScope<G> scope, Call<F> position, Int count) -> Bool:
+    let arity = call_arity(F, G)
+    if arity != count and arity != count + 1:
         scope.event_location = scope.scene_location
         signature_error(scope, function_name(F), "Int", count)
+    return arity == count + 1
+
+# The same for a function that gives both coordinates of a pixel.
+fun<G, Function F> check_pixel(UIScope<G> scope, Call<F> position, Int count) -> Bool:
+    let result : function_result(F)
+    let coordinates = 0
+    for field in number_fields(result):
+        if field == "x"s or field == "y"s:
+            coordinates = coordinates + 1
+    let arity = arity_after_game(F, G)
+    if coordinates != 2 or (arity != count and arity != count + 1):
+        scope.event_location = scope.scene_location
+        signature_error(scope, function_name(F), "a class with Int fields x and y", count)
+    return arity == count + 1
 
 trait<G, E> UIEvent:
     fun resolve_event(UIScope<G> scope, E handler, Vector<ResolvedClick> out)

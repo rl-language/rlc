@@ -56,13 +56,24 @@ enum Inherit:
 
 using Size = Inherit | Int
 
-# Sizes for the widgets of a part of the scene. Backends that draw pictures
-# read them as pixels, backends that draw characters ignore them. The sizes
-# left out keep those of the theme, as in Sizes{cell: 22, gap: 0}.
+# the thickness of a text, or that of the theme
+enum Weight:
+    theme
+    regular
+    bold
+
+# Sizes and font for the widgets of a part of the scene. Backends that draw
+# pictures read the sizes as pixels, backends that draw characters ignore
+# them. What is left out is that of the theme, as in
+# Sizes{cell: 22, gap: 0}. face is a font file, read from where the pictures
+# are, as "fonts/map.ttf", or the names of fonts of the computer, as
+# "Georgia, serif", of which the first there is taken.
 cls Sizes:
     Size cell
     Size font
     Size gap
+    StringLiteral face
+    Weight weight
 
 # ---- showing one value
 
@@ -144,7 +155,10 @@ cls<Kinds...> Fields:
 # ---- showing part of the time, and to one player
 #
 # The function F of these kinds is one of the interface file, or of the
-# game, that takes the shown value or the whole game.
+# game, that takes the shown value or the whole game. It can take the viewer
+# after it, as an Int: the player who looks, -1 for someone who only sees
+# what everyone knows, or -2 for someone who sees everything. So can the
+# functions that give a pixel, after their other arguments.
 
 # K while F returns true, and otherwise the kind after it, or nothing, as in
 # When<is_over, Label<Text{method: "winner"}>>.
@@ -174,6 +188,13 @@ cls<Kinds...> Column:
 cls<Kinds...> Row:
     Kinds children...
 
+# Children side by side in lines of at most Width pixels, each showing the
+# whole value. The elements of a List and the buttons of ActionButtons, of
+# LegalButtons or of a Row of buttons continue on the next line, as in
+# Wrap<300, LegalButtons<GameWait, GameSail>>. Other children stay whole.
+cls<Int Width, Kinds...> Wrap:
+    Kinds children...
+
 # children drawn over each other at the same place, the first at the bottom
 cls<Kinds...> Layers:
     Kinds children...
@@ -201,11 +222,18 @@ cls<StringLiteral X, StringLiteral Y, Kinds...> Scatter:
 # the collection. As a Scatter it takes no space, so that it lies over a
 # picture in Layers. Elements at the same pixel are put side by side, and an
 # element is not shown while the precondition of X or Y does not hold.
-cls StackAtPoint:
-    Bool unused
-
 cls<Function X, Function Y, Kinds...> Placed:
     Kinds children...
+
+# Placed with a single function F, which returns any class with Int or BInt
+# fields x and y.
+cls<Function F, Kinds...> PlacedAt:
+    Kinds children...
+
+# Before the kind of a Placed or a PlacedAt, draws the elements at the same
+# pixel over each other, as in Placed<x, y, StackAtPoint, Token>.
+cls StackAtPoint:
+    Bool unused
 
 # ---- decoration
 
@@ -357,6 +385,12 @@ map button_face:
 #
 #     ActionSpots<GameMove, spot_x, spot_y, Ring<Circle{radius: 20, width: 4}>>
 cls<Action, Function X, Function Y, K> ActionSpots:
+    Action action
+    K child
+
+# ActionSpots with a single function F, which returns any class with Int or
+# BInt fields x and y.
+cls<Action, Function F, K> ActionSpotsAt:
     Action action
     K child
 

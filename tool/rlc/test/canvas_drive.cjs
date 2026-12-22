@@ -11,7 +11,8 @@
 //   --no-chance    leaves the turns of chance to the steps
 //   --viewer V     shows what the player V, or all, may see
 //   --assets DIR   serves the pictures in DIR, which are missing otherwise
-//   --program N    gives the seat N to a program playing its last legal action
+//   --program N    gives the seat N to a program playing its last legal
+//                  action, or N=WHO to random or rl:FUNCTION
 //
 // The driver waits for chance and the program before each step, and prints the clickable widgets of the first frame, then
 // runs the steps in order:
@@ -45,6 +46,12 @@ while (["--actions", "--no-chance", "--viewer", "--assets", "--program"].include
 }
 const viewer = options.viewer === undefined || options.viewer === "all" ? options.viewer : Number(options.viewer);
 
+let players = "{}";
+if (options.program !== undefined) {
+  const [seat, who] = options.program.split("=");
+  players = `{ ${Number(seat)}: ${who ? JSON.stringify(who) : "(state, legal) => legal[legal.length - 1]"} }`;
+}
+
 const page_html = `<!DOCTYPE html>
 <html>
 <body style="margin: 8px">
@@ -62,7 +69,7 @@ const ctx = run(build, state, document.getElementById("ui"), {
   chance: ${options["no-chance"] !== true},
   viewer: ${JSON.stringify(viewer ?? null)},
   assets: "assets",
-  players: ${options.program === undefined ? "{}" : `{ ${Number(options.program)}: (state, legal) => legal[legal.length - 1] }`},
+  players: ${players},
   delay: 1,
   random: () => 0.5,
 });

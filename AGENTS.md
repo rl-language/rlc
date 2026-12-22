@@ -239,7 +239,11 @@ with its gap and its clicks. `Spots` and the action list compute the legal
 actions once per move, and know of moves by the `version` of the state.
 `HiddenInformation` is drawn only for the viewer in its `owner`, and `Hidden`
 for nobody. `Players` plays chance (player -1) and the seats given to
-programs. The acceptance test is `tool/rlc/test/ui/harbor`, a game whose
+programs. Scene functions can take the viewer as a last `Int`: `Context.look`
+writes it in the state before each frame, and it is part of what the cached
+targets depend on. `PlacedAt`, `ActionSpotsAt`, `Wrap`, fonts and players
+written in Rulebook (`rl:choose`) are covered on both backends by
+`tool/rlc/test/ui/table`. The acceptance test is `tool/rlc/test/ui/harbor`, a game whose
 interface is one file for both backends. With 155 spots plus 3100 candidate
 two-argument actions, a pygame frame takes about 1.3 ms, and 7 ms after a
 move.

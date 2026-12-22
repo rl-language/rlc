@@ -76,7 +76,7 @@ def parse_players(parser, given):
     for text in given:
         seat, _, who = text.partition("=")
         if not seat.isdigit() or not who:
-            parser.error(f"--player expects N=random, N=FILE.py:FUNCTION or N=CHECKPOINT, not {text}")
+            parser.error(f"--player expects N=random, N=rl:FUNCTION, N=FILE.py:FUNCTION or N=CHECKPOINT, not {text}")
         if int(seat) in players:
             parser.error(f"player {seat} is given twice")
         players[int(seat)] = who
@@ -87,6 +87,13 @@ def make_player(program, who, seed=None):
     if who == "random":
         generator = random.Random(seed)
         return lambda state: generator.choice(state.legal_actions)
+    if who.startswith("rl:"):
+        from rlc.pygame_ui import rulebook_player
+
+        try:
+            return rulebook_player(program.module, who[3:], seed)
+        except ValueError as error:
+            raise SystemExit(f"rlc-pygame: {error}")
     if ".py:" in who:
         return function_player(who)
     return checkpoint_player(program, who, seed)
@@ -152,7 +159,8 @@ def main():
         action="append",
         default=[],
         metavar="N=WHO",
-        help="who plays the seat N: random, FILE.py:FUNCTION for a function from the state to one "
+        help="who plays the seat N: random, rl:FUNCTION for a function of the game that takes the "
+        "Game, the player and a random Int and returns an AnyGameAction, FILE.py:FUNCTION for a function from the state to one "
         "of its legal_actions, or a checkpoint of rlc-learn. The other seats are played with the mouse",
     )
     parser.add_argument(

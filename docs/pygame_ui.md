@@ -43,10 +43,31 @@ program or chance has the turn nothing can be clicked:
 rlc-pygame game_ui.rl --player 1=random
 rlc-pygame game_ui.rl --player 1=network.pt --viewer 0
 rlc-pygame game_ui.rl --player 0=bots.py:choose --player 1=bots.py:choose
+rlc-pygame game_ui.rl --player 1=rl:choose
 ```
 
-`network.pt` is a checkpoint of `rlc-learn`, and `choose` a function that
-receives the state and returns one of its `legal_actions`.
+`network.pt` is a checkpoint of `rlc-learn`, and `bots.py:choose` a function
+that receives the state and returns one of its `legal_actions`.
+
+`rl:choose` is a function of the game, of the interface file or of a file
+it imports, so the same player also works in [the browser](#the-browser):
+
+```rl
+import action
+
+fun choose(Game game, Int player, Int random) -> AnyGameAction:
+    let best : AnyGameAction
+    for action in enumerate(best):
+        if can apply(action, game):
+            best = action
+    return best
+```
+
+It receives a copy of the game, on which it can try moves with `apply`, the
+player who has the turn, and a random number that is not negative, for
+choices such as `random % 6`. With the same `--seed` it receives the same
+numbers. The copy holds the hidden information of every player: a player
+that should not cheat must not read what it could not know.
 
 The window is described by types. `stdlib/ui/scene.rl` describes a scene
 independently of the library that draws it: the `map to_scene` rules give
@@ -136,7 +157,8 @@ The second call shows the widget for each element of that field.
 | `Layers<kinds...>` | children drawn over each other from the top left corner, the first at the bottom |
 | `Scatter<"x", "y">`, `Scatter<"x", "y", kind>` | the elements of a vector or an array, each on the square of a grid at the column and row its fields `x` and `y` hold; drawn in `Layers` over a `Grid` |
 | `Titled<"text", kind>` | a fixed text before the child |
-| `Style<Sizes{cell, font, gap}, kind>` | the child with other sizes in pixels; the sizes left out, or given as `theme`, keep those of the theme |
+| `Style<Sizes{cell, font, gap, face, weight}, kind>` | the child with other sizes in pixels, or another [font](#fonts); what is left out, or given as `theme`, is that of the theme |
+| `Wrap<width, kinds...>` | children side by side, continuing on another line after `width` pixels. The elements of a `List` and the buttons of a row, as those of `LegalButtons`, continue on the next line one by one, and other children stay whole |
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
 | `Field<"name">`, `Field<"name", kind>` | the field `name` of the value, shown with the kind of its type or with `kind` |
 | `Fields<kinds...>` | every field after its name, each with the kind of its type |
@@ -147,6 +169,7 @@ The second call shows the widget for each element of that field.
 | `Ring<Circle{radius, width, color}>` | a circle with a line `width` pixels wide, or a filled one without `width` |
 | `Placed<x, y>`, `Placed<x, y, kind>` | the elements of a vector or an array, each centered at the pixel that the functions `x` and `y` give |
 | `ActionSpots<action, x, y, kind>` | a target for each legal value of an action, at the pixel that `x` and `y` give |
+| `PlacedAt<pixel, kind>`, `ActionSpotsAt<action, pixel, kind>` | the same with one function, which returns a class with fields `x` and `y` |
 | `When<function, kind>`, `When<function, kind, otherwise>` | `kind` while the function returns true, see [showing part of the time](#showing-part-of-the-time) |
 | `Computed<function, kind>` | `kind` showing what the function returns |
 | `OwnerOnly<kind>`, `OwnerOnly<kind, otherwise>` | `kind` to the player in the field `owner` of the value |
@@ -161,6 +184,14 @@ in the color of the theme.
 
 `Cell` is declared as `cls<Int Count, Face[Count] Faces> Cell`, and `Count`
 is deduced from the faces given, so it prints as `Cell<3, [...]>`.
+
+### Fonts
+
+`Style<Sizes{face: "fonts/map.ttf", weight: bold, font: 32}, kind>` draws
+the text of `kind` with a font. `face` is a file, read from the directory of
+the pictures, or names of fonts of the computer, as `"Georgia, serif"`, of
+which the first there is taken. A font that is missing is replaced by the
+default one. `weight` is `regular` or `bold`.
 
 ## Showing part of the time
 
@@ -190,6 +221,21 @@ map to_scene:
         Titled<"guards left ", Computed<guards_left, Label<Text{}>>>
     >
 ```
+
+These functions can also take the viewer, as an `Int` after the value: the
+player who looks, -1 for someone who only sees what everyone knows, or -2
+for someone who sees everything. So can the functions that place things,
+after their other arguments, to show a table from the side of each player:
+
+```rl
+fun turn(Game game, Int viewer) -> String:
+    if game.current == viewer:
+        return "your turn"s
+    return "wait"s
+```
+
+What such a function returns is shown to that viewer. When it reads hidden
+information, it must check that the viewer can see it, as `OwnerOnly` does.
 
 What shows nothing takes no space, and leaves no gap in a `Column` or a
 `Row`. Its clicks are not there either.
@@ -243,6 +289,9 @@ map to_scene:
 * The functions of `Placed` take the game and the position of the element.
   With a precondition, an element is not shown while it does not hold, as
   a piece that is not on the board.
+* `PlacedAt` and `ActionSpotsAt` take a single function for both
+  coordinates. It returns any class with `Int` or `BInt` fields `x` and `y`,
+  as `fun ship_at(Game game, Int ship) -> Pixel`.
 * `ActionSpots` has a target for each legal value of the arguments, of any
   number of them, and none for what is not legal. Its functions take the
   game and the arguments of the action in order, as `Int`s. The rules of
@@ -719,11 +768,12 @@ run(build, state, document.getElementById("canvas"), { actions: true });
 
 The options of `run` are `actions`, `theme`, `viewer`, `assets`, the URL of
 the directory of the pictures, `delay`, the milliseconds before a move of
-chance or of a program, and `players`, which gives seats to functions:
-`{ players: { 1: (state, legal) => legal[0] } }`. With `chance: false` its
+chance or of a program, and `players`, which gives seats to programs:
+`{ players: { 1: "rl:choose", 2: "random", 3: (state, legal) => legal[0] } }`,
+where `rl:choose` is a function of the game, as for `--player`. With `chance: false` its
 outcomes are chosen with the mouse, as they are when the program is built
-without `stdlib/learn.rl`, which players and the list of actions need. `random`
-replaces `Math.random` for the rolls of chance.
+without `stdlib/learn.rl`, which chance, the other players and the list of actions need. `random`
+replaces `Math.random` for chance and for the players.
 
 `module.mjs` is the program compiled by emcc, and `tool/rlc/test/wasm_build.py`
 builds it with its wrapper. `tool/rlc/test/canvas_drive.cjs` plays such a

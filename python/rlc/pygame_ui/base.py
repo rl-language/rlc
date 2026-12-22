@@ -34,6 +34,27 @@ class Theme:
     secondary: tuple = (102, 55, 180)
     hover: tuple = (0, 156, 234)
     selected: tuple = (235, 140, 20)
+    # a font file, or names of fonts of the computer, and otherwise that of
+    # pygame
+    font_face: str = ""
+    bold: bool = False
+
+
+def load_font(theme, assets="."):
+    """The font of theme. A face with a dot is a file in assets, and others
+    are fonts of the computer. One that is missing is that of pygame."""
+    face = theme.font_face
+    path = os.path.join(assets, face) if "." in face else face and pygame.font.match_font(face)
+    font = None
+    if path:
+        try:
+            # at the same size the font of pygame is smaller than others
+            font = pygame.font.Font(path, round(theme.font_size * 0.7))
+        except (OSError, pygame.error):
+            pass
+    font = font or pygame.font.Font(None, theme.font_size)
+    font.set_bold(theme.bold)
+    return font
 
 
 class Pictures:
@@ -74,8 +95,15 @@ class Context:
         self.viewer = viewer
         self.pictures = pictures or Pictures()
         self.targets = []
-        self.font = pygame.font.Font(None, theme.font_size)
+        self.font = load_font(theme, self.pictures.assets)
         self.styles = {}
+
+    def look(self, state):
+        """Says to state who looks, for the functions of the game that take
+        the viewer: a player, -1 for nobody, or -2 for "all"."""
+        self.state = state
+        if state is not None:
+            state.viewer = {None: -1, "all": -2}.get(self.viewer, self.viewer)
 
     def restyled(self, sizes):
         """A context with other sizes, sharing the targets and the state."""
@@ -160,7 +188,8 @@ def moment(state):
     version = getattr(state, "version", None)
     if version is None:
         return None
-    return version, getattr(state, "busy", False), tuple(sorted(selection(state).items()))
+    return (version, getattr(state, "busy", False), getattr(state, "viewer", None),
+            tuple(sorted(selection(state).items())))
 
 
 def allowed(module, name, args):
@@ -169,12 +198,12 @@ def allowed(module, name, args):
     return precondition is None or precondition(*args)
 
 
-def ask(state, name, value):
-    """What the function name returns for value, or None when its
+def ask(state, name, *args):
+    """What the function name returns for args, or None when its
     precondition does not hold."""
-    if not allowed(state.module, name, (value,)):
+    if not allowed(state.module, name, args):
         return None
-    return getattr(state.module, name)(value)
+    return getattr(state.module, name)(*args)
 
 
 def callback(state, name, *args):
@@ -193,6 +222,13 @@ def call(state, name, *args):
         return None
     effect = callback(state, name, *args)
     return None if effect is None else effect()
+
+
+def pixel(state, name, *args):
+    """The pixel in the fields x and y of what the function name of the game
+    returns, or two None when there is none, as in call."""
+    position = call(state, name, *args)
+    return (None, None) if position is None else (as_number(position.x), as_number(position.y))
 
 
 # ---- widgets
@@ -456,6 +492,47 @@ class Titled(Row):
         super().__init__(indices)
 
 
+def flows(node):
+    """Whether the children of node can continue on the next line of a Wrap:
+    those of a list, and the buttons of a row of buttons."""
+    if node.buttons:
+        return False
+    if isinstance(node, Elements):
+        return isinstance(node, List)
+    return (isinstance(node, Row) and not isinstance(node, Titled)
+            and all(child.buttons for child, _ in node.nodes))
+
+
+class Wrap(Container):
+    """Children side by side in lines of at most width pixels."""
+
+    width = 0
+    hides = True
+
+    def parts(self, value, ctx):
+        parts = []
+        for node, part in super().parts(value, ctx):
+            parts.extend(node.parts(part, ctx) if flows(node) else [(node, part)])
+        return parts
+
+    def arrange(self):
+        self.at = []
+        x = y = height = widest = 0
+        for w, h in self.sizes:
+            if x and x + w > self.width:
+                x, y, height = 0, y + height + self.gap, 0
+            self.at.append((x, y))
+            widest = max(widest, x + w)
+            height = max(height, h)
+            x += w + self.gap
+        return (widest, y + height)
+
+    def place(self, rect):
+        super().place(rect)
+        for (child, _), size, (x, y) in zip(self.shown, self.sizes, self.at):
+            child.place((self.rect.x + x, self.rect.y + y) + tuple(size))
+
+
 class Layers(Container):
     """Children over each other from the top left corner, the first at the
     bottom."""
@@ -483,12 +560,15 @@ class When(Layers):
 
     function = ""
     whole_game = False
+    # whether the function takes the viewer too
+    asks_viewer = False
     hides = True
 
     def ask(self, value, ctx):
         if ctx.state is None:
             return None
-        return ask(ctx.state, self.function, ctx.state.state if self.whole_game else value)
+        about = ctx.state.state if self.whole_game else value
+        return ask(ctx.state, self.function, about, *([ctx.state.viewer] if self.asks_viewer else []))
 
     def parts(self, value, ctx):
         chosen = 0 if self.ask(value, ctx) else 1
@@ -697,11 +777,12 @@ class Centered(Layout):
 
 
 class Placed(Elements, Centered):
-    """The elements at the pixels that the functions x and y of the game
-    give, from the game and the position of the element. An element is not
-    shown while the precondition of one of them does not hold."""
+    """The elements at the pixels that position gives, with functions of the
+    game, for the element at i. An element is not shown while the
+    precondition of one of them does not hold."""
 
-    x = y = ""
+    def position(self, state, i):
+        return (None, None)
 
     def parts(self, value, ctx):
         self.at = []
@@ -709,7 +790,7 @@ class Placed(Elements, Centered):
             return []
         shown = []
         for i, part in enumerate(super().parts(value, ctx)):
-            position = (call(ctx.state, self.x, i), call(ctx.state, self.y, i))
+            position = self.position(ctx.state, i)
             if None not in position:
                 self.at.append(position)
                 shown.append(part)
@@ -940,6 +1021,20 @@ def current_player(state):
     return 0 if function is None else as_number(function(state.state))
 
 
+def rulebook_player(module, name, seed=None):
+    """The player that the function name of the game chooses for. It takes a
+    copy of the game, the player who has the turn and a random number, and
+    returns an AnyGameAction."""
+    takes = [[getattr(kind, "__name__", str(kind)) for kind in module.signatures[overload]]
+             for overload in getattr(module, "wrappers", {}).get(name, ())]
+    if ["AnyGameAction", "Game", "int", "int"] not in takes:
+        raise ValueError(f"rl:{name} needs a function "
+                         f"{name}(Game game, Int player, Int random) -> AnyGameAction in the game")
+    choose = getattr(module, name)
+    generator = random.Random(seed)
+    return lambda state: choose(state.state.clone(), current_player(state), generator.randrange(2**31))
+
+
 class Players:
     """Plays the turns of chance, at random, and those of the seats given to
     a program, a function from the state to one of its legal actions. Each
@@ -986,7 +1081,7 @@ class Players:
 def window_size(root, value, ctx, state=None):
     pad = ctx.theme.padding
     if state is not None:
-        ctx.state = state
+        ctx.look(state)
     width, height = root.measure(value, ctx) or (0, 0)
     return (max(1, width + 2 * pad), max(1, height + 2 * pad))
 
@@ -994,7 +1089,7 @@ def window_size(root, value, ctx, state=None):
 def draw(surface, root, value, ctx, state=None):
     """Lays root out for value inside the padding of surface and draws it."""
     pad = ctx.theme.padding
-    ctx.state = state
+    ctx.look(state)
     root.place(pygame.Rect((pad, pad), root.measure(value, ctx) or (0, 0)))
     ctx.targets.clear()
     surface.fill(ctx.theme.background)

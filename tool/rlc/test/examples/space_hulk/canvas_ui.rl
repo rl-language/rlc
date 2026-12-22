@@ -12,7 +12,7 @@
 # then a turn is refused until a unit is selected, after which it turns
 # the selected unit. Clicking the unit again clears the selection.
 
-# CODE: as_text, as_number, items, call, callback, select, selected,
+# CODE: as_text, as_number, items, call, pixel, callback, select, selected,
 # CODE: // Game.board.map[i0][i1]: Cell
 # CODE-NEXT: class BoardMapCell extends Cell {
 # CODE: static buttons = [1];

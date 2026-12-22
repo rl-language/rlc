@@ -131,17 +131,26 @@ gen titled_body(Python language, String title, Child child):
     child = @py_child(child)@
     """
 
+fun py_style_entry(StringLiteral name, String value, String text):
+    if text.size() != 0:
+        text.append(", ")
+    text.append(s(name) + "="s + value)
+
 fun py_size(StringLiteral name, Size given, String text):
     if given is Int:
-        if text.size() != 0:
-            text.append(", ")
-        text.append(s(name) + "="s + to_string(given))
+        py_style_entry(name, to_string(given), text)
 
 fun py_style(Sizes sizes) -> String:
     let text = ""s
     py_size("cell_size", sizes.cell, text)
     py_size("font_size", sizes.font, text)
     py_size("gap", sizes.gap, text)
+    if s(sizes.face) != ""s:
+        py_style_entry("font_face", py_string(sizes.face), text)
+    if as_int(sizes.weight) == 1:
+        py_style_entry("bold", "False"s, text)
+    if as_int(sizes.weight) == 2:
+        py_style_entry("bold", "True"s, text)
     return "dict("s + text + ")"s
 
 gen styled_body(Python language, Sizes sizes, Vector<Child> children):
@@ -168,22 +177,33 @@ gen scatter_body(Python language, String x, String y, Child item):
     item = @py_child(item)@
     """
 
-gen asking_body(Python language, StringLiteral function, Bool whole_game, Vector<Child> children):
+gen wrap_body(Python language, Int width, Vector<Child> children):
+    """
+    width = @width@
+    @container_body(language, children)@
+    """
+
+gen asking_body(Python language, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children):
     """
     function = @py_string(function)@
     @if whole_game:
     whole_game = True
     @end
+    @if viewer:
+    asks_viewer = True
+    @end
     @container_body(language, children)@
     """
 
-gen placed_body(Python language, Bool stack, StringLiteral x, StringLiteral y, Child item):
+gen placed_body(Python language, Bool stack, String position, Child item):
     """
     @if stack:
     stack = True
     @end
-    x, y = @py_string(x)@, @py_string(y)@
     item = @py_child(item)@
+
+    def position(self, state, i):
+        return @position@
     """
 
 # ---- the targets and the buttons of an action
@@ -208,12 +228,12 @@ gen spots_body(Python language, Vector<Int> lows, Vector<Int> highs, Child item)
     item = @item.name@
     """
 
-gen spot_body(Python language, String x, String y, Child content):
+gen spot_body(Python language, String position, Child content):
     """
     content = @py_child(content)@
 
     def position(self, state):
-        return @x@, @y@
+        return @position@
     """
 
 gen face_body(Python language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value):
@@ -316,11 +336,16 @@ fun selection_value(Python language, String name) -> String:
     return "selected(state, "s + py_string(name) + ")"s
 
 fun function_call(Python language, String name, Vector<String> arguments) -> String:
-    let code = "call(state, "s + py_string(name)
-    for argument in arguments:
-        code.append(", "s + argument)
-    code.append(")")
-    return code
+    return named_call("call"s, py_string(name), arguments)
+
+fun pixel_call(Python language, String name, Vector<String> arguments) -> String:
+    return named_call("pixel"s, py_string(name), arguments)
+
+fun pair(Python language, String x, String y) -> String:
+    return x + ", "s + y
+
+fun viewer_value(Python language) -> String:
+    return "state.viewer"s
 
 gen clicks_body(Python language, Vector<Int> buttons, Vector<String> clicks):
     """
