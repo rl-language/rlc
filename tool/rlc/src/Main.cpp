@@ -233,6 +233,13 @@ static cl::opt<bool> dumpPythonWrapper(
 		cl::init(false),
 		cl::cat(astDumperCategory));
 
+static cl::opt<std::string> wrapperLibrary(
+		"wrapper-library",
+		cl::desc("file name of the library that the python wrapper loads from its "
+						 "own directory, lib.so by default"),
+		cl::init(""),
+		cl::cat(astDumperCategory));
+
 static cl::opt<bool> dumpAfterImplicit(
 		"after-implicit",
 		cl::desc("dumps the ast after implicit function expansions and exits"),
@@ -593,6 +600,7 @@ static mlir::rlc::Driver configureDriver(
 	driver.setGraphRegexFilter(graphRegexFilter);
 	driver.setMutationInstrumentation(instrumentMutation);
 	driver.setInterpretExitCode(&interpretExitCode);
+	driver.setWrapperLibrary(wrapperLibrary);
 	if (not interpretProgram.empty())
 		driver.setInterpretEntry(interpretProgram);
 

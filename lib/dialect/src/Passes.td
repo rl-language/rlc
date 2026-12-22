@@ -238,6 +238,8 @@ def PrintPythonPass: Pass<"rlc-python-pass", "mlir::ModuleOp"> {
            "true if target platform is mac">,
     Option<"isWindows", "true if target platform is windows", "bool", /*default=*/"false",
            "true if target platform is windows">,
+    Option<"libraryName", "library-name", "std::string", /*default=*/"",
+           "file name of the library the wrapper loads from its own directory, lib.so or the like when empty">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }

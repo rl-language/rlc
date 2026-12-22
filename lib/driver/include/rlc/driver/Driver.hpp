@@ -96,6 +96,12 @@ namespace mlir::rlc
 			interpretEntry = std::move(entry);
 		}
 
+		// file name of the library that the python wrapper loads
+		void setWrapperLibrary(std::string name)
+		{
+			wrapperLibrary = std::move(name);
+		}
+
 		Driver(
 				llvm::SourceMgr &srcManager,
 				llvm::ArrayRef<std::string> inputFile,
@@ -120,6 +126,7 @@ namespace mlir::rlc
 		int jobsCount = 1;
 		int64_t *interpretExitCode = nullptr;
 		std::string interpretEntry = "main";
+		std::string wrapperLibrary = "";
 		bool skipParsing = false;
 		bool debug = false;
 		bool keepComments = false;

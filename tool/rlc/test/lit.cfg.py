@@ -36,7 +36,7 @@ llvm_config.with_system_environment(
 )
 llvm_config.use_default_substitutions()
 
-config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py", "wasm_corpus.py", "canvas_drive.cjs"]
+config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py", "interpret_wrapper.py", "wasm_build.py", "wasm_layout_check.py", "wasm_corpus.py", "canvas_drive.cjs", "cmake_package.py"]
 
 llvm_config.with_environment("PATH", config.rlc_tool_dir, append_path=True)
 llvm_config.with_environment("PATH", config.rlc_opt_tool_dir, append_path=True)
@@ -81,6 +81,14 @@ if shutil.which('tsc'):
 
 if shutil.which('mcs') and shutil.which('mono'):
     config.available_features.add('has_mono')
+
+# The tests of the CMake package build projects with it.
+if shutil.which('cmake') and shutil.which('ctest') and shutil.which('ninja') and os.name != 'nt':
+    config.available_features.add('has_cmake')
+    script = os.path.join(os.path.dirname(__file__), "cmake_package.py")
+    config.substitutions.append(
+        ("%cmake_package", f"{sys.executable} {script} --config {config.rlc_obj_root} --stdlib {config.rlc_stdlib} --python {config.python_scripts} --library {config.rlc_runtime_lib} --library {config.rlc_fuzzer_lib} --library {config.rlc_pyrlc_lib}")
+    )
 
 if shutil.which('ruby'):
     config.available_features.add('has_ruby')

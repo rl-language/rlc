@@ -161,8 +161,10 @@ namespace mlir::rlc
 		{
 			manager.addPass(mlir::rlc::createSortTypeDeclarationsPass());
 			manager.addPass(
-					mlir::rlc::createPrintPythonPass(
-							{ OS, targetInfo->isMacOS(), targetInfo->isWindows() }));
+					mlir::rlc::createPrintPythonPass({ OS,
+																						 targetInfo->isMacOS(),
+																						 targetInfo->isWindows(),
+																						 wrapperLibrary }));
 			return;
 		}
 

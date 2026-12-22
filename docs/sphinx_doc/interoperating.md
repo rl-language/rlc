@@ -420,7 +420,56 @@ Unfortunately there is no way for an Unreal engine plugin to hook into the build
 
 ## CMake
 
-We expose typical actions one may wish to perform from CMake as a CMake config file. This includes correct management of imported files in Rulebook for incremental builds, the various wrapper generators and so on. You can see examples in the [godot plugin CMake file](https://github.com/rl-language/4Hammer/blob/master/CMakeLists.txt) of 4hammer.
+The Python package installs a CMake package that compiles Rulebook files, with correct incremental builds when an imported file changes, and adds tests, fuzzers and game windows to a project. It needs CMake 3.21.
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(MyGame LANGUAGES NONE)
+find_package(rlc REQUIRED PATHS "${CMAKE_CURRENT_SOURCE_DIR}/.venv/share/rlc/cmake" NO_DEFAULT_PATH)
+enable_testing()
+
+rlc(game SHARED OPTIMIZE INPUT src/game.rl OUTPUT libgame.so HEADER game.h INCLUDES src)
+rlc_add_test(rules INPUT tests/rules.rl INCLUDES src)
+rlc_add_fuzzer(fuzz INPUT tests/fuzz.rl INCLUDES src RUNS 10000 MAX_LEN 900)
+rlc_add_pygame(play INPUT src/ui.rl INCLUDES src)
+```
+
+The environment does not have to be active: the compiler installed with the package is used, whatever is in `PATH`. Relative inputs and `INCLUDES` are relative to the source directory, outputs to the binary directory.
+
+`rlc(<target> INPUT <file> ...)` adds a target that writes the files you name:
+
+| Argument | Result |
+| --- | --- |
+| `OUTPUT <file>` | a program, a library with `SHARED`, an object file with `COMPILE`, a fuzzer with `FUZZ` |
+| `HEADER <file>` | the C header |
+| `GODOT <file>` | the Godot wrapper |
+| `GRAPH <file>` | the graph of the actions |
+| `PYTHON <file>` | the Python wrapper, and next to it the library `lib<target>_python` that it loads |
+
+`OPTIMIZE` passes `-O2`, which also removes the checks of preconditions and array bounds. `DEBUG_INFO` passes `-g`, and `EXTRA_ARGS` anything else.
+
+`rlc_add_test(<name> INPUT <file> [INCLUDES <dir>...])` compiles a program with its checks and adds a test for `ctest`, which passes when the program returns 0.
+
+`rlc_add_fuzzer(<name> INPUT <file> [INCLUDES <dir>...] [RUNS <n>] [SEED <n>] [MAX_LEN <n>])` adds a target that builds and runs a fuzzer of the function `fuzz`. Without `RUNS` it runs until it finds a failure. It needs clang and its compiler-rt libraries. Set the CMake variable `RLC_CLANG` to use another clang than the one in `PATH`.
+
+`rlc_add_pygame(<name> INPUT <file> [INCLUDES <dir>...])` adds the target `<name>`, which shows a [game interface](game-interfaces.md) in a window, and `<name>-preview`, which draws it into `<name>.png` without a display.
+
+The installed tools are also the executables `rlc::rlc`, `rlc::learn`, `rlc::play` and `rlc::pygame`, for targets of your own. The Python tools take the path of the compiler:
+
+```cmake
+add_custom_target(train
+    COMMAND rlc::learn "${CMAKE_CURRENT_SOURCE_DIR}/src/game.rl" --rlc $<TARGET_FILE:rlc::rlc> -o game.checkpoint
+    USES_TERMINAL VERBATIM)
+```
+
+The [godot plugin CMake file](https://github.com/rl-language/4Hammer/blob/master/CMakeLists.txt) of 4Hammer is a larger example.
+
+### Changes from 0.5.0
+
+* `OUTPUT` is no longer always optimized. Add `OPTIMIZE` to keep `-O2`.
+* The library of `PYTHON` is called `lib<target>_python` instead of `lib`, so that wrappers can share a directory, and `OPTIMIZE` applies to it.
+* `FUZ`, which did nothing, is now `FUZZ`. Unknown arguments are errors.
+* A target cannot have the name of its output, which was never built.
 
 ## Cross compiling
 

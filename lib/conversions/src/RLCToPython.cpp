@@ -28,7 +28,11 @@ limitations under the License.
 namespace mlir::rlc
 {
 	// Emits python imports and bookinping global variables.
-	static void printPrelude(StreamWriter& writer, bool isMac, bool isWindows)
+	static void printPrelude(
+			StreamWriter& writer,
+			bool isMac,
+			bool isWindows,
+			llvm::StringRef libraryName)
 	{
 		writer.writenl("import ctypes");
 		writer.writenl("import os");
@@ -42,6 +46,8 @@ namespace mlir::rlc
 			libName = "lib.dylib";
 		if (isWindows)
 			libName = "lib.dll";
+		if (not libraryName.empty())
+			libName = libraryName.str();
 		writer.writenl(
 				"lib = ctypes.CDLL(os.path.join(Path(__file__).resolve().parent, "
 				"\"",
@@ -1000,7 +1006,7 @@ namespace mlir::rlc
 			matcher.add<AliasToPythonAlias>();
 
 			// emit includes
-			printPrelude(matcher.getWriter(), isMac, isWindows);
+			printPrelude(matcher.getWriter(), isMac, isWindows, libraryName);
 
 			// discover all enums
 			llvm::StringMap<mlir::rlc::EnumDeclarationOp> enums;

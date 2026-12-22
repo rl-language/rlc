@@ -49,7 +49,11 @@ SET(BENCHMARK_USE_BUNDLED_GTEST CACHE INTERNAL "")
 ###        Project         ###
 ##############################
 
-project(rlc VERSION 1.0 LANGUAGES CXX C)
+# the version of the python packages is the version of rlc
+file(STRINGS python/setup.py RLC_VERSION_LINE REGEX "^version *=")
+string(REGEX MATCH "[0-9]+(\\.[0-9]+)*" RLC_VERSION "${RLC_VERSION_LINE}")
+project(rlc VERSION ${RLC_VERSION} LANGUAGES CXX C)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS python/setup.py)
 enable_testing()
 include("CPack")
 include(CTest)
@@ -220,5 +224,15 @@ configure_package_config_file(
     INSTALL_DESTINATION share/rlc/cmake
 )
 
+# the package holds no libraries for the project that finds it, so it works
+# for every architecture
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/rlcConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY AnyNewerVersion
+    ARCH_INDEPENDENT
+)
+
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/rlcConfig.cmake
+              ${CMAKE_CURRENT_BINARY_DIR}/rlcConfigVersion.cmake
         DESTINATION share/rlc/cmake)

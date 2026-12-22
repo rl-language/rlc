@@ -1,101 +1,259 @@
-function(rlc TARGET_NAME)
-    set(options OPTIONAL SHARED COMPILE FUZ OPTIMIZE DEBUG_INFO)
-    set(oneValueArgs DESTINATION INPUT OUTPUT HEADER PYTHON GODOT GRAPH)
-    set(multiValueArgs EXTRA_ARGS)
-    cmake_parse_arguments(RLC
-        "${options}" "${oneValueArgs}" "${multiValueArgs}"
-        ${ARGN}
+# The CMake package of rlc, the compiler of Rulebook. It defines
+#
+#   rlc::rlc, rlc::learn, rlc::play, rlc::pygame
+#       the installed executables, those that are there
+#   rlc()               compiles a file into programs, libraries and wrappers
+#   rlc_add_test()      a program CTest runs
+#   rlc_add_fuzzer()    a target that fuzzes a program
+#   rlc_add_pygame()    targets that show the interface of a game
+#   RLC_INCLUDE_DIR     the directory of the C headers
+#
+# Relative inputs and INCLUDES are relative to the current source directory,
+# relative outputs to the current binary directory.
+
+cmake_minimum_required(VERSION 3.21)
+
+get_filename_component(RLC_PREFIX ${CMAKE_CURRENT_LIST_DIR}/../../.. ABSOLUTE)
+set(RLC_INCLUDE_DIR ${RLC_PREFIX}/include)
+
+# The executables next to this package, never those of another version that
+# is in PATH.
+function(_rlc_import_executable TARGET FILE_NAME)
+    if (TARGET rlc::${TARGET})
+        return()
+    endif()
+    find_program(LOCATION ${FILE_NAME}
+        PATHS ${RLC_PREFIX}/bin ${RLC_PREFIX}/Scripts
+        NO_CACHE NO_DEFAULT_PATH)
+    if (LOCATION)
+        # the functions can be called from any directory of the project
+        add_executable(rlc::${TARGET} IMPORTED GLOBAL)
+        set_target_properties(rlc::${TARGET} PROPERTIES IMPORTED_LOCATION ${LOCATION})
+    endif()
+endfunction()
+
+_rlc_import_executable(rlc rlc)
+_rlc_import_executable(learn rlc-learn)
+_rlc_import_executable(play rlc-play)
+_rlc_import_executable(pygame rlc-pygame)
+
+if (NOT TARGET rlc::rlc)
+    set(rlc_FOUND FALSE)
+    set(rlc_NOT_FOUND_MESSAGE "the compiler rlc is not in ${RLC_PREFIX}/bin")
+    return()
+endif()
+
+set(RLC_CLANG "" CACHE FILEPATH "clang that rlc links with, the one in PATH when empty")
+
+# Reports the mistakes in the arguments that cmake_parse_arguments found.
+macro(_rlc_check_arguments FUNCTION)
+    if (DEFINED RLC_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "${FUNCTION}: unknown arguments: ${RLC_UNPARSED_ARGUMENTS}")
+    endif()
+    if (DEFINED RLC_KEYWORDS_MISSING_VALUES)
+        message(FATAL_ERROR "${FUNCTION}: arguments without a value: ${RLC_KEYWORDS_MISSING_VALUES}")
+    endif()
+    if (NOT DEFINED RLC_INPUT OR RLC_INPUT STREQUAL "")
+        message(FATAL_ERROR "${FUNCTION}: INPUT is missing")
+    endif()
+    get_filename_component(RLC_INPUT "${RLC_INPUT}" ABSOLUTE)
+endmacro()
+
+# Sets RESULT to the -i arguments for the directories that follow.
+function(_rlc_include_arguments RESULT)
+    set(ARGUMENTS "")
+    foreach (DIRECTORY IN LISTS ARGN)
+        get_filename_component(DIRECTORY "${DIRECTORY}" ABSOLUTE)
+        list(APPEND ARGUMENTS -i "${DIRECTORY}")
+    endforeach()
+    set(${RESULT} "${ARGUMENTS}" PARENT_SCOPE)
+endfunction()
+
+# Adds the command that writes the absolute path OUTPUT from INPUT, for
+# TARGET. The other arguments are passed to rlc.
+function(_rlc_add_command TARGET INPUT OUTPUT)
+    # the file would be taken for the target, and never be built
+    if (OUTPUT STREQUAL "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}")
+        message(FATAL_ERROR
+            "rlc: the target ${TARGET} cannot have the name of its output, rename one of them")
+    endif()
+    set(CLANG "")
+    if (RLC_CLANG)
+        set(CLANG --clang "${RLC_CLANG}")
+    endif()
+    get_filename_component(DIRECTORY "${OUTPUT}" DIRECTORY)
+    add_custom_command(
+        OUTPUT "${OUTPUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${DIRECTORY}"
+        COMMAND rlc::rlc "${INPUT}" -o "${OUTPUT}" ${ARGN} ${CLANG} -MD
+        DEPENDS "${INPUT}" $<TARGET_FILE:rlc::rlc>
+        DEPFILE "${OUTPUT}.dep"
+        VERBATIM
     )
+endfunction()
+
+# rlc(<target> INPUT <file.rl> [INCLUDES <dir>...] [EXTRA_ARGS <arg>...]
+#     [OUTPUT <file>] [COMPILE] [SHARED] [FUZZ] [OPTIMIZE] [DEBUG_INFO]
+#     [HEADER <file>] [GODOT <file>] [GRAPH <file>] [PYTHON <file>])
+#
+# Adds a target that compiles INPUT into the files given. OUTPUT is a
+# program, or an object file with COMPILE, or a library with SHARED.
+# OPTIMIZE passes -O2, which also removes the checks of preconditions and
+# bounds. PYTHON also builds the library that the wrapper loads, next to it.
+function(rlc TARGET_NAME)
+    # OPTIONAL and DESTINATION do nothing, and are accepted for the projects
+    # that pass them
+    set(options OPTIONAL SHARED COMPILE FUZZ OPTIMIZE DEBUG_INFO)
+    set(oneValueArgs DESTINATION INPUT OUTPUT HEADER PYTHON GODOT GRAPH)
+    set(multiValueArgs INCLUDES EXTRA_ARGS)
+    cmake_parse_arguments(PARSE_ARGV 1 RLC
+        "${options}" "${oneValueArgs}" "${multiValueArgs}")
+    _rlc_check_arguments(rlc)
+    _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
+    set(COMMON ${INCLUDE_ARGUMENTS} ${RLC_EXTRA_ARGS})
+
+    # what applies to all the native code
+    set(CODE "")
+    if (RLC_OPTIMIZE)
+        list(APPEND CODE -O2)
+    endif()
+    if (RLC_DEBUG_INFO)
+        list(APPEND CODE -g)
+    endif()
+
     set(CREATED_FILES "")
-    set(RLC_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/${RLC_INPUT})
+    set(CREATED_TARGETS "")
 
-    set(ARG "")
-    if (${RLC_COMPILE})
-        list(APPEND ARG "--compile")
-    endif()
-    if (${RLC_OPTIMIZE})
-        list(APPEND ARG "-O2")
-    endif()
-    if (${RLC_DEBUG_INFO})
-        list(APPEND ARG "-g")
-    endif()
-    if (${RLC_SHARED})
-        list(APPEND ARG "--shared")
-    endif()
-    if (${RLC_FUZZ})
-        list(APPEND ARG "--fuzzer")
-    endif()
-
-    if (NOT ${RLC_OUTPUT} STREQUAL "")
-        add_custom_command(
-            OUTPUT ${RLC_OUTPUT} ${RLC_OUTPUT}.dep
-            COMMAND rlc ${RLC_INPUT} -o ${RLC_OUTPUT} -O2 ${RLC_EXTRA_ARGS} ${ARG} -MD
-            DEPENDS ${RLC_INPUT}
-            DEPFILE ${RLC_OUTPUT}.dep
-        )
-
-        list(APPEND CREATED_FILES ${RLC_OUTPUT})
+    if (NOT "${RLC_OUTPUT}" STREQUAL "")
+        set(KIND "")
+        if (RLC_COMPILE)
+            list(APPEND KIND --compile)
+        endif()
+        if (RLC_SHARED)
+            list(APPEND KIND --shared)
+        endif()
+        if (RLC_FUZZ)
+            list(APPEND KIND --fuzzer)
+        endif()
+        get_filename_component(OUTPUT "${RLC_OUTPUT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+        _rlc_add_command(${TARGET_NAME} "${RLC_INPUT}" "${OUTPUT}" ${CODE} ${KIND} ${COMMON})
+        list(APPEND CREATED_FILES "${OUTPUT}")
     endif()
 
-    if (NOT ${RLC_GRAPH} STREQUAL "")
-        add_custom_command(
-            OUTPUT ${RLC_GRAPH} ${RLC_GRAPH}.dep
-            COMMAND rlc ${RLC_INPUT} -o ${RLC_GRAPH} --graph ${RLC_EXTRA_ARGS} -MD
-            DEPFILE ${RLC_GRAPH}.dep
-            DEPENDS ${RLC_INPUT}
-        )
+    foreach (WRAPPER GRAPH GODOT HEADER PYTHON)
+        if ("${RLC_${WRAPPER}}" STREQUAL "")
+            continue()
+        endif()
+        get_filename_component(OUTPUT "${RLC_${WRAPPER}}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+        string(TOLOWER ${WRAPPER} FLAG)
+        set(WRAPPER_ARGUMENTS --${FLAG})
 
-    add_custom_target(${TARGET_NAME}_GRAPH DEPENDS ${RLC_GRAPH})
-    list(APPEND CREATED_FILES ${RLC_GRAPH})
-    endif()
+        if (WRAPPER STREQUAL PYTHON)
+            # named after the target, for wrappers that share a directory
+            set(LIBRARY_NAME lib${TARGET_NAME}_python${CMAKE_SHARED_LIBRARY_SUFFIX})
+            list(APPEND WRAPPER_ARGUMENTS --wrapper-library=${LIBRARY_NAME})
+            get_filename_component(LIBRARY "${OUTPUT}" DIRECTORY)
+            string(APPEND LIBRARY /${LIBRARY_NAME})
+            _rlc_add_command(${TARGET_NAME} "${RLC_INPUT}" "${LIBRARY}" ${CODE} --shared ${COMMON})
+            add_custom_target(${TARGET_NAME}_PYTHON_LIB DEPENDS "${LIBRARY}")
+            list(APPEND CREATED_TARGETS ${TARGET_NAME}_PYTHON_LIB)
+        endif()
 
-    if (NOT ${RLC_GODOT} STREQUAL "")
-        add_custom_command(
-            OUTPUT ${RLC_GODOT} ${RLC_GODOT}.dep
-            COMMAND rlc ${RLC_INPUT} -o ${RLC_GODOT} --godot ${RLC_EXTRA_ARGS} -MD
-            DEPFILE ${RLC_GODOT}.dep
-            DEPENDS ${RLC_INPUT}
-        )
+        _rlc_add_command(${TARGET_NAME} "${RLC_INPUT}" "${OUTPUT}" ${WRAPPER_ARGUMENTS} ${COMMON})
+        add_custom_target(${TARGET_NAME}_${WRAPPER} DEPENDS "${OUTPUT}")
+        list(APPEND CREATED_TARGETS ${TARGET_NAME}_${WRAPPER})
+    endforeach()
 
-        add_custom_target(${TARGET_NAME}_GODOT DEPENDS ${RLC_GODOT})
-        list(APPEND CREATED_FILES ${RLC_GODOT})
-    endif()
-
-    if (NOT ${RLC_HEADER} STREQUAL "")
-        add_custom_command(
-            OUTPUT ${RLC_HEADER} ${RLC_HEADER}.dep
-            COMMAND rlc ${RLC_INPUT} -o ${RLC_HEADER} --header ${RLC_EXTRA_ARGS} -MD
-            DEPENDS ${RLC_INPUT}
-            DEPFILE ${RLC_HEADER}.dep
-        )
-
-        add_custom_target(${TARGET_NAME}_HEADER DEPENDS ${RLC_HEADER})
-        list(APPEND CREATED_FILES ${RLC_HEADER})
-    endif()
-
-    if (NOT ${RLC_PYTHON} STREQUAL "")
-        add_custom_command(
-            OUTPUT ${RLC_PYTHON} ${RLC_PYTHON}.dep
-            COMMAND rlc ${RLC_INPUT} -o ${RLC_PYTHON} --python ${RLC_EXTRA_ARGS} -MD
-            DEPENDS ${RLC_INPUT}
-            DEPFILE ${RLC_PYTHON}.dep
-        )
-        add_custom_target(${TARGET_NAME}_PYTHON DEPENDS ${RLC_PYTHON})
-        list(APPEND CREATED_FILES ${RLC_PYTHON})
-
-        set(RLC_PYTHON_LIB lib${CMAKE_SHARED_LIBRARY_SUFFIX})
-        add_custom_command(
-            OUTPUT ${RLC_PYTHON_LIB} ${RLC_PYTHON_LIB}.dep
-            COMMAND rlc ${RLC_INPUT} -o ${RLC_PYTHON_LIB} --shared ${RLC_EXTRA_ARGS} -MD
-            DEPENDS ${RLC_INPUT}
-            DEPFILE ${RLC_PYTHON_LIB}.dep
-        )
-        add_custom_target(${TARGET_NAME}_PYTHON_LIB DEPENDS ${RLC_PYTHON_LIB})
-        list(APPEND CREATED_FILES ${RLC_PYTHON_LIB})
-    endif()
-
+    # Through their own targets, since two targets that run the same command
+    # would run it twice at the same time in a parallel make.
     add_custom_target(${TARGET_NAME} DEPENDS ${CREATED_FILES})
-endfunction(rlc)
+    if (CREATED_TARGETS)
+        add_dependencies(${TARGET_NAME} ${CREATED_TARGETS})
+    endif()
+endfunction()
 
-set(RLC_INCLUDE_DIR ${CMAKE_CURRENT_LIST_DIR}/../../../include)
-get_filename_component(RLC_INCLUDE_DIR ${RLC_INCLUDE_DIR} ABSOLUTE)
+# Sets RESULT to the start of a command that runs a program without a buffer
+# for its output. A program that aborts loses what is in the buffer, which
+# holds the message of a failed assert unless the output is a terminal.
+function(_rlc_unbuffered RESULT)
+    find_program(STDBUF stdbuf NO_CACHE)
+    if (STDBUF)
+        set(${RESULT} "${STDBUF}" -o0 PARENT_SCOPE)
+    else()
+        set(${RESULT} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# rlc_add_test(<name> INPUT <file.rl> [INCLUDES <dir>...])
+#
+# Compiles a program, with its checks, and adds the test <name>, which
+# passes when the program returns 0.
+function(rlc_add_test NAME)
+    cmake_parse_arguments(PARSE_ARGV 1 RLC "" INPUT INCLUDES)
+    _rlc_check_arguments(rlc_add_test)
+    _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
+
+    set(PROGRAM "${CMAKE_CURRENT_BINARY_DIR}/${NAME}-test${CMAKE_EXECUTABLE_SUFFIX}")
+    _rlc_add_command(${NAME} "${RLC_INPUT}" "${PROGRAM}" ${INCLUDE_ARGUMENTS})
+    add_custom_target(${NAME} ALL DEPENDS "${PROGRAM}")
+
+    _rlc_unbuffered(UNBUFFERED)
+    add_test(NAME ${NAME} COMMAND ${UNBUFFERED} "${PROGRAM}")
+endfunction()
+
+# rlc_add_fuzzer(<name> INPUT <file.rl> [INCLUDES <dir>...]
+#     [RUNS <n>] [SEED <n>] [MAX_LEN <n>])
+#
+# Adds the target <name>, which builds and runs a fuzzer of the function fuzz
+# of INPUT. It runs until it finds a failure, or for RUNS inputs of up to
+# MAX_LEN bytes. It needs clang and its compiler-rt libraries.
+function(rlc_add_fuzzer NAME)
+    cmake_parse_arguments(PARSE_ARGV 1 RLC "" "INPUT;RUNS;SEED;MAX_LEN" INCLUDES)
+    _rlc_check_arguments(rlc_add_fuzzer)
+    _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
+
+    # -O2 for speed, but with the checks, whose failures are what it looks for
+    set(PROGRAM "${CMAKE_CURRENT_BINARY_DIR}/${NAME}-fuzzer${CMAKE_EXECUTABLE_SUFFIX}")
+    _rlc_add_command(${NAME} "${RLC_INPUT}" "${PROGRAM}"
+        --fuzzer -O2 --emit-precondition-checks --emit-bound-checks ${INCLUDE_ARGUMENTS})
+
+    set(ARGUMENTS "")
+    if (DEFINED RLC_RUNS)
+        list(APPEND ARGUMENTS -runs=${RLC_RUNS})
+    endif()
+    if (DEFINED RLC_SEED)
+        list(APPEND ARGUMENTS -seed=${RLC_SEED})
+    endif()
+    if (DEFINED RLC_MAX_LEN)
+        # without -len_control=0 short runs hardly try long inputs, which are
+        # the long games when the input is a list of moves
+        list(APPEND ARGUMENTS -max_len=${RLC_MAX_LEN} -len_control=0)
+    endif()
+    _rlc_unbuffered(UNBUFFERED)
+    add_custom_target(${NAME}
+        COMMAND ${UNBUFFERED} "${PROGRAM}" ${ARGUMENTS}
+        DEPENDS "${PROGRAM}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+        USES_TERMINAL VERBATIM)
+endfunction()
+
+# rlc_add_pygame(<name> INPUT <ui.rl> [INCLUDES <dir>...])
+#
+# Adds the target <name>, which shows the interface of a game in a window,
+# and <name>-preview, which draws it into <name>.png without a display.
+function(rlc_add_pygame NAME)
+    cmake_parse_arguments(PARSE_ARGV 1 RLC "" INPUT INCLUDES)
+    _rlc_check_arguments(rlc_add_pygame)
+    _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
+    if (NOT TARGET rlc::pygame)
+        message(FATAL_ERROR "rlc_add_pygame: rlc-pygame is not installed next to rlc")
+    endif()
+
+    set(SHOW $<TARGET_FILE:rlc::pygame> "${RLC_INPUT}" --rlc $<TARGET_FILE:rlc::rlc>
+        ${INCLUDE_ARGUMENTS} --move-every 0)
+    add_custom_target(${NAME} COMMAND ${SHOW} USES_TERMINAL VERBATIM)
+    add_custom_target(${NAME}-preview
+        COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=dummy ${SHOW}
+            --frames 2 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/${NAME}.png"
+        VERBATIM)
+endfunction()
