@@ -103,7 +103,7 @@ add_subdirectory(tool)
 ##############################
 ###         Python         ###
 ##############################
-find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 add_test(NAME pytest
 COMMAND ${Python3_EXECUTABLE} -m pytest ${CMAKE_CURRENT_SOURCE_DIR}/python
 )

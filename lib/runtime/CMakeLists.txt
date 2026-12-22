@@ -1,8 +1,9 @@
 rlcRuntime(runtime ${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime.c)
 rlcRuntime(fuzzer ${CMAKE_CURRENT_SOURCE_DIR}/src/fuzz_target.c)
 
-find_package (Python3 COMPONENTS Interpreter Development)
-find_package(PythonLibs REQUIRED)
+# only the headers are needed, python installations such as those of the
+# manylinux images do not provide libpython
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 rlcRuntime(pyrlc ${CMAKE_SOURCE_DIR}/python/native/call_python.c -I ${Python3_INCLUDE_DIRS})
 
 
