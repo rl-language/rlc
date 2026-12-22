@@ -5,11 +5,11 @@
 # RUN: rlc %t/main.rl --format -i %stdlib 2>/dev/null > %t/once.rl
 # RUN: FileCheck %s --check-prefix=FORMAT --input-file %t/once.rl
 # RUN: rlc %t/once.rl --format -i %stdlib 2>/dev/null | diff %t/once.rl -
-# RUN: not rlc %t/unknown.rl -i %stdlib --type-checked -o %t/out 2>&1 | FileCheck %s --check-prefix=UNKNOWN
-# RUN: not rlc %t/pattern.rl -i %stdlib --type-checked -o %t/out 2>&1 | FileCheck %s --check-prefix=PATTERN
-# RUN: not rlc %t/field.rl -i %stdlib --type-checked -o %t/out 2>&1 | FileCheck %s --check-prefix=FIELD
-# RUN: not rlc %t/frame.rl -i %stdlib --type-checked -o %t/out 2>&1 | FileCheck %s --check-prefix=FRAME
-# RUN: not rlc %t/duplicate.rl -i %stdlib --type-checked -o %t/out 2>&1 | FileCheck %s --check-prefix=DUPLICATE
+# RUN: not rlc %t/unknown.rl -i %stdlib --type-checked --print-ir-on-failure=false -o %t/out 2>&1 | FileCheck %s --check-prefix=UNKNOWN
+# RUN: not rlc %t/pattern.rl -i %stdlib --type-checked --print-ir-on-failure=false -o %t/out 2>&1 | FileCheck %s --check-prefix=PATTERN
+# RUN: not rlc %t/field.rl -i %stdlib --type-checked --print-ir-on-failure=false -o %t/out 2>&1 | FileCheck %s --check-prefix=FIELD
+# RUN: not rlc %t/frame.rl -i %stdlib --type-checked --print-ir-on-failure=false -o %t/out 2>&1 | FileCheck %s --check-prefix=FRAME
+# RUN: not rlc %t/duplicate.rl -i %stdlib --type-checked --print-ir-on-failure=false -o %t/out 2>&1 | FileCheck %s --check-prefix=DUPLICATE
 # UNSUPPORTED: interpret
 
 # Using declarations and the patterns of maps can name the types generated
