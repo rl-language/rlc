@@ -252,7 +252,9 @@ class Layout(Node):
 
 class Container(Layout):
     """The children the subclass lists in children as (attribute, class,
-    fields) triples, each showing the fields of the value."""
+    fields) triples, each showing the fields of the value. A child is also
+    the attribute of that name, unless the widget uses the name itself, as
+    for a field of the game called place."""
 
     children = []
 
@@ -261,7 +263,8 @@ class Container(Layout):
         self.nodes = []
         for attribute, make, access in self.children:
             node = make(indices)
-            setattr(self, attribute, node)
+            if not hasattr(self, attribute):
+                setattr(self, attribute, node)
             self.nodes.append((node, reader(access)))
 
     def parts(self, value):

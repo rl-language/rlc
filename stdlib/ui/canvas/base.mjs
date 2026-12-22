@@ -268,6 +268,8 @@ export class Layout extends Node {
 
 // The children the subclass lists in the static field children as
 // [attribute, class, fields] triples, each showing the fields of the value.
+// A child is also the attribute of that name, unless the widget uses the name
+// itself, as for a field of the game called place.
 export class Container extends Layout {
   static children = [];
 
@@ -276,7 +278,7 @@ export class Container extends Layout {
     this.nodes = [];
     for (const [attribute, make, access] of children ?? this.constructor.children) {
       const node = new make(indices);
-      this[attribute] = node;
+      if (!(attribute in this)) this[attribute] = node;
       this.nodes.push([node, reader(access)]);
     }
   }
