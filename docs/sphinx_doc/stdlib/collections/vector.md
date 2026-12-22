@@ -51,6 +51,20 @@
  end of the vector
 ```
 
+- **Function**: `reserve_more(Int quantity)`
+
+```text
+ allocates enough memory to append `quantity`
+ more elements without reallocating
+```
+
+- **Function**: `append_all(Vector<T> other)`
+
+```text
+ appends every element of `other`, which
+ can be this vector, to the end of the vector
+```
+
 - **Function**: `empty() -> Bool`
 
 ```text

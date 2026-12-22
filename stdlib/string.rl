@@ -68,21 +68,28 @@ cls String:
 
     # appens `str` to the current string
     fun append(StringLiteral str):
-        self._data.pop()
+        let length = 0
+        while str[length] != '\0':
+            length = length + 1
+        self._data.reserve_more(length)
+        let start = self._data._size - 1
         let val = 0
-        while str[val] != '\0':
-            self._data.append(str[val]) 
+        while val <= length:
+            self._data._data[start + val] = str[val]
             val = val + 1
-        self._data.append('\0')
+        self._data._size = start + length + 1
 
     # appens `str` to the current string
     fun append(String str):
-        self._data.pop()
+        let count = str._data._size
+        self._data.reserve_more(count)
+        let start = self._data._size - 1
         let val = 0
-        while val < str.size():
-            self._data.append(str.get(val)) 
+        while val < count - 1:
+            self._data._data[start + val] = str._data._data[val]
             val = val + 1
-        self._data.append('\0')
+        self._data._data[start + val] = '\0'
+        self._data._size = start + count
 
     fun append_quoted(String str):
         self._data.pop()

@@ -67,12 +67,28 @@ cls<T> Vector:
         self._capacity = 0
 
     fun assign(Vector<T> other):
-        self.drop()
-        self.init()
+        # `other` may be this vector, so the old elements are released last
+        let count = other._size
+        let source = other._data
+        let old_data = self._data
+        let old_capacity = self._capacity
+        self._capacity = count + 4
+        self._data = __builtin_malloc_do_not_use<T>(self._capacity)
+        self._size = 0
         let counter = 0
-        while counter < other._size:
-            self.append(other.get(counter))
+        while counter < self._capacity:
+            __builtin_construct_do_not_use(self._data[counter])
             counter = counter + 1
+        counter = 0
+        while counter < count:
+            self.append(source[counter])
+            counter = counter + 1
+        counter = 0
+        while counter < old_capacity:
+            __builtin_destroy_do_not_use(old_data[counter])
+            counter = counter + 1
+        if old_capacity != 0:
+            __builtin_free_do_not_use(old_data)
 
     # changes the size of the vector
     # to be equal to `new_size`
@@ -120,6 +136,23 @@ cls<T> Vector:
         self._grow(self._size + 1)
         self._data[self._size] = value
         self._size = self._size + 1
+
+    # allocates enough memory to append `quantity`
+    # more elements without reallocating
+    fun reserve_more(Int quantity):
+        self._grow(self._size + quantity)
+
+    # appends every element of `other`, which
+    # can be this vector, to the end of the vector
+    fun append_all(Vector<T> other):
+        let count = other._size
+        self._grow(self._size + count)
+        let start = self._size
+        let counter = 0
+        while counter < count:
+            self._data[start + counter] = other._data[counter]
+            counter = counter + 1
+        self._size = start + count
 
     # returns true if the
     # size of the vector is equal
