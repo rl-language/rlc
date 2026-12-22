@@ -34,8 +34,8 @@ cls<T> Vector:
             counter = counter + 1
 
         counter = 0
-        while counter < self._size:
-            new_data[counter] = self._data[counter] 
+        while counter < self.size():
+            new_data[counter] = self.get(counter)
             counter = counter + 1
 
         counter = 0

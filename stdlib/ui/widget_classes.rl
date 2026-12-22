@@ -113,7 +113,7 @@ fun short_name(StringLiteral name) -> String:
     let text = s(name)
     let out = ""s
     let i = 0
-    while i < text.size() and text.get(i) != '<':
+    while i < text.size() and text.get(i) != '<' and text.get(i) != '[':
         out.append(text.get(i))
         i = i + 1
     return out
@@ -138,7 +138,7 @@ fun<P> path_name(P path) -> String:
         if step is FieldStep:
             out.append(camel_case(s(step_name(step))))
     if out.size() == 0:
-        return s(type_name(type path_root(P)))
+        return short_name(type_name(type path_root(P)))
     return out
 
 # Game.board.slots[i0][i1]
@@ -274,6 +274,9 @@ fun<T, G, Language L, C, P> class_widget(T value, Emitter<G, L> out, String expr
 
 # Enter a new simulation value even when an explicit child overrides to_scene.
 fun<K, V, G, Language L, C, P> class_simulation(K kind, V value, Emitter<G, L> out, String expr, Cursor<C, P> pending) -> Emitted:
+    let origin : RootTag<path_root(C)>
+    if origin is DetachedRoot:
+        return class_kind(kind, value, out, expr, pending)
     enter_simulation(out.scope, pending.path, value)
     let active : Cursor<C, pending_events(C, P)>
     let result = class_kind(kind, value, out, expr, active)
@@ -619,8 +622,9 @@ fun<Ctx, V, G, Language L, P, Function F, K> widget_of(Computed<F, K> kind, V va
     let asked : Call<F>
     let whole_game = asks_game(out, value, asked)
     let result : function_result(F)
+    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
     let widgets : Vector<Emitted>
-    widgets.append(class_kind(kind.child, result, out, ""s, pending))
+    widgets.append(class_kind(kind.child, result, out, ""s, detached))
     return widget_class("Computed"s, asking_body(out.language, function_name(F), whole_game, children_of(widgets)), "computed"s)
 
 # A field is not a widget: its parent passes the field to the widget of
