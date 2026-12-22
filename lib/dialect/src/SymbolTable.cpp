@@ -1042,6 +1042,17 @@ void mlir::rlc::ModuleBuilder::registerAction(mlir::Operation* op)
 	}
 }
 
+void mlir::rlc::ModuleBuilder::registerAllActions()
+{
+	actionToActionType.clear();
+	actionTypeToAction.clear();
+	actionDeclToActionStatements.clear();
+	actionFunctionResultToActionStement.clear();
+	actionDeclToActionNames.clear();
+	for (auto action : op.getOps<mlir::rlc::ActionFunction>())
+		registerAction(action);
+}
+
 mlir::rlc::ModuleBuilder::ModuleBuilder(
 		mlir::ModuleOp op, ValueTable* parentSymbolTable)
 		: op(op), rewriter(op.getContext())

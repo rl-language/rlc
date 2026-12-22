@@ -2246,7 +2246,12 @@ static mlir::LogicalResult maybeInstantiateAction(
 	if (newF)
 	{
 		builder.addActionToRootTable(newF);
-		builder.registerAction(newF);
+		// Type checking an action replaces it, and first does so to those it
+		// uses, which this builder still knows as the erased ones.
+		if (newF != actionFunction)
+			builder.registerAllActions();
+		else
+			builder.registerAction(newF);
 		return mlir::success();
 	}
 	return mlir::failure();

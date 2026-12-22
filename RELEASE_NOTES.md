@@ -8,6 +8,13 @@ it evaluated to 8. Write `24 / (6 / 2)` to retain that result. Check mixed
 chains in random number calculations, board indexing and scoring before
 replaying stored games.
 
+## Actions that use other actions
+
+The compiler no longer crashes when an action uses, directly and through
+another action, one that is type checked later. It depended on the order of
+the actions, and so of the imports: files with actions can now import the
+same file, in any order.
+
 ## Vectors
 
 A new `Vector` has room for one element instead of four, and a copy is

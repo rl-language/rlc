@@ -293,6 +293,8 @@ namespace mlir::rlc
 
 		ValueTable& getRootTable() { return values.front()->getRoot(); }
 
+		// registers again every action of the module, forgetting erased ones
+		void registerAllActions();
 		void registerAction(mlir::Operation* op);
 		void removeAction(mlir::Operation* op);
 		void removeActionFromRootTable(mlir::Operation* op);
