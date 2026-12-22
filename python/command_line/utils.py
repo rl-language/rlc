@@ -71,7 +71,7 @@ def make_rlc_argparse(name, description):
 
 
 def load_program_from_args(
-    args, optimize=False, extra_source_files=[], gen_python_methods=True
+    args, optimize=False, extra_source_files=[], gen_python_methods=True, parallel=False
 ):
     assert (
         which(args.rlc) is not None
@@ -89,6 +89,7 @@ def load_program_from_args(
             includes,
             args.runtime,
             optimized=optimize,
+            parallel=parallel,
             stdlib=args.stdlib,
             pyrlc_runtime_lib=args.pyrlc,
             gen_python_methods=gen_python_methods,

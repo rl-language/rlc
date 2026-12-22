@@ -358,11 +358,19 @@ def compile(
     gen_python_methods=True,
     stdlib=None,
     extra_rlc_args=[],
+    parallel=False,
 ) -> Program:
     tmp_dir = mkdtemp()
     (command_line_python, compiler) = _make_cl_args(tmp_dir, sources=sources, rlc_compiler=rlc_compiler, rlc_includes=rlc_includes, rlc_runtime_lib=rlc_runtime_lib, optimized=optimized, gen_python_methods=gen_python_methods, stdlib=stdlib, extra_rlc_args=extra_rlc_args, pyrlc_runtime_lib=pyrlc_runtime_lib)
-    assert run(command_line_python).returncode == 0
-    assert run(compiler).returncode == 0
+    if parallel:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            wrapper = pool.submit(run, command_line_python, check=True)
+            run(compiler, check=True)
+            wrapper.result()
+    else:
+        run(command_line_python, check=True)
+        run(compiler, check=True)
     return Program(str(Path(tmp_dir) / Path("wrapper.py")), tmp_dir)
 
 
