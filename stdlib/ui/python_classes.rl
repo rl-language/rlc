@@ -61,12 +61,12 @@ gen module_text(Python language, String declared, Child root):
 
 # ---- leaves
 
-gen label_body(Python language, StringLiteral prefix, StringLiteral method, StringLiteral suffix):
+gen label_body(Python language, String source, StringLiteral prefix, StringLiteral method, StringLiteral suffix):
     """
-    @if s(method) != "" or s(prefix) != "" or s(suffix) != "":
+    @if source != "value" or s(method) != "" or s(prefix) != "" or s(suffix) != "":
     def text(self, value):
         @if s(method) == "":
-        return @py_string(prefix)@ + as_text(value) + @py_string(suffix)@
+        return @py_string(prefix)@ + as_text(@source@) + @py_string(suffix)@
         @end
         @if s(method) != "" and s(suffix) == "":
         return @py_string(prefix)@ + as_text(value.@method@())

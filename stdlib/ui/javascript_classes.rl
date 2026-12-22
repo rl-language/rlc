@@ -119,12 +119,12 @@ gen module_text(JavaScript language, String declared, Child root):
 
 # ---- leaves
 
-gen label_body(JavaScript language, StringLiteral prefix, StringLiteral method, StringLiteral suffix):
+gen label_body(JavaScript language, String source, StringLiteral prefix, StringLiteral method, StringLiteral suffix):
     """
-    @if s(method) != "" or s(prefix) != "" or s(suffix) != "":
+    @if source != "value" or s(method) != "" or s(prefix) != "" or s(suffix) != "":
     text(value) {
       @if s(method) == "":
-      return @js_string(prefix)@ + as_text(value) + @js_string(suffix)@;
+      return @js_string(prefix)@ + as_text(@source@) + @js_string(suffix)@;
       @end
       @if s(method) != "" and s(suffix) == "":
       return @js_string(prefix)@ + as_text(value.@method@());

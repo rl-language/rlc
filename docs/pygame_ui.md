@@ -119,7 +119,7 @@ The second call shows the widget for each element of that field.
 
 | Kind | Widget |
 | --- | --- |
-| `Label<Text{prefix, method, suffix}>` | the value, or what its method `method` returns, between `prefix` and `suffix` |
+| `Label<Text{prefix, method, suffix}>` | shows the value between `prefix` and `suffix`. A `BInt` displays its number. If you specify `method`, the label calls it on the original object and shows the result. |
 | `EnumLabel` | the name of the member of an enum |
 | `Cell<faces>` | a square showing one face for each value of a bounded integer or an enum, the first face for its smallest value |
 | `Grid2D` | a matrix `T[Columns][Rows]` displayed with one grid row per inner array |

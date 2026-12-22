@@ -185,7 +185,7 @@ trait<L> Language:
     fun class_text(L language, String name, String base, String doc, String body) -> String
     fun class_separator(L language) -> String
     fun module_text(L language, String declared, Child root) -> String
-    fun label_body(L language, StringLiteral prefix, StringLiteral method, StringLiteral suffix) -> String
+    fun label_body(L language, String source, StringLiteral prefix, StringLiteral method, StringLiteral suffix) -> String
     fun cell_body(L language, Vector<Face> faces, Int first) -> String
     fun button_body(L language, String title) -> String
     fun enum_body(L language, Vector<String> names) -> String
@@ -422,7 +422,11 @@ fun trimmed(String text) -> String:
 # ---- leaves
 
 fun<Text T, V, G, Language L, P> widget_of(Label<T> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
-    return widget_class("Label"s, label_body(out.language, T.prefix, T.method, T.suffix), "label"s)
+    let source = "value"s
+    if value is UIBounded:
+        if s(T.method) == "":
+            source = "value.value"s
+    return widget_class("Label"s, label_body(out.language, source, T.prefix, T.method, T.suffix), "label"s)
 
 fun<Int Count, Face[Count] Faces, V, G, Language L, P> widget_of(Cell<Count, Faces> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
     let faces : Vector<Face>

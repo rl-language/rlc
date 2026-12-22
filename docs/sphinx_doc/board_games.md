@@ -102,17 +102,17 @@ Create `board.rl` in the same folder. `import battleship` brings in your rules. 
 :language: rlc
 ```
 
-Each counter uses two nested fields. The first selects the counter, such as `shots`, and the second reads its `value` so the label displays a number.
+`Field` selects a field from the game. For example, `Field<"shots", Shots>` passes the bounded integer to `Shots`, which displays its number after the prefix.
 
 The first map, `to_scene`, stacks two counters and a grid in a column. Each `Square` chooses a face using the number stored in the board. A question mark means unexplored, a blue dot means water and a red X means a hit.
 
 The second map, `simulation_events`, connects each square to `fire`. Notice the order. The board stores `[Y][X]`, but the action expects column first, so the click sends `X, Y`. All nine squares share this one rule.
 
 ```bash
-rlc-pygame board.rl --actions --move-every 0
+rlc-pygame board.rl --actions --no-chance --move-every 0
 ```
 
-`--actions` shows a clickable list of legal moves. `--move-every 0` keeps the game waiting for you. At first, the only legal moves are the six ways to hide the ship.
+`--actions` shows a clickable list of legal moves. `--no-chance` lets you place the ship yourself. `--move-every 0` turns off random moves. At first, the only legal moves are the six ways to hide the ship.
 
 ![A blank board with six placement choices beside it](imgs/battleship-start.png)
 

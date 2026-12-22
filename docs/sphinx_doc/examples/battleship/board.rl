@@ -6,7 +6,7 @@ using Shots = Label<Text{prefix: "Shots used (of 5): "}>
 using Hits = Label<Text{prefix: "Hits (need 2): "}>
 
 map to_scene:
-    Game -> Column<Field<"shots", Field<"value", Shots>>, Field<"hits", Field<"value", Hits>>, Field<"board">>
+    Game -> Column<Field<"shots", Shots>, Field<"hits", Hits>, Field<"board">>
     Game.board -> Grid2D
     Game.board[Int][Int] -> Square
 
