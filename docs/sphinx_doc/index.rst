@@ -29,7 +29,6 @@ illegal actions and compute rewards in Python.
 
    language_tour
    the_inversion_of_control_problem
-   project_rationale
 
 .. toctree::
    :maxdepth: 2
