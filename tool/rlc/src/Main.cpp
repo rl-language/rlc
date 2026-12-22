@@ -161,7 +161,7 @@ static cl::opt<bool> compileOnly(
 
 static cl::opt<std::string> clangPath(
 		"clang",
-		cl::desc("clang to used as a linker"),
+		cl::desc("Clang executable used to locate linker tools and sanitizer runtimes"),
 		cl::init("clang"),
 		cl::cat(astDumperCategory));
 
@@ -755,5 +755,15 @@ int main(int argc, char *argv[])
 	}
 
 	auto driver = configureDriver(argv, sourceManager, OS, targetInfo);
-	return errorCode(run(context, driver, InputFilePath, targetInfo));
+	int result = run(context, driver, InputFilePath, targetInfo);
+	// The stream above creates the output even if linking never starts.
+	// Keep textual diagnostics and interpreter output on nonzero exits.
+	if (result != 0 and !dumpIR and
+			(driver.getRequest() == mlir::rlc::Driver::Request::executable or
+			 driver.getRequest() == mlir::rlc::Driver::Request::compile))
+	{
+		OS.close();
+		llvm::sys::fs::remove(outputFile);
+	}
+	return errorCode(result);
 }

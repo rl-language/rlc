@@ -492,17 +492,17 @@ static int linkLibraries(
 		const mlir::rlc::TargetInfo &info,
 		bool verbose)
 {
-	auto failedToFindClang = false;
 	auto maybeRealPath =
 			llvm::errorOrToExpected(llvm::sys::findProgramByName(clangPath));
 
-	if (!maybeRealPath and (emitSanitizerInstrumentation or linkAgainstFuzzer))
+	if ((emitSanitizerInstrumentation or linkAgainstFuzzer) and
+			(!maybeRealPath or !llvm::sys::fs::can_execute(*maybeRealPath)))
 	{
-		llvm::consumeError(maybeRealPath.takeError());
-		llvm::errs()
-				<< "could not find clang, it is mandatory when using the fuzzer or the "
-					 "sanitizer, install it or specify it which to "
-					 "use --clang \n";
+		if (!maybeRealPath)
+			llvm::consumeError(maybeRealPath.takeError());
+		llvm::errs() << "error: cannot execute Clang '" << clangPath
+								 << "' for --fuzzer or --sanitize. Install Clang and its "
+										"compiler-rt runtimes or pass --clang /path/to/clang\n";
 		return -1;
 	}
 
