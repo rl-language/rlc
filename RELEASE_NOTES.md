@@ -25,6 +25,11 @@ a target of `ActionSpots` give the numbers inside them in order.
 `EveryIndex` gives the functions of a `Placed` the indices of the enclosing
 collections.
 
+`Disc` is a circle with a radius that a function returns and a child at its
+center, `Filled` a rectangle, `Framed` shows any kind as a button, and
+`Unmarked` hides the marks of what can be clicked. `Sizes` has the `color` of
+the texts. A backend of your own needs `filled_body` and `disc_body`.
+
 `rlc-pygame wrapper.py --ui ui.py` shows a game that was built before,
 without the compiler. `rlc_add_pygame` builds these files, so its targets
 only compile the game after a change.

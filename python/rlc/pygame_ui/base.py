@@ -95,6 +95,8 @@ class Context:
         self.viewer = viewer
         self.pictures = pictures or Pictures()
         self.targets = []
+        # whether what can be clicked now is marked
+        self.marks = True
         self.font = load_font(theme, self.pictures.assets)
         self.styles = {}
 
@@ -112,6 +114,7 @@ class Context:
             self.styles[key] = Context(replace(self.theme, **sizes), pictures=self.pictures)
         styled = self.styles[key]
         styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
+        styled.marks = self.marks
         return styled
 
     def render(self, text):
@@ -357,6 +360,20 @@ class Ring(Node):
         pygame.draw.circle(surface, color, self.rect.center, self.radius - inset, width)
 
 
+class Filled(Node):
+    """A rectangle of size pixels filled with color, or with that of the
+    cells of the theme when it is None."""
+
+    size = (0, 0)
+    color = None
+
+    def measure(self, value, ctx):
+        return self.size
+
+    def draw(self, surface, value, ctx):
+        surface.fill(self.color or ctx.theme.cell, self.rect)
+
+
 class Picture(Node):
     """The picture in file scaled to size, or a box with its name when it
     is missing."""
@@ -592,6 +609,38 @@ class Computed(When):
         return [(node, read(result)) for node, read in self.nodes]
 
 
+class Disc(When):
+    """A circle as a Ring, whose radius is what the function of the game
+    returns, with the child at its center."""
+
+    radius = 0
+    width = 0
+    color = None
+
+    def parts(self, value, ctx):
+        return [(node, read(value)) for node, read in self.nodes]
+
+    def measure(self, value, ctx):
+        radius = self.ask(value, ctx)
+        if radius is None:
+            return None
+        self.radius = as_number(radius)
+        # the disc is there also when the child shows nothing
+        super().measure(value, ctx)
+        return (2 * self.radius, 2 * self.radius)
+
+    def place(self, rect):
+        super().place(rect)
+        for (child, _), size in zip(self.shown, self.sizes):
+            child.place(centered(size, self.rect.center))
+
+    def draw(self, surface, value, ctx):
+        Ring.draw(self, surface, value, ctx)
+        super().draw(surface, value, ctx)
+
+    outline = Ring.outline
+
+
 class OwnerOnly(Layers):
     """The first child when the viewer may see the value, which its field
     owner tells, and otherwise the second, if there is one."""
@@ -604,11 +653,32 @@ class OwnerOnly(Layers):
         return [(node, read(value)) for node, read in self.nodes[chosen:chosen + 1]]
 
 
-class FaceButton(Container):
+class Framed(Container):
+    """The child on the background of a button."""
+
+    shaded = True
+
+    def measure(self, value, ctx):
+        size = super().measure(value, ctx)
+        return size and tuple(n + 2 * ctx.theme.padding for n in size)
+
+    def arrange(self):
+        return self.sizes[0] if self.sizes else (0, 0)
+
+    def place(self, rect):
+        super().place(rect)
+        for (child, _), size in zip(self.shown, self.sizes):
+            child.place(centered(size, self.rect.center))
+
+    def draw(self, surface, value, ctx):
+        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
+        super().draw(surface, value, ctx)
+
+
+class FaceButton(Framed):
     """A button that shows its child, which receives the action that
     shown_action builds, instead of a title."""
 
-    shaded = True
     face = None
 
     def shown_action(self, state):
@@ -622,20 +692,8 @@ class FaceButton(Container):
         return [(node, read(self.face)) for node, read in self.nodes]
 
     def measure(self, value, ctx):
-        size = super().measure(value, ctx) or (0, 0)
-        return tuple(n + 2 * ctx.theme.padding for n in size)
-
-    def arrange(self):
-        return self.sizes[0] if self.sizes else (0, 0)
-
-    def place(self, rect):
-        super().place(rect)
-        for (child, _), size in zip(self.shown, self.sizes):
-            child.place(centered(size, self.rect.center))
-
-    def draw(self, surface, value, ctx):
-        pygame.draw.rect(surface, ctx.theme.cell, self.rect, border_radius=4)
-        super().draw(surface, value, ctx)
+        # a button is there also when its child shows nothing
+        return super().measure(value, ctx) or (2 * ctx.theme.padding,) * 2
 
 
 class LegalRow(Row):
@@ -661,6 +719,15 @@ class Styled(Layers):
 
     def draw(self, surface, value, ctx):
         super().draw(surface, value, ctx.restyled(self.style))
+
+
+class Unmarked(Layers):
+    """The children without the marks of what can be clicked now."""
+
+    def draw(self, surface, value, ctx):
+        marks, ctx.marks = ctx.marks, False
+        super().draw(surface, value, ctx)
+        ctx.marks = marks
 
 
 class Root(Layers):
@@ -952,7 +1019,7 @@ def draw_child(child, surface, value, ctx):
     if not child.buttons:
         return
     ctx.targets.append(child)
-    if ctx.state is None or not child.marked:
+    if ctx.state is None or not ctx.marks or not child.marked:
         return
     enabled = {b for b in child.buttons if prepare(ctx.state, child, b) is not None}
     if not enabled and child.shaded:

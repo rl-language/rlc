@@ -170,7 +170,7 @@ The second call shows the widget for each element of that field.
 | `Layers<kinds...>` | children drawn over each other from the top left corner, the first at the bottom |
 | `Scatter<"x", "y">`, `Scatter<"x", "y", kind>` | the elements of a vector or an array, each on the square of a grid at the column and row its fields `x` and `y` hold; drawn in `Layers` over a `Grid` |
 | `Titled<"text", kind>` | a fixed text before the child |
-| `Style<Sizes{cell, font, gap, face, weight}, kind>` | the child with other sizes in pixels, or another [font](#fonts); what is left out, or given as `theme`, is that of the theme |
+| `Style<Sizes{cell, font, gap, face, weight, color}, kind>` | the child with other sizes in pixels, or another [font](#fonts) or color of the texts; what is left out, or given as `theme`, is that of the theme |
 | `Wrap<width, kinds...>` | children side by side, continuing on another line after `width` pixels. The elements of a `List` and the buttons of a row, as those of `LegalButtons`, continue on the next line one by one, and other children stay whole |
 | `Column<kinds...>`, `Row<kinds...>` | children stacked vertically or horizontally, each showing the whole value |
 | `Field<"name">`, `Field<"name", kind>` | the field `name` of the value, shown with the kind of its type or with `kind` |
@@ -180,6 +180,10 @@ The second call shows the widget for each element of that field.
 | `Unseen` | nothing |
 | `Picture<"map.png", width, height>`, `PictureOf<"cards/{}.png", width, height>` | a picture, see [pictures and places](#pictures-and-places) |
 | `Ring<Circle{radius, width, color}>` | a circle with a line `width` pixels wide, or a filled one without `width` |
+| `Disc<radius, Circle{width, color}, kind>` | that circle with `kind` at its center and the radius that the function `radius` returns, for the shown value or the game |
+| `Filled<Rectangle{width, height, color}>` | a filled rectangle, as a table under other `Layers` |
+| `Framed<kind>` | `kind` on the background of a button, to click a `Computed` text or a picture |
+| `Unmarked<kind>` | `kind` without the marks of what can be clicked now, for a part of the scene where that is nearly everything |
 | `Placed<x, y>`, `Placed<x, y, kind>` | the elements of a vector or an array, each centered at the pixel that the functions `x` and `y` give |
 | `ActionSpots<action, x, y, kind>` | a target for each legal value of an action, at the pixel that `x` and `y` give |
 | `PlacedAt<pixel, kind>`, `ActionSpotsAt<action, pixel, kind>` | the same with one function, which returns a class with fields `x` and `y` |

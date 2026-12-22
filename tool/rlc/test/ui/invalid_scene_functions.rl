@@ -7,6 +7,8 @@
 # RUN: not rlc %t/values.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=VALUES
 # RUN: not rlc %t/owner.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
 # RUN: not rlc %t/field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
+# RUN: not rlc %t/radius.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RADIUS
+# RUN: not rlc %t/two_radii.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TWO-RADII
 # UNSUPPORTED: interpret
 
 # Functions that the kinds of a scene cannot use.
@@ -18,6 +20,8 @@
 # POSITION: position.rl:3:13: error: across must return Int and take Game, Int, Int
 # PLACED: placed.rl:3:13: error: points must return Int and take Game, Int
 # VALUES: values.rl:3:13: error: say with an input rule where amount of GameBid comes from, since its type has no list of values
+# RADIUS: radius.rl:3:13: error: is_over must return Int, the radius of a Disc
+# TWO-RADII: two_radii.rl:3:13: error: the radius of a Disc is what points returns, leave it out of the Circle
 # OWNER: owner.rl:3:13: error: Game has no field named owner
 
 #--- game.rl
@@ -82,3 +86,13 @@ map to_scene:
 import game
 map to_scene:
     Game -> OwnerOnly<Label<Text{}>>
+
+#--- radius.rl
+import game
+map to_scene:
+    Game -> Disc<is_over, Circle{color: red}, Unseen>
+
+#--- two_radii.rl
+import game
+map to_scene:
+    Game -> Disc<points, Circle{radius: 4, color: red}, Unseen>

@@ -88,6 +88,8 @@ export class Context {
     this.viewer = viewer;
     this.pictures = pictures ?? new Pictures();
     this.targets = [];
+    // whether what can be clicked now is marked
+    this.marks = true;
     this.styles = new Map();
   }
 
@@ -106,6 +108,7 @@ export class Context {
     styled.state = this.state;
     styled.viewer = this.viewer;
     styled.targets = this.targets;
+    styled.marks = this.marks;
     return styled;
   }
 
@@ -365,29 +368,53 @@ export class Ring extends Node {
 
   // A line width pixels wide whose outer border has the given radius.
   circle(g, radius, width) {
-    const { x, y, w, h } = this.rect;
-    g.beginPath();
-    g.arc(x + w / 2, y + h / 2, Math.max(0, radius - width / 2), 0, 2 * Math.PI);
+    circlePath(g, this.rect, radius, width);
   }
 
   draw(value, ctx) {
     const { radius, width, color } = this.constructor;
-    this.circle(ctx.g, radius, width);
-    if (width === 0) {
-      ctx.g.fillStyle = color ?? ctx.theme.active;
-      ctx.g.fill();
-    } else {
-      ctx.g.strokeStyle = color ?? ctx.theme.active;
-      ctx.g.lineWidth = width;
-      ctx.g.stroke();
-    }
+    drawCircle(ctx.g, this.rect, radius, width, color ?? ctx.theme.active);
   }
 
   outline(ctx, color, width, inset = 0) {
-    this.circle(ctx.g, this.constructor.radius - inset, width);
-    ctx.g.strokeStyle = color;
-    ctx.g.lineWidth = width;
-    ctx.g.stroke();
+    drawCircle(ctx.g, this.rect, this.constructor.radius - inset, width, color);
+  }
+}
+
+// A circle at the center of rect, for a line width pixels wide whose outer
+// border has the given radius.
+function circlePath(g, { x, y, w, h }, radius, width) {
+  g.beginPath();
+  g.arc(x + w / 2, y + h / 2, Math.max(0, radius - width / 2), 0, 2 * Math.PI);
+}
+
+// That circle, filled when width is 0.
+function drawCircle(g, rect, radius, width, color) {
+  circlePath(g, rect, radius, width);
+  if (width === 0) {
+    g.fillStyle = color;
+    g.fill();
+  } else {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.stroke();
+  }
+}
+
+// A rectangle of size pixels filled with color, or with that of the cells of
+// the theme when it is null.
+export class Filled extends Node {
+  static size = [0, 0];
+  static color = null;
+
+  measure(value, ctx) {
+    return this.constructor.size;
+  }
+
+  draw(value, ctx) {
+    const { x, y, w, h } = this.rect;
+    ctx.g.fillStyle = this.constructor.color ?? ctx.theme.cell;
+    ctx.g.fillRect(x, y, w, h);
   }
 }
 
@@ -645,6 +672,42 @@ export class Computed extends When {
   }
 }
 
+// A circle as a Ring, whose radius is what the function of the game returns,
+// with the child at its center.
+export class Disc extends When {
+  static width = 0;
+  static color = null;
+  radius = 0;
+
+  parts(value, ctx) {
+    return this.nodes.map(([node, read]) => [node, read(value)]);
+  }
+
+  measure(value, ctx) {
+    const radius = this.ask(value, ctx);
+    if (radius === null) return null;
+    this.radius = as_number(radius);
+    // the disc is there also when the child shows nothing
+    super.measure(value, ctx);
+    return [2 * this.radius, 2 * this.radius];
+  }
+
+  place(rect) {
+    super.place(rect);
+    placeCentered(this, rect);
+  }
+
+  draw(value, ctx) {
+    const { width, color } = this.constructor;
+    drawCircle(ctx.g, this.rect, this.radius, width, color ?? ctx.theme.active);
+    super.draw(value, ctx);
+  }
+
+  outline(ctx, color, width, inset = 0) {
+    drawCircle(ctx.g, this.rect, this.radius - inset, width, color);
+  }
+}
+
 // The first child when the viewer may see the value, which its field owner
 // tells, and otherwise the second, if there is one.
 export class OwnerOnly extends Layers {
@@ -657,10 +720,42 @@ export class OwnerOnly extends Layers {
   }
 }
 
+// Places the children of layout at the center of rect.
+function placeCentered(layout, rect) {
+  layout.shown.forEach(([child], i) => {
+    const [w, h] = layout.sizes[i];
+    child.place({ x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h });
+  });
+}
+
+// The child on the background of a button.
+export class Framed extends Container {
+  static shaded = true;
+
+  measure(value, ctx) {
+    return super.measure(value, ctx)?.map((n) => n + 2 * ctx.theme.padding) ?? null;
+  }
+
+  arrange() {
+    return this.sizes[0] ?? [0, 0];
+  }
+
+  place(rect) {
+    super.place(rect);
+    placeCentered(this, rect);
+  }
+
+  draw(value, ctx) {
+    ctx.g.fillStyle = ctx.theme.cell;
+    roundedRect(ctx.g, this.rect, 4);
+    ctx.g.fill();
+    super.draw(value, ctx);
+  }
+}
+
 // A button that shows its child, which receives the action that shown_action
 // builds, instead of a title.
-export class FaceButton extends Container {
-  static shaded = true;
+export class FaceButton extends Framed {
   face = null;
 
   shown_action(state) {
@@ -673,27 +768,9 @@ export class FaceButton extends Container {
     return this.nodes.map(([node, read]) => [node, read(this.face)]);
   }
 
+  // A button is there also when its child shows nothing.
   measure(value, ctx) {
-    return (super.measure(value, ctx) ?? [0, 0]).map((n) => n + 2 * ctx.theme.padding);
-  }
-
-  arrange() {
-    return this.sizes[0] ?? [0, 0];
-  }
-
-  place(rect) {
-    super.place(rect);
-    this.shown.forEach(([child], i) => {
-      const [w, h] = this.sizes[i];
-      child.place({ x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h });
-    });
-  }
-
-  draw(value, ctx) {
-    ctx.g.fillStyle = ctx.theme.cell;
-    roundedRect(ctx.g, this.rect, 4);
-    ctx.g.fill();
-    super.draw(value, ctx);
+    return super.measure(value, ctx) ?? [2 * ctx.theme.padding, 2 * ctx.theme.padding];
   }
 }
 
@@ -719,6 +796,16 @@ export class Styled extends Layers {
 
   draw(value, ctx) {
     super.draw(value, ctx.restyled(this.constructor.style));
+  }
+}
+
+// The children without the marks of what can be clicked now.
+export class Unmarked extends Layers {
+  draw(value, ctx) {
+    const marks = ctx.marks;
+    ctx.marks = false;
+    super.draw(value, ctx);
+    ctx.marks = marks;
   }
 }
 
@@ -1041,7 +1128,7 @@ export function drawChild(child, value, ctx) {
   if (ctx.state !== null && child.is_selected(ctx.state)) child.outline(ctx, ctx.theme.selected, 3);
   if (child.buttons.length === 0) return;
   ctx.targets.push(child);
-  if (ctx.state === null || !child.constructor.marked) return;
+  if (ctx.state === null || !ctx.marks || !child.constructor.marked) return;
   const enabled = child.buttons.filter((b) => prepare(ctx.state, child, b) !== null);
   const g = ctx.g;
   const r = child.rect;

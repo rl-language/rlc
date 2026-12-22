@@ -103,8 +103,8 @@ gen module_text(JavaScript language, String declared, Child root):
     """
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
-      Node, Label, EnumLabel, Caption, Unseen, Cell, Ring, Picture, PictureOf, Button, FaceButton, LegalRow,
-      Column, Row, Wrap, Titled, Layers, Styled, When, OwnerOnly, Computed, Root, Grid, List, Scatter, Placed,
+      Node, Label, EnumLabel, Caption, Unseen, Cell, Ring, Filled, Picture, PictureOf, Button, Framed, FaceButton, LegalRow,
+      Column, Row, Wrap, Titled, Layers, Styled, Unmarked, When, OwnerOnly, Computed, Disc, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
       as_text, as_number, items, call, pixel, callback, select, selected,
     } from "./base.mjs";
@@ -154,6 +154,12 @@ gen ring_body(JavaScript language, Circle circle):
     static radius = @circle.radius@;
     static width = @circle.width@;
     static color = @js_color(circle.color)@;
+    """
+
+gen filled_body(JavaScript language, Rectangle rectangle):
+    """
+    static size = [@rectangle.width@, @rectangle.height@];
+    static color = @js_color(rectangle.color)@;
     """
 
 gen picture_body(JavaScript language, StringLiteral file, Int width, Int height, Vector<String> names):
@@ -207,6 +213,8 @@ fun js_style(Sizes sizes) -> String:
         js_style_entry("bold", "false"s, text)
     if as_int(sizes.weight) == 2:
         js_style_entry("bold", "true"s, text)
+    if js_color(sizes.color) != "null"s:
+        js_style_entry("text", js_color(sizes.color), text)
     return "{ "s + text + " }"s
 
 gen styled_body(JavaScript language, Sizes sizes, Vector<Child> children):
@@ -250,6 +258,13 @@ gen asking_body(JavaScript language, StringLiteral function, Bool whole_game, Bo
     static asks_viewer = true;
     @end
     @container_body(language, children)@
+    """
+
+gen disc_body(JavaScript language, Circle circle, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children):
+    """
+    static width = @circle.width@;
+    static color = @js_color(circle.color)@;
+    @asking_body(language, function, whole_game, viewer, children)@
     """
 
 gen placed_body(JavaScript language, Bool stack, String position, Child item):

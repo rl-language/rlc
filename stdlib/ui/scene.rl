@@ -67,13 +67,15 @@ enum Weight:
 # them. What is left out is that of the theme, as in
 # Sizes{cell: 22, gap: 0}. face is a font file, read from where the pictures
 # are, as "fonts/map.ttf", or the names of fonts of the computer, as
-# "Georgia, serif", of which the first there is taken.
+# "Georgia, serif", of which the first there is taken. color is that of the
+# texts.
 cls Sizes:
     Size cell
     Size font
     Size gap
     StringLiteral face
     Weight weight
+    Color color
 
 # ---- showing one value
 
@@ -123,6 +125,17 @@ cls Circle:
 cls<Circle C> Ring:
     Bool unused
 
+# A size in pixels. Without a color it has that of the cells of the theme.
+cls Rectangle:
+    Int width
+    Int height
+    Color color
+
+# A rectangle filled with its color, as a table under the other Layers:
+# Filled<Rectangle{width: 880, height: 600, color: green}>.
+cls<Rectangle R> Filled:
+    Bool unused
+
 # The picture in File scaled to Width by Height pixels. The renderer is told
 # in which directory the files are. A file that is missing is drawn as a box
 # with its name.
@@ -169,6 +182,15 @@ cls<Function F, K, Otherwise...> When:
 # K showing what F returns, as in Computed<cards_left, Label<Text{}>>. There
 # is nothing while the precondition of F does not hold.
 cls<Function F, K> Computed:
+    K child
+
+# The circle C with K at its center. Its radius in pixels is what F returns
+# instead of that of C, as in
+#
+#     Disc<base_radius, Circle{color: blue}, Label<Text{method: "wounds"}>>
+#
+# As a Computed, it is not shown while the precondition of F does not hold.
+cls<Function F, Circle C, K> Disc:
     K child
 
 # K, only to the player in the field owner of the shown value, or to
@@ -250,6 +272,17 @@ cls<StringLiteral Title, K> Titled:
 
 # the child with other sizes
 cls<Sizes S, K> Style:
+    K child
+
+# The child on the background of a button, to click something else than a
+# Button: WithEvents<Framed<Computed<weapon, Label<Text{}>>>, OnClick<GameUse>>.
+cls<K> Framed:
+    K child
+
+# The child without the marks of what can be clicked now, for a scene where
+# that is nearly everything. What is selected and what is under the mouse are
+# still marked.
+cls<K> Unmarked:
     K child
 
 # ---- defaults
@@ -451,6 +484,9 @@ map behaviours:
     for<StringLiteral Title, Handlers...> Button<Title, Handlers...> -> ClickTarget
     for<Int N, Face[N] Faces> Cell<N, Faces> -> ClickTarget
     for<Circle C> Ring<C> -> ClickTarget
+    for<Rectangle R> Filled<R> -> ClickTarget
+    for<Function F, Circle C, K> Disc<F, C, K> -> ClickTarget
+    for<K> Framed<K> -> ClickTarget
     for<StringLiteral P, Int W, Int H> PictureOf<P, W, H> -> ClickTarget
 
 # A matrix is an outer array of rows. Keep both simulation steps so

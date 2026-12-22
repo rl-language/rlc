@@ -186,6 +186,15 @@ fun<Ctx, G, P, V, Kinds...> inspect_children(SceneInspector<G> inspector, Layers
 fun<Ctx, G, P, V, Sizes S, K> inspect_children(SceneInspector<G> inspector, Style<S, K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 
+fun<Ctx, G, P, V, Function F, Circle C, K> inspect_children(SceneInspector<G> inspector, Disc<F, C, K> kind, V value, Cursor<Ctx, P> pending):
+    inspect_kind(inspector, kind.child, value, pending)
+
+fun<Ctx, G, P, V, K> inspect_children(SceneInspector<G> inspector, Framed<K> kind, V value, Cursor<Ctx, P> pending):
+    inspect_kind(inspector, kind.child, value, pending)
+
+fun<Ctx, G, P, V, K> inspect_children(SceneInspector<G> inspector, Unmarked<K> kind, V value, Cursor<Ctx, P> pending):
+    inspect_kind(inspector, kind.child, value, pending)
+
 fun<Ctx, G, P, V, StringLiteral Title, K> inspect_children(SceneInspector<G> inspector, Titled<Title, K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 

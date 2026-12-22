@@ -165,6 +165,9 @@ fun call_arity(type F, type G) -> Int:
 fun returns_bool(type F) -> Bool:
     return function_result(F) is Bool
 
+fun returns_int(type F) -> Bool:
+    return function_result(F) is Int
+
 # whether F takes a V, and maybe the viewer after it
 fun asks_about(type F, type V) -> Bool:
     let count = 0

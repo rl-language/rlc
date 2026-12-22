@@ -97,6 +97,12 @@ gen ring_body(Python language, Circle circle):
     color = @py_color(circle.color)@
     """
 
+gen filled_body(Python language, Rectangle rectangle):
+    """
+    size = (@rectangle.width@, @rectangle.height@)
+    color = @py_color(rectangle.color)@
+    """
+
 gen picture_body(Python language, StringLiteral file, Int width, Int height, Vector<String> names):
     """
     file = @py_string(file)@
@@ -151,6 +157,8 @@ fun py_style(Sizes sizes) -> String:
         py_style_entry("bold", "False"s, text)
     if as_int(sizes.weight) == 2:
         py_style_entry("bold", "True"s, text)
+    if py_color(sizes.color) != "None"s:
+        py_style_entry("text", py_color(sizes.color), text)
     return "dict("s + text + ")"s
 
 gen styled_body(Python language, Sizes sizes, Vector<Child> children):
@@ -193,6 +201,13 @@ gen asking_body(Python language, StringLiteral function, Bool whole_game, Bool v
     asks_viewer = True
     @end
     @container_body(language, children)@
+    """
+
+gen disc_body(Python language, Circle circle, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children):
+    """
+    width = @circle.width@
+    color = @py_color(circle.color)@
+    @asking_body(language, function, whole_game, viewer, children)@
     """
 
 gen placed_body(Python language, Bool stack, String position, Child item):

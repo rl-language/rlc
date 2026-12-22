@@ -206,9 +206,11 @@ trait<L> Language:
     fun viewer_value(L language) -> String
     fun choice_value(L language, Int position) -> String
     fun ring_body(L language, Circle circle) -> String
+    fun filled_body(L language, Rectangle rectangle) -> String
     fun picture_body(L language, StringLiteral file, Int width, Int height, Vector<String> names) -> String
     fun wrap_body(L language, Int width, Vector<Child> children) -> String
     fun asking_body(L language, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
+    fun disc_body(L language, Circle circle, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun placed_body(L language, Bool stack, String position, Child item) -> String
     fun spots_body(L language, Vector<Int> lows, Vector<Int> highs, Child item) -> String
     fun spot_body(L language, String position, Child content) -> String
@@ -593,6 +595,9 @@ fun<V, G, Language L, P> widget_of(Unseen kind, V value, Emitter<G, L> out, Stri
 fun<Circle C, V, G, Language L, P> widget_of(Ring<C> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
     return widget_class("Ring"s, ring_body(out.language, C), "ring"s)
 
+fun<Rectangle R, V, G, Language L, P> widget_of(Filled<R> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
+    return widget_class("Filled"s, filled_body(out.language, R), "filled"s)
+
 fun<StringLiteral File, Int Width, Int Height, V, G, Language L, P> widget_of(Picture<File, Width, Height> kind, V value, Emitter<G, L> out, String expr, P pending) -> Emitted:
     let names : Vector<String>
     return widget_class("Picture"s, picture_body(out.language, File, Width, Height, names), "picture"s)
@@ -653,6 +658,12 @@ fun<Ctx, V, G, Language L, P, Sizes S, K> widget_of(Style<S, K> kind, V value, E
     widgets.append(class_kind(kind.child, value, out, expr, pending))
     return widget_class("Styled"s, styled_body(out.language, S, children_of(widgets)), "styled"s)
 
+fun<Ctx, V, G, Language L, P, K> widget_of(Framed<K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return widget_class("Framed"s, container_body(out.language, kinds_of(kind, value, out, expr, pending)), "framed"s)
+
+fun<Ctx, V, G, Language L, P, K> widget_of(Unmarked<K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return widget_class("Unmarked"s, container_body(out.language, kinds_of(kind, value, out, expr, pending)), "unmarked"s)
+
 fun<Ctx, V, G, Language L, P, K, Handlers...> widget_of(WithEvents<K, Handlers...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return class_child(kind.child, value, out, expr, pending)
 
@@ -696,6 +707,16 @@ fun<Ctx, V, G, Language L, P, Function F, K> widget_of(Computed<F, K> kind, V va
     let widgets : Vector<Emitted>
     widgets.append(class_kind(kind.child, result, out, ""s, detached))
     return widget_class("Computed"s, asking_body(out.language, function_name(F), whole_game, asks_viewer(F), children_of(widgets)), "computed"s)
+
+fun<Ctx, V, G, Language L, P, Function F, Circle C, K> widget_of(Disc<F, C, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    if !returns_int(F):
+        error_at(out.scope.scene_location, s(function_name(F)) + " must return Int, the radius of a Disc"s)
+    if C.radius != 0:
+        error_at(out.scope.scene_location, "the radius of a Disc is what "s + s(function_name(F)) + " returns, leave it out of the Circle"s)
+    let asked : Call<F>
+    let whole_game = asks_game(out, value, asked)
+    let children = kinds_of(kind, value, out, expr, pending)
+    return widget_class("Disc"s, disc_body(out.language, C, function_name(F), whole_game, asks_viewer(F), children), "disc"s)
 
 # A field is not a widget: its parent passes the field to the widget of
 # the field.
