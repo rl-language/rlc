@@ -24,7 +24,7 @@ cls<T> Vector:
     Int _capacity
 
     fun _grow(Int target_size):
-        if self._capacity > target_size:
+        if self._capacity >= target_size:
             return
 
         let new_data = __builtin_malloc_do_not_use<T>(target_size * 2)
@@ -48,9 +48,11 @@ cls<T> Vector:
         self._data = new_data
 
     fun init():
+        # room for one element: more of them would be constructed too, and
+        # each vector inside of them would do the same
         self._size = 0
-        self._capacity = 4
-        self._data = __builtin_malloc_do_not_use<T>(4)
+        self._capacity = 1
+        self._data = __builtin_malloc_do_not_use<T>(1)
         let counter = 0
         while counter < self._capacity:
             __builtin_construct_do_not_use(self._data[counter])
@@ -72,17 +74,22 @@ cls<T> Vector:
         let source = other._data
         let old_data = self._data
         let old_capacity = self._capacity
-        self._capacity = count + 4
+        self._capacity = count
+        if count == 0:
+            self._capacity = 1
         self._data = __builtin_malloc_do_not_use<T>(self._capacity)
         self._size = 0
         let counter = 0
         while counter < self._capacity:
             __builtin_construct_do_not_use(self._data[counter])
+            if counter < count - 1:
+                self._data[counter] = source[counter]
             counter = counter + 1
-        counter = 0
-        while counter < count:
-            self.append(source[counter])
-            counter = counter + 1
+        # Only the last one goes through append, which is slower. The
+        # wrappers of other languages have append because it is used here.
+        if count != 0:
+            self._size = count - 1
+            self.append(source[count - 1])
         counter = 0
         while counter < old_capacity:
             __builtin_destroy_do_not_use(old_data[counter])
