@@ -1,26 +1,45 @@
-# RLC
+# Rulebook (RLC)
 
-[rationale, tutorials and documentation](https://rl-language.github.io)
+Rulebook is a compiled language for interactive systems. Write the steps of a turn in order. At each action statement, the program waits for input. A game client or a training loop can check which moves are legal and submit the next move.
 
-The Rulebook language lets you write complex interactive systems with the simplicity of synchronous code while retaining all the advantages and none of the disadvantages of asynchronous code. Projects that benefit from Rulebook include reinforcement-learning environments, video games, sophisticated UIs, and more.
+| Goal | Start here | Next step |
+| --- | --- | --- |
+| Build a game | [Language tour](docs/sphinx_doc/language_tour.md) | [Generate a game interface](docs/pygame_ui.md) |
+| Train an agent | [Build a reinforcement learning environment](docs/sphinx_doc/tutorial.md) | [Connect a Python training loop](docs/sphinx_doc/gym_tutorial.md) |
 
+## Run your first program
 
+Install the compiler in an active Python virtual environment. For the bundled training tools, use `rl_language` in place of `rl_language_core`.
 
-### Contacts
+```bash
+python -m pip install rl_language_core
+```
 
-[Discord](https://discord.gg/saSEj9PAt3)
-[Twitter](https://twitter.com/RulebookL3873)
-[Youtube](https://www.youtube.com/watch?v=tMnBo3TGIbU)
-Or mail us at massimo.fioravanti@polimi.it
+Save this as `hello.rl`.
 
+```rlc
+import serialization.print
+
+fun main() -> Int:
+    print("Hello, Rulebook!")
+    return 0
+```
+
+Compile and run it from the same directory on Linux or macOS.
+
+```bash
+rlc hello.rl -o hello
+./hello
+```
+
+## Documentation
+
+[Documentation site](https://rl-language.github.io) · [Language reference](docs/sphinx_doc/language-reference.md) · [Build and test from source](docs/sphinx_doc/building.md) · [Documentation and design notes](docs/README.md)
+
+[Twitter](https://twitter.com/RulebookL3873) · [YouTube](https://www.youtube.com/watch?v=tMnBo3TGIbU) · [Email](mailto:massimo.fioravanti@polimi.it)
 
 ![RLC Logo](./imgs/RLC_logo.png)
 
-### License
+## License
 
-We wish for `RLC` to be usable by all as a compiler, for both commercial and non-commercial purposes, so it is released under apache license.
-
-
-
-
-
+See [LICENSE.TXT](LICENSE.TXT) for the license terms.

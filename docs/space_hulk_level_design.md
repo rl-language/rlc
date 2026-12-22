@@ -128,7 +128,7 @@ Of course since space hulk is a real game and not just a proof of concept, the f
 There are two points we want to put under the spotlight:
 * At line 159 of main.rl you can find the implementation of toggle\_door.
 
-```python
+```rlc
       act toggle_door(UnitArgType unit_id) {
         board.unit_id_is_valid(unit_id.value),
         board.units.get(unit_id.value).action_points != 0,
@@ -147,7 +147,7 @@ If you remove that block of code, the possibility of removing a door will disapp
 
 Look now at the shoot action:
 
-```python
+```rlc
       act shoot(frm UnitArgType unit_id, frm UnitArgType target_id) {
         board.unit_id_is_valid(unit_id.value),
         board.unit_id_is_valid(target_id.value),

@@ -1,7 +1,6 @@
 # Board games
 
-This page describes how one can write and test board games. Using **Rulebook**, you can reduce the code complexity of digital board game implementations by at least an order of magnitude.
-This page assumes that the reader is familiar with the typical characteristics of board games, and enough knowledge of programming to be able to implement a game of the complexity of **Risk**.
+A board game has to answer two questions at every turn. Which choices can a player make, and what happens after each choice? This guide explores how to encode and test those rules. For a shorter introduction to actions, see the [language tour](language_tour.md#action-functions).
 
 ---
 

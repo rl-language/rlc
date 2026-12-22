@@ -1,6 +1,6 @@
-Language Philosophy
+# Language philosophy
 
-This a intentionally rambly document, if you with to read a more structured one first, read [this](./rationale.md).
+This essay explores the design choices behind Rulebook. For a worked example, see the [tic-tac-toe rationale](rationale.md).
 
 ## The issue we are trying to solve
 
