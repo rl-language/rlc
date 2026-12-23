@@ -104,7 +104,7 @@ gen module_text(JavaScript language, String declared, Child root, String theme):
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
       Node, Label, Paragraph, EnumLabel, Caption, Unseen, Cell, Ring, Filled, Picture, PictureOf, Button, Framed, FaceButton, LegalRow,
-      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, Tooltip, When, OwnerOnly, Computed, ComputedFor, Disc, Root, Grid, List, Scatter, Placed,
+      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, Tooltip, When, OwnerOnly, Computed, ComputedFor, Disc, Polygon, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
       as_text, as_number, items, call, pixel, callback, resultOf, select, look, selected,
     } from "./base.mjs";
@@ -323,6 +323,13 @@ gen disc_body(JavaScript language, Circle circle, StringLiteral function, Bool w
     """
     static width = @circle.width@;
     static color = @js_color(circle.color)@;
+    @asking_body(language, function, whole_game, viewer, children)@
+    """
+
+gen polygon_body(JavaScript language, Stroke stroke, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children):
+    """
+    static width = @stroke.width@;
+    static color = @js_color(stroke.color)@;
     @asking_body(language, function, whole_game, viewer, children)@
     """
 

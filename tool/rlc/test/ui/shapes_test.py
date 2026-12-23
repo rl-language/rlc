@@ -46,6 +46,11 @@ with load_program_from_args(args, optimize=True) as program:
     middle.center = disc.rect.center
     assert theme.text in colors(surface, middle)
 
+    # the triangle, and the table beside it
+    left, top = disc.rect.topleft
+    assert surface.get_at((left + 80, top + 90))[:3] == (120, 80, 40)
+    assert surface.get_at((left + 95, top + 80))[:3] == TABLE
+
     # a click is legal on both, and only the one that is not Unmarked says it
     assert theme.active not in colors(surface, disc.rect)
     assert theme.active in colors(surface, framed.rect)
@@ -63,6 +68,7 @@ with load_program_from_args(args, optimize=True) as program:
     surface = frame()
     assert state.state.piece.wounds == 0 and ctx.targets == [framed]
     assert surface.get_at(where)[:3] == TABLE
+    assert surface.get_at((left + 80, top + 90))[:3] == TABLE
 
     # the button is drawn in a shade once it is not legal
     while not state.is_done():

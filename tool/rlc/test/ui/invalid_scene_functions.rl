@@ -9,6 +9,7 @@
 # RUN: not rlc %t/field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
 # RUN: not rlc %t/radius.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RADIUS
 # RUN: not rlc %t/two_radii.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TWO-RADII
+# RUN: not rlc %t/corners.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CORNERS
 # UNSUPPORTED: interpret
 
 # Functions that the kinds of a scene cannot use.
@@ -22,6 +23,7 @@
 # VALUES: values.rl:3:13: error: say with an input rule where amount of GameBid comes from, since its type has no list of values
 # RADIUS: radius.rl:3:13: error: is_over must return Int, the radius of a Disc
 # TWO-RADII: two_radii.rl:3:13: error: the radius of a Disc is what points returns, leave it out of the Circle
+# CORNERS: corners.rl:3:13: error: slots_of must return the corners of a Polygon, of a class with Int fields x and y
 # OWNER: owner.rl:3:13: error: Game has no field named owner
 
 #--- game.rl
@@ -34,6 +36,9 @@ act play() -> Game:
     frm slots : Int[3]
     act put(BInt<0, 3> slot, BInt<0, 2> side)
     act bid(Int amount)
+
+fun slots_of(Game game) -> Int[3]:
+    return game.slots
 
 fun points(Game game) -> Int:
     return 1
@@ -96,3 +101,8 @@ map to_scene:
 import game
 map to_scene:
     Game -> Disc<points, Circle{radius: 4, color: red}, Unseen>
+
+#--- corners.rl
+import game
+map to_scene:
+    Game -> Polygon<slots_of, Stroke{color: red}>

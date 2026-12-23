@@ -273,6 +273,13 @@ gen disc_body(Python language, Circle circle, StringLiteral function, Bool whole
     @asking_body(language, function, whole_game, viewer, children)@
     """
 
+gen polygon_body(Python language, Stroke stroke, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children):
+    """
+    width = @stroke.width@
+    color = @py_color(stroke.color)@
+    @asking_body(language, function, whole_game, viewer, children)@
+    """
+
 gen placed_body(Python language, Bool stack, String position, Child item):
     """
     @if stack:

@@ -183,6 +183,7 @@ The second call shows the widget for each element of that field.
 | `Picture<"map.png", width, height>`, `PictureOf<"cards/{}.png", width, height>` | a picture, see [pictures and places](#pictures-and-places) |
 | `Ring<Circle{radius, width, color}>` | a circle with a line `width` pixels wide, or a filled one without `width` |
 | `Disc<radius, Circle{width, color}, kind>` | that circle with `kind` at its center and the radius that the function `radius` returns, for the shown value or the game |
+| `Polygon<corners, Stroke{width, color}>` | the shape whose corners the function `corners` returns, for the shown value or the game: a `Vector` or an array of a class with `Int` fields `x` and `y`, in pixels from its place. `width` is that of its line, or 0 to fill it. It takes no space, so it goes in `Layers` or in a `PlacedAt` |
 | `Filled<Rectangle{width, height, color}>` | a filled rectangle, as a table under other `Layers` |
 | `Boxed<Area{width, height, padding, radius, color, border, centered}, kind>` | `kind` in a rectangle of at least that size, for a panel or a card. Without a `color` it is only the space, as for the columns of a table |
 | `Paragraph<width>` | the text of the value, continuing on another line after `width` pixels |

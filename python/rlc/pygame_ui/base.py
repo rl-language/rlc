@@ -737,6 +737,36 @@ class Disc(When):
     outline = Ring.outline
 
 
+class Polygon(When):
+    """The shape whose corners the function of the game returns, in pixels
+    from its place, where it takes no space. It has a line width pixels wide,
+    or is filled when width is 0."""
+
+    width = 0
+    color = None
+    corners = ()
+
+    def parts(self, value, ctx):
+        return []
+
+    def measure(self, value, ctx):
+        corners = self.ask(value, ctx)
+        if corners is None:
+            return None
+        self.corners = [(as_number(corner.x), as_number(corner.y)) for corner in items(corners)]
+        super().measure(value, ctx)
+        return (0, 0)
+
+    def draw(self, surface, value, ctx):
+        color = pygame.Color(self.color or ctx.theme.active)
+        corners = [(self.rect.x + x, self.rect.y + y) for x, y in self.corners]
+        if len(corners) < 3:
+            return
+        pygame.draw.polygon(surface, color, corners, self.width)
+        if self.width < 2:
+            pygame.draw.aalines(surface, color, True, corners)
+
+
 class OwnerOnly(Layers):
     """The first child when the viewer may see the value, which its field
     owner tells, and otherwise the second, if there is one."""

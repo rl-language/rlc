@@ -68,8 +68,10 @@ collections.
 
 `Disc` is a circle with a radius that a function returns and a child at its
 center, `Filled` a rectangle, `Framed` shows any kind as a button, and
+`Polygon` draws the shape whose corners a function returns.
 `Unmarked` hides the marks of what can be clicked. `Sizes` has the `color` of
-the texts. A backend of your own needs `filled_body` and `disc_body`.
+the texts. A backend of your own needs `filled_body`, `disc_body`
+and `polygon_body`.
 
 `map to_theme` gives a game its colors. `Boxed` draws a panel around a
 child, or gives it a size, and `Paragraph` breaks a text into lines.

@@ -768,6 +768,43 @@ export class Disc extends When {
   }
 }
 
+// The shape whose corners the function of the game returns, in pixels from its
+// place, where it takes no space. It has a line width pixels wide, or is
+// filled when width is 0.
+export class Polygon extends When {
+  static width = 0;
+  static color = null;
+  corners = [];
+
+  parts(value, ctx) {
+    return [];
+  }
+
+  measure(value, ctx) {
+    const corners = this.ask(value, ctx);
+    if (corners === null) return null;
+    this.corners = items(corners).map(({ x, y }) => [as_number(x), as_number(y)]);
+    super.measure(value, ctx);
+    return [0, 0];
+  }
+
+  draw(value, ctx) {
+    const { width, color } = this.constructor;
+    const { g } = ctx;
+    g.beginPath();
+    for (const [x, y] of this.corners) g.lineTo(this.rect.x + x, this.rect.y + y);
+    g.closePath();
+    if (width === 0) {
+      g.fillStyle = color ?? ctx.theme.active;
+      g.fill();
+    } else {
+      g.strokeStyle = color ?? ctx.theme.active;
+      g.lineWidth = width;
+      g.stroke();
+    }
+  }
+}
+
 // The first child when the viewer may see the value, which its field owner
 // tells, and otherwise the second, if there is one.
 export class OwnerOnly extends Layers {

@@ -218,6 +218,7 @@ trait<L> Language:
     fun wrap_body(L language, Int width, Vector<Child> children) -> String
     fun asking_body(L language, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun disc_body(L language, Circle circle, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
+    fun polygon_body(L language, Stroke stroke, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun placed_body(L language, Bool stack, String position, Child item) -> String
     fun spots_body(L language, String action, Vector<Int> lows, Vector<Int> highs, Child item) -> String
     fun spot_body(L language, String position, Child content) -> String
@@ -765,6 +766,19 @@ fun<Ctx, V, G, Language L, P, Function F, Circle C, K> widget_of(Disc<F, C, K> k
     let whole_game = asks_game(out, value, asked)
     let children = kinds_of(kind, value, out, expr, pending)
     return widget_class("Disc"s, disc_body(out.language, C, function_name(F), whole_game, asks_viewer(F), children), "disc"s)
+
+fun<Ctx, V, G, Language L, P, Function F, Stroke S> widget_of(Polygon<F, S> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let corner : scene_element(function_result(F))
+    let coordinates = 0
+    for field in number_fields(corner):
+        if field == "x"s or field == "y"s:
+            coordinates = coordinates + 1
+    if coordinates != 2:
+        error_at(out.scope.scene_location, s(function_name(F)) + " must return the corners of a Polygon, of a class with Int fields x and y"s)
+    let asked : Call<F>
+    let whole_game = asks_game(out, value, asked)
+    let children : Vector<Child>
+    return widget_class("Polygon"s, polygon_body(out.language, S, function_name(F), whole_game, asks_viewer(F), children), "polygon"s)
 
 # A field is not a widget: its parent passes the field to the widget of
 # the field.

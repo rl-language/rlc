@@ -230,6 +230,22 @@ cls<Function F, K, Args...> ComputedFor:
 cls<Function F, Circle C, K> Disc:
     K child
 
+# how a shape is drawn: with a line width pixels wide, or filled when it is 0
+cls Stroke:
+    Int width
+    Color color
+
+# The shape whose corners F returns, drawn as S says. F returns a Vector or an array of any
+# class with Int or BInt fields x and y, in the order of the border. They are
+# pixels from the top left corner of what holds the shape, which takes no
+# space there, or from its place in a PlacedAt:
+#
+#     Layers<Table, Computed<lakes, PlacedAt<lake_at, Polygon<shore, Stroke{color: blue}>>>>
+#
+# As a Computed, it is not shown while the precondition of F does not hold.
+cls<Function F, Stroke S> Polygon:
+    Bool unused
+
 # K, only to the player in the field owner of the shown value, or to
 # everyone when that is -1. The others see the kind after K, or nothing. This
 # is how a HiddenInformation is shown.
