@@ -24,6 +24,7 @@ limitations under the License.
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/raw_ostream.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -241,6 +242,16 @@ namespace mlir::rlc
 		};
 		LifecycleFunction lookUpLifecycleFunction(
 				mlir::ModuleOp module, llvm::StringRef name, mlir::TypeRange arguments);
+
+		// the types without calls to evaluate, which evaluateCalls returns as
+		// they are. Only used by the interpreter, since types are complete
+		// after type checking.
+		llvm::DenseSet<mlir::Type> evaluatedTypes;
+
+		// what the template parameters of a function stand for, by its
+		// signature and by that of the instance. Only used by the interpreter.
+		llvm::DenseMap<std::pair<mlir::Type, mlir::Type>, TypeSubstitution>
+				instances;
 
 		// A function being run by the interpreter and where it was called.
 		struct Frame

@@ -532,10 +532,23 @@ mlir::FailureOr<CtValue> CompileTimeEvaluator::run()
 
 void CompileTimeEvaluator::setInstance(mlir::FunctionType instance)
 {
-	auto& table = getSession().getBuilder(module).getSymbolTable();
+	auto& session = getSession();
+	std::pair<mlir::Type, mlir::Type> key(getFunctionType(fun), instance);
+	if (session.isInterpreting())
+	{
+		auto known = session.instances.find(key);
+		if (known != session.instances.end())
+		{
+			substitutions = known->second;
+			return;
+		}
+	}
+	auto& table = session.getBuilder(module).getSymbolTable();
 	OverloadResolver resolver(table);
 	substitutions = resolver.deduceInstantiation(
 			callLocation, getFunctionType(fun), instance);
+	if (session.isInterpreting())
+		session.instances.try_emplace(key, substitutions);
 }
 
 mlir::FailureOr<bool> CompileTimeEvaluator::runPrecondition()
@@ -898,6 +911,9 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::instantiate(
 mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 		mlir::Type type, mlir::Location location)
 {
+	bool remembers = getSession().isInterpreting();
+	if (remembers and getSession().evaluatedTypes.contains(type))
+		return type;
 	bool failed = false;
 	auto result = type.replace([&](mlir::Type sub) -> ReplaceResult {
 		if (failed)
@@ -1003,6 +1019,8 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 	});
 	if (failed)
 		return mlir::failure();
+	if (remembers and result == type)
+		getSession().evaluatedTypes.insert(type);
 	return result;
 }
 
