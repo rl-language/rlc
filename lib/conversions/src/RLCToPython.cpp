@@ -458,49 +458,87 @@ namespace mlir::rlc
 	//     return overload(*args)
 	//   ...
 	//   raise TypeError()
+	//
+	// An overload set as large as that of apply, with one overload for each
+	// action of a game, would be slow to walk on each call, so the overload
+	// found for some types of arguments is remembered:
+	// def f(*args):
+	//   types = tuple(map(type, args))
+	//   overload = f.known.get(types)
+	//   if overload is None:
+	//     overload = f.known[types] = f.find(*args)
+	//   return overload(*args)
 	void emitOverloadDispatcher(
 			llvm::StringRef name,
 			llvm::ArrayRef<mlir::FunctionType> overloads,
 			mlir::rlc::StreamWriter& w,
 			bool isMethod)
 	{
-		w.writenl("def ", name, "(", isMethod ? "self, " : "", "*args):");
-		auto _ = w.indent();
-		for (auto overload : overloads)
+		constexpr size_t fewOverloads = 8;
+		bool remembers = not isMethod and overloads.size() > fewOverloads;
+		if (remembers)
 		{
-			w.write("if len(args) == ", overload.getNumInputs() - isMethod);
-			for (auto argument :
-					 llvm::drop_begin(llvm::enumerate(overload.getInputs()), isMethod))
-			{
-				w.write(" and isinstance(args[", argument.index() - isMethod, "], ");
-				w.writeType(argument.value());
-				w.write(")");
-
-				// bool in python are integers too, so we have to guard against bools
-				// when we can accept a int
-				if (mlir::isa<mlir::rlc::IntegerType>(argument.value()))
-				{
-					w.write(
-							" and not isinstance(args[",
-							argument.index() - isMethod,
-							"], builtins.bool)");
-				}
-			}
-			w.writenl(":");
+			w.writenl("def ", name, "(*args):");
 			auto _ = w.indent();
-			w.writenl(
-					"return ",
-					mangledName(name, isMethod, overload),
-					"(",
-					isMethod ? "self, " : "",
-					"*args)");
+			w.writenl("types = builtins.tuple(builtins.map(builtins.type, args))");
+			w.writenl("overload = ", name, ".known.get(types)");
+			w.writenl("if overload is None:");
+			{
+				auto _ = w.indent();
+				w.writenl("overload = ", name, ".known[types] = ", name, ".find(*args)");
+			}
+			w.writenl("return overload(*args)").endLine();
 		}
 
 		w.writenl(
-				 "raise TypeError(\"",
-				 name,
-				 " invoked with incorrect argument types\")")
-				.endLine();
+				"def ",
+				remembers ? "_find_" : "",
+				name,
+				"(",
+				isMethod ? "self, " : "",
+				"*args):");
+		{
+			auto _ = w.indent();
+			for (auto overload : overloads)
+			{
+				w.write("if len(args) == ", overload.getNumInputs() - isMethod);
+				for (auto argument :
+						 llvm::drop_begin(llvm::enumerate(overload.getInputs()), isMethod))
+				{
+					w.write(" and isinstance(args[", argument.index() - isMethod, "], ");
+					w.writeType(argument.value());
+					w.write(")");
+
+					// bool in python are integers too, so we have to guard against bools
+					// when we can accept a int
+					if (mlir::isa<mlir::rlc::IntegerType>(argument.value()))
+					{
+						w.write(
+								" and not isinstance(args[",
+								argument.index() - isMethod,
+								"], builtins.bool)");
+					}
+				}
+				w.writenl(":");
+				auto _ = w.indent();
+				w.writenl(
+						"return ",
+						mangledName(name, isMethod, overload),
+						remembers ? "" : (isMethod ? "(self, *args)" : "(*args)"));
+			}
+
+			w.writenl(
+					 "raise TypeError(\"",
+					 name,
+					 " invoked with incorrect argument types\")")
+					.endLine();
+		}
+
+		if (remembers)
+		{
+			w.writenl(name, ".find = _find_", name);
+			w.writenl(name, ".known = {}").endLine();
+		}
 	}
 
 	static void emitMemberFunctions(
