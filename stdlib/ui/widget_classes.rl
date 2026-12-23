@@ -218,7 +218,7 @@ trait<L> Language:
     fun asking_body(L language, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun disc_body(L language, Circle circle, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun placed_body(L language, Bool stack, String position, Child item) -> String
-    fun spots_body(L language, Vector<Int> lows, Vector<Int> highs, Child item) -> String
+    fun spots_body(L language, String action, Vector<Int> lows, Vector<Int> highs, Child item) -> String
     fun spot_body(L language, String position, Child content) -> String
     fun face_body(L language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String
 
@@ -604,7 +604,7 @@ fun<G, Language L, A, K> spots_widget(Emitter<G, L> out, A action, K kind, Actio
     let title = action_title(type_name(A), type_name(G))
     let spot = widget_class("Spot"s, body + "\n\n"s + clicks_of(out, clicks), "item"s)
     spot = declare(out, spot, camel_case(title) + "Spot"s, "a legal "s + s(type_name(A)))
-    let widget = widget_class("Spots"s, spots_body(out.language, values.lows, values.highs, spot.child), "spots"s)
+    let widget = widget_class("Spots"s, spots_body(out.language, s(type_name(A)), values.lows, values.highs, spot.child), "spots"s)
     widget.caption = title
     return widget
 

@@ -349,8 +349,9 @@ fun js_ranges(Vector<Int> lows, Vector<Int> highs) -> String:
     out.append("]")
     return out
 
-gen spots_body(JavaScript language, Vector<Int> lows, Vector<Int> highs, Child item):
+gen spots_body(JavaScript language, String action, Vector<Int> lows, Vector<Int> highs, Child item):
     """
+    static makes = "@action@";
     static values = @js_ranges(lows, highs)@;
     static item = @item.name@;
     """

@@ -14,6 +14,7 @@
 # CODE-NEXT: content = (GameSailRing, "")
 # CODE: return call(state, "place_x", self.choices[0]), call(state, "place_y", self.choices[0])
 # CODE: class SailActionSpots(Spots):
+# CODE-NEXT: makes = "GameSail"
 # CODE-NEXT: values = [range(0, 10)]
 # CODE: class BoardShipsGoalOwnerOnly(OwnerOnly):
 

@@ -1096,6 +1096,8 @@ function product(ranges) {
 // A target of the class item for each legal choice among values, the values
 // of each free argument of an action.
 export class Spots extends Centered {
+  // the name of the action
+  static makes = "";
   static values = [];
   static item = null;
 
@@ -1114,6 +1116,9 @@ export class Spots extends Centered {
       this.moment = now;
       this.legal = [];
       this.at = [];
+      // nearly always the game waits for other actions, which is much faster
+      // to find out than that none of these is legal
+      if (!waitsFor(ctx.state, this.constructor.makes)) return this.legal;
       for (const spot of this.items) {
         const action = prepare(ctx.state, spot, 1);
         if (action === null) continue;
@@ -1125,6 +1130,18 @@ export class Spots extends Centered {
     }
     return this.legal;
   }
+}
+
+// Whether the action called name is one of those the game waits for, which can
+// still be illegal with every argument, or whether that is not known.
+function waitsFor(state, name) {
+  const { ResumptionGameAction, resumption_group } = state.rl;
+  const groups = ResumptionGameAction?._members;
+  if (groups === undefined || resumption_group === undefined) return true;
+  const group = as_number(resumption_group(new ResumptionGameAction(), state.game.resume_index));
+  if (group < 0) return false;
+  const actions = state.rl[groups[group].kind]?._members;
+  return actions === undefined || actions.some(({ kind }) => kind === name);
 }
 
 // ---- the list of legal actions

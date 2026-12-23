@@ -50,6 +50,9 @@ returns, with paths that start at its type: `for<I> Orders.list[I] -> ...`.
 A list type of the game is shown as a list after a rule for its elements in
 `map scene_element`.
 
+`ActionSpots` and `ActionSpotsAt` look at their targets only while the game
+waits for their action. `State.waits_for` tells the same to Python programs.
+
 New in `ui.scene`: `Wrap`, `PlacedAt`, `ActionSpotsAt`, fonts in `Style`,
 and functions that take the viewer. Seats can be given to players written in
 Rulebook, with `--player 1=rl:choose` or `players: { 1: "rl:choose" }`.

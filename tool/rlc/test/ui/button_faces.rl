@@ -64,6 +64,7 @@ map simulation_events:
 # CODE-NEXT: names = ["coins", "cups"]
 # CODE: source = selected(state, "slot")
 # CODE: class SwapActionSpots(Spots):
+# CODE-NEXT: makes = "GameSwap"
 # CODE-NEXT: values = [range(0, 3)]
 # CODE: class DrawCupsButton(FaceButton):
 # CODE-NEXT: children = [("content", LastPictureOf, "suit")]

@@ -56,6 +56,21 @@ def main():
         # a delay
         assert only_human(module, {1: "random"}) == 0
         assert only_human(module, {}) is None
+        # the targets are looked at only while the game waits for their action,
+        # which must never hide a legal one
+        waited = program.start()
+        names_seen = set()
+        for _ in range(40):
+            if waited.is_done():
+                break
+            for action in waited.legal_actions:
+                name = "Game" + str(action).split()[0].capitalize()
+                assert waited.waits_for(name), name
+                names_seen.add(name)
+            assert not (waited.waits_for("GameSail") and waited.waits_for("GameRoll"))
+            waited.step(waited.legal_actions[0])
+        assert "GameSail" in names_seen
+        assert not waited.waits_for("NoSuchAction")
         players = Players(state, delay=2, seed=1)
         frame()
         assert not ctx.targets

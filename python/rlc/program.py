@@ -121,6 +121,11 @@ class State:
         self.program.module.apply(action, self.state)
         self.version += 1
 
+    def waits_for(self, name) -> bool:
+        """Whether the action called name, as GameMove, is one of those the
+        game waits for, which can still be illegal with every argument."""
+        return self.program.waits_for(self.state.resume_index, name)
+
     def can_apply(self, action) -> bool:
         return self.program.module.can_apply(action, self.state)
 
@@ -198,6 +203,22 @@ class Program:
 
     def resumption_group(self, resume_index: int) -> int:
         return self.module.resumption_group(self._resumption_groups, resume_index)
+
+    @cached_property
+    def _action_names(self):
+        """The names of the actions of each resumption group."""
+        def alternatives(kind):
+            # an alternative holds a union of its types
+            return [field[1] for field in dict(kind._fields_)["_content"]._fields_]
+
+        return [{action.__name__ for action in alternatives(group)}
+                for group in alternatives(self.module.ResumptionGameAction)]
+
+    def waits_for(self, resume_index: int, name: str) -> bool:
+        """Whether a game suspended at resume_index waits for the action
+        called name, among others."""
+        group = self.resumption_group(resume_index)
+        return group >= 0 and name in self._action_names[group]
 
     @cached_property
     def largest_policy_table(self):

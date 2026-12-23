@@ -294,8 +294,9 @@ fun py_ranges(Vector<Int> lows, Vector<Int> highs) -> String:
     out.append("]")
     return out
 
-gen spots_body(Python language, Vector<Int> lows, Vector<Int> highs, Child item):
+gen spots_body(Python language, String action, Vector<Int> lows, Vector<Int> highs, Child item):
     """
+    makes = "@action@"
     values = @py_ranges(lows, highs)@
     item = @item.name@
     """

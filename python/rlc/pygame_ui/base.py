@@ -1021,6 +1021,8 @@ class Spots(Centered):
     """A target of the class item for each legal choice among values, the
     values of each free argument of an action."""
 
+    # the name of the action
+    makes = ""
     values = []
     item = None
 
@@ -1037,6 +1039,11 @@ class Spots(Centered):
         if now is None or now != self.moment:
             self.moment = now
             self.legal, self.at = [], []
+            # nearly always the game waits for other actions, which is much
+            # faster to find out than that none of these is legal
+            waits_for = getattr(ctx.state, "waits_for", None)
+            if waits_for is not None and not waits_for(self.makes):
+                return self.legal
             for spot in self.items:
                 action = prepare(ctx.state, spot, 1)
                 if action is None:
