@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "rlc/dialect/OverloadResolver.hpp"
 
+#include "llvm/ADT/STLExtras.h"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Operations.hpp"
 
@@ -278,6 +279,52 @@ static mlir::Value findBestMatch(
 	return templates[0];
 }
 
+static void reportMemberNameConflict(
+		mlir::rlc::ValueTable& symbols,
+		mlir::Value value,
+		llvm::StringRef name,
+		mlir::TypeRange arguments,
+		mlir::Location callPoint)
+{
+	auto decl = value.getDefiningOp<mlir::rlc::DeclarationStatement>();
+	if (not decl or decl.getSymName() != name or
+			mlir::isa<mlir::UnknownLoc>(decl.getLoc()))
+		return;
+
+	auto _ = mlir::rlc::logRemark(
+			decl.getOperation(),
+			"The name '" + name.str() + "' resolves to a variable of type " +
+					mlir::rlc::prettyType(value.getType()) + " declared here.");
+
+	// Only cite an exact member signature, including the receiver. This
+	// diagnostic lookup must never add candidates or instantiate templates.
+	for (auto outer : symbols.getRoot().get(name))
+	{
+		auto function = outer.getDefiningOp<mlir::rlc::FunctionOp>();
+		if (not function or not function.getIsMemberFunction())
+			continue;
+		auto type = mlir::dyn_cast<mlir::FunctionType>(outer.getType());
+		if (not type or not llvm::equal(type.getInputs(), arguments))
+			continue;
+
+		auto loc = mlir::dyn_cast<mlir::FileLineColLoc>(function.getLoc());
+		if (not loc)
+			continue;
+		if (name.starts_with("_"))
+		{
+			auto call = mlir::dyn_cast<mlir::FileLineColLoc>(callPoint);
+			if (not call or loc.getFilename() != call.getFilename())
+				continue;
+		}
+
+		auto _2 = mlir::rlc::logRemark(
+				function.getOperation(),
+				"Member function '" + name.str() +
+						"' is declared here. Rename the variable to avoid hiding it.");
+		break;
+	}
+}
+
 mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		mlir::Location callPoint,
 		bool isMemberCall,
@@ -310,10 +357,16 @@ mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		auto _ = logError(errorEmitter, error);
 	}
 
-	for (auto candidate : symbolTable->get(name))
+	auto candidates = symbolTable->get(name);
+	for (auto candidate : candidates)
 	{
 		if (not mlir::isa<mlir::FunctionType>(candidate.getType()))
+		{
+			if (errorEmitter and isMemberCall and candidates.size() == 1)
+				reportMemberNameConflict(
+						*symbolTable, candidate, name, arguments, callPoint);
 			continue;
+		}
 		if (errorEmitter)
 			auto _ = logRemark(
 					candidate.getDefiningOp(),
