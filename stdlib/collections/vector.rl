@@ -140,8 +140,13 @@ cls<T> Vector:
     # appends `value` to the 
     # end of the vector
     fun append(T value):
-        self._grow(self._size + 1)
-        self._data[self._size] = value
+        if self._size == self._capacity:
+            # value can be an element of this vector, which growing destroys
+            let copy = value
+            self._grow(self._size + 1)
+            self._data[self._size] = copy
+        else:
+            self._data[self._size] = value
         self._size = self._size + 1
 
     # allocates enough memory to append `quantity`
