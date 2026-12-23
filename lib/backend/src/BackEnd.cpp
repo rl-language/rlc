@@ -208,7 +208,8 @@ struct mlir::rlc::TargetInfoImpl
 	TargetInfoImpl(std::string triple, bool shared, bool optimize, size_t jobs)
 			: triple(triple),
 				optimize(
-						optimize ? CodeGenOptLevel::Aggressive : CodeGenOptLevel::Default),
+						// without optimizations, build fast as clang -O0 does
+						optimize ? CodeGenOptLevel::Aggressive : CodeGenOptLevel::None),
 				reloc(shared ? llvm::Reloc::PIC_ : llvm::Reloc::Static)
 	{
 		std::string Error;
@@ -285,7 +286,7 @@ const llvm::DataLayout &mlir::rlc::TargetInfo::getDataLayout(size_t threadIndex)
 
 bool mlir::rlc::TargetInfo::optimize() const
 {
-	return pimpl->optimize != llvm::CodeGenOptLevel::Default;
+	return pimpl->optimize != llvm::CodeGenOptLevel::None;
 }
 
 bool mlir::rlc::TargetInfo::isShared() const

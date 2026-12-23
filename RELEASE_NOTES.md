@@ -15,6 +15,13 @@ another action, one that is type checked later. It depended on the order of
 the actions, and so of the imports: files with actions can now import the
 same file, in any order.
 
+## Compilation time
+
+Large programs compile about three times faster without `-O2`. Part of it
+comes from LLVM's fast instruction selection, which programs compiled
+without `-O2` now use as those of `clang -O0` do: they run slower than
+before. Compile with `-O2` where the speed of the program matters.
+
 ## Vectors
 
 A new `Vector` has room for one element instead of four, and a copy is
