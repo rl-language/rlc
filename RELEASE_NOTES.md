@@ -15,6 +15,11 @@ another action, one that is type checked later. It depended on the order of
 the actions, and so of the imports: files with actions can now import the
 same file, in any order.
 
+## Lists of constants
+
+Writing to an element of a variable that starts as a list of constants, as
+in `let a = [1, 2]`, no longer crashes compiled programs.
+
 ## rlc-test
 
 `rlc-test --interpret` runs the tests with the interpreter instead of

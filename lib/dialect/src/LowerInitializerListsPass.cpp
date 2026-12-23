@@ -113,6 +113,35 @@ namespace mlir::rlc
 		return block.getResult();
 	}
 
+	// Lists of constants were folded into one constant, which becomes a read
+	// only global. Whoever does more than reading an element or copying it needs
+	// an array of its own, since it can write to it: a variable, a returned value
+	// or an argument, which is passed by reference.
+	static void copyWhereWritable(
+			mlir::rlc::Constant constant, mlir::IRRewriter& rewriter)
+	{
+		llvm::SmallVector<mlir::OpOperand*, 4> uses;
+		for (auto& use : constant.getResult().getUses())
+		{
+			if (mlir::isa<mlir::rlc::ArrayAccess>(use.getOwner()))
+				continue;
+			if (mlir::isa<mlir::rlc::AssignOp>(use.getOwner()) and
+					use.getOperandNumber() == 1)
+				continue;
+			uses.push_back(&use);
+		}
+
+		for (auto* use : uses)
+		{
+			rewriter.setInsertionPoint(use->getOwner());
+			auto copy = rewriter.create<mlir::rlc::UninitializedConstruct>(
+					constant.getLoc(), constant.getType());
+			rewriter.create<mlir::rlc::AssignOp>(
+					constant.getLoc(), copy, constant.getResult());
+			use->set(copy);
+		}
+	}
+
 	static mlir::rlc::FlatConstantGlobalOp rewriteAsGlobal(
 			llvm::StringRef name, mlir::rlc::Constant op, mlir::IRRewriter& rewriter)
 	{
@@ -193,6 +222,14 @@ namespace mlir::rlc
 				}
 				rewriter.replaceOp(op, rewriteAsBlock(op, rewriter, declared++));
 			}
+
+			llvm::SmallVector<mlir::rlc::Constant, 4> constants;
+			getOperation().walk([&](mlir::rlc::Constant constant) {
+				if (mlir::isa<mlir::rlc::ArrayType>(constant.getType()))
+					constants.push_back(constant);
+			});
+			for (auto constant : constants)
+				copyWhereWritable(constant, rewriter);
 		}
 	};
 }	 // namespace mlir::rlc
