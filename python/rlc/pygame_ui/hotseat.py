@@ -23,6 +23,7 @@ class Hotseat:
         self.ctx.viewer = self.confirmed
         if self.covered:
             self.ctx.targets.clear()
+            self.ctx.tooltips.clear()
 
     def click(self, event):
         if self.covered:

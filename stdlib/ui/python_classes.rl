@@ -134,6 +134,12 @@ gen container_body(Python language, Vector<Child> children):
     ]
     """
 
+gen tooltip_body(Python language, String name, Vector<Child> children):
+    """
+    name = @py_string(name)@
+    @container_body(language, children)@
+    """
+
 gen titled_body(Python language, String title, Child child):
     """
     title = @py_string(title)@

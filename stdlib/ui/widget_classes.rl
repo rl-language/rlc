@@ -195,6 +195,7 @@ trait<L> Language:
     fun enum_body(L language, Vector<String> names) -> String
     fun container_body(L language, Vector<Child> children) -> String
     fun titled_body(L language, String title, Child child) -> String
+    fun tooltip_body(L language, String name, Vector<Child> children) -> String
     fun styled_body(L language, Sizes sizes, Vector<Child> children) -> String
     fun boxed_body(L language, Area area, Vector<Child> children) -> String
     fun result_body(L language, String name, Vector<String> arguments, Vector<Child> children) -> String
@@ -690,6 +691,9 @@ fun<Ctx, V, G, Language L, P, K> widget_of(Framed<K> kind, V value, Emitter<G, L
 
 fun<Ctx, V, G, Language L, P, K> widget_of(Unmarked<K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return widget_class("Unmarked"s, container_body(out.language, kinds_of(kind, value, out, expr, pending)), "unmarked"s)
+
+fun<Ctx, V, G, Language L, P, StringLiteral Name, K> widget_of(Tooltip<Name, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return widget_class("Tooltip"s, tooltip_body(out.language, s(Name), kinds_of(kind, value, out, expr, pending)), "tooltip"s)
 
 fun<Ctx, V, G, Language L, P, K, Handlers...> widget_of(WithEvents<K, Handlers...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     return class_child(kind.child, value, out, expr, pending)

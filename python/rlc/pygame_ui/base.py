@@ -14,6 +14,7 @@ parent gives it, is placed in a rectangle and draws the value.
 import ctypes
 import os
 import random
+import time
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
@@ -140,6 +141,13 @@ class Context:
         self.viewer = viewer
         self.pictures = pictures or Pictures()
         self.targets = []
+        # the Tooltips of the frame, with the value and the context of each
+        self.tooltips = {}
+        # what the mouse is over, as (name, value) of its OnHover, and since
+        # when, in seconds
+        self.pointed = None
+        self.since = 0.0
+        self.tooltip_delay = 0.3
         # whether what can be clicked now is marked
         self.marks = True
         self.font = load_font(theme, self.pictures.assets)
@@ -159,7 +167,7 @@ class Context:
             self.styles[key] = Context(replace(self.theme, **sizes), pictures=self.pictures)
         styled = self.styles[key]
         styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
-        styled.marks = self.marks
+        styled.marks, styled.tooltips = self.marks, self.tooltips
         return styled
 
     def render(self, text):
@@ -231,10 +239,11 @@ def select(state, name, value):
 
 
 def look(state, name, value):
-    """The mouse over a widget that selects value under name, or None when
-    it is selected already."""
-    chosen = selection(state)
-    return None if chosen.get(name) == value else lambda: chosen.update({name: value})
+    """The mouse over a widget that selects value under name."""
+    def effect():
+        selection(state)[name] = value
+    effect.pointed = (name, value)
+    return effect
 
 
 def moment(state):
@@ -853,6 +862,38 @@ class Unmarked(Layers):
         ctx.marks = marks
 
 
+class Tooltip(Layers):
+    """The children beside the mouse and over everything else, while the mouse
+    rests on a widget whose OnHover selects a value under name."""
+
+    name = ""
+    # pixels from the mouse
+    distance = 18
+
+    def measure(self, value, ctx):
+        # draw_tooltips shows it, after the rest of the frame
+        ctx.tooltips[self] = (value, ctx)
+        return None
+
+    def show(self, surface, value, ctx, pos):
+        size = super().measure(value, ctx)
+        if size is None:
+            return
+        # after the mouse, or before it where there is no room
+        corner = []
+        for at, length, room in zip(pos, size, surface.get_size()):
+            start = at + self.distance
+            if start + length > room:
+                start = at - self.distance - length
+            corner.append(max(0, min(start, room - length)))
+        self.place(pygame.Rect(corner, size))
+        # what is under it can still be clicked, and it cannot
+        targets, marks = ctx.targets, ctx.marks
+        ctx.targets, ctx.marks = [], False
+        self.draw(surface, value, ctx)
+        ctx.targets, ctx.marks = targets, marks
+
+
 class Root(Layers):
     """The whole game: child is a (class, fields) pair, and theme the colors
     that replace those of a Theme."""
@@ -1157,7 +1198,7 @@ def draw_child(child, surface, value, ctx):
         return
     if ctx.state is None or not ctx.marks or not child.marked:
         return
-    enabled = {b for b in child.buttons if prepare(ctx.state, child, b) is not None}
+    enabled = {b for b in child.buttons if b and prepare(ctx.state, child, b) is not None}
     if not enabled and child.shaded:
         shade = pygame.Surface(child.rect.size)
         shade.fill(ctx.theme.background)
@@ -1209,15 +1250,30 @@ def dispatch(ctx, state, event):
 
 
 def look_at(ctx, state, pos):
-    """Makes the OnHover of the topmost widget under pos that has one.
-    Returns whether it changed something."""
-    for node in reversed(ctx.targets):
+    """Makes the OnHover of the topmost widget under pos that has one, or
+    of none when pos is None. Returns whether it changed the selection."""
+    pointed = None
+    for node in reversed(ctx.targets) if pos is not None else ():
         if 0 in node.buttons and node.rect.collidepoint(pos):
             effect = node.action(state, 0)
             if effect is not None:
+                pointed = effect.pointed
+                changed = selected(state, pointed[0]) != pointed[1]
                 effect()
-            return effect is not None
-    return False
+            break
+    if pointed != ctx.pointed:
+        ctx.pointed, ctx.since = pointed, time.monotonic()
+    return pointed is not None and changed
+
+
+def draw_tooltips(surface, ctx, pos):
+    """Draws over the frame the Tooltips of what the mouse, at pos, rests
+    on."""
+    if ctx.pointed is None or time.monotonic() - ctx.since < ctx.tooltip_delay:
+        return
+    for tooltip, (value, styled) in list(ctx.tooltips.items()):
+        if tooltip.name == ctx.pointed[0]:
+            tooltip.show(surface, value, styled, pos)
 
 
 def hover(surface, ctx, pos):
@@ -1309,6 +1365,7 @@ def window_size(root, value, ctx, state=None):
     pad = ctx.theme.padding
     if state is not None:
         ctx.look(state)
+    ctx.tooltips.clear()
     width, height = root.measure(value, ctx) or (0, 0)
     return (max(1, width + 2 * pad), max(1, height + 2 * pad))
 
@@ -1317,6 +1374,7 @@ def draw(surface, root, value, ctx, state=None):
     """Lays root out for value inside the padding of surface and draws it."""
     pad = ctx.theme.padding
     ctx.look(state)
+    ctx.tooltips.clear()
     root.place(pygame.Rect((pad, pad), root.measure(value, ctx) or (0, 0)))
     ctx.targets.clear()
     surface.fill(ctx.theme.background)
@@ -1379,11 +1437,12 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             wanted = size()
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)
-            if pygame.mouse.get_focused():
-                look_at(ctx, state, pygame.mouse.get_pos())
+            pos = pygame.mouse.get_pos() if pygame.mouse.get_focused() else None
+            look_at(ctx, state, pos)
             paint()
-            if pygame.mouse.get_focused():
-                hover(surface, ctx, pygame.mouse.get_pos())
+            if pos is not None:
+                hover(surface, ctx, pos)
+                draw_tooltips(surface, ctx, pos)
             pygame.display.flip()
             clock.tick(fps)
             count += 1

@@ -8,7 +8,7 @@ sys.path.insert(0, sys.argv[1])
 import pygame
 from command_line import load_program_from_args, make_rlc_argparse
 from play_ui import build_ui
-from rlc.pygame_ui import Context, dispatch, draw, look_at, selected, theme_of, window_size
+from rlc.pygame_ui import Context, dispatch, draw, draw_tooltips, look_at, selected, theme_of, window_size
 
 source, stdlib, includes = sys.argv[2:]
 args = make_rlc_argparse("test", description="boxes").parse_args(
@@ -47,7 +47,26 @@ with load_program_from_args(args, optimize=True) as program:
 
     # the mouse over a piece shows its card, which stays when it leaves
     assert look_at(ctx, state, second.rect.center) and selected(state, "looked") == 1
+
+    # a tooltip comes when the mouse rests, and goes when it leaves
+    def tooltip(surface, pos):
+        draw_tooltips(surface, ctx, pos)
+        green = [(x, y) for x in range(surface.get_width()) for y in range(surface.get_height())
+                 if surface.get_at((x, y))[:3] == (0, 120, 0)]
+        assert not any(surface.get_at(point)[:3] == (120, 0, 0) for point in green or [pos])
+        return pygame.Rect(green[0], (len({x for x, _ in green}), len({y for _, y in green}))) if green else None
+
+    x, y = second.rect.center
+    targets = list(ctx.targets)
+    assert tooltip(frame(), (x, y)) is None
+    ctx.tooltip_delay = 0
+    assert tooltip(frame(), (x, y)) == (x + 18, y + 18, 100, 60)
+    # on the other side where there is no room, and always inside
+    assert tooltip(frame(), (190, 200)) == (190 - 18 - 100, 200 - 18 - 60, 100, 60)
+    assert ctx.targets == targets
     assert not look_at(ctx, state, second.rect.center) and not look_at(ctx, state, (2, 2))
+    assert tooltip(frame(), (2, 2)) is None
+    assert not look_at(ctx, state, None)
     surface = frame()
     assert surface.get_height() == height + theme.gap + 40
     assert surface.get_at((9, height))[:3] == CARD

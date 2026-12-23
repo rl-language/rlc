@@ -188,6 +188,7 @@ The second call shows the widget for each element of that field.
 | `Paragraph<width>` | the text of the value, continuing on another line after `width` pixels |
 | `Framed<kind>` | `kind` on the background of a button, to click a `Computed` text or a picture |
 | `Unmarked<kind>` | `kind` without the marks of what can be clicked now, for a part of the scene where that is nearly everything |
+| `Tooltip<"name", kind>` | `kind` beside the mouse and over everything else, see [the unit under the mouse](#the-unit-under-the-mouse) |
 | `Placed<x, y>`, `Placed<x, y, kind>` | the elements of a vector or an array, each centered at the pixel that the functions `x` and `y` give |
 | `ActionSpots<action, x, y, kind>` | a target for each legal value of an action, at the pixel that `x` and `y` give |
 | `PlacedAt<pixel, kind>`, `ActionSpotsAt<action, pixel, kind>` | the same with one function, which returns a class with fields `x` and `y` |
@@ -529,6 +530,16 @@ map simulation_events:
 
 Nothing is shown while nothing is selected, or while the precondition of the
 function does not hold.
+
+`Tooltip` shows its kind beside the mouse instead of in the scene, once the
+mouse rests for a moment on a widget whose `OnHover` selects that name, and
+until it leaves. It takes no space and no clicks, so it can be anywhere in the
+scene:
+
+```rl
+map to_scene:
+    Game -> Row<Table, Tooltip<"looked", ComputedFor<unit_card, Fields<>, Selected<"looked">>>>
+```
 
 ## The list of legal actions
 

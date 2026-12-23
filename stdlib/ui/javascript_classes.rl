@@ -104,7 +104,7 @@ gen module_text(JavaScript language, String declared, Child root, String theme):
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
       Node, Label, Paragraph, EnumLabel, Caption, Unseen, Cell, Ring, Filled, Picture, PictureOf, Button, Framed, FaceButton, LegalRow,
-      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, When, OwnerOnly, Computed, ComputedFor, Disc, Root, Grid, List, Scatter, Placed,
+      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, Tooltip, When, OwnerOnly, Computed, ComputedFor, Disc, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
       as_text, as_number, items, call, pixel, callback, resultOf, select, look, selected,
     } from "./base.mjs";
@@ -188,6 +188,12 @@ gen container_body(JavaScript language, Vector<Child> children):
       [@js_string(children.get(i).attribute)@, @children.get(i).name@, @js_string(children.get(i).access)@],
       @end
     ];
+    """
+
+gen tooltip_body(JavaScript language, String name, Vector<Child> children):
+    """
+    static selection = @js_string(name)@;
+    @container_body(language, children)@
     """
 
 gen titled_body(JavaScript language, String title, Child child):

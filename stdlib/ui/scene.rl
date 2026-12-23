@@ -339,6 +339,14 @@ cls<K> Framed:
 cls<K> Unmarked:
     K child
 
+# The child beside the mouse and over everything else, while the mouse rests on
+# a widget that has OnHover<Select<Name>, ...>. It takes no space and no clicks.
+# A card of the unit under the mouse is:
+#
+#     Tooltip<"looked", ComputedFor<unit_card, Card, Selected<"looked">>>
+cls<StringLiteral Name, K> Tooltip:
+    K child
+
 # ---- defaults
 
 # the kind of a type no rule names: the name of the member for enums, the

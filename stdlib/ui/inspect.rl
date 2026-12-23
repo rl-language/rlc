@@ -186,6 +186,9 @@ fun<Ctx, G, P, V, K> inspect_children(SceneInspector<G> inspector, Framed<K> kin
 fun<Ctx, G, P, V, K> inspect_children(SceneInspector<G> inspector, Unmarked<K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 
+fun<Ctx, G, P, V, StringLiteral Name, K> inspect_children(SceneInspector<G> inspector, Tooltip<Name, K> kind, V value, Cursor<Ctx, P> pending):
+    inspect_kind(inspector, kind.child, value, pending)
+
 fun<Ctx, G, P, V, Area A, K> inspect_children(SceneInspector<G> inspector, Boxed<A, K> kind, V value, Cursor<Ctx, P> pending):
     inspect_kind(inspector, kind.child, value, pending)
 

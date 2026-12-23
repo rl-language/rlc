@@ -88,6 +88,12 @@ export class Context {
     this.viewer = viewer;
     this.pictures = pictures ?? new Pictures();
     this.targets = [];
+    // the Tooltips of the frame, with the value and the context of each
+    this.tooltips = new Map();
+    // what the mouse is over, as [name, value] of its OnHover, and since when
+    this.pointed = null;
+    this.since = 0;
+    this.tooltipDelay = 300;
     // whether what can be clicked now is marked
     this.marks = true;
     this.styles = new Map();
@@ -108,6 +114,7 @@ export class Context {
     styled.state = this.state;
     styled.viewer = this.viewer;
     styled.targets = this.targets;
+    styled.tooltips = this.tooltips;
     styled.marks = this.marks;
     return styled;
   }
@@ -189,10 +196,11 @@ export function select(state, name, value) {
   };
 }
 
-// The mouse over a widget that selects value under name, or null when it is
-// selected already.
+// The mouse over a widget that selects value under name.
 export function look(state, name, value) {
-  return state.selection[name] === value ? null : () => { state.selection[name] = value; };
+  const effect = () => { state.selection[name] = value; };
+  effect.pointed = [name, value];
+  return effect;
 }
 
 // What changes whenever the legal clicks can change.
@@ -914,6 +922,42 @@ export class Unmarked extends Layers {
   }
 }
 
+// The children beside the mouse and over everything else, while the mouse
+// rests on a widget whose OnHover selects a value under the static field
+// selection.
+export class Tooltip extends Layers {
+  static selection = "";
+  // pixels from the mouse
+  static distance = 18;
+
+  measure(value, ctx) {
+    // drawTooltips shows it, after the rest of the frame
+    ctx.tooltips.set(this, [value, ctx]);
+    return null;
+  }
+
+  // room is the size of the canvas
+  show(value, ctx, position, room) {
+    const size = super.measure(value, ctx);
+    if (size === null) return;
+    const { distance } = this.constructor;
+    // after the mouse, or before it where there is no room
+    const [x, y] = size.map((length, a) => {
+      const after = position[a] + distance;
+      const start = after + length > room[a] ? position[a] - distance - length : after;
+      return Math.round(Math.max(0, Math.min(start, room[a] - length)));
+    });
+    this.place({ x, y, w: size[0], h: size[1] });
+    // what is under it can still be clicked, and it cannot
+    const { targets, marks } = ctx;
+    ctx.targets = [];
+    ctx.marks = false;
+    this.draw(value, ctx);
+    ctx.targets = targets;
+    ctx.marks = marks;
+  }
+}
+
 // The whole game: the static field child is a [class, fields] pair, and theme
 // the colors that replace those of defaultTheme.
 export class Root extends Layers {
@@ -1255,7 +1299,7 @@ export function drawChild(child, value, ctx) {
   // only the mouse over it matters
   if (!child.buttons.some((b) => b !== 0)) return;
   if (ctx.state === null || !ctx.marks || !child.constructor.marked) return;
-  const enabled = child.buttons.filter((b) => prepare(ctx.state, child, b) !== null);
+  const enabled = child.buttons.filter((b) => b !== 0 && prepare(ctx.state, child, b) !== null);
   const g = ctx.g;
   const r = child.rect;
   if (enabled.length === 0 && child.constructor.shaded) {
@@ -1434,13 +1478,27 @@ export class Players {
 export function lookAt(ctx, state, position) {
   const node = ctx.targets.findLast((target) => target.buttons.includes(0) && inside(target.rect, position));
   const effect = node?.action(state, 0) ?? null;
+  const pointed = effect?.pointed ?? null;
+  const changed = pointed !== null && state.selection[pointed[0]] !== pointed[1];
   effect?.();
-  return effect !== null;
+  if (`${pointed}` !== `${ctx.pointed}`) ctx.since = performance.now();
+  ctx.pointed = pointed;
+  return changed;
+}
+
+// Draws over the frame the Tooltips of what the mouse, at position, rests on.
+// room is the size of the canvas.
+export function drawTooltips(ctx, position, room) {
+  if (ctx.pointed === null || performance.now() - ctx.since < ctx.tooltipDelay) return;
+  for (const [tooltip, [value, styled]] of [...ctx.tooltips]) {
+    if (tooltip.constructor.selection === ctx.pointed[0]) tooltip.show(value, styled, position, room);
+  }
 }
 
 export function canvasSize(root, value, ctx) {
   const pad = ctx.theme.padding;
   ctx.look(ctx.state);
+  ctx.tooltips.clear();
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   return [Math.max(1, w + 2 * pad), Math.max(1, h + 2 * pad)];
 }
@@ -1449,6 +1507,7 @@ export function canvasSize(root, value, ctx) {
 export function draw(root, value, ctx, state = null) {
   const pad = ctx.theme.padding;
   ctx.look(state);
+  ctx.tooltips.clear();
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
@@ -1504,7 +1563,19 @@ export function run(build, state, canvas, options = {}) {
     drawn = [w, h];
     ctx.g.setTransform(across / w, 0, 0, down / h, 0, 0);
     draw(shown(), state.game, ctx, state);
-    if (pointer) hover(shown(), ctx, pointer);
+    if (pointer) {
+      hover(shown(), ctx, pointer);
+      drawTooltips(ctx, pointer, drawn);
+    }
+  };
+  // Says what is under the mouse, and draws again when a tooltip is due.
+  let due = null;
+  const follow = () => {
+    const { since } = ctx;
+    lookAt(ctx, state, pointer);
+    if (ctx.since === since) return;
+    clearTimeout(due);
+    due = setTimeout(render, ctx.tooltipDelay + 1);
   };
   const players = new Players(state, () => changed(), {
     seats: options.players, delay: options.delay, random: options.random, chance: options.chance,
@@ -1512,6 +1583,11 @@ export function run(build, state, canvas, options = {}) {
   const changed = () => {
     players.update();
     render();
+    // the move can have put something else under the mouse
+    if (pointer) {
+      follow();
+      render();
+    }
   };
   ctx.pictures.changed = render;
   ctx.redraw = () => {
@@ -1537,11 +1613,13 @@ export function run(build, state, canvas, options = {}) {
   });
   canvas.addEventListener("mousemove", (event) => {
     pointer = position(event);
-    lookAt(ctx, state, pointer);
+    follow();
     render();
   });
   canvas.addEventListener("mouseleave", () => {
     pointer = null;
+    ctx.pointed = null;
+    clearTimeout(due);
     render();
   });
   changed();

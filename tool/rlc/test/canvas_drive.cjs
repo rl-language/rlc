@@ -21,6 +21,7 @@
 //                  where T is a number, or the name of the class of the
 //                  widget followed by :K for its K-th widget, from 0
 //   --hover T      moves the mouse over target T, a number
+//   --rest         waits until the Tooltips of what is under the mouse are due
 //   --random N     makes N clicks chosen among the legal ones with a fixed
 //                  seed, each of which must change the game
 //   --refused      clicks a target where no click with that button is legal,
@@ -195,6 +196,8 @@ server.listen(0, "127.0.0.1", async () => {
       } else if (step === "--hover") {
         const { x, y, w, h } = (await targets())[Number(steps[++i])].rect;
         await page.mouse.move(box.x + x + w / 2, box.y + y + h / 2);
+      } else if (step === "--rest") {
+        await page.waitForTimeout(2 * (await page.evaluate(() => ui.ctx.tooltipDelay)));
       } else if (step === "--random") {
         const count = Number(steps[++i]);
         let made = 0;
