@@ -59,6 +59,23 @@ rlc-pygame game_ui.rl --player 0=bots.py:choose --player 1=bots.py:choose
 rlc-pygame game_ui.rl --player 1=rl:choose
 ```
 
+`--video game.mp4` writes a whole game to a video, faster than it would be
+played and without opening a window. The seats without a `--player` play at
+random, and `--frames`, `--fps`, `--delay` and `--seed` work as in the window.
+It needs the program `ffmpeg`, and stops at once when it is not installed.
+With `--show-clicks` a mouse is drawn that clicks what a person would for each
+move:
+
+```bash
+rlc-pygame game_ui.rl --video game.mp4
+rlc-pygame game_ui.rl --player 0=bots.py:choose --video game.mp4 --show-clicks --delay 8
+```
+
+Programs choose actions and not clicks, so each click is looked for in the
+frame: it is the one that makes the same action, or one that selects something
+followed by it. Moves of chance, and those that no such clicks make, are shown
+without the mouse.
+
 `network.pt` is a checkpoint of `rlc-learn`, and `bots.py:choose` a function
 that receives the state and returns one of its `legal_actions`.
 

@@ -21,6 +21,12 @@ An interface can show something for a moment when an action is made, with the
 kind `Animation`, in the window and in the browser. See
 [the interface](docs/pygame_ui.md#animations).
 
+## Videos of games
+
+`rlc-pygame game_ui.rl --video game.mp4` writes a game that programs play to a
+video, and `--show-clicks` draws the mouse that would make their moves. It needs
+the program `ffmpeg`. See [the interface](docs/pygame_ui.md#run-a-game).
+
 ## Traces of actions
 
 `parse_actions` no longer drops the last action of a binary trace when it has no

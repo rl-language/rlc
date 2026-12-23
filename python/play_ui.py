@@ -134,6 +134,13 @@ class RandomPlayer:
             self.state.step(self.random.choice(actions))
 
 
+def save_screenshot(surface, path):
+    if path:
+        import pygame
+
+        pygame.image.save(surface, path)
+
+
 def main():
     parser = make_rlc_argparse("rlc-pygame", description="shows a game with pygame")
     parser.add_argument(
@@ -157,6 +164,18 @@ def main():
     )
     parser.add_argument(
         "--screenshot", default=None, help="save the last frame to this image file"
+    )
+    parser.add_argument(
+        "--video",
+        default=None,
+        metavar="FILE.mp4",
+        help="write a whole game to this video instead of opening a window, with the program ffmpeg. "
+        "The seats without a --player play at random",
+    )
+    parser.add_argument(
+        "--show-clicks",
+        action="store_true",
+        help="show in the --video the mouse that clicks what a person would for each move",
     )
     parser.add_argument(
         "--actions",
@@ -205,6 +224,13 @@ def main():
         parser.error("--hotseat controls the viewer and requires manual turns")
     if players and args.move_every:
         parser.error("--move-every plays every seat, so it cannot be used with --player")
+    if args.show_clicks and args.video is None:
+        parser.error("--show-clicks is for a --video")
+    if args.video is not None and (args.hotseat or args.actions or args.move_every or args.no_chance):
+        parser.error("nobody is at the mouse in a --video, so it cannot be used with "
+                     "--hotseat, --actions, --move-every or --no-chance")
+    if args.video is not None and args.fps < 1:
+        parser.error("a --video needs an --fps of at least 1")
 
     # pygame is not a dependency of the rlc packages
     try:
@@ -213,6 +239,14 @@ def main():
         if error.name != "pygame":
             raise
         parser.exit(1, "rlc-pygame needs pygame, install it with: pip install pygame\n")
+    if args.video is not None:
+        from rlc.pygame_ui import video
+
+        # now, and not after the game is compiled
+        try:
+            video.find_ffmpeg()
+        except RuntimeError as error:
+            parser.exit(1, f"rlc-pygame: {error}\n")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         scene = pool.submit(build_module, args)
@@ -220,6 +254,24 @@ def main():
         interface = scene.result()
     with program:
         state = program.start()
+        viewer = args.viewer
+        if viewer is None:
+            viewer = only_human(program.module, players)
+        assets = args.assets
+        if assets is None:
+            assets = os.path.dirname(os.path.abspath(args.source_file))
+        if args.video is not None:
+            seats = {seat: make_player(program, who, args.seed) for seat, who in players.items()}
+            try:
+                surface = video.record(
+                    interface.build(), state, args.video, seats, fps=args.fps, delay=args.delay,
+                    frames=args.frames, clicks=args.show_clicks, viewer=args.viewer, assets=assets,
+                    seed=args.seed, animations=not args.no_animations,
+                )
+            except RuntimeError as error:
+                raise SystemExit(f"rlc-pygame: {error}")
+            save_screenshot(surface, args.screenshot)
+            return
         if args.hotseat:
             if not hasattr(program.module, "get_current_player"):
                 parser.error("--hotseat requires get_current_player(Game)")
@@ -232,12 +284,6 @@ def main():
         else:
             seats = {seat: make_player(program, who, args.seed) for seat, who in players.items()}
             turns = Players(state, seats, args.delay, args.seed, chance=not args.no_chance)
-        viewer = args.viewer
-        if viewer is None:
-            viewer = only_human(program.module, players)
-        assets = args.assets
-        if assets is None:
-            assets = os.path.dirname(os.path.abspath(args.source_file))
         surface = run(
             interface.build(),
             state,
@@ -252,10 +298,7 @@ def main():
             hotseat=args.hotseat,
             animations=not args.no_animations,
         )
-        if args.screenshot:
-            import pygame
-
-            pygame.image.save(surface, args.screenshot)
+        save_screenshot(surface, args.screenshot)
 
 
 if __name__ == "__main__":

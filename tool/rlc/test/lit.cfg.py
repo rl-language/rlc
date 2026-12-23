@@ -96,6 +96,10 @@ if shutil.which('ruby'):
 if importlib.util.find_spec('pygame') is not None:
     config.available_features.add('has_pygame')
 
+# rlc-pygame --video writes with it
+if shutil.which('ffmpeg') and shutil.which('ffprobe'):
+    config.available_features.add('has_ffmpeg')
+
 # With -Dinterpret=1 the programs built by the tests are run by the
 # interpreter, rlc --interpret, instead of being compiled. Tests that the
 # interpreter does not support yet are marked UNSUPPORTED: interpret.

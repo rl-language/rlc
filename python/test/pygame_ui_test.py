@@ -2,6 +2,8 @@
 stdlib/ui/python_classes.rl writes derive from, with values and games made
 of plain Python objects."""
 import os
+import shutil
+from itertools import product
 from types import SimpleNamespace
 
 import pytest
@@ -388,3 +390,82 @@ def test_pictures_are_loaded_once_and_can_be_missing(ctx, tmp_path):
     assert surface.get_at((5, 5))[:3] == (10, 200, 30)
     surface = frame(Card(()), 3, ctx)
     assert surface.get_at((0, 0))[:3] == ctx.theme.text
+
+
+# ---- videos
+
+
+class MovePieces(Game):
+    """A game where a piece is selected before the place it goes to."""
+
+    version = 0
+
+    def __init__(self):
+        super().__init__(product(range(2), range(4, 6)))
+        self.state = SimpleNamespace(moves=[])
+        self.state.clone = lambda: SimpleNamespace(moves=list(self.state.moves))
+        self.module = SimpleNamespace(apply=lambda action, state: state.moves.append(action))
+
+    def as_byte_vector(self):
+        return repr(self.state.moves).encode()
+
+
+class PickPiece(Button):
+    buttons = (1,)
+
+    def action(self, state, button):
+        return select(state, "piece", self.indices[0])
+
+
+class PickPlace(Button):
+    buttons = (1,)
+
+    def action(self, state, button):
+        piece = selected(state, "piece")
+        return None if piece is None else (piece, self.indices[0])
+
+
+def test_clicks_that_make_an_action_are_found(ctx, monkeypatch):
+    from rlc.pygame_ui import video
+
+    state, places = MovePieces(), {0: (0, 0), 1: (20, 0), 4: (0, 20), 5: (20, 20)}
+    nodes = [kind((index,)) for kind, index in ((PickPiece, 0), (PickPiece, 1), (PickPlace, 4), (PickPlace, 5))]
+    for node in nodes:
+        node.rect = pygame.Rect(places[node.indices[0]], (10, 10))
+
+    def paint(root, ctx, state):
+        ctx.targets[:] = nodes
+
+    monkeypatch.setattr(video, "paint", paint)
+    paint(None, ctx, state)
+    clicks = video.find_clicks(None, ctx, state, (1, 5))
+    assert [place for place, _, _ in clicks] == [(25, 5), (25, 25)]
+    assert state.state.moves == [] and base.selection(state) == {}
+
+    # with the piece already selected, one click is enough
+    base.selection(state)["piece"] = 1
+    assert [place for place, _, _ in video.find_clicks(None, ctx, state, (1, 5))] == [(25, 25)]
+    assert [place for place, _, _ in video.find_clicks(None, ctx, state, (0, 4))] == [(5, 5), (5, 25)]
+    assert video.find_clicks(None, ctx, state, (0, 9)) is None
+    assert base.selection(state) == {"piece": 1}
+
+
+def test_video_without_ffmpeg_is_an_error(monkeypatch):
+    from rlc.pygame_ui import video
+
+    monkeypatch.setenv("PATH", "")
+    with pytest.raises(RuntimeError, match="ffmpeg"):
+        video.find_ffmpeg()
+
+
+def test_video_that_ffmpeg_cannot_write_is_an_error(ctx, tmp_path):
+    from rlc.pygame_ui import video
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("needs ffmpeg")
+    film = video.Film(str(tmp_path / "missing" / "game.mp4"), (11, 7), 10, "black")
+    assert film.canvas.get_size() == (12, 8)
+    with pytest.raises(RuntimeError, match="could not write"):
+        for _ in range(100):
+            film.write(film.fit(pygame.Surface((30, 30))))
+        film.close()
