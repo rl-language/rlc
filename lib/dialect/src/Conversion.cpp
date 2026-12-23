@@ -1599,27 +1599,28 @@ class FromByteArrayRewriter
 		auto loadedArray =
 				makeAlignedLoad(rewriter, lhsType, adaptor.getLhs(), op.getLoc());
 
-		mlir::Operation* result =
-				rewriter.create<mlir::LLVM::UndefOp>(op.getLoc(), sameSizeIntType);
+		// bytes are signed, and their sign must not reach the bytes above them
+		auto unsignedByte = [&](size_t byteIndex) -> mlir::Value {
+			mlir::Value extracted = rewriter.create<mlir::LLVM::ExtractValueOp>(
+					op.getLoc(), loadedArray, byteIndex);
+			if (extracted.getType() == sameSizeIntType)
+				return extracted;
+			return rewriter.create<mlir::LLVM::ZExtOp>(
+					op.getLoc(), sameSizeIntType, extracted);
+		};
+
 		auto eight = rewriter.create<mlir::LLVM::ConstantOp>(
 				op.getLoc(), sameSizeIntType, 8);
-		for (size_t byteIndex = reinterpretedSize; byteIndex != 0; byteIndex--)
+		mlir::Value result = unsignedByte(reinterpretedSize - 1);
+		for (size_t byteIndex = reinterpretedSize - 1; byteIndex != 0; byteIndex--)
 		{
-			result = rewriter.create<mlir::LLVM::ShlOp>(
-					op.getLoc(), result->getResult(0), eight);
-			mlir::Value extractedByte = rewriter.create<mlir::LLVM::ExtractValueOp>(
-					op.getLoc(), loadedArray, byteIndex - 1);
-
-			if (extractedByte.getType() != sameSizeIntType)
-				extractedByte = rewriter.create<mlir::LLVM::SExtOp>(
-						op.getLoc(), sameSizeIntType, extractedByte);
-
+			result = rewriter.create<mlir::LLVM::ShlOp>(op.getLoc(), result, eight);
 			result = rewriter.create<mlir::LLVM::OrOp>(
-					op.getLoc(), extractedByte, result->getResult(0));
+					op.getLoc(), result, unsignedByte(byteIndex - 1));
 		}
 
 		auto bitCasted = rewriter.create<mlir::LLVM::BitcastOp>(
-				op.getLoc(), resultType, result->getResult(0));
+				op.getLoc(), resultType, result);
 		auto inMemory = makeAlloca(rewriter, resultType, op.getLoc());
 		makeAlignedStore(rewriter, bitCasted, inMemory, op.getLoc());
 		rewriter.replaceOp(op, inMemory);

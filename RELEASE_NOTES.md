@@ -21,6 +21,13 @@ An interface can show something for a moment when an action is made, with the
 kind `Animation`, in the window and in the browser. See
 [the interface](docs/pygame_ui.md#animations).
 
+## Reading numbers from bytes
+
+Compiled programs read back wrong an `Int` or a `Float` with a byte of 128 or
+more, such as 128, which became -128, or 0.1. This broke saved states that hold
+such numbers, and traces of games with more than 128 kinds of actions. What was
+written is right, and can now be read.
+
 ## Lists of constants
 
 Writing to an element of a variable that starts as a list of constants, as
