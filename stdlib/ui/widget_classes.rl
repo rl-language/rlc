@@ -220,6 +220,12 @@ trait<L> Language:
     fun disc_body(L language, Circle circle, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun polygon_body(L language, Stroke stroke, StringLiteral function, Bool whole_game, Bool viewer, Vector<Child> children) -> String
     fun placed_body(L language, Bool stack, String position, Child item) -> String
+    fun animation_body(L language, String action, StringLiteral function, Bool many, Child item) -> String
+    fun timed_body(L language, Int milliseconds, Vector<Child> children) -> String
+    fun travels_body(L language, StringLiteral start, StringLiteral end, Vector<Child> children) -> String
+    fun rises_body(L language, StringLiteral at, Int pixels, Vector<Child> children) -> String
+    fun follows_body(L language, StringLiteral function, Vector<Child> children) -> String
+    fun expands_body(L language, StringLiteral at, Circle circle) -> String
     fun spots_body(L language, String action, Vector<Int> lows, Vector<Int> highs, Child item) -> String
     fun spot_body(L language, String position, Child content) -> String
     fun face_body(L language, Child content, StringLiteral action, String field, ArgumentBounds bounds, Int value) -> String
@@ -907,3 +913,73 @@ fun<Ctx, G, Language L, P, V, Function X, Function Y, Kinds...> widget_of(Placed
 fun<Ctx, G, Language L, P, V, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let element : scene_element(V)
     return placed_widget(kind, element, out, expr, pending)
+
+# ---- animations
+
+# whether F takes the game G and then the action A
+fun animates(type F, type G, type A) -> Bool:
+    let count = 0
+    for T in function_inputs(F):
+        if count == 0:
+            if !(T is G):
+                return false
+        else:
+            if !(T is A):
+                return false
+        count = count + 1
+    return count == 2
+
+# whether value has Int fields x and y
+fun<T> is_pixel(T value) -> Bool:
+    let coordinates = 0
+    for field in number_fields(value):
+        if field == "x"s or field == "y"s:
+            coordinates = coordinates + 1
+    return coordinates == 2
+
+# reports a field named wanted that is missing from value or is not a pixel
+fun<G, Language L, V> check_pixel_field(Emitter<G, L> out, V value, StringLiteral wanted):
+    if is_class(V):
+        for name, field of value:
+            if s(name) == s(wanted):
+                if is_pixel(field):
+                    return
+    error_at(out.scope.scene_location, s(type_name(V)) + " has no field "s + s(wanted) + " of a class with Int fields x and y"s)
+
+fun<Ctx, V, G, Language L, P, A, Function F> widget_of(Animation<A, F> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    if !animates(F, G, A):
+        error_at(out.scope.scene_location, s(function_name(F)) + " must take "s + s(type_name(G)) + " and "s + s(type_name(A)))
+    let shown : animated_value(function_result(F))
+    let detached : Cursor<Path<animated_value(function_result(F))>, Events<>>
+    let item = class_widget(shown, out, ""s, detached).child
+    let many = !(shown is function_result(F))
+    let widget = widget_class("Animation"s, animation_body(out.language, s(type_name(A)), function_name(F), many, item), "animation"s)
+    widget.caption = s(function_name(F))
+    return widget
+
+fun<Ctx, V, G, Language L, P, Int Milliseconds, K> widget_of(Lasts<Milliseconds, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    if Milliseconds <= 0:
+        error_at(out.scope.scene_location, "Lasts takes more than 0 milliseconds"s)
+    return widget_class("Lasts"s, timed_body(out.language, Milliseconds, kinds_of(kind, value, out, expr, pending)), "lasts"s)
+
+fun<Ctx, V, G, Language L, P, Int Milliseconds, K> widget_of(Delayed<Milliseconds, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    return widget_class("Delayed"s, timed_body(out.language, Milliseconds, kinds_of(kind, value, out, expr, pending)), "delayed"s)
+
+fun<Ctx, V, G, Language L, P, StringLiteral Start, StringLiteral End, K> widget_of(Travels<Start, End, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    check_pixel_field(out, value, Start)
+    check_pixel_field(out, value, End)
+    return widget_class("Travels"s, travels_body(out.language, Start, End, kinds_of(kind, value, out, expr, pending)), "travels"s)
+
+fun<Ctx, V, G, Language L, P, StringLiteral At, Int Pixels, K> widget_of(Rises<At, Pixels, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    check_pixel_field(out, value, At)
+    return widget_class("Rises"s, rises_body(out.language, At, Pixels, kinds_of(kind, value, out, expr, pending)), "rises"s)
+
+fun<Ctx, V, G, Language L, P, Function F, K> widget_of(Follows<F, K> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let position : function_result(F)
+    if !asks_about(F, V) or !asks_viewer(F) or !is_pixel(position):
+        error_at(out.scope.scene_location, s(function_name(F)) + " must return a class with Int fields x and y and take "s + s(type_name(V)) + ", Int"s)
+    return widget_class("Follows"s, follows_body(out.language, function_name(F), kinds_of(kind, value, out, expr, pending)), "follows"s)
+
+fun<Ctx, V, G, Language L, P, StringLiteral At, Circle C> widget_of(Expands<At, C> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    check_pixel_field(out, value, At)
+    return widget_class("Expands"s, expands_body(out.language, At, C), "expands"s)

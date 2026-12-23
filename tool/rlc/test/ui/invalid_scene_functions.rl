@@ -10,6 +10,9 @@
 # RUN: not rlc %t/radius.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RADIUS
 # RUN: not rlc %t/two_radii.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TWO-RADII
 # RUN: not rlc %t/corners.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CORNERS
+# RUN: not rlc %t/played.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=PLAYED
+# RUN: not rlc %t/travels.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TRAVELS
+# RUN: not rlc %t/follows.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FOLLOWS
 # UNSUPPORTED: interpret
 
 # Functions that the kinds of a scene cannot use.
@@ -24,6 +27,9 @@
 # RADIUS: radius.rl:3:13: error: is_over must return Int, the radius of a Disc
 # TWO-RADII: two_radii.rl:3:13: error: the radius of a Disc is what points returns, leave it out of the Circle
 # CORNERS: corners.rl:3:13: error: slots_of must return the corners of a Polygon, of a class with Int fields x and y
+# PLAYED: played.rl:3:13: error: points must take Game and GamePut
+# TRAVELS: travels.rl:4:16: error: GameBid has no field amount of a class with Int fields x and y
+# FOLLOWS: follows.rl:4:16: error: is_even must return a class with Int fields x and y and take GameBid, Int
 # OWNER: owner.rl:3:13: error: Game has no field named owner
 
 #--- game.rl
@@ -106,3 +112,25 @@ map to_scene:
 import game
 map to_scene:
     Game -> Polygon<slots_of, Stroke{color: red}>
+
+#--- played.rl
+import game
+map to_scene:
+    Game -> Animation<GamePut, points>
+
+#--- travels.rl
+import bids
+map to_scene:
+    Game -> Animation<GameBid, bid_made>
+    GameBid -> Lasts<100, Travels<"amount", "amount", Caption<"a">>>
+
+#--- follows.rl
+import bids
+map to_scene:
+    Game -> Animation<GameBid, bid_made>
+    GameBid -> Lasts<100, Follows<is_even, Caption<"a">>>
+
+#--- bids.rl
+import game
+fun bid_made(Game game, GameBid action) -> GameBid:
+    return action

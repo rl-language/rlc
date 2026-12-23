@@ -56,6 +56,9 @@ class State:
         # Counts the changes of the game, for those who keep what they
         # computed from it. Whoever changes state directly adds to it.
         self.version = 0
+        # Called with each action that is about to be applied, while the game
+        # is still as it was before, for those who show what happens.
+        self.before_step = None
 
     @property
     def num_actions(self):
@@ -118,6 +121,8 @@ class State:
         when the action is not legal."""
         if not self.can_apply(action):
             raise ValueError(f"the action is not legal now: {action}")
+        if self.before_step is not None:
+            self.before_step(action)
         self.program.module.apply(action, self.state)
         self.version += 1
 

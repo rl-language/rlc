@@ -104,7 +104,7 @@ gen module_text(JavaScript language, String declared, Child root, String theme):
     // The canvas interface of the game, written by stdlib/ui/javascript_classes.rl.
     import {
       Node, Label, Paragraph, EnumLabel, Caption, Unseen, Cell, Ring, Filled, Picture, PictureOf, Button, Framed, FaceButton, LegalRow,
-      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, Tooltip, When, OwnerOnly, Computed, ComputedFor, Disc, Polygon, Root, Grid, List, Scatter, Placed,
+      Column, Row, Wrap, Titled, Layers, Styled, Boxed, Unmarked, Tooltip, When, OwnerOnly, Computed, ComputedFor, Disc, Polygon, Animation, Lasts, Delayed, Travels, Rises, Follows, Expands, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
       as_text, as_number, items, call, pixel, callback, resultOf, select, look, selected,
     } from "./base.mjs";
@@ -516,4 +516,48 @@ gen first_legal_body(JavaScript language, Vector<Int> buttons, Vector<String> cl
     action(state, button) {
       return this.first_legal(state, @js_clicks(clicks.size())@);
     }
+    """
+
+# ---- animations
+
+gen animation_body(JavaScript language, String action, StringLiteral function, Bool many, Child item):
+    """
+    static before = @js_string(action)@;
+    static function = @js_string(function)@;
+    @if many:
+    static many = true;
+    @end
+    static item = @js_child(item)@;
+    """
+
+gen timed_body(JavaScript language, Int milliseconds, Vector<Child> children):
+    """
+    static milliseconds = @milliseconds@;
+    @container_body(language, children)@
+    """
+
+gen travels_body(JavaScript language, StringLiteral start, StringLiteral end, Vector<Child> children):
+    """
+    static start = @js_string(start)@;
+    static end = @js_string(end)@;
+    @container_body(language, children)@
+    """
+
+gen rises_body(JavaScript language, StringLiteral at, Int pixels, Vector<Child> children):
+    """
+    static start = @js_string(at)@;
+    static pixels = @pixels@;
+    @container_body(language, children)@
+    """
+
+gen follows_body(JavaScript language, StringLiteral function, Vector<Child> children):
+    """
+    static function = @js_string(function)@;
+    @container_body(language, children)@
+    """
+
+gen expands_body(JavaScript language, StringLiteral at, Circle circle):
+    """
+    static start = @js_string(at)@;
+    @ring_body(language, circle)@
     """

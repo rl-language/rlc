@@ -470,3 +470,47 @@ gen first_legal_body(Python language, Vector<Int> buttons, Vector<String> clicks
     def action(self, state, button):
         return self.first_legal(state, @py_clicks(clicks.size())@)
     """
+
+# ---- animations
+
+gen animation_body(Python language, String action, StringLiteral function, Bool many, Child item):
+    """
+    before = @py_string(action)@
+    function = @py_string(function)@
+    @if many:
+    many = True
+    @end
+    item = @py_child(item)@
+    """
+
+gen timed_body(Python language, Int milliseconds, Vector<Child> children):
+    """
+    milliseconds = @milliseconds@
+    @container_body(language, children)@
+    """
+
+gen travels_body(Python language, StringLiteral start, StringLiteral end, Vector<Child> children):
+    """
+    start = @py_string(start)@
+    end = @py_string(end)@
+    @container_body(language, children)@
+    """
+
+gen rises_body(Python language, StringLiteral at, Int pixels, Vector<Child> children):
+    """
+    start = @py_string(at)@
+    pixels = @pixels@
+    @container_body(language, children)@
+    """
+
+gen follows_body(Python language, StringLiteral function, Vector<Child> children):
+    """
+    function = @py_string(function)@
+    @container_body(language, children)@
+    """
+
+gen expands_body(Python language, StringLiteral at, Circle circle):
+    """
+    start = @py_string(at)@
+    @ring_body(language, circle)@
+    """

@@ -183,6 +183,7 @@ def main():
         action="store_true",
         help="choose the outcomes of chance with the mouse instead of at random",
     )
+    parser.add_argument("--no-animations", action="store_true", help="do not show the animations of the game")
     parser.add_argument(
         "--viewer",
         type=parse_viewer,
@@ -249,6 +250,7 @@ def main():
             assets=assets,
             players=turns,
             hotseat=args.hotseat,
+            animations=not args.no_animations,
         )
         if args.screenshot:
             import pygame

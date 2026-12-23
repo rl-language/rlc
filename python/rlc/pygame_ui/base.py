@@ -128,6 +128,20 @@ class Pictures:
         return pygame.transform.smoothscale(picture, size)
 
 
+class Clock:
+    """How far the animation that is being measured is."""
+
+    # in milliseconds, since it started or since its Delayed ended
+    elapsed = 0
+    # from 0 to 1000, in the Lasts around what is measured
+    progress = 0
+    # whether something in it is still to be shown
+    running = False
+
+    def now(self):
+        return int(time.monotonic() * 1000)
+
+
 class Context:
     """The theme of a frame, and the clickable widgets drawn in it.
 
@@ -148,6 +162,9 @@ class Context:
         self.pointed = None
         self.since = 0.0
         self.tooltip_delay = 0.3
+        # the Animations of the frame
+        self.animations = []
+        self.clock = Clock()
         # whether what can be clicked now is marked
         self.marks = True
         self.font = load_font(theme, self.pictures.assets)
@@ -168,6 +185,7 @@ class Context:
         styled = self.styles[key]
         styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
         styled.marks, styled.tooltips = self.marks, self.tooltips
+        styled.animations, styled.clock = self.animations, self.clock
         return styled
 
     def render(self, text):
@@ -924,6 +942,192 @@ class Tooltip(Layers):
         ctx.targets, ctx.marks = targets, marks
 
 
+# ---- animations: what they show takes no space, and no clicks
+
+
+class Animation(Node):
+    """Plays what the function of the game returns for the action called
+    before when it is about to be applied: a value or, with many, several.
+    Each is shown by item, a (class, fields) pair."""
+
+    before = ""
+    function = ""
+    many = False
+    item = None
+
+    def __init__(self, indices):
+        super().__init__(indices)
+        # the widget, the value and the start of each one that plays
+        self.playing = []
+        self.shown = []
+        self.sizes = []
+
+    def start(self, state, action, now):
+        """Plays what the function returns for action, if it is the one."""
+        action = active_action(action)
+        if type(action).__name__ != self.before:
+            return
+        result = ask(state, self.function, state.state, action)
+        if result is None:
+            return
+        make, access = self.item
+        # elements are views into the result, which must stay alive
+        self.playing += [(make(self.indices), reader(access)(value), now, result)
+                         for value in (items(result) if self.many else [result])]
+
+    def measure(self, value, ctx):
+        ctx.animations.append(self)
+        clock, now, playing = ctx.clock, ctx.clock.now(), []
+        self.shown, self.sizes = [], []
+        for entry in self.playing:
+            node, shown, start, _ = entry
+            clock.elapsed, clock.progress, clock.running = now - start, 0, False
+            size = node.measure(shown, ctx)
+            if clock.running:
+                playing.append(entry)
+                if size is not None:
+                    self.shown.append((node, shown))
+                    self.sizes.append(size)
+        self.playing = playing
+        return (0, 0)
+
+    def place(self, rect):
+        super().place(rect)
+        for (node, _), size in zip(self.shown, self.sizes):
+            node.place(pygame.Rect(self.rect.topleft, size))
+
+    def draw(self, surface, value, ctx):
+        targets, marks = ctx.targets, ctx.marks
+        ctx.targets, ctx.marks = [], False
+        for node, shown in self.shown:
+            node.draw(surface, shown, ctx)
+        ctx.targets, ctx.marks = targets, marks
+
+
+def active_action(action):
+    """The action that an AnyGameAction holds, or action itself."""
+    content = getattr(action, "_content", None)
+    if content is None:
+        return action
+    return getattr(content, content._fields_[action.resume_index][0])
+
+
+def animate(ctx, state):
+    """Starts the Animations of the frames of ctx when state applies their
+    actions."""
+    def before_step(action):
+        for animation in list(ctx.animations):
+            animation.start(state, action, ctx.clock.now())
+    state.before_step = before_step
+
+
+class Lasts(Layers):
+    """The child for milliseconds, while the progress goes from 0 to 1000."""
+
+    milliseconds = 1
+
+    def measure(self, value, ctx):
+        clock = ctx.clock
+        if clock.elapsed >= self.milliseconds:
+            return None
+        clock.running = True
+        progress, clock.progress = clock.progress, clock.elapsed * 1000 // self.milliseconds
+        size = super().measure(value, ctx)
+        clock.progress = progress
+        return size
+
+
+class Delayed(Layers):
+    """The child, milliseconds later."""
+
+    milliseconds = 0
+
+    def measure(self, value, ctx):
+        clock = ctx.clock
+        if clock.elapsed < self.milliseconds:
+            clock.running = True
+            return None
+        clock.elapsed -= self.milliseconds
+        size = super().measure(value, ctx)
+        clock.elapsed += self.milliseconds
+        return size
+
+
+def point(position):
+    """The pixel in the fields x and y of position."""
+    return (as_number(position.x), as_number(position.y))
+
+
+class Moving(Container):
+    """The child centered at the pixel that position returns."""
+
+    def position(self, value, ctx):
+        return (0, 0)
+
+    def measure(self, value, ctx):
+        size = super().measure(value, ctx)
+        self.at = size and self.position(value, ctx)
+        return self.at and (0, 0)
+
+    def arrange(self):
+        return (0, 0)
+
+    def place(self, rect):
+        super().place(rect)
+        center = (self.rect.x + self.at[0], self.rect.y + self.at[1])
+        for (child, _), size in zip(self.shown, self.sizes):
+            child.place(centered(size, center))
+
+
+class Travels(Moving):
+    """From the pixel in the field start to that in end."""
+
+    start = end = ""
+
+    def position(self, value, ctx):
+        first, last = point(getattr(value, self.start)), point(getattr(value, self.end))
+        return tuple(a + (b - a) * ctx.clock.progress // 1000 for a, b in zip(first, last))
+
+
+class Rises(Moving):
+    """From the pixel in the field start, up by pixels."""
+
+    start = ""
+    pixels = 0
+
+    def position(self, value, ctx):
+        x, y = point(getattr(value, self.start))
+        return (x, y - self.pixels * ctx.clock.progress // 1000)
+
+
+class Follows(Moving):
+    """At the pixel the function of the game returns for the progress."""
+
+    function = ""
+
+    def position(self, value, ctx):
+        position = ask(ctx.state, self.function, value, ctx.clock.progress)
+        return position and point(position)
+
+
+class Expands(Node):
+    """A circle around the pixel in the field start, growing to radius."""
+
+    start = ""
+    radius = 0
+    width = 0
+    color = None
+
+    def measure(self, value, ctx):
+        self.at = point(getattr(value, self.start))
+        self.size = self.radius * ctx.clock.progress // 1000
+        return (0, 0)
+
+    def draw(self, surface, value, ctx):
+        center = (self.rect.x + self.at[0], self.rect.y + self.at[1])
+        circle(surface, self.color or ctx.theme.active, center, self.size, min(self.width, self.size))
+
+
 class Root(Layers):
     """The whole game: child is a (class, fields) pair, and theme the colors
     that replace those of a Theme."""
@@ -1396,6 +1600,7 @@ def window_size(root, value, ctx, state=None):
     if state is not None:
         ctx.look(state)
     ctx.tooltips.clear()
+    ctx.animations.clear()
     width, height = root.measure(value, ctx) or (0, 0)
     return (max(1, width + 2 * pad), max(1, height + 2 * pad))
 
@@ -1405,6 +1610,7 @@ def draw(surface, root, value, ctx, state=None):
     pad = ctx.theme.padding
     ctx.look(state)
     ctx.tooltips.clear()
+    ctx.animations.clear()
     root.place(pygame.Rect((pad, pad), root.measure(value, ctx) or (0, 0)))
     ctx.targets.clear()
     surface.fill(ctx.theme.background)
@@ -1412,18 +1618,20 @@ def draw(surface, root, value, ctx, state=None):
 
 
 def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False,
-        viewer=None, assets=".", players=None, hotseat=False):
+        viewer=None, assets=".", players=None, hotseat=False, animations=True):
     """Shows state until the window is closed or, when given, for frames
     frames, calling step before each frame without a move. With actions,
     the list of legal actions is shown beside the game. The A key shows or
     hides it. viewer is the player who looks, as in Context, assets the
     directory of the pictures, and players a Players, called before each
-    frame."""
+    frame. Without animations, nothing of an Animation is shown."""
     theme = theme or theme_of(root)
     pygame.display.init()
     pygame.font.init()
     try:
         ctx = Context(theme, state, viewer, Pictures(assets))
+        if animations:
+            animate(ctx, state)
         listed = None
         def shown():
             nonlocal listed
@@ -1478,4 +1686,5 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             count += 1
         return surface.copy()
     finally:
+        state.before_step = None
         pygame.quit()

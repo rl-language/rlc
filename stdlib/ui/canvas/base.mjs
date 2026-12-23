@@ -94,6 +94,13 @@ export class Context {
     this.pointed = null;
     this.since = 0;
     this.tooltipDelay = 300;
+    // the Animations of the frame
+    this.animations = [];
+    // How far the animation that is being measured is: the milliseconds since
+    // it started or since its Delayed ended, the progress from 0 to 1000 of
+    // the Lasts around what is measured, and whether something in it is still
+    // to be shown.
+    this.clock = { elapsed: 0, progress: 0, running: false, now: () => performance.now() };
     // whether what can be clicked now is marked
     this.marks = true;
     this.styles = new Map();
@@ -116,6 +123,8 @@ export class Context {
     styled.targets = this.targets;
     styled.tooltips = this.tooltips;
     styled.marks = this.marks;
+    styled.animations = this.animations;
+    styled.clock = this.clock;
     return styled;
   }
 
@@ -995,6 +1004,198 @@ export class Tooltip extends Layers {
   }
 }
 
+// ---- animations: what they show takes no space, and no clicks
+
+// Plays what the function of the game returns for the action called before
+// when it is about to be applied: a value or, with many, several. Each is shown
+// by item, a [class, fields] pair.
+export class Animation extends Node {
+  static before = "";
+  static function = "";
+  static many = false;
+  static item = null;
+
+  constructor(indices) {
+    super(indices);
+    // the widget, the value and the start of each one that plays
+    this.playing = [];
+    this.shown = [];
+    this.sizes = [];
+  }
+
+  // Plays what the function returns for action, if it is the one.
+  start(state, action, now) {
+    const { before, function: name, many, item: [make, access] } = this.constructor;
+    const held = action instanceof state.rl[before] ? action
+      : typeof action.as === "function" && action.kind === before ? action.as(before) : null;
+    if (held === null) return;
+    const result = ask(state, name, state.game, held);
+    if (result === null) return;
+    for (const value of many ? items(result) : [result]) {
+      // elements are views into the result, which must stay alive
+      this.playing.push({ node: new make(this.indices), value: reader(access)(value), start: now, result });
+    }
+  }
+
+  measure(value, ctx) {
+    ctx.animations.push(this);
+    const { clock } = ctx;
+    const now = clock.now();
+    this.shown = [];
+    this.sizes = [];
+    this.playing = this.playing.filter(({ node, value: shown, start }) => {
+      Object.assign(clock, { elapsed: now - start, progress: 0, running: false });
+      const size = node.measure(shown, ctx);
+      if (clock.running && size !== null) {
+        this.shown.push([node, shown]);
+        this.sizes.push(size);
+      }
+      return clock.running;
+    });
+    return [0, 0];
+  }
+
+  place(rect) {
+    super.place(rect);
+    this.shown.forEach(([node], i) => {
+      const [w, h] = this.sizes[i];
+      node.place({ x: rect.x, y: rect.y, w, h });
+    });
+  }
+
+  draw(value, ctx) {
+    const { targets, marks } = ctx;
+    ctx.targets = [];
+    ctx.marks = false;
+    for (const [node, shown] of this.shown) node.draw(shown, ctx);
+    ctx.targets = targets;
+    ctx.marks = marks;
+  }
+}
+
+// Starts the Animations of the frames of ctx when state applies their actions.
+export function animate(ctx, state) {
+  state.before_step = (action) => {
+    for (const animation of [...ctx.animations]) animation.start(state, action, ctx.clock.now());
+  };
+}
+
+// The child for milliseconds, while the progress goes from 0 to 1000.
+export class Lasts extends Layers {
+  static milliseconds = 1;
+
+  measure(value, ctx) {
+    const { clock } = ctx;
+    const { milliseconds } = this.constructor;
+    if (clock.elapsed >= milliseconds) return null;
+    clock.running = true;
+    const { progress } = clock;
+    clock.progress = Math.floor(clock.elapsed * 1000 / milliseconds);
+    const size = super.measure(value, ctx);
+    clock.progress = progress;
+    return size;
+  }
+}
+
+// The child, milliseconds later.
+export class Delayed extends Layers {
+  static milliseconds = 0;
+
+  measure(value, ctx) {
+    const { clock } = ctx;
+    const { milliseconds } = this.constructor;
+    if (clock.elapsed < milliseconds) {
+      clock.running = true;
+      return null;
+    }
+    clock.elapsed -= milliseconds;
+    const size = super.measure(value, ctx);
+    clock.elapsed += milliseconds;
+    return size;
+  }
+}
+
+// The pixel in the fields x and y of position.
+function point({ x, y }) {
+  return [as_number(x), as_number(y)];
+}
+
+// The child centered at the pixel that position returns.
+class Moving extends Container {
+  position(value, ctx) {
+    return [0, 0];
+  }
+
+  measure(value, ctx) {
+    this.at = super.measure(value, ctx) && this.position(value, ctx);
+    return this.at && [0, 0];
+  }
+
+  arrange() {
+    return [0, 0];
+  }
+
+  place(rect) {
+    super.place(rect);
+    placeCentered(this, { x: rect.x + this.at[0], y: rect.y + this.at[1], w: 0, h: 0 });
+  }
+}
+
+// From the pixel in the field start to that in end.
+export class Travels extends Moving {
+  static start = "";
+  static end = "";
+
+  position(value, ctx) {
+    const [x, y] = point(field(value, this.constructor.start));
+    const [toX, toY] = point(field(value, this.constructor.end));
+    const done = ctx.clock.progress / 1000;
+    return [x + (toX - x) * done, y + (toY - y) * done];
+  }
+}
+
+// From the pixel in the field start, up by pixels.
+export class Rises extends Moving {
+  static start = "";
+  static pixels = 0;
+
+  position(value, ctx) {
+    const { start, pixels } = this.constructor;
+    const [x, y] = point(field(value, start));
+    return [x, y - pixels * ctx.clock.progress / 1000];
+  }
+}
+
+// At the pixel the function of the game returns for the progress.
+export class Follows extends Moving {
+  static function = "";
+
+  position(value, ctx) {
+    const position = ask(ctx.state, this.constructor.function, value, ctx.clock.progress);
+    return position && point(position);
+  }
+}
+
+// A circle around the pixel in the field start, growing to radius.
+export class Expands extends Node {
+  static start = "";
+  static radius = 0;
+  static width = 0;
+  static color = null;
+
+  measure(value, ctx) {
+    this.at = point(field(value, this.constructor.start));
+    this.size = this.constructor.radius * ctx.clock.progress / 1000;
+    return [0, 0];
+  }
+
+  draw(value, ctx) {
+    const { width, color } = this.constructor;
+    const [x, y] = [this.rect.x + this.at[0], this.rect.y + this.at[1]];
+    drawCircle(ctx.g, { x, y, w: 0, h: 0 }, this.size, Math.min(width, this.size), color ?? ctx.theme.active);
+  }
+}
+
 // The whole game: the static field child is a [class, fields] pair, and theme
 // the colors that replace those of defaultTheme.
 export class Root extends Layers {
@@ -1405,7 +1606,11 @@ export function gameState(rl, game) {
     busy: false,
     is_done: () => game.is_done(),
     can_apply: (action) => rl.can_apply(action, game),
+    // called with each action that is about to be applied, while the game is
+    // still as it was before, for those who show what happens
+    before_step: null,
     step(action) {
+      this.before_step?.(action);
       rl.apply(action, game);
       this.version++;
     },
@@ -1536,6 +1741,7 @@ export function canvasSize(root, value, ctx) {
   const pad = ctx.theme.padding;
   ctx.look(ctx.state);
   ctx.tooltips.clear();
+  ctx.animations.length = 0;
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   return [Math.max(1, w + 2 * pad), Math.max(1, h + 2 * pad)];
 }
@@ -1545,6 +1751,7 @@ export function draw(root, value, ctx, state = null) {
   const pad = ctx.theme.padding;
   ctx.look(state);
   ctx.tooltips.clear();
+  ctx.animations.length = 0;
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
@@ -1570,7 +1777,8 @@ function hover(root, ctx, position) {
 // of the directory of the pictures. players gives seats to programs, as in
 // { 1: "rl:choose", 2: (state, legal) => legal[0] }, and delay is how long they and chance
 // wait before a move, in milliseconds, with random in place of Math.random.
-// With chance false, its outcomes are chosen with the mouse.
+// With chance false, its outcomes are chosen with the mouse, and with
+// animations false nothing of an Animation is shown.
 // Returns the context, whose redraw method draws the game again after it
 // changed from outside, and whose showActions method shows or hides the list.
 export function run(build, state, canvas, options = {}) {
@@ -1584,8 +1792,11 @@ export function run(build, state, canvas, options = {}) {
     listed ??= new WithActionList(root, state);
     return listed;
   };
+  if (options.animations ?? true) animate(ctx, state);
   let pointer = null;
   let drawn = [1, 1];
+  // the next frame of the animations, while one plays
+  let next = null;
   const render = () => {
     const [w, h] = canvasSize(shown(), state.game, ctx);
     // as many pixels as the screen has, also where a page shows more than
@@ -1603,6 +1814,12 @@ export function run(build, state, canvas, options = {}) {
     if (pointer) {
       hover(shown(), ctx, pointer);
       drawTooltips(ctx, pointer, drawn);
+    }
+    if (next === null && ctx.animations.some(({ playing }) => playing.length !== 0)) {
+      next = requestAnimationFrame(() => {
+        next = null;
+        render();
+      });
     }
   };
   // Says what is under the mouse, and draws again when a tooltip is due.

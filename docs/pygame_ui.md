@@ -542,6 +542,60 @@ map to_scene:
     Game -> Row<Table, Tooltip<"looked", ComputedFor<unit_card, Fields<>, Selected<"looked">>>>
 ```
 
+## Animations
+
+An `Animation<action, function>` shows something for a moment when an action is
+made, as a shot that flies to its target. The function receives the game as it
+is before the action, and the action, and returns what to show:
+
+```rl
+cls Pixel:
+    Int x
+    Int y
+
+cls Shot:
+    Pixel start
+    Pixel end
+
+fun shot(Game game, GameShoot action) -> Shot:
+    ...
+
+map to_scene:
+    Game -> Layers<Table, Animation<GameShoot, shot>>
+    Shot -> Layers<
+        Lasts<400, Travels<"start", "end", Ring<Circle{radius: 4, color: yellow}>>>,
+        Delayed<400, Lasts<250, Expands<"end", Circle{radius: 20, width: 3, color: orange}>>>
+    >
+```
+
+What the function returns is shown with the kind of its type, as everything
+else. A function that returns a vector or an array starts one animation for
+each element, and one whose precondition does not hold starts none. The place
+of the `Animation` in the scene says where its pixels start, which is the
+top left corner of the `Layers` around it, and what it covers: the children
+before it.
+
+These kinds change with the time since the animation started:
+
+| Kind | What it shows |
+| --- | --- |
+| `Lasts<milliseconds, kind>` | `kind` for that long, while its progress goes from 0 to 1000. What is not in a `Lasts` is not shown |
+| `Delayed<milliseconds, kind>` | `kind`, that much later |
+| `Travels<"start", "end", kind>` | `kind` going straight from the pixel in a field of the value to that in another |
+| `Rises<"at", pixels, kind>` | `kind` going up from the pixel in a field, as a number of points |
+| `Expands<"at", Circle{radius, width, color}>` | a circle that grows around the pixel in a field |
+| `Follows<function, kind>` | `kind` at the pixel that `function` returns for the value and the progress, for any other path |
+
+The game does not wait: the next moves can be made while an animation plays,
+several can play together, and clicks go through them. They are kept by the
+interface and not by the game, so playing without an interface, or on a copy
+of the game, makes none. An action that a `Callback` makes inside the game is
+not seen, only those of clicks, chance and players.
+
+`rlc-pygame --no-animations`, `run(..., animations=False)` in Python and
+`run(build, state, canvas, { animations: false })` in JavaScript show none.
+A program that calls `draw` itself starts them with `animate(ctx, state)`.
+
 ## The list of legal actions
 
 `rlc-pygame --actions`, `run(root, state, actions=True)` in Python and
@@ -874,7 +928,7 @@ const state = gameState(rl, rl.play());
 run(build, state, document.getElementById("canvas"), { actions: true });
 ```
 
-The options of `run` are `actions`, `theme`, `viewer`, `assets`, the URL of
+The options of `run` are `actions`, `animations`, `theme`, `viewer`, `assets`, the URL of
 the directory of the pictures, `delay`, the milliseconds before a move of
 chance or of a program, and `players`, which gives seats to programs:
 `{ players: { 1: "rl:choose", 2: "random", 3: (state, legal) => legal[0] } }`,

@@ -363,6 +363,75 @@ cls<K> Unmarked:
 cls<StringLiteral Name, K> Tooltip:
     K child
 
+# ---- animations
+
+# Something that plays while the game goes on. When Action is about to be
+# applied, F receives the game, which has not changed yet, and the action, and
+# returns what to show: a value, or a vector or an array of them, which all
+# play at once. F can have a precondition, and plays nothing while it does not
+# hold.
+#
+# Each value is shown with the kind of its type, over what comes before in the
+# Layers that hold the Animation, whose top left corner is where the pixels of
+# the value are counted from. The game never waits for it, and clicks go
+# through it. A shot that ends in an explosion is:
+#
+#     cls Pixel:
+#         Int x
+#         Int y
+#
+#     cls Shot:
+#         Pixel start
+#         Pixel end
+#
+#     fun shots(Game game, GameShoot action) -> Vector<Shot> { ... }
+#
+#     map to_scene:
+#         Game -> Layers<Table, Animation<GameShoot, shots>>
+#         Shot -> Layers<
+#             Lasts<400, Travels<"start", "end", Ring<Circle{radius: 4, color: yellow}>>>,
+#             Delayed<400, Lasts<250, Expands<"end", Circle{radius: 20, width: 3, color: orange}>>>
+#         >
+cls<Action, Function F> Animation:
+    Action action
+
+# What F returns, as the values to show.
+map animated_value:
+    for<T> T -> T
+    for<T> Vector<T> -> T
+    for<T, Int N> T[N] -> T
+    for<T, Int N> BoundedVector<T, N> -> T
+
+# K for that many milliseconds from the start of the animation, during which
+# the progress of what is inside goes from 0 to 1000. An animation is over when
+# nothing in it lasts any more, and what is not in a Lasts is not shown.
+cls<Int Milliseconds, K> Lasts:
+    K child
+
+# K that many milliseconds later
+cls<Int Milliseconds, K> Delayed:
+    K child
+
+# K centered on the straight line between the pixels in two fields of the
+# value, of a class with Int fields x and y, and moving along it
+cls<StringLiteral Start, StringLiteral End, K> Travels:
+    K child
+
+# K centered at the pixel in a field of the value, and moving up by Pixels, as a
+# number of points does
+cls<StringLiteral At, Int Pixels, K> Rises:
+    K child
+
+# K centered at the pixel that F returns for the value and the progress, from 0
+# to 1000, which can follow any path
+cls<Function F, K> Follows:
+    K child
+
+# a circle around the pixel in a field of the value, which grows from nothing
+# to the radius of C
+cls<StringLiteral At, Circle C> Expands:
+    Bool unused
+
 # ---- defaults
 
 # the kind of a type no rule names: the name of the member for enums, the

@@ -15,6 +15,12 @@ another action, one that is type checked later. It depended on the order of
 the actions, and so of the imports: files with actions can now import the
 same file, in any order.
 
+## Animations
+
+An interface can show something for a moment when an action is made, with the
+kind `Animation`, in the window and in the browser. See
+[the interface](docs/pygame_ui.md#animations).
+
 ## Lists of constants
 
 Writing to an element of a variable that starts as a list of constants, as
