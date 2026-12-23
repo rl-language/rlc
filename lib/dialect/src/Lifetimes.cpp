@@ -59,7 +59,10 @@ namespace mlir::rlc
 				discoverAllEndOfLifeTimeInRegion(value, breakOp.getRegion(), out);
 				return mlir::WalkResult::advance();
 			}
-			if (mlir::isa<mlir::rlc::WhileStatement>(current))
+			// the interpreter runs for loops as they are, while compiled code has
+			// turned them into while statements by now
+			if (mlir::isa<mlir::rlc::WhileStatement, mlir::rlc::ForLoopStatement>(
+							current))
 				return mlir::WalkResult::skip();
 			return mlir::WalkResult::advance();
 		});

@@ -52,6 +52,9 @@ Appending an element of a vector to the same vector, as in
 The interpreter, which runs the generators of interfaces, remembers what it
 finds out about types: a large interface takes a third less time.
 
+A `break` or `continue` in a `for` loop no longer destroys the variables
+declared before the loop when the program is interpreted.
+
 ## Python scripts
 
 Calling a function with many overloads, as `can_apply` of a game with many
