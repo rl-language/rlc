@@ -358,6 +358,13 @@ map to_scene:
     for<T> HiddenInformation<T> -> OwnerOnly<Field<"value">>
     Int, Float, Bool, String -> Label<Text{}>
 
+# What the elements of a list are. A game with a list type of its own, which has
+# get and size, adds a rule for it.
+map scene_element:
+    for<T, Int N> T[N] -> T
+    for<T, Int N> BoundedVector<T, N> -> T
+    for<T> Vector<T> -> T
+
 # ---- helpers for backends
 
 # the frame of an action keeps where it resumes in a field the scene does

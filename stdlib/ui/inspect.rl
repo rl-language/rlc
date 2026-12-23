@@ -43,10 +43,6 @@ fun<Ctx, G, K, V, P> inspect_branch(SceneInspector<G> inspector, K kind, V value
             inspect_children(inspector, kind, value)
 
 fun<G, K, V, C, P> inspect_simulation(SceneInspector<G> inspector, K kind, V value, Cursor<C, P> pending):
-    let origin : RootTag<path_root(C)>
-    if origin is DetachedRoot:
-        inspect_kind(inspector, kind, value, pending)
-        return
     enter_simulation(inspector.scope, pending.path, value)
     let active : Cursor<C, pending_events(C, P)>
     inspect_kind(inspector, kind, value, active)
@@ -74,11 +70,6 @@ fun<Ctx, G, P, K, V> inspect_element(SceneInspector<G> inspector, K kind, V valu
             given = true
     if !given:
         inspect_value(inspector, value, pending)
-
-map scene_element:
-    for<T, Int N> T[N] -> T
-    for<T, Int N> BoundedVector<T, N> -> T
-    for<T> Vector<T> -> T
 
 fun<Ctx, G, P, K, V> inspect_collection(SceneInspector<G> inspector, K kind, V value, Int limit, Cursor<Ctx, P> pending):
     let element : scene_element(V)
@@ -150,7 +141,7 @@ fun<Ctx, G, P, V, K, Otherwise...> inspect_children(SceneInspector<G> inspector,
 
 fun<Ctx, G, P, V, Function F, K> inspect_children(SceneInspector<G> inspector, Computed<F, K> kind, V value, Cursor<Ctx, P> pending):
     let result : function_result(F)
-    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
+    let detached : Cursor<Path<function_result(F)>, P>
     inspect_kind(inspector, kind.child, result, detached)
 
 fun<Ctx, G, P, V, Function X, Function Y, Kinds...> inspect_children(SceneInspector<G> inspector, Placed<X, Y, Kinds...> kind, V value, Cursor<Ctx, P> pending):
@@ -200,7 +191,7 @@ fun<Ctx, G, P, V, Area A, K> inspect_children(SceneInspector<G> inspector, Boxed
 
 fun<Ctx, G, P, V, Function F, K, Args...> inspect_children(SceneInspector<G> inspector, ComputedFor<F, K, Args...> kind, V value, Cursor<Ctx, P> pending):
     let result : function_result(F)
-    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
+    let detached : Cursor<Path<function_result(F)>, P>
     inspect_kind(inspector, kind.child, result, detached)
 
 fun<Ctx, G, P, V, StringLiteral Title, K> inspect_children(SceneInspector<G> inspector, Titled<Title, K> kind, V value, Cursor<Ctx, P> pending):

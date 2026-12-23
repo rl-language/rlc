@@ -107,7 +107,9 @@ Without any customization:
   without `resume_index`;
 * enums become an `EnumLabel`, the name of their member;
 * arrays become a `Grid` with as many columns as elements;
-* `Vector` and `BoundedVector` become a `List`;
+* `Vector` and `BoundedVector` become a `List`. A list type of the game, with
+  `get` and `size` methods, can be shown as one after a rule such as
+  `map scene_element: for<T> Deck<T> -> T`, which tells what its elements are;
 * `BInt` shows its `value` field;
 * `HiddenInformation` shows its `value` field to the player in its field
   `owner`, or to everyone when that is -1, as the observation of a trained
@@ -237,8 +239,26 @@ same pixel, with later pieces drawn on top. Without `StackAtPoint` they
 sit side by side.
 
 A computed collection can use `Computed<marks, List<Field<"number", Label<Text{}>>>>`.
-Its fields and indices refer to the returned collection. Simulation paths
-do not extend into that result. Bind clicks on the UI widgets themselves.
+Its fields and indices refer to the returned collection. The clicks on what a
+function returns are given by paths that start at its type. This makes a
+button of each order that the function `orders` of the game returns:
+
+```rl
+cls Order:
+    String text
+
+cls Orders:
+    Vector<Order> list
+
+fun orders(Game game) -> Orders:
+    ...
+
+map to_scene:
+    Game -> Computed<orders, Field<"list", List<Framed<Field<"text">>>>>
+
+map simulation_events:
+    for<I> Orders.list[I] -> OnClick<Callback<give_order>, I>
+```
 
 `When` and `Computed` call a function of the interface file, or of the
 game, that takes the shown value or the whole game. The compiler finds the

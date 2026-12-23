@@ -4,7 +4,7 @@
 # RUN: python %S/shapes_test.py %pyscript %s %stdlib %S
 # RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
 # RUN: %wasm_build %s %t.out %stdlib/learn.rl
-# RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 12,12 --pixel 50,34 --pixel 50,22 --pixel 150,34 --print "ui.game.piece.wounds" --click PieceDisc:0,1 --print "ui.game.piece.wounds" --pixel 50,34 --click ResultWithEvents,1 --print "ui.game.words" | FileCheck %s
+# RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 12,12 --pixel 50,34 --pixel 50,22 --pixel 150,34 --print "ui.game.piece.wounds" --click PieceDisc:0,1 --print "ui.game.piece.wounds" --pixel 50,34 --click StringWithEvents,1 --print "ui.game.words" | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret
 
@@ -13,7 +13,7 @@
 # CODE-NEXT: color = (10, 90, 20)
 # CODE: class PieceDisc(Disc):
 # CODE: function = "piece_radius"
-# CODE: class ResultWithEvents(Framed):
+# CODE: class StringWithEvents(Framed):
 # CODE: style = dict(text=(200, 0, 0))
 import ui.scene
 import action
@@ -61,6 +61,6 @@ map simulation_events:
 # CHECK-NEXT: ui.game.piece.wounds = 2
 # the disc is smaller
 # CHECK-NEXT: pixel 50,34 is 10,90,20
-# CHECK-NEXT: click ResultWithEvents 1 1: changed
+# CHECK-NEXT: click StringWithEvents 1 1: changed
 # CHECK-NEXT: ui.game.words = 1
 # CHECK-NEXT: page errors 0

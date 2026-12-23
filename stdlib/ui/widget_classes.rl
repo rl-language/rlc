@@ -305,9 +305,6 @@ fun<T, G, Language L, C, P> class_widget(T value, Emitter<G, L> out, String expr
 
 # Enter a new simulation value even when an explicit child overrides to_scene.
 fun<K, V, G, Language L, C, P> class_simulation(K kind, V value, Emitter<G, L> out, String expr, Cursor<C, P> pending) -> Emitted:
-    let origin : RootTag<path_root(C)>
-    if origin is DetachedRoot:
-        return class_kind(kind, value, out, expr, pending)
     enter_simulation(out.scope, pending.path, value)
     let active : Cursor<C, pending_events(C, P)>
     let result = class_kind(kind, value, out, expr, active)
@@ -733,7 +730,7 @@ fun<Ctx, V, G, Language L, P, Function F, K> widget_of(Computed<F, K> kind, V va
     let asked : Call<F>
     let whole_game = asks_game(out, value, asked)
     let result : function_result(F)
-    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
+    let detached : Cursor<Path<function_result(F)>, P>
     let widgets : Vector<Emitted>
     widgets.append(class_kind(kind.child, result, out, ""s, detached))
     return widget_class("Computed"s, asking_body(out.language, function_name(F), whole_game, asks_viewer(F), children_of(widgets)), "computed"s)
@@ -750,7 +747,7 @@ fun<Ctx, V, G, Language L, P, Function F, K, Args...> widget_of(ComputedFor<F, K
     if arity_after_game(F, G) != arguments.size():
         signature_error(out.scope, function_name(F), "what is shown", arguments.size())
     let result : function_result(F)
-    let detached : Cursor<Path<ComputedRoot<function_result(F)>, "result">, P>
+    let detached : Cursor<Path<function_result(F)>, P>
     let widgets : Vector<Emitted>
     widgets.append(class_kind(kind.child, result, out, ""s, detached))
     return widget_class("ComputedFor"s, result_body(out.language, s(function_name(F)), arguments, children_of(widgets)), "computed"s)
@@ -853,16 +850,9 @@ fun<Ctx, G, Language L, P, T, K> list_widget(K kind, T element, Emitter<G, L> ou
     let item = item_of(kind, element, out, element_expr, pending)
     return widget_class("List"s, list_body(out.language, item), "list"s)
 
-fun<Ctx, G, Language L, P, T, Int M, Kinds...> widget_of(List<Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
+fun<Ctx, G, Language L, P, V, Kinds...> widget_of(List<Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let element : scene_element(V)
     return list_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Kinds...> widget_of(List<Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
-    return list_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Int N, Kinds...> widget_of(List<Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    return list_widget(kind, value[0], out, expr, pending)
 
 fun<Ctx, G, Language L, P, T, StringLiteral X, StringLiteral Y, Kinds...> scatter_widget(Scatter<X, Y, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
@@ -870,16 +860,9 @@ fun<Ctx, G, Language L, P, T, StringLiteral X, StringLiteral Y, Kinds...> scatte
     let item = item_of(kind, element, out, element_expr, pending)
     return widget_class("Scatter"s, scatter_body(out.language, s(X), s(Y), item), "scatter"s)
 
-fun<Ctx, G, Language L, P, T, Int M, StringLiteral X, StringLiteral Y, Kinds...> widget_of(Scatter<X, Y, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
+fun<Ctx, G, Language L, P, V, StringLiteral X, StringLiteral Y, Kinds...> widget_of(Scatter<X, Y, Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let element : scene_element(V)
     return scatter_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, StringLiteral X, StringLiteral Y, Kinds...> widget_of(Scatter<X, Y, Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
-    return scatter_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Int N, StringLiteral X, StringLiteral Y, Kinds...> widget_of(Scatter<X, Y, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    return scatter_widget(kind, value[0], out, expr, pending)
 
 fun<Ctx, G, Language L, P, T, Function X, Function Y, Kinds...> placed_widget(Placed<X, Y, Kinds...> kind, T element, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
     let x : Call<X>
@@ -899,24 +882,10 @@ fun<Ctx, G, Language L, P, K, T> elements_at(K kind, T element, String position,
             stack = true
     return widget_class("Placed"s, placed_body(out.language, stack, position, item), "placed"s)
 
-fun<Ctx, G, Language L, P, T, Int M, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
+fun<Ctx, G, Language L, P, V, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let element : scene_element(V)
     return placed_widget(kind, element, out, expr, pending)
 
-fun<Ctx, G, Language L, P, T, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
+fun<Ctx, G, Language L, P, V, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, V value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
+    let element : scene_element(V)
     return placed_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Int N, Function X, Function Y, Kinds...> widget_of(Placed<X, Y, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    return placed_widget(kind, value[0], out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Int M, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, BoundedVector<T, M> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
-    return placed_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, Vector<T> value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    let element : T
-    return placed_widget(kind, element, out, expr, pending)
-
-fun<Ctx, G, Language L, P, T, Int N, Function F, Kinds...> widget_of(PlacedAt<F, Kinds...> kind, T[N] value, Emitter<G, L> out, String expr, Cursor<Ctx, P> pending) -> Emitted:
-    return placed_widget(kind, value[0], out, expr, pending)

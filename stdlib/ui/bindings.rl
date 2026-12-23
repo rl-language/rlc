@@ -709,19 +709,6 @@ cls<C, P> Cursor:
     C path
     P handlers
 
-# Computed values support field and index traversal but have no simulation path.
-cls<T> ComputedRoot:
-    T result
-
-cls<T> RootTag:
-    Bool unused
-
-trait<T> DetachedRoot:
-    fun computed_root(T root) -> Bool
-
-fun<T> computed_root(RootTag<ComputedRoot<T>> root) -> Bool:
-    return true
-
 cls<Paths...> FieldPaths:
     Paths paths...
 

@@ -27,12 +27,28 @@ before. Compile with `-O2` where the speed of the program matters.
 A new `Vector` has room for one element instead of four, and a copy is
 filled in one pass. Interfaces are generated in about half the time.
 
+Appending an element of a vector to the same vector, as in
+`units.append(units[0])`, read freed memory when the vector had to grow.
+
+## Generators
+
+The interpreter, which runs the generators of interfaces, remembers what it
+finds out about types: a large interface takes a third less time.
+
 ## Python scripts
+
+Calling a function with many overloads, as `can_apply` of a game with many
+actions, no longer tries one after the other.
 
 `State.step` raises `ValueError` on an action that is not legal, instead of
 printing it and going on.
 
 ## Interfaces
+
+`map simulation_events` can give clicks to what a `Computed` function
+returns, with paths that start at its type: `for<I> Orders.list[I] -> ...`.
+A list type of the game is shown as a list after a rule for its elements in
+`map scene_element`.
 
 New in `ui.scene`: `Wrap`, `PlacedAt`, `ActionSpotsAt`, fonts in `Style`,
 and functions that take the viewer. Seats can be given to players written in
