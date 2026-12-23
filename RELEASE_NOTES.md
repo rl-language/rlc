@@ -15,6 +15,12 @@ another action, one that is type checked later. It depended on the order of
 the actions, and so of the imports: files with actions can now import the
 same file, in any order.
 
+## rlc-test
+
+`rlc-test --interpret` runs the tests with the interpreter instead of
+compiling them, which starts a few tests of a large program much sooner, and
+`--filter` runs only those with a regular expression in their name.
+
 ## Compilation time
 
 Large programs compile about three times faster without `-O2`. Part of it

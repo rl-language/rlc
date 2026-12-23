@@ -236,6 +236,14 @@ fun test_return_success() -> Bool:
 rlc-test file.rl
 ```
 
+`--filter <regex>`, or `-k`, runs only the tests with that in their name. `--interpret` runs them with the interpreter of `rlc` instead of compiling the program. A few tests of a large program start much sooner that way, but each of them runs slower, so compile it to run all of them:
+
+```bash
+rlc-test file.rl --interpret -k "attack|damage"
+```
+
+With `--interpret` a test that stops the program, as a failed assert does, fails, and the ones after it still run.
+
 This program is only available in a pip installation.
 
 ## rlc-random
