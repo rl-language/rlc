@@ -32,6 +32,7 @@ limitations under the License.
 #include <fstream>
 #include <sstream>
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/thread.h"
@@ -404,6 +405,64 @@ namespace
 		return CtValue::boolean(true);
 	}
 
+	// The functions that a safe program can call. They only read and write the
+	// values of the program and its output. A function that reaches anything
+	// else, such as load_file, must stay out.
+	bool isSafeNative(llvm::StringRef name)
+	{
+		constexpr llvm::StringLiteral names[] = {
+			"error_at",			"print_string",		 "print_string_lit", "append_to_string",
+			"parse_string", "is_alphanumeric", "sqrt"
+		};
+		return llvm::is_contained(names, name);
+	}
+
+	// Whether fun is declared as the runtime library defines it. Programs can
+	// declare any function, and the values are read as the types say.
+	bool hasRuntimeSignature(FunctionOp fun)
+	{
+		auto spell = [](mlir::Type type) -> char {
+			if (auto integer = mlir::dyn_cast<IntegerType>(type))
+				return integer.getSize() == 8 ? 'b' : 'i';
+			if (mlir::isa<FloatType>(type))
+				return 'f';
+			if (mlir::isa<BoolType>(type))
+				return 'B';
+			if (mlir::isa<StringLiteralType>(type))
+				return 'l';
+			if (mlir::isa<VoidType>(type))
+				return 'v';
+			auto cls = mlir::dyn_cast<ClassType>(type);
+			return cls and cls.getName() == "String" ? 's' : '?';
+		};
+		std::string signature = (fun.getUnmangledName() + " ").str();
+		for (auto type : fun.getFunctionType().getInputs())
+			signature += spell(type);
+		auto results = fun.getFunctionType().getResults();
+		signature += results.empty() ? 'v' : spell(results[0]);
+		constexpr llvm::StringLiteral signatures[] = {
+			"error_at llv",					"error_at lsv",					"print_string sv",
+			"print_string_lit lv",	"append_to_string isv", "append_to_string bsv",
+			"append_to_string fsv", "parse_string isiB",		"parse_string bsiB",
+			"parse_string fsiB",		"is_alphanumeric bB",		"sqrt ff",
+			"load_file ssB"
+		};
+		return llvm::is_contained(signatures, signature);
+	}
+
+	// whether file is one of those the program was read from
+	bool isProgramFile(mlir::ModuleOp module, llvm::StringRef file)
+	{
+		return module
+				.walk([&](mlir::Operation* op) {
+					auto position = op->getLoc()->findInstanceOf<mlir::FileLineColLoc>();
+					return position and position.getFilename().getValue() == file
+										 ? mlir::WalkResult::interrupt()
+										 : mlir::WalkResult::advance();
+				})
+				.wasInterrupted();
+	}
+
 	mlir::FailureOr<CtValue> callNative(
 			FunctionOp fun,
 			llvm::ArrayRef<CtValue*> arguments,
@@ -412,6 +471,15 @@ namespace
 		auto name = fun.getUnmangledName();
 		auto inputs = fun.getFunctionType().getInputs();
 		auto& session = CtSessionScope().get();
+		auto module = fun->getParentOfType<mlir::ModuleOp>();
+		bool safe = module->hasAttr(safeProgramAttrName);
+		if (safe and not isSafeNative(name))
+			return mlir::emitError(location)
+						 << "function " << name << " cannot be called with --safe";
+		if (not hasRuntimeSignature(fun))
+			return mlir::emitError(location)
+						 << "function " << name
+						 << " has no body and is not provided by the interpreter";
 		for (auto* argument : arguments)
 			if (not argument->isInitialized())
 				return mlir::emitError(location)
@@ -432,7 +500,11 @@ namespace
 			if (file.empty() or lineText.getAsInteger(10, line) or
 					columnText.getAsInteger(10, column) or not line or not column)
 				return mlir::emitError(location, "invalid source location");
-			auto target = mlir::FileLineColLoc::get(fun.getContext(), file, line, column);
+			mlir::Location target =
+					mlir::FileLineColLoc::get(fun.getContext(), file, line, column);
+			// the line of an error is printed, which reads its file
+			if (safe and not isProgramFile(module, file))
+				target = location;
 			if (mlir::isa<StringLiteralType>(inputs[1]))
 				return mlir::emitError(target)
 							 << mlir::cast<mlir::StringAttr>(arguments[1]->getAttribute()).getValue();

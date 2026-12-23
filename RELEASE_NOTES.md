@@ -56,6 +56,12 @@ or did not find the functions that take that type.
 compiling them, which starts a few tests of a large program much sooner, and
 `--filter` runs only those with a regular expression in their name.
 
+## Interpreting programs that are not trusted
+
+`rlc --interpret --safe` stops a program that tries to use anything but memory
+and its output. For now this is `load_file`, and `error_at` for a file that is
+not of the program, whose line was shown.
+
 ## Compilation time
 
 Large programs compile about three times faster without `-O2`. Part of it

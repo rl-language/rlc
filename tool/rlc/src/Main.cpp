@@ -48,6 +48,7 @@ limitations under the License.
 #include "rlc/LibNames.hpp"
 #include "rlc/backend/BackEnd.hpp"
 #include "rlc/conversions/RLCToC.hpp"
+#include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/driver/Driver.hpp"
@@ -392,6 +393,14 @@ static cl::opt<std::string> interpretProgram(
 		cl::value_desc("function"),
 		cl::cat(astDumperCategory));
 
+static cl::opt<bool> safeInterpreter(
+		"safe",
+		cl::desc(
+				"with --interpret, stop the program when it tries to use anything but "
+				"memory and its output, such as files"),
+		cl::init(false),
+		cl::cat(astDumperCategory));
+
 // the value returned by main when the program is interpreted
 static int64_t interpretExitCode = 0;
 
@@ -666,6 +675,10 @@ static int run(
 		ast->setAttr("rlc.target_datalayout", mlirDl);
 	}
 
+	if (safeInterpreter)
+		ast->setAttr(
+				mlir::rlc::safeProgramAttrName, mlir::UnitAttr::get(&context));
+
 	if (manager.run(ast).failed())
 	{
 		if (printIROnFailure)
@@ -722,6 +735,13 @@ int main(int argc, char *argv[])
 	mlir::registerLLVMDialectTranslation(Registry);
 	context.appendDialectRegistry(Registry);
 	context.loadAllAvailableDialects();
+
+	if (safeInterpreter and
+			getRequest() != mlir::rlc::Driver::Request::interpret)
+	{
+		errs() << "--safe needs --interpret\n";
+		return errorCode(-1);
+	}
 
 	if (outputFile == "-" and
 			(getRequest() == mlir::rlc::Driver::Request::executable or

@@ -105,6 +105,8 @@ in a few categories: **introspection**, **output generation**, **compilation** a
 * `--interpret` – run the `main` function of the program with the interpreter
   instead of compiling it. `--interpret=name` runs the function `name`
   instead. See [Interpreting programs](#interpreting-programs).
+* `--safe` – with `--interpret`, do not let the program use files. See
+  [Programs that are not trusted](#programs-that-are-not-trusted).
 
 ### Compilation flags
 
@@ -156,6 +158,19 @@ the compiled program, while `--emit-bound-checks` and
 takes no arguments, instead of `main`. When it returns a `String` the string
 is written to the output after what the function printed, which is how a
 generator writes a file (see `docs/format_strings_design.md`).
+
+### Programs that are not trusted
+
+`rlc --interpret --safe file.rl` lets the program use only memory and its
+output. Calling a function of the runtime library that does more, such as
+`load_file`, stops the program with an error. `error_at` shows the lines of the
+files of the program, but not those of others.
+
+The compiler still reads the files that the program imports, from the
+directory of the program and those given with `-i`. The memory and the time
+that the program takes are not limited.
+
+### Errors found by the interpreter
 
 The interpreter reports errors that a compiled program would not detect:
 

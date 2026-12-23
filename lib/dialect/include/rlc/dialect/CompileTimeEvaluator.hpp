@@ -585,6 +585,10 @@ namespace mlir::rlc
 	mlir::FailureOr<llvm::SmallVector<ConstantGlobalOp, 4>>
 	orderGlobalInitializers(mlir::ModuleOp module);
 
+	// The attribute of a module whose program can only use memory and write its
+	// output while it is interpreted.
+	inline constexpr llvm::StringLiteral safeProgramAttrName = "rlc.safe";
+
 	// Runs the function named entry, main by default, of module, writing what
 	// it prints on output. The function takes no arguments. When it returns a
 	// String the text of the string is written on output too. Returns the
