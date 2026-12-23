@@ -12,7 +12,8 @@ fun next_random(Int seed) -> Int:
   return seed / 65536
 
 # Plays a random game, writing its actions as bytes, and reads them again after
-# each one, so that every kind of action is once the last of a trace.
+# each one, so that every kind of action is once the last of a trace. The game
+# is saved and loaded too, and goes on from there.
 fun keeps_the_trace(Int seed) -> Bool:
   let action : AnyGameAction
   let all = enumerate(action)
@@ -30,6 +31,10 @@ fun keeps_the_trace(Int seed) -> Bool:
     append_to_byte_vector(chosen, bytes)
     apply(chosen, state)
     count = count + 1
+    let loaded = play()
+    if !from_byte_vector(loaded, as_byte_vector(state)) or !(to_string(loaded) == to_string(state)):
+      return false
+    state = loaded
     let trace = parse_actions(action, bytes)
     if trace.size() != count or !(to_string(trace[count - 1]) == to_string(chosen)):
       return false

@@ -21,6 +21,9 @@ act play() -> Game:
     frm total : BInt<0, 100>
     frm left : BInt<0, 5>
     frm amounts : Vector<BInt<0, 4>>
+    # a list that is not empty when the game starts
+    frm players : Vector<BInt<0, 4>>
+    players.resize(2)
     left = 4
     while left != 0:
         act add(BInt<0, 4> amount) { amount != 0 }

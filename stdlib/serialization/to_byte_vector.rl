@@ -139,6 +139,8 @@ fun<T> parse_from_vector(Vector<T> output, Vector<Byte> input, Int index) -> Boo
     let size : Int
     if !parse_from_vector(size, input, index):
         return false
+    # a game that was started already has elements
+    output.clear()
     let counter = 0
     while counter < size:
         let raw : T

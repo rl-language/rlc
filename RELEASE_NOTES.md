@@ -35,6 +35,10 @@ more, such as 128, which became -128, or 0.1. This broke saved states that hold
 such numbers, and traces of games with more than 128 kinds of actions. What was
 written is right, and can now be read.
 
+Reading a list from bytes now replaces what it had, as reading it from text does.
+It added to it, so that loading a saved state into a game that had started, as
+`load_byte_vector` does in Python, doubled the lists that the game starts with.
+
 ## Lists of constants
 
 Writing to an element of a variable that starts as a list of constants, as
