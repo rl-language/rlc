@@ -105,15 +105,66 @@ fun<FrameType, ActionType> make_valid_actions_vector(Vector<ActionType> all_acti
     i = i + 1
   return valid_actions
 
+# how many candidates of the same kind are checked together
+const VALID_ACTIONS_CHUNK = 64
+
+# Writes in valid_actions whether each of all_actions can be applied to state.
+#
+# The candidates of a kind follow each other in what enumerate returns, and are
+# checked together by a loop that knows their type. What a precondition asks of
+# the state alone, such as whether a nested action is the one that waits, is
+# then the same in the whole loop, and optimized builds ask it once.
 fun<FrameType, ActionType> get_valid_actions(Vector<Byte> valid_actions, Vector<ActionType> all_actions, FrameType state):
   let i = 0
-  for action in all_actions:
+  let kinds : ActionType
+  if kinds is Alternative:
+    let before = -1
+    while i != before:
+      before = i
+      for kind of kinds:
+        using Kind = type(kind)
+        let known : Kind
+        if known is ApplicableTo<FrameType>:
+          while _is_kind(all_actions, i, known):
+            i = _check_valid_chunk(valid_actions, all_actions, state, i, known)
+  while i != all_actions.size():
+    ref action = all_actions[i]
     if action is ApplicableTo<FrameType>:
       if can apply(action, state):
         valid_actions[i] = byte(1)
       else:
         valid_actions[i] = byte(0)
     i = i + 1
+
+fun<ActionType, Kind> _is_kind(Vector<ActionType> all_actions, Int i, Kind kind) -> Bool:
+  if i >= all_actions.size():
+    return false
+  ref action = all_actions[i]
+  return action is Kind
+
+# Checks the candidates from the one at first, up to a chunk of them or to the
+# next kind, and returns the position after them. The answers are written to a
+# local array, which cannot be a part of the state: otherwise the state would
+# have to be read again after each of them.
+fun<FrameType, ActionType, Kind> _check_valid_chunk(Vector<Byte> valid_actions, Vector<ActionType> all_actions, FrameType state, Int first, Kind kind) -> Int:
+  let chunk : Kind[VALID_ACTIONS_CHUNK]
+  let legal : Bool[VALID_ACTIONS_CHUNK]
+  let count = 0
+  while count != VALID_ACTIONS_CHUNK and _is_kind(all_actions, first + count, kind):
+    ref action = all_actions[first + count]
+    if action is Kind:
+      chunk[count] = action
+    count = count + 1
+  if kind is ApplicableTo<FrameType>:
+    let i = 0
+    while i != count:
+      legal[i] = can apply(chunk[i], state)
+      i = i + 1
+  let written = 0
+  while written != count:
+    valid_actions[first + written] = byte(int(legal[written]))
+    written = written + 1
+  return first + count
 
 # method that bust be present in binary to ensure that all methods 
 # required by rlc-learn are available
