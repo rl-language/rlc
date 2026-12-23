@@ -26,76 +26,84 @@ cls<T> Vector:
     fun _grow(Int target_size):
         if self._capacity >= target_size:
             return
+        let old_data = self._data
+        let old_capacity = self._capacity
+        self._copy_to_new_memory(target_size)
+        self._release(old_data, old_capacity)
 
-        let new_data = __builtin_malloc_do_not_use<T>(target_size * 2)
+    # Copies the elements to memory with room for target_size of them and more
+    # to come. The caller releases the old memory.
+    fun _copy_to_new_memory(Int target_size):
+        let capacity = target_size * 2
+        if self._capacity == 0:
+            # the elements in excess are constructed too, and most vectors that
+            # are filled once stay as they are
+            capacity = target_size
+        let new_data = __builtin_malloc_do_not_use<T>(capacity)
         let counter = 0
-        while counter < target_size * 2:
+        while counter < capacity:
             __builtin_construct_do_not_use(new_data[counter])
             counter = counter + 1
 
+        # get and size are called rather than reading the fields because the
+        # wrappers of other languages have only the methods that are used
         counter = 0
         while counter < self.size():
             new_data[counter] = self.get(counter)
             counter = counter + 1
-
-        counter = 0
-        while counter < self._capacity:
-            __builtin_destroy_do_not_use(self._data[counter])
-            counter = counter + 1
-
-        __builtin_free_do_not_use(self._data)
-        self._capacity = target_size * 2
+        self._capacity = capacity
         self._data = new_data
 
-    fun init():
-        # room for one element: more of them would be constructed too, and
-        # each vector inside of them would do the same
-        self._size = 0
-        self._capacity = 1
-        self._data = __builtin_malloc_do_not_use<T>(1)
+    fun _release(OwningPtr<T> data, Int capacity):
+        if capacity == 0:
+            return
         let counter = 0
-        while counter < self._capacity:
-            __builtin_construct_do_not_use(self._data[counter])
+        while counter < capacity:
+            __builtin_destroy_do_not_use(data[counter])
             counter = counter + 1
+        __builtin_free_do_not_use(data)
+
+    fun init():
+        # nothing is allocated until there is something to hold
+        let none : OwningPtr<T>
+        self._size = 0
+        self._capacity = 0
+        self._data = none
 
     fun drop():
-        let counter = 0
-        while counter != self._capacity:
-            __builtin_destroy_do_not_use(self._data[counter])
-            counter = counter + 1
-        if self._capacity != 0:
-          __builtin_free_do_not_use(self._data)
+        self._release(self._data, self._capacity)
         self._size = 0
         self._capacity = 0
 
     fun assign(Vector<T> other):
-        # `other` may be this vector, so the old elements are released last
         let count = other._size
         let source = other._data
+        if count <= self._capacity:
+            # the memory at hand is enough, also when other is this vector
+            let i = 0
+            while i < count:
+                self._data[i] = source[i]
+                i = i + 1
+            while i < self._size:
+                __builtin_destroy_do_not_use(self._data[i])
+                __builtin_construct_do_not_use(self._data[i])
+                i = i + 1
+            self._size = count
+            return
         let old_data = self._data
         let old_capacity = self._capacity
         self._capacity = count
-        if count == 0:
-            self._capacity = 1
-        self._data = __builtin_malloc_do_not_use<T>(self._capacity)
+        self._data = __builtin_malloc_do_not_use<T>(count)
         self._size = 0
         let counter = 0
-        while counter < self._capacity:
+        while counter < count:
             __builtin_construct_do_not_use(self._data[counter])
             if counter < count - 1:
                 self._data[counter] = source[counter]
             counter = counter + 1
-        # Only the last one goes through append, which is slower. The
-        # wrappers of other languages have append because it is used here.
-        if count != 0:
-            self._size = count - 1
-            self.append(source[count - 1])
-        counter = 0
-        while counter < old_capacity:
-            __builtin_destroy_do_not_use(old_data[counter])
-            counter = counter + 1
-        if old_capacity != 0:
-            __builtin_free_do_not_use(old_data)
+        self._size = count - 1
+        self.append(source[count - 1])
+        self._release(old_data, old_capacity)
 
     # changes the size of the vector
     # to be equal to `new_size`
@@ -141,10 +149,13 @@ cls<T> Vector:
     # end of the vector
     fun append(T value):
         if self._size == self._capacity:
-            # value can be an element of this vector, which growing destroys
-            let copy = value
-            self._grow(self._size + 1)
-            self._data[self._size] = copy
+            # value can be an element of this vector, so the old memory is
+            # released after it is copied
+            let old_data = self._data
+            let old_capacity = self._capacity
+            self._copy_to_new_memory(self._size + 1)
+            self._data[self._size] = value
+            self._release(old_data, old_capacity)
         else:
             self._data[self._size] = value
         self._size = self._size + 1
@@ -158,7 +169,8 @@ cls<T> Vector:
     # can be this vector, to the end of the vector
     fun append_all(Vector<T> other):
         let count = other._size
-        self._grow(self._size + count)
+        if self._size + count > self._capacity:
+            self._grow(self._size + count)
         let start = self._size
         let counter = 0
         while counter < count:
