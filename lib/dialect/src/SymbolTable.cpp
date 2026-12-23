@@ -820,8 +820,12 @@ static void registerConversions(
 								<< mlir::rlc::prettyType(type);
 						return std::nullopt;
 					}
+					// the value is used in expressions too, whose types have no aliases
 					return mlir::rlc::TemplateParameterType::get(
-							t.getContext(), t.getName(), nullptr, type);
+							t.getContext(),
+							t.getName(),
+							nullptr,
+							mlir::rlc::removeCompileTimeShugar(type));
 				}
 
 				// Function denotes a compile-time reference with no prescribed signature.
@@ -844,7 +848,10 @@ static void registerConversions(
 					if (mlir::rlc::isValueLiteralType(
 									maybeType, makeLiteralLookup(types, module)))
 						return mlir::rlc::TemplateParameterType::get(
-								t.getContext(), t.getName(), nullptr, maybeType);
+								t.getContext(),
+								t.getName(),
+								nullptr,
+								mlir::rlc::removeCompileTimeShugar(maybeType));
 
 					mlir::emitError(
 							errorPoint,

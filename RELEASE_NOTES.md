@@ -20,6 +20,12 @@ same file, in any order.
 Writing to an element of a variable that starts as a list of constants, as
 in `let a = [1, 2]`, no longer crashes compiled programs.
 
+## Template parameters with values
+
+The type of a value parameter, as in `cls<Color C>`, can now be another name
+of an alternative, as in `using Color = Named | Rgb`. The compiler crashed,
+or did not find the functions that take that type.
+
 ## rlc-test
 
 `rlc-test --interpret` runs the tests with the interpreter instead of
