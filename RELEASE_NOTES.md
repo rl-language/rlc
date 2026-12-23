@@ -21,6 +21,13 @@ An interface can show something for a moment when an action is made, with the
 kind `Animation`, in the window and in the browser. See
 [the interface](docs/pygame_ui.md#animations).
 
+## Traces of actions
+
+`parse_actions` no longer drops the last action of a binary trace when it has no
+arguments. The format did not change, so traces written before are now read
+whole. This is also what `Program.parse_actions_from_binary_buffer` and
+`python/disassembly.py` read.
+
 ## Reading numbers from bytes
 
 Compiled programs read back wrong an `Int` or a `Float` with a byte of 128 or

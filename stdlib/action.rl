@@ -43,7 +43,8 @@ fun<FrameType, AllActionsVariant> parse_and_execute(FrameType state, AllActionsV
 
 fun<AllActionsVariant> parse_actions(AllActionsVariant variant, Vector<Byte> input, Int read_bytes) -> Vector<AllActionsVariant>:
   let to_return : Vector<AllActionsVariant>
-  while read_bytes + 8 < input.size():
+  # an action without arguments is only the 8 bytes that say which one it is
+  while read_bytes + 8 <= input.size():
     if from_byte_vector(variant, input, read_bytes):
       to_return.append(variant)
 
