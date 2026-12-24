@@ -29,3 +29,5 @@ target_link_libraries(backend
 	${llvm_libs}
 	)
 
+# homebrew installs lld in a directory of its own
+target_include_directories(backend SYSTEM PRIVATE ${LLD_INCLUDE_DIRS})

@@ -165,8 +165,8 @@ macro(rlcAddBenchmark target)
 	# rlc emits code that is not position independent unless asked for a shared
 	# library, and it links its own executables with -no-pie. Do the same here,
 	# since compilers that build position independent executables by default
-	# would reject the objects it emits.
-	if (NOT WIN32)
+	# would reject the objects it emits. Neither windows nor macOS has the flag.
+	if (NOT WIN32 AND NOT APPLE)
 		TARGET_LINK_OPTIONS(${target}Benchmark PRIVATE -no-pie)
 	endif()
 
