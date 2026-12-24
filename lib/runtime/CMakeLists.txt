@@ -4,13 +4,13 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 
 if (WIN32)
     # Programs are linked without the default libraries, because the machine
-    # they are compiled on may not have visual studio. The import libraries of
-    # the C runtime, of kernel32 and of python are merged in the ones of rlc
-    # instead. A visual studio developer shell lists their directories in the
-    # LIB environment variable. Look for the exact file names there, because
-    # find_library would accept libucrt.lib, the static C runtime, for ucrt.
-    # Define RLC_<NAME> to select another file, relative to the build directory.
-    foreach(name MSVCRT VCRUNTIME UCRT KERNEL32)
+    # they are compiled on may not have visual studio, and the one they run on
+    # may not have its redistributable. The static C runtime, the import
+    # library of kernel32 and the one of python are merged in the libraries of
+    # rlc instead. A visual studio developer shell lists their directories in
+    # the LIB environment variable. Define RLC_<NAME> to select another file,
+    # relative to the build directory.
+    foreach(name LIBCMT LIBVCRUNTIME LIBUCRT KERNEL32)
         string(TOLOWER ${name} library)
         find_file(RLC_${name} NAMES ${library}.lib PATHS ENV LIB NO_DEFAULT_PATH)
         if (NOT RLC_${name})

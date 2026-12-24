@@ -14,9 +14,10 @@ dependencies:
   - lit
   - pytest
   - numpy
+  - psutil
   - matplotlib
   - ffmpeg
+  - pytorch-cpu
   - pip:
       - pygame
       - tensorboard
-      - torch

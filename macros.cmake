@@ -182,9 +182,9 @@ function(rlcRuntime target)
 cmake_parse_arguments(RUNTIME "" "" "MERGE" ${ARGN})
 set (RUNTIME_LIB ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}${target}${CMAKE_STATIC_LIBRARY_SUFFIX})
 if (WIN32)
-    # position independent code is not an option on windows. Use the C runtime
-    # of the import libraries that are merged in the archive.
-    set(RUNTIME_FLAGS -fms-runtime-lib=dll)
+    # position independent code is not an option on windows. The C runtime is
+    # merged in the archive, do not ask the linker for another one.
+    set(RUNTIME_FLAGS -fms-runtime-lib=static -fms-omit-default-lib)
     # lib unpacks the libraries it is given, ar would nest them
     set(RUNTIME_ARCHIVE ${RLC_LIB_TOOL} /NOLOGO /OUT:${RUNTIME_LIB} ${target}.o ${RUNTIME_MERGE})
 else()
@@ -194,6 +194,7 @@ endif()
 # 2. Custom build rule – you decide exactly how clang is invoked
 add_custom_command(
     OUTPUT ${RUNTIME_LIB}
+    BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/${target}.o
     # compile
     COMMAND ${CMAKE_C_COMPILER} -std=c11 -O3 -c ${RUNTIME_UNPARSED_ARGUMENTS} -o ${target}.o -I ${CMAKE_CURRENT_SOURCE_DIR}/include ${RUNTIME_FLAGS}
     # archive
@@ -226,4 +227,16 @@ install(FILES ${RUNTIME_LIB}
 
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/
         DESTINATION include)
+
+# 6. The same code without the merged libraries, for the programs that cmake
+# links, which already have a C runtime
+if (WIN32)
+    set(OBJECT ${CMAKE_CURRENT_BINARY_DIR}/${target}.o)
+    add_library(rlc_${target}_object INTERFACE)
+    target_link_libraries(rlc_${target}_object INTERFACE ${OBJECT})
+    add_dependencies(rlc_${target}_object build_rlc_${target}_runtime)
+    add_library(rlc::${target}_object ALIAS rlc_${target}_object)
+else()
+    add_library(rlc::${target}_object ALIAS rlc_${target}_runtime)
+endif()
 endfunction(rlcRuntime)

@@ -15,7 +15,7 @@ macro(makeDataStructureBenchmark name file)
     add_custom_target(${name}_lib ALL DEPENDS
         ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} ${CMAKE_CURRENT_BINARY_DIR}/${name}.h)
 
-    rlcAddBenchmark(${name} ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} rlc::runtime)
+    rlcAddBenchmark(${name} ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} rlc::runtime_object)
     target_include_directories(${name}Benchmark PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     add_dependencies(${name}Benchmark ${name}_lib)
 endMacro(makeDataStructureBenchmark)
@@ -36,7 +36,7 @@ macro(makeProgramBenchmark name file)
         DEPENDS rlc::rlc ${INS})
     add_custom_target(${name}_lib ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} ${CMAKE_CURRENT_BINARY_DIR}/${name}.h)
 
-    rlcAddBenchmark(${name} ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} rlc::runtime)
+    rlcAddBenchmark(${name} ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} rlc::runtime_object)
     target_include_directories(${name}Benchmark PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_compile_options(${name}Benchmark PUBLIC -Wno-extern-c-compat)
     add_dependencies(${name}Benchmark ${name}_lib)

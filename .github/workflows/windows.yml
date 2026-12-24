@@ -99,3 +99,32 @@ jobs:
       run: |
         call .github\windows\env.bat || exit /b 1
         ${{ matrix.command }}
+
+  # compiles and runs a program where visual studio was never installed
+  without-visual-studio:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+    - uses: mamba-org/setup-micromamba@v2
+      with:
+        environment-file: .github/windows/test-env.yml
+        cache-environment: true
+        init-shell: none
+    - uses: actions/download-artifact@v4
+      with:
+        name: build
+        path: build
+    - name: test
+      shell: pwsh
+      run: |
+        $prefix = "$env:MAMBA_ROOT_PREFIX\envs\rlc\Library\bin"
+        New-Item -ItemType Directory out | Out-Null
+        $image = "mcr.microsoft.com/windows/servercore:ltsc2022"
+        docker run --rm -v "${PWD}:C:\rlc" -v "${prefix}:C:\llvm" $image cmd /c "set PATH=C:\llvm;%PATH%&& C:\rlc\build\install\bin\rlc.exe C:\rlc\tool\rlc\test\hello_world.rl -o C:\rlc\out\hello"
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        & "$prefix\llvm-readobj.exe" --coff-imports out\hello.exe | Select-String "Name:"
+        # in a new container, so that nothing but the program is there
+        docker run --rm -v "${PWD}\out:C:\out" $image C:\out\hello.exe
+        exit $LASTEXITCODE
