@@ -70,6 +70,11 @@ if (RLC_HAS_WNO_C2Y_EXTENSIONS)
 	target_compile_options(benchmark_main PRIVATE -Wno-c2y-extensions)
 endif()
 
+if (WIN32)
+	# warnings of the code of the benchmark library that is only compiled there
+	target_compile_options(benchmark PRIVATE -Wno-switch -Wno-invalid-offsetof)
+endif()
+
 ##############################
 ###        Globals         ###
 ##############################
