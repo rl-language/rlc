@@ -1,0 +1,58 @@
+name: macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/vigilant-lamport-lmhyv6]
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: install
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 0
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+      run: |
+        brew update --quiet
+        brew install --quiet llvm lld ninja ccache ffmpeg
+        # rlc uses interfaces of LLVM that change with every version
+        $(brew --prefix llvm)/bin/llvm-config --version | grep '^23\.'
+        pip install lit pytest psutil numpy matplotlib tensorboard pygame torch
+        echo "$(brew --prefix llvm)/bin" >> $GITHUB_PATH
+        echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> $GITHUB_ENV
+    - uses: actions/cache@v4
+      with:
+        path: ~/Library/Caches/ccache
+        key: ccache-macos-${{ github.run_id }}
+        restore-keys: ccache-macos-
+    - name: build
+      run: |
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=build/install \
+          "-DCMAKE_PREFIX_PATH=$(brew --prefix llvm);$(brew --prefix lld)" \
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DPython3_EXECUTABLE=$(which python)
+        cmake --build build -- -k 0
+        cmake --install build > /dev/null
+    # the steps after a failed one still run, to report every failure at once
+    - name: ctest
+      run: ctest --test-dir build --output-on-failure -j 3 -E '^lit-'
+    - name: lit
+      if: always()
+      run: lit -sv --timeout 900 build/tool/rlc/test
+    - name: lit with the interpreter
+      if: always()
+      run: lit -sv --timeout 900 -Dinterpret=1 build/tool/rlc/test
