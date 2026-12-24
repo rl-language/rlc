@@ -45,6 +45,7 @@ jobs:
         key: ccache-linux-${{ github.run_id }}
         restore-keys: ccache-linux-
     - name: build
+      id: build
       run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX=build/install \
@@ -55,13 +56,13 @@ jobs:
           -DPython3_EXECUTABLE=$(which python)
         cmake --build build
         cmake --install build > /dev/null
-    # the steps after a failed one still run, to report every failure at once.
+    # a failed step does not stop the ones after it, to report every failure at once.
     # llvm has a lit too, which uses another python
     - name: ctest
       run: ctest --test-dir build --output-on-failure -j 4 -E '^lit-'
     - name: lit
-      if: always()
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       run: $pythonLocation/bin/lit -sv --timeout 900 build/tool/rlc/test
     - name: lit with the interpreter
-      if: always()
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       run: $pythonLocation/bin/lit -sv --timeout 900 -Dinterpret=1 build/tool/rlc/test
