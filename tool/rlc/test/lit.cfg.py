@@ -1,3 +1,4 @@
+import glob
 import importlib.util
 import os
 import sys
@@ -44,7 +45,10 @@ llvm_config.with_environment("PATH", config.llvm_tools_dir, append_path=True)
 
 tool_dirs = [config.rlc_tool_dir, config.rlc_opt_tool_dir, config.llvm_tools_dir]
 
-tools = ["clang", "rlc", "rlc-opt"]
+# clang++ is found in PATH, replacing the clang in it breaks where programs
+# have an extension
+clang = ToolSubst("clang", post="-.+")
+tools = [clang, "rlc", "rlc-opt"]
 
 # The JavaScript wrapper tests compile programs to WebAssembly with emscripten
 # and run them with node. tsc checks the TypeScript declarations and compiles
@@ -109,10 +113,17 @@ if lit_config.params.get("interpret", "0") not in ("0", ""):
     config.test_exec_root = os.path.join(config.rlc_obj_root, "test-interpret")
     real_rlc = lit.util.which("rlc", config.rlc_tool_dir)
     wrapper = os.path.join(os.path.dirname(__file__), "interpret_wrapper.py")
+    if os.name == "nt":
+        wrapper = f'"{sys.executable}" "{wrapper}"'
     config.environment["RLC_INTERPRET_COMPILER"] = real_rlc
-    tools = ["clang", ToolSubst("rlc", command=wrapper), "rlc-opt"]
+    tools = [clang, ToolSubst("rlc", command=wrapper), "rlc-opt"]
 
 llvm_config.add_tool_substitutions(tools, tool_dirs)
+
+# On windows the address sanitizer is a dll next to the other runtimes of clang
+if os.name == "nt":
+    for directory in glob.glob(os.path.join(config.llvm_tools_dir, "..", "lib", "clang", "*", "lib", "windows")):
+        llvm_config.with_environment("PATH", os.path.normpath(directory), append_path=True)
 
 # Set the LD_LIBRARY_PATH
 ld_library_path = os.path.pathsep.join((config.environment.get("LD_LIBRARY_PATH", "")))

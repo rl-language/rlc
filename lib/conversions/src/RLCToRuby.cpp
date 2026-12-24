@@ -1016,7 +1016,8 @@ namespace mlir::rlc
 				writer.writenl(".dll'");
 			else
 				writer.writenl(".so'");
-			writer.writenl("RLC_int = struct([\"long content\"])");
+			// long is 32 bits wide on windows
+			writer.writenl("RLC_int = struct([\"long long content\"])");
 			writer.writenl("RLC_voidp = struct([\"void* content\"])");
 			writer.writenl("RLC_string_lit = struct([\"char* content\"])");
 			writer.writenl("RLC_array = struct([\"char* content\"])");

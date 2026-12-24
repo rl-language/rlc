@@ -71,13 +71,21 @@ jobs:
       matrix:
         include:
         - name: lit 1/4
-          command: lit -sv --timeout 900 --num-shards 4 --run-shard 1 build/tool/rlc/test
+          command: lit -sv --show-unsupported --timeout 900 --num-shards 4 --run-shard 1 build/tool/rlc/test
         - name: lit 2/4
-          command: lit -sv --timeout 900 --num-shards 4 --run-shard 2 build/tool/rlc/test
+          command: lit -sv --show-unsupported --timeout 900 --num-shards 4 --run-shard 2 build/tool/rlc/test
         - name: lit 3/4
-          command: lit -sv --timeout 900 --num-shards 4 --run-shard 3 build/tool/rlc/test
+          command: lit -sv --show-unsupported --timeout 900 --num-shards 4 --run-shard 3 build/tool/rlc/test
         - name: lit 4/4
-          command: lit -sv --timeout 900 --num-shards 4 --run-shard 4 build/tool/rlc/test
+          command: lit -sv --show-unsupported --timeout 900 --num-shards 4 --run-shard 4 build/tool/rlc/test
+        - name: interpret 1/4
+          command: lit -sv --show-unsupported --timeout 900 -Dinterpret=1 --num-shards 4 --run-shard 1 build/tool/rlc/test
+        - name: interpret 2/4
+          command: lit -sv --show-unsupported --timeout 900 -Dinterpret=1 --num-shards 4 --run-shard 2 build/tool/rlc/test
+        - name: interpret 3/4
+          command: lit -sv --show-unsupported --timeout 900 -Dinterpret=1 --num-shards 4 --run-shard 3 build/tool/rlc/test
+        - name: interpret 4/4
+          command: lit -sv --show-unsupported --timeout 900 -Dinterpret=1 --num-shards 4 --run-shard 4 build/tool/rlc/test
         # the other tests of ctest, which also runs the lit tests
         - name: ctest
           command: ctest --test-dir build --output-on-failure -j 4 -E "^lit-"

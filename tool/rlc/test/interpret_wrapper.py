@@ -4,10 +4,12 @@
 # program with rlc --interpret, so that the RUN lines executing the program
 # test the interpreter instead.
 
+import io
 import os
 import shlex
 import subprocess
 import sys
+import zipfile
 
 # flags whose output is not a program that the interpreter can run
 NOT_A_PROGRAM = {"--compile", "--shared", "--pylib", "--fuzzer", "--expect-fail"}
@@ -21,6 +23,31 @@ def links_other_objects(arguments):
         for argument in arguments
         for extension in (".o", ".a", ".so", ".obj", ".lib", ".dll")
     )
+
+
+def write_launcher(output, command):
+    """Writes the program that runs command."""
+    if os.name != "nt":
+        with open(output, "w") as file:
+            file.write("#!/bin/sh\nexec " + shlex.join(command) + "\n")
+        os.chmod(output, 0o755)
+        return
+
+    # Windows only runs scripts that are appended to an executable, as pip does
+    # for the commands of the packages it installs.
+    from pip._vendor.distlib.scripts import ScriptMaker
+
+    launcher = ScriptMaker(None, os.path.dirname(output))._get_launcher("t")
+    script = io.BytesIO()
+    with zipfile.ZipFile(script, "w") as archive:
+        archive.writestr(
+            "__main__.py",
+            f"import subprocess, sys\nsys.exit(subprocess.call({command!r}))\n",
+        )
+    with open(output, "wb") as file:
+        file.write(launcher)
+        file.write(f'#!"{sys.executable}"\r\n'.encode())
+        file.write(script.getvalue())
 
 
 def main():
@@ -52,16 +79,17 @@ def main():
             interpreter_arguments.append(argument)
         index += 1
 
-    if output is None or output == "-" or not os.path.isfile(output):
+    if output is None or output == "-":
+        sys.exit(0)
+    if os.name == "nt" and not output.endswith(".exe"):
+        output += ".exe"
+    if not os.path.isfile(output):
         sys.exit(0)
     with open(output, "rb") as file:
-        if file.read(4) != b"\x7fELF":
+        if not file.read(4).startswith((b"\x7fELF", b"MZ")):
             sys.exit(0)
 
-    command = shlex.join([rlc, "--interpret"] + interpreter_arguments)
-    with open(output, "w") as file:
-        file.write("#!/bin/sh\nexec " + command + "\n")
-    os.chmod(output, 0o755)
+    write_launcher(output, [rlc, "--interpret"] + interpreter_arguments)
 
 
 if __name__ == "__main__":

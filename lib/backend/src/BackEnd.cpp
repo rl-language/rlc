@@ -429,6 +429,8 @@ static mlir::LogicalResult getLinkerInvocation(
 	// a runtime library, such as the one of the address sanitizer.
 	for (llvm::StringRef arg : LinkCommand->getArguments())
 	{
+		// on windows some of them are the value of this flag
+		arg.consume_front_insensitive("-wholearchive:");
 		if (not llvm::sys::path::is_absolute(arg) or
 				not llvm::sys::path::filename(arg).contains("clang_rt.") or
 				llvm::sys::fs::exists(arg))
@@ -462,7 +464,10 @@ static mlir::LogicalResult getLinkerInvocation(
 		}
 		if (not lld::coff::link(
 						LinkerArgs, llvm::outs(), llvm::errs(), false, false))
+		{
+			llvm::errs() << "error: linking failed\n";
 			return mlir::failure();
+		}
 	}
 	else
 	{
@@ -560,7 +565,10 @@ static int linkLibraries(
 	{
 		if (info.isWindows())
 		{
-			argSource.push_back(outputFile.str() + ".exe");
+			if (outputFile.ends_with(".exe"))
+				argSource.push_back(outputFile.str());
+			else
+				argSource.push_back(outputFile.str() + ".exe");
 		}
 		else
 		{

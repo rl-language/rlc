@@ -38,10 +38,13 @@ EXPORT void rl_append_to_string__int8_t_String(int8_t* member, String* out);
 // fun append(String self, Float to_append)
 EXPORT void rl_append_to_string__double_String(double* member, String* out);
 
-// fun print(String self)
-EXPORT void rl_print__String(String* s);
-// fun print(StringLiteral self)
-EXPORT void rl_print_string__strlit(char** s);
+// fun print_string(String s)
+EXPORT void rl_print_string__String(String* s);
+// fun print_string_lit(StringLiteral s)
+EXPORT void rl_print_string_lit__strlit(char** s);
+
+// fun sqrt(Float f) -> Float
+EXPORT void rl_sqrt__double_r_double(double* out, double* to_root);
 
 // fun parse_string(Int result, String buffer, Int index) -> Bool
 EXPORT void rl_parse_string__int64_t_String_int64_t_r_bool(
@@ -60,7 +63,7 @@ EXPORT void rl_is_alphanumeric__int8_t_r_bool(
 		bool* return_value, int8_t* input_char);
 
 // fun load_file(String file_path, String out) -> Bool
-EXPORT void rl_load_file__String_r_String(
+EXPORT void rl_load_file__String_String_r_bool(
 		int8_t* result, String* file_name, String* out);
 
 // fun my_mutation(Int res, Int ID)
