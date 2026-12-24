@@ -2,19 +2,65 @@ name: CI
 
 on: [push]
 
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LLVM: 23
+  LLVM_HOME: /usr/lib/llvm-23
+
 jobs:
-  build:
-
-    runs-on: ubuntu-latest
-
+  test:
+    # apt.llvm.org has packages for this release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-    - uses: actions/checkout@v2
-    - name: fetch-llvm
-      run: wget https://apt.llvm.org/llvm.sh && chmod +x llvm.sh && sudo ./llvm.sh 15 all && sudo apt-get install libmlir-15-dev mlir-15-tools
-    - name: showllvm
-      run: ls /lib/cmake/
-    - name: collect-dependencies
-      run: git submodule update --recursive --init
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: install
+      run: |
+        sudo wget -qO /etc/apt/trusted.gpg.d/apt.llvm.org.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+        echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-$LLVM main" | sudo tee /etc/apt/sources.list.d/llvm.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          clang-$LLVM lld-$LLVM llvm-$LLVM-dev llvm-$LLVM-tools \
+          libmlir-$LLVM-dev mlir-$LLVM-tools libclang-$LLVM-dev \
+          liblld-$LLVM-dev libclang-rt-$LLVM-dev libpolly-$LLVM-dev \
+          zlib1g-dev libzstd-dev libxml2-dev libcurl4-openssl-dev libedit-dev \
+          ninja-build ccache ruby mono-mcs mono-runtime ffmpeg
+        pip install lit pytest psutil numpy matplotlib tensorboard pygame
+        pip install torch --index-url https://download.pytorch.org/whl/cpu
+        echo "$LLVM_HOME/bin" >> $GITHUB_PATH
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/ccache
+        key: ccache-linux-${{ github.run_id }}
+        restore-keys: ccache-linux-
     - name: build
-      run: mkdir build && cd build && cmake ../ && make all -j4 && make test
-
+      run: |
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=build/install \
+          -DCMAKE_PREFIX_PATH=$LLVM_HOME \
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
+          -DPython3_EXECUTABLE=$(which python)
+        cmake --build build
+        cmake --install build > /dev/null
+    # the steps after a failed one still run, to report every failure at once
+    - name: ctest
+      run: ctest --test-dir build --output-on-failure -j 4 -E '^lit-'
+    - name: lit
+      if: always()
+      run: lit -sv --timeout 900 build/tool/rlc/test
+    - name: lit with the interpreter
+      if: always()
+      run: lit -sv --timeout 900 -Dinterpret=1 build/tool/rlc/test
