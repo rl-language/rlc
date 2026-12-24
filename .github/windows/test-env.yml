@@ -1,10 +1,10 @@
-# the environment of the build without the static libraries of LLVM
+# what the tests need, without the libraries of MLIR and clang
 name: rlc
 channels: [conda-forge]
 dependencies:
   - python=3.12
   - pip
-  - llvm-tools=23.1.7
+  - llvmdev=23.1.7
   - clang=23.1.7
   - clangxx=23.1.7
   - lld=23.1.7
