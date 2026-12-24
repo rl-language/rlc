@@ -28,7 +28,7 @@ jobs:
         environment-file: .github/windows/build-env.yml
         cache-environment: true
         init-shell: none
-    - uses: actions/cache@v4
+    - uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/sccache
         key: sccache-windows-${{ github.run_id }}
@@ -38,6 +38,7 @@ jobs:
         SCCACHE_DIR: ${{ runner.temp }}\sccache
       run: |
         call .github\windows\env.bat || exit /b 1
+        where sccache || exit /b 1
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=build/install ^
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
           -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ^
@@ -46,6 +47,12 @@ jobs:
         cmake --build build -- -k 0 || exit /b 1
         cmake --install build || exit /b 1
         sccache --show-stats
+    # also when the build fails, so that the next one starts from it
+    - uses: actions/cache/save@v4
+      if: always()
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: sccache-windows-${{ github.run_id }}
     - uses: actions/upload-artifact@v4
       with:
         name: build
