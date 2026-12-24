@@ -122,7 +122,7 @@ jobs:
         $prefix = "$env:MAMBA_ROOT_PREFIX\envs\rlc\Library\bin"
         New-Item -ItemType Directory out | Out-Null
         $image = "mcr.microsoft.com/windows/servercore:ltsc2022"
-        docker run --rm -v "${PWD}:C:\rlc" -v "${prefix}:C:\llvm" $image cmd /c "set PATH=C:\llvm;%PATH%&& C:\rlc\build\install\bin\rlc.exe C:\rlc\tool\rlc\test\hello_world.rl -o C:\rlc\out\hello"
+        docker run --rm -v "${PWD}:C:\rlc" -v "${prefix}:C:\llvm" $image cmd /c "set PATH=C:\llvm;%PATH%&& C:\rlc\build\install\bin\rlc.exe C:\rlc\.github\windows\hello.rl -o C:\rlc\out\hello"
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         & "$prefix\llvm-readobj.exe" --coff-imports out\hello.exe | Select-String "Name:"
         # in a new container, so that nothing but the program is there
