@@ -247,3 +247,25 @@ written in Rulebook (`rl:choose`) are covered on both backends by
 interface is one file for both backends. With 155 spots plus 3100 candidate
 two-argument actions, a pygame frame takes about 1.3 ms, and 7 ms after a
 move.
+
+## Windows
+
+`.github/workflows/windows.yml` builds on a GitHub runner and runs ctest and
+the lit tests, compiled and with `-Dinterpret=1`, in parallel jobs. LLVM comes
+from conda-forge, because the official Windows package has no MLIR.
+`.github/windows/env.bat` enters the Visual Studio shell and that environment.
+All tests pass; those that need mono, emcc, playwright or the CMake package
+are skipped there.
+
+`runtime.lib` contains the static C runtime (`libcmt`, `libvcruntime`,
+`libucrt`) and the import library of `kernel32`, and `pyrlc.lib` contains
+`python3.lib`, so compiled programs need neither Visual Studio nor its
+redistributable. `lib/runtime/CMakeLists.txt` finds them through `LIB`. Look
+for exact file names there: `find_library` accepts `libucrt.lib` for `ucrt`.
+Programs that cmake links use `rlc::runtime_object`, which has nothing merged.
+The job `without-visual-studio` checks this in a container. `rlc.exe` uses the
+LLVM of conda-forge, so it needs the DLLs of the VC runtime, zlib, zstd and
+libxml2. No Windows wheel has been built.
+
+lld links inside of rlc on Windows and resets every `cl::opt` of rlc. Options
+that are read after linking must be copied before.
