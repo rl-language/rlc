@@ -23,6 +23,7 @@ limitations under the License.
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/Tool.h"
+#include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Driver.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Bitcode/BitcodeReader.h"
@@ -462,8 +463,11 @@ static mlir::LogicalResult getLinkerInvocation(
 		{
 			LinkerArgs.push_back(Arg);
 		}
-		if (not lld::coff::link(
-						LinkerArgs, llvm::outs(), llvm::errs(), false, false))
+		bool linked = lld::coff::link(
+				LinkerArgs, llvm::outs(), llvm::errs(), false, false);
+		// closes the files that lld opened, which windows would not let us remove
+		lld::CommonLinkerContext::destroy();
+		if (not linked)
 		{
 			llvm::errs() << "error: linking failed\n";
 			return mlir::failure();

@@ -26,7 +26,8 @@ def links_other_objects(arguments):
 
 
 def write_launcher(output, command):
-    """Writes the program that runs command."""
+    """Writes the program that runs command. On windows it forwards its own
+    arguments too, since lit.cfg.py runs this file through one."""
     if os.name != "nt":
         with open(output, "w") as file:
             file.write("#!/bin/sh\nexec " + shlex.join(command) + "\n")
@@ -42,7 +43,7 @@ def write_launcher(output, command):
     with zipfile.ZipFile(script, "w") as archive:
         archive.writestr(
             "__main__.py",
-            f"import subprocess, sys\nsys.exit(subprocess.call({command!r}))\n",
+            f"import subprocess, sys\nsys.exit(subprocess.call({command!r} + sys.argv[1:]))\n",
         )
     with open(output, "wb") as file:
         file.write(launcher)

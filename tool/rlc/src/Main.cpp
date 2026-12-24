@@ -743,6 +743,17 @@ int main(int argc, char *argv[])
 		return errorCode(-1);
 	}
 
+	// The linker adds these extensions. Do it first, or the stream opened below
+	// leaves an empty file with the name that was given.
+	if (outputFile != "-" and targetInfo.isWindows() and not dumpIR and
+			not dumpTokens and
+			getRequest() == mlir::rlc::Driver::Request::executable)
+	{
+		llvm::StringRef extension = shared ? ".dll" : ".exe";
+		if (not llvm::StringRef(outputFile).ends_with(extension))
+			outputFile = (llvm::StringRef(outputFile) + extension).str();
+	}
+
 	if (outputFile == "-" and
 			(getRequest() == mlir::rlc::Driver::Request::executable or
 			 getRequest() == mlir::rlc::Driver::Request::compile) and
@@ -783,7 +794,9 @@ int main(int argc, char *argv[])
 			 driver.getRequest() == mlir::rlc::Driver::Request::compile))
 	{
 		OS.close();
-		llvm::sys::fs::remove(outputFile);
+		if (auto error = llvm::sys::fs::remove(outputFile))
+			errs() << "could not remove " << outputFile << ": " << error.message()
+						 << "\n";
 	}
 	return errorCode(result);
 }

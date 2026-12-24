@@ -114,7 +114,14 @@ if lit_config.params.get("interpret", "0") not in ("0", ""):
     real_rlc = lit.util.which("rlc", config.rlc_tool_dir)
     wrapper = os.path.join(os.path.dirname(__file__), "interpret_wrapper.py")
     if os.name == "nt":
-        wrapper = f'"{sys.executable}" "{wrapper}"'
+        # scripts receive the path of rlc as an argument, so it must be a program
+        sys.path.insert(0, os.path.dirname(__file__))
+        from interpret_wrapper import write_launcher
+
+        os.makedirs(config.test_exec_root, exist_ok=True)
+        launcher = os.path.join(config.test_exec_root, "interpret_wrapper.exe")
+        write_launcher(launcher, [sys.executable, wrapper])
+        wrapper = launcher
     config.environment["RLC_INTERPRET_COMPILER"] = real_rlc
     tools = [clang, ToolSubst("rlc", command=wrapper), "rlc-opt"]
 

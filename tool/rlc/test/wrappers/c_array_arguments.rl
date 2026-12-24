@@ -7,7 +7,7 @@
 # RUN: rlc %t/source.rl -i %stdlib --header -o %t/header.h
 # RUN: FileCheck %s --check-prefix=HEADER < %t/header.h
 # RUN: clang -Werror %t/main.c %t/lib%libext -o %t/c%exeext && %t/c%exeext
-# RUN: clang++ -Werror %t/main.cpp %t/lib%libext -o %t/cpp%exeext && %t/cpp%exeext
+# RUN: clang++ -std=c++17 -Werror %t/main.cpp %t/lib%libext -o %t/cpp%exeext && %t/cpp%exeext
 # RUN: rlc %t/source.rl -i %stdlib --new-header -o %t/header.h
 # RUN: FileCheck %s --check-prefix=NEW < %t/header.h
 # RUN: clang -Werror %t/main.c %t/lib%libext -o %t/new%exeext && %t/new%exeext
