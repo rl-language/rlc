@@ -1,0 +1,27 @@
+name: Windows
+on: [push]
+permissions: {actions: read, contents: read}
+jobs:
+  debug:
+    runs-on: windows-2022
+    defaults: {run: {shell: cmd}}
+    steps:
+    - uses: actions/checkout@v4
+    - uses: mamba-org/setup-micromamba@v2
+      with: {environment-file: .github/windows/test-env.yml, cache-environment: true, init-shell: none}
+    - uses: actions/download-artifact@v4
+      with: {name: build, path: build, run-id: 51669512852, github-token: "${{ github.token }}"}
+    - run: |
+        call .github\windows\env.bat
+        mkdir t
+        split-file tool\rlc\test\messages\link_failure.rl t
+        rlc --version
+        build\tool\rlc\rlc.exe t\undefined.rl -o t\undefined.exe -i stdlib --print-ir-on-failure=false --verbose
+        echo exit %ERRORLEVEL%
+        dir t
+        build\tool\rlc\rlc.exe t\missing.rl -o t\missing.exe -i stdlib --print-ir-on-failure=false
+        echo exit %ERRORLEVEL%
+        dir t
+        where ls
+        ls -la t
+        exit /b 0
