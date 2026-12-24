@@ -3,7 +3,7 @@ name: macOS
 on:
   workflow_dispatch:
   push:
-    branches: [claude/vigilant-lamport-lmhyv6]
+    branches: [master]
 
 concurrency:
   group: macos-${{ github.ref }}

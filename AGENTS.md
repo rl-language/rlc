@@ -269,3 +269,14 @@ libxml2. No Windows wheel has been built.
 
 lld links inside of rlc on Windows and resets every `cl::opt` of rlc. Options
 that are read after linking must be copied before.
+
+## Workflows
+
+`test.yml` (Linux, every push), `windows.yml` and `macos.yml` (pushes to
+master, or by hand) run ctest, lit and lit with `-Dinterpret=1`. Linux takes
+LLVM from apt.llvm.org and macOS from homebrew. There LLVM is one shared
+library, unlike the LLVM that `build.py` builds, and `CMakeLists.txt` replaces
+the static libraries of LLVM with it when `LLVM_LINK_LLVM_DYLIB` is set. On
+macOS a library must link everything it uses directly, because shared LLVM
+libraries do not bring along their own dependencies. Call lit by its full
+path: LLVM has one too, which uses another python.
