@@ -101,6 +101,31 @@ include(AddLLVM)
 find_package(Clang REQUIRED CONFIG)
 
 find_package(MLIR REQUIRED CONFIG)
+
+# The LLVM of some distributions, such as those of apt.llvm.org and homebrew,
+# is a shared library that the libraries of clang, lld and mlir use. Linking
+# the static libraries of LLVM too would put its global variables in each
+# program twice, so use the shared library in place of them. It does not have
+# those of tablegen.
+if (LLVM_LINK_LLVM_DYLIB)
+	get_target_property(RLC_LLVM_DYLIB LLVM LOCATION)
+	foreach(library ${LLVM_AVAILABLE_LIBS})
+		if (TARGET ${library} AND NOT library MATCHES "TableGen")
+			set_target_properties(${library} PROPERTIES
+				IMPORTED_LOCATION ${RLC_LLVM_DYLIB}
+				IMPORTED_LOCATION_RELEASE ${RLC_LLVM_DYLIB}
+				INTERFACE_LINK_LIBRARIES LLVM)
+		endif()
+	endforeach()
+
+	# Only the static libraries of mlir are used. Those of its tests, which it
+	# lists among the dialects, link to the shared one.
+	foreach(property MLIR_DIALECT_LIBS MLIR_TRANSLATION_LIBS)
+		get_property(libraries GLOBAL PROPERTY ${property})
+		list(FILTER libraries EXCLUDE REGEX "^MLIR.*Test")
+		set_property(GLOBAL PROPERTY ${property} "${libraries}")
+	endforeach()
+endif()
 set(EXEEXT ${CMAKE_EXECUTABLE_SUFFIX})
 
 ##############################
