@@ -654,7 +654,8 @@ static int run(
 		mlir::MLIRContext &context,
 		const mlir::rlc::Driver &driver,
 		const std::string &inputFile,
-		const mlir::rlc::TargetInfo &info)
+		const mlir::rlc::TargetInfo &info,
+		bool printIR)
 {
 	mlir::PassManager manager(&context);
 	manager.enableVerifier(isDebug and not formatFile);
@@ -681,7 +682,7 @@ static int run(
 
 	if (manager.run(ast).failed())
 	{
-		if (printIROnFailure)
+		if (printIR)
 		{
 			mlir::OpPrintingFlags flags;
 			if (not hidePosition)
@@ -786,7 +787,13 @@ int main(int argc, char *argv[])
 	}
 
 	auto driver = configureDriver(argv, sourceManager, OS, targetInfo);
-	int result = run(context, driver, InputFilePath, targetInfo);
+	// lld, which links in this process on windows, resets every command line
+	// option, including those of rlc. Copy the ones that are read after it.
+	const std::string writtenFile = outputFile;
+	const bool expectFail = ExpectFail;
+	const bool printIR = printIROnFailure;
+	int result = run(context, driver, InputFilePath, targetInfo, printIR);
+	ExpectFail = expectFail;
 	// The stream above creates the output even if linking never starts.
 	// Keep textual diagnostics and interpreter output on nonzero exits.
 	if (result != 0 and !dumpIR and
@@ -794,8 +801,8 @@ int main(int argc, char *argv[])
 			 driver.getRequest() == mlir::rlc::Driver::Request::compile))
 	{
 		OS.close();
-		if (auto error = llvm::sys::fs::remove(outputFile))
-			errs() << "could not remove " << outputFile << ": " << error.message()
+		if (auto error = llvm::sys::fs::remove(writtenFile))
+			errs() << "could not remove " << writtenFile << ": " << error.message()
 						 << "\n";
 	}
 	return errorCode(result);

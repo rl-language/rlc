@@ -465,7 +465,7 @@ static mlir::LogicalResult getLinkerInvocation(
 		}
 		bool linked = lld::coff::link(
 				LinkerArgs, llvm::outs(), llvm::errs(), false, false);
-		// closes the files that lld opened, which windows would not let us remove
+		// releases what lld allocated and the files it opened
 		lld::CommonLinkerContext::destroy();
 		if (not linked)
 		{
