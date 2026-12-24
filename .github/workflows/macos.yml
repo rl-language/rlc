@@ -47,12 +47,13 @@ jobs:
           -DPython3_EXECUTABLE=$(which python)
         cmake --build build -- -k 0
         cmake --install build > /dev/null
-    # the steps after a failed one still run, to report every failure at once
+    # the steps after a failed one still run, to report every failure at once.
+    # llvm has a lit too, which does not run with this python
     - name: ctest
       run: ctest --test-dir build --output-on-failure -j 3 -E '^lit-'
     - name: lit
       if: always()
-      run: lit -sv --timeout 900 build/tool/rlc/test
+      run: python -m lit.main -sv --timeout 900 build/tool/rlc/test
     - name: lit with the interpreter
       if: always()
-      run: lit -sv --timeout 900 -Dinterpret=1 build/tool/rlc/test
+      run: python -m lit.main -sv --timeout 900 -Dinterpret=1 build/tool/rlc/test
