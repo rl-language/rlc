@@ -22,6 +22,7 @@ target_link_libraries(backend
 	MLIRTranslateLib
 	MLIRSPIRVDialect
 	lldCOFF
+	lldCommon
     clangDriver
 	clangBasic
 	${dialect_libs}
