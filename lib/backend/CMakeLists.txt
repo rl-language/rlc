@@ -30,4 +30,4 @@ target_link_libraries(backend
 	)
 
 # homebrew installs lld in a directory of its own
-target_include_directories(backend SYSTEM PRIVATE ${LLD_INCLUDE_DIRS})
+target_include_directories(backend PRIVATE ${LLD_INCLUDE_DIRS})
