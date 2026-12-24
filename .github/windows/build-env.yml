@@ -1,0 +1,16 @@
+name: rlc
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - llvmdev=23.1.7
+  - mlir=23.1.7
+  - lld=23.1.7
+  - clangdev=23.1.7
+  - compiler-rt=23.1.7
+  - zlib
+  - zstd
+  - libxml2-devel
+  - cmake
+  - ninja
+  - sccache
+  - lit

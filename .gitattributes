@@ -1,0 +1,2 @@
+# the formatter writes and the tests compare unix line endings
+* text=auto eol=lf

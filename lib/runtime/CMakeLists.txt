@@ -1,49 +1,37 @@
-rlcRuntime(runtime ${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime.c)
-rlcRuntime(fuzzer ${CMAKE_CURRENT_SOURCE_DIR}/src/fuzz_target.c)
-
 # only the headers are needed, python installations such as those of the
 # manylinux images do not provide libpython
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
-rlcRuntime(pyrlc ${CMAKE_SOURCE_DIR}/python/native/call_python.c -I ${Python3_INCLUDE_DIRS})
-
-
-INSTALL(FILES src/Runtime.c DESTINATION include/rlc/runtime)
 
 if (WIN32)
+    # Programs are linked without the default libraries, because the machine
+    # they are compiled on may not have visual studio. The import libraries of
+    # the C runtime, of kernel32 and of python are merged in the ones of rlc
+    # instead. A visual studio developer shell lists their directories in the
+    # LIB environment variable, which find_library searches. Define
+    # RLC_<NAME> to select another file, relative to the build directory.
+    foreach(name MSVCRT VCRUNTIME UCRT KERNEL32)
+        string(TOLOWER ${name} library)
+        find_library(RLC_${name} NAMES ${library})
+        if (NOT RLC_${name})
+            message(FATAL_ERROR "could not find ${library}.lib. Run cmake in a visual studio developer shell, or specify its location with RLC_${name}")
+        endif()
+        get_filename_component(path "${RLC_${name}}" ABSOLUTE BASE_DIR ${CMAKE_BINARY_DIR})
+        list(APPEND RLC_SYSTEM_LIBS ${path})
+    endforeach()
 
-    rlcAddLibrary(runtime STATIC src/Runtime.c)
-    set_property(TARGET runtime PROPERTY C_STANDARD 11)
+    # python3.lib is the stable abi, so that wrappers work with every python
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} -c "import sys; print(sys.base_prefix)"
+        OUTPUT_VARIABLE RLC_PYTHON_PREFIX
+        OUTPUT_STRIP_TRAILING_WHITESPACE)
+    file(TO_CMAKE_PATH "${RLC_PYTHON_PREFIX}" RLC_PYTHON_PREFIX)
+    find_library(RLC_PYTHON3 NAMES python3 HINTS ${RLC_PYTHON_PREFIX}/libs REQUIRED)
 
-    if(NOT DEFINED RLC_VCRUNTIME)
-      message(FATAL_ERROR "specify vcruntime.lib location with RLC_VCRUNTIME")
-    endif(NOT DEFINED RLC_VCRUNTIME)
-    if(NOT DEFINED RLC_UCRT)
-	    message(FATAL_ERROR "specify ucrt.lib location with RLC_UCRT")
-    endif(NOT DEFINED RLC_UCRT)
-    if(NOT DEFINED RLC_MSVCRT)
-	    message(FATAL_ERROR "specify ucrt.lib location with RLC_MSVCRT")
-    endif(NOT DEFINED RLC_MSVCRT)
-    if(NOT DEFINED RLC_KERNEL32)
-	    message(FATAL_ERROR "specify ucrt.lib location with RLC_KERNEL32")
-    endif(NOT DEFINED RLC_KERNEL32)
-
-    file(TO_NATIVE_PATH ${CMAKE_CURRENT_BINARY_DIR}/unpatched.lib UNPATCHED)
-    file(TO_NATIVE_PATH ${CMAKE_CURRENT_BINARY_DIR}/runtime$<$<CONFIG:Debug>:-d>.lib ORIGINAL)
-    add_custom_command(
-      TARGET runtime POST_BUILD
-      COMMAND xcopy /y ${ORIGINAL} ${UNPATCHED}*
-
-      COMMAND lib /OUT:$<TARGET_FILE:rlc::runtime>  ${UNPATCHED} ${CMAKE_BINARY_DIR}/${RLC_MSVCRT} ${CMAKE_BINARY_DIR}/${RLC_KERNEL32} ${CMAKE_BINARY_DIR}/${RLC_VCRUNTIME} ${CMAKE_BINARY_DIR}/${RLC_UCRT}
-      DEPENDS $<TARGET_FILE:rlc::runtime>
-    )
-
-file(TO_NATIVE_PATH ${CMAKE_CURRENT_BINARY_DIR}/pyunpatched.lib PYUNPATCHED)
-file(TO_NATIVE_PATH ${CMAKE_CURRENT_BINARY_DIR}/pyrlc$<$<CONFIG:Debug>:-d>.lib PYORIGINAL)
-add_custom_command(
-      TARGET pyrlc POST_BUILD
-      COMMAND xcopy /y ${PYORIGINAL} ${PYUNPATCHED}*
-
-      COMMAND lib /OUT:$<TARGET_FILE:rlc::pyrlc>  ${PYUNPATCHED} C:/Users/mofio/AppData/Local/Programs/Python/Python311/libs/python3.lib
-      DEPENDS $<TARGET_FILE:rlc::pyrlc>
-)
+    find_program(RLC_LIB_TOOL NAMES lib llvm-lib REQUIRED)
 endif()
+
+rlcRuntime(runtime ${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime.c MERGE ${RLC_SYSTEM_LIBS})
+rlcRuntime(fuzzer ${CMAKE_CURRENT_SOURCE_DIR}/src/fuzz_target.c MERGE ${RLC_SYSTEM_LIBS})
+rlcRuntime(pyrlc ${CMAKE_SOURCE_DIR}/python/native/call_python.c -I ${Python3_INCLUDE_DIRS} MERGE ${RLC_PYTHON3})
+
+INSTALL(FILES src/Runtime.c DESTINATION include/rlc/runtime)

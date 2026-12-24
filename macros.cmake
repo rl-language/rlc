@@ -179,14 +179,25 @@ endMacro(rlcAddBenchmark)
 ###  createRuntimeLibMacro ###
 ##############################
 function(rlcRuntime target)
-set (RUNTIME_LIB ${CMAKE_CURRENT_BINARY_DIR}/lib${target}${CMAKE_STATIC_LIBRARY_SUFFIX})
+cmake_parse_arguments(RUNTIME "" "" "MERGE" ${ARGN})
+set (RUNTIME_LIB ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}${target}${CMAKE_STATIC_LIBRARY_SUFFIX})
+if (WIN32)
+    # position independent code is not an option on windows. Use the C runtime
+    # of the import libraries that are merged in the archive.
+    set(RUNTIME_FLAGS -fms-runtime-lib=dll)
+    # lib unpacks the libraries it is given, ar would nest them
+    set(RUNTIME_ARCHIVE ${RLC_LIB_TOOL} /NOLOGO /OUT:${RUNTIME_LIB} ${target}.o ${RUNTIME_MERGE})
+else()
+    set(RUNTIME_FLAGS -fPIC)
+    set(RUNTIME_ARCHIVE ${CMAKE_AR} rcs ${RUNTIME_LIB} ${target}.o)
+endif()
 # 2. Custom build rule – you decide exactly how clang is invoked
 add_custom_command(
     OUTPUT ${RUNTIME_LIB}
     # compile
-    COMMAND ${CMAKE_C_COMPILER} -std=c11 -O3 -c ${ARGN} -o ${target}.o -I ${CMAKE_CURRENT_SOURCE_DIR}/include -fPIC
+    COMMAND ${CMAKE_C_COMPILER} -std=c11 -O3 -c ${RUNTIME_UNPARSED_ARGUMENTS} -o ${target}.o -I ${CMAKE_CURRENT_SOURCE_DIR}/include ${RUNTIME_FLAGS}
     # archive
-    COMMAND ${CMAKE_AR} rcs ${RUNTIME_LIB} ${target}.o
+    COMMAND ${RUNTIME_ARCHIVE}
     DEPENDS ${RUNTIME_SRC}
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     COMMENT "Building rlc runtime with clang"

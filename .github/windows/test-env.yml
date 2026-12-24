@@ -1,0 +1,22 @@
+# the environment of the build without the static libraries of LLVM
+name: rlc
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - pip
+  - llvm-tools=23.1.7
+  - clang=23.1.7
+  - clangxx=23.1.7
+  - lld=23.1.7
+  - compiler-rt=23.1.7
+  - cmake
+  - ninja
+  - lit
+  - pytest
+  - numpy
+  - matplotlib
+  - ffmpeg
+  - pip:
+      - pygame
+      - tensorboard
+      - torch
