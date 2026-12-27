@@ -11,7 +11,9 @@ include "mlir/Interfaces/ViewLikeInterface.td"
 class RLC_Dialect<string mnemonic, list<Trait> traits = []> :
     Op<RLC_Dialect, mnemonic, traits>;
 
-def AnyRLCScalarType : AnyTypeOf<[RLC_BoolType, RLC_IntegerType, RLC_FloatType, RLC_OwningPtrType, RLC_ReferenceType, RLC_Unknown]>;
+// Before type checking, an operand can be a string literal too, as in
+// name + "!", which becomes a call to an overload of the operator.
+def AnyRLCScalarType : AnyTypeOf<[RLC_BoolType, RLC_IntegerType, RLC_FloatType, RLC_OwningPtrType, RLC_ReferenceType, RLC_StringLiteralType, RLC_Unknown]>;
 
 def RLCIntegerOrUnkownType : AnyTypeOf<[RLC_IntegerType, RLC_Unknown]>;
 def RLCArrayOrUnkownType : AnyTypeOf<[RLC_ArrayType, RLC_OwningPtrType, RLC_StringLiteralType, RLC_Unknown]>;
