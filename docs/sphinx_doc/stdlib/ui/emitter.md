@@ -147,6 +147,8 @@ cls<G, Language L> Emitter:
     StringLiteral scene_location
     StringLiteral event_location
     Vector<SceneTarget> targets
+    # whether the widget is shown beside the mouse, where nothing clicks it
+    Bool beside
 ```
 
 The interface of the game G, in the language L.

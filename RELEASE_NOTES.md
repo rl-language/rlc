@@ -239,11 +239,16 @@ interface applies it, so animations and recordings see it. The function must
 leave the game as it is, since it is called while drawing too.
 
 `Tooltip` shows a kind beside the mouse while it rests on a widget with
-`OnHover`.
+`OnHover`. `WithTooltip<K, Tip>` shows Tip beside the mouse while it rests on
+K, without any event.
+
+`Viewport` is a window onto something larger, such as a map. The wheel of the
+mouse or two fingers zoom, and dragging moves around. `Scaled<300, K>` shows
+K three times as large.
 
 New in `ui.scene`: `Wrap`, `PlacedAt`, `ActionSpotsAt`, fonts in `WithSizes`,
-and functions that take the viewer. Seats can be given to players written in
-Rulebook, with `--player 1=rl:choose` or `players: { 1: "rl:choose" }`.
+and functions that take the viewer, also those of a `ComputedFor`. Seats can be
+given to players written in Rulebook, with `--player 1=rl:choose` or `players: { 1: "rl:choose" }`.
 
 The arguments of an action can be classes of numbers: a click, a button and
 a target of `ActionSpots` give the numbers inside them in order.

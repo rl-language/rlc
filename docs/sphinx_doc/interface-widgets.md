@@ -119,6 +119,9 @@ These have no picture here:
 | `OwnerOnly<mine, others>` | shows `mine` to the owner of a value and `others` to everyone else. See [the recipe](game-interfaces.md#hide-what-others-must-not-see) |
 | `ComputedFor<function, widget, arguments...>` | a `Computed` with arguments, such as what is selected |
 | `Tooltip<"name", widget>` | a box beside the mouse. See [the recipe](game-interfaces.md#show-details-under-the-mouse) |
+| `WithTooltip<widget, tip>` | the first, and the second beside the mouse while it rests on the first. See [the recipe](game-interfaces.md#show-details-under-the-mouse) |
+| `Scaled<300, widget>` | the widget three times as large. 50 is half as large |
+| `Viewport<View{width: 600, height: 400}, widget>` | a window onto a larger widget, to zoom and move around in. See [the recipe](game-interfaces.md#zoom-in-on-a-map) |
 | `Glides<300, widget>` | moves the elements of a `Scatter`, `Placed` or `PlacedAt` to their new places in 300 milliseconds. See [the recipe](game-interfaces.md#move-pieces-smoothly) |
 | `Unmarked<widget>` | leaves out the green borders, for when nearly everything can be clicked |
 | `Unseen` | nothing at all |

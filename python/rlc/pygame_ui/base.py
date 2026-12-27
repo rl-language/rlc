@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
 from keyword import iskeyword
+from math import ceil, exp, floor, hypot
 from operator import attrgetter
 
 import pygame
@@ -68,22 +69,76 @@ def load_font(theme, assets="."):
     return font
 
 
+# ---- parts that are larger or smaller
+
+
+class Frame:
+    """Where the pixels of a Scaled or a Viewport are in the window: the pixel
+    (a, b) is at (x + a * scale, y + b * scale), and shows only inside
+    clip."""
+
+    def __init__(self, x, y, scale, clip):
+        self.x, self.y, self.scale, self.clip = x, y, scale, clip
+
+    def local(self, pos):
+        """The pixel of the frame at pos in the window."""
+        return ((pos[0] - self.x) / self.scale, (pos[1] - self.y) / self.scale)
+
+    def place(self, pos):
+        """Where a pixel of the frame is in the window."""
+        return (round(self.x + pos[0] * self.scale), round(self.y + pos[1] * self.scale))
+
+    def whole(self, rect):
+        """Where rect is in the window, also what is cut off."""
+        x, y, w, h = rect
+        left, top = self.place((x, y))
+        right, low = self.place((x + w, y + h))
+        return pygame.Rect(left, top, right - left, low - top)
+
+    def outside(self, rect):
+        """Where rect is in the window, without what is cut off."""
+        return self.whole(rect) if self.clip is None else self.whole(rect).clip(self.clip)
+
+    def length(self, n):
+        """How long n pixels are in the window, at least one unless none."""
+        return n and max(1, round(n * self.scale))
+
+
+class Zoomed:
+    """What the widgets in frame draw on instead of surface. What draws a shape
+    or a text makes it in its new size, so that nothing gets blurred."""
+
+    def __init__(self, surface, frame):
+        self.surface, self.frame = surface, frame
+
+
 # ---- smooth shapes, which pygame draws with hard edges
 
 SMOOTH = 4
 
 
-@lru_cache(maxsize=512)
-def circle_image(radius, width, color):
-    """A circle whose line is width pixels wide, or a filled one."""
-    n = 2 * radius * SMOOTH
+def draw_circle(radius, width, color):
+    # the large ones have smooth edges with fewer pixels
+    smooth = SMOOTH if radius <= 256 else 2
+    n = 2 * radius * smooth
     large = pygame.Surface((n, n), pygame.SRCALPHA, 32)
     large.fill(color[:3] + (0,))
-    pygame.draw.circle(large, color, (n // 2, n // 2), n // 2, width * SMOOTH)
+    pygame.draw.circle(large, color, (n // 2, n // 2), n // 2, width * smooth)
     return pygame.transform.smoothscale(large, (2 * radius, 2 * radius))
 
 
+small_circle, large_circle = lru_cache(maxsize=512)(draw_circle), lru_cache(maxsize=4)(draw_circle)
+
+
+def circle_image(radius, width, color):
+    """A circle whose line is width pixels wide, or a filled one."""
+    return (small_circle if radius <= 256 else large_circle)(radius, width, color)
+
+
 def circle(surface, color, center, radius, width=0):
+    if isinstance(surface, Zoomed):
+        frame, surface = surface.frame, surface.surface
+        center, radius, width = frame.place(center), frame.length(radius), frame.length(width)
     if radius > 0:
         image = circle_image(int(radius), int(width), tuple(pygame.Color(color)))
         surface.blit(image, (center[0] - int(radius), center[1] - int(radius)))
@@ -103,6 +158,9 @@ def see_through(surface, color, rect, paint):
 def rounded(surface, color, rect, radius, width=0):
     """A rectangle with round corners, whose line is width pixels wide, or a
     filled one."""
+    if isinstance(surface, Zoomed):
+        frame, surface = surface.frame, surface.surface
+        rect, radius, width = frame.whole(rect), frame.length(radius), frame.length(width)
     color = tuple(pygame.Color(color))
     if color[3] != 255:
         see_through(surface, color, rect, lambda layer, solid, inside: rounded(layer, solid, inside, radius, width))
@@ -127,10 +185,7 @@ def rounded(surface, color, rect, radius, width=0):
                 surface.blit(image, (x + right * (w - r), y + low * (h - r)), (right * r, low * r, r, r))
 
 
-@lru_cache(maxsize=512)
-def box_image(size, radius, color, fade, shadow):
-    """A rectangle of size pixels with color at the top and fade at the bottom,
-    over a shadow, with shadow pixels more on each side."""
+def draw_box(size, radius, color, fade, shadow):
     w, h = size
     shape = pygame.Surface(size, pygame.SRCALPHA, 32)
     rounded(shape, (255, 255, 255), shape.get_rect(), radius)
@@ -156,12 +211,24 @@ def box_image(size, radius, color, fade, shadow):
     return whole
 
 
+small_box, large_box = lru_cache(maxsize=512)(draw_box), lru_cache(maxsize=4)(draw_box)
+
+
+def box_image(size, radius, color, fade, shadow):
+    """A rectangle of size pixels with color at the top and fade at the bottom,
+    over a shadow, with shadow pixels more on each side."""
+    return (small_box if size[0] * size[1] <= 250000 else large_box)(size, radius, color, fade, shadow)
+
+
 def fill_box(surface, color, rect, radius, fade=None, shadow=0):
     """Fills a rectangle with color at the top, and fade at the bottom unless
     it is None, over a shadow that reaches shadow pixels around it."""
     if fade is None and not shadow:
         rounded(surface, color, rect, radius)
         return
+    if isinstance(surface, Zoomed):
+        frame, surface = surface.frame, surface.surface
+        rect, radius, shadow = frame.whole(rect), frame.length(radius), frame.length(shadow)
     rect = pygame.Rect(rect)
     color = tuple(pygame.Color(color))
     fade = color if fade is None else tuple(pygame.Color(fade))
@@ -181,6 +248,7 @@ class Pictures:
     def __init__(self, assets="."):
         self.assets = assets
         self.scaled = {}
+        self.originals = {}
 
     def get(self, file, size):
         """The picture in file scaled to size, or None when there is none."""
@@ -190,6 +258,16 @@ class Pictures:
         return self.scaled[key]
 
     def load(self, file, size):
+        picture = self.original(file)
+        return picture and pygame.transform.smoothscale(picture, size)
+
+    def original(self, file):
+        """The picture in file, or None when there is none."""
+        if file not in self.originals:
+            self.originals[file] = self.read(file)
+        return self.originals[file]
+
+    def read(self, file):
         try:
             image = pygame.image.load(os.path.join(self.assets, file))
         except (OSError, pygame.error):
@@ -197,7 +275,26 @@ class Pictures:
         # smoothscale only takes pictures without a palette
         picture = pygame.Surface(image.get_size(), pygame.SRCALPHA, 32)
         picture.blit(image, (0, 0))
-        return pygame.transform.smoothscale(picture, size)
+        return picture
+
+
+def show_part(surface, picture, rect):
+    """Draws the part of a picture that shows on surface when the whole is at
+    rect, which can be a lot larger."""
+    seen = rect.clip(surface.get_clip())
+    if not seen.w or not seen.h:
+        return
+    # the pixels of the picture that show, and where those are
+    source, to = [], []
+    for a in (0, 1):
+        full, each = picture.get_size()[a], rect.size[a] / picture.get_size()[a]
+        first = max(0, floor((seen.topleft[a] - rect.topleft[a]) / each) - 1)
+        last = min(full, ceil((seen.bottomright[a] - rect.topleft[a]) / each) + 1)
+        start = round(rect.topleft[a] + first * each)
+        source.append((first, last - first))
+        to.append((start, max(1, round(rect.topleft[a] + last * each) - start)))
+    part = picture.subsurface((source[0][0], source[1][0], source[0][1], source[1][1]))
+    surface.blit(pygame.transform.smoothscale(part, (to[0][1], to[1][1])), (to[0][0], to[1][0]))
 
 
 # what a color is when it is that of the Tinted around the widget
@@ -235,6 +332,15 @@ class Context:
         self.targets = []
         # the Tooltips of the frame, with the value and the context of each
         self.tooltips = {}
+        # the WithTooltips of the frame, the topmost last, with the value and
+        # the context of what each shows beside the mouse
+        self.hints = []
+        # where the one under the mouse is, or None
+        self.over = None
+        # the Viewports of the frame, the topmost last
+        self.views = []
+        # the Frame of the Scaled or the Viewport that is being drawn
+        self.frame = None
         # what the mouse is over, as (name, value) of its OnHover, and since
         # when, in seconds
         self.pointed = None
@@ -246,6 +352,8 @@ class Context:
         # whether what can be clicked now is marked
         self.marks = True
         self.font = load_font(theme, self.pictures.assets)
+        # the same font for what is drawn larger or smaller, by its size
+        self.fonts = {}
         self.styles = {}
 
     def look(self, state):
@@ -265,6 +373,8 @@ class Context:
         styled = self.styles[key]
         styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
         styled.marks, styled.tooltips = self.marks, self.tooltips
+        styled.hints, styled.views = self.hints, self.views
+        styled.frame = self.frame
         styled.animations, styled.clock = self.animations, self.clock
         return styled
 
@@ -272,12 +382,27 @@ class Context:
         """The color of a widget, or usual when it has none."""
         return (self.theme.tint if color == TINT else color) or usual
 
-    def render(self, text):
+    def render(self, text, scale=1):
         color = pygame.Color(self.theme.text)
-        image = self.font.render(text, True, color)
+        font = self.font
+        size = max(1, round(self.theme.font_size * scale))
+        if size != self.theme.font_size:
+            if size not in self.fonts:
+                self.fonts[size] = load_font(replace(self.theme, font_size=size), self.pictures.assets)
+            font = self.fonts[size]
+        image = font.render(text, True, color)
         if color.a != 255:
             image.set_alpha(color.a)
         return image
+
+    def write(self, surface, text, **where):
+        """Draws a text with one of its points, such as center, somewhere."""
+        scale = 1
+        if isinstance(surface, Zoomed):
+            frame, surface = surface.frame, surface.surface
+            scale, where = frame.scale, {name: frame.place(pos) for name, pos in where.items()}
+        image = self.render(text, scale)
+        surface.blit(image, image.get_rect(**where))
 
 
 # ---- reading values of the game
@@ -412,6 +537,9 @@ class Node:
     shaded = False
     # how round what it draws is, for its marks, or None for the usual ones
     corner = None
+    # the Frame it was drawn in, or None when it is as large as it says, and
+    # its rect is in pixels of the window
+    frame = None
 
     def __init__(self, indices):
         self.indices = indices
@@ -457,8 +585,7 @@ class Label(Node):
         return ctx.font.size(self.text(value))
 
     def draw(self, surface, value, ctx):
-        image = ctx.render(self.text(value))
-        surface.blit(image, image.get_rect(midleft=self.rect.midleft))
+        ctx.write(surface, self.text(value), midleft=self.rect.midleft)
 
 
 class Paragraph(Label):
@@ -481,7 +608,7 @@ class Paragraph(Label):
 
     def draw(self, surface, value, ctx):
         for i, line in enumerate(self.lines):
-            surface.blit(ctx.render(line), (self.rect.x, self.rect.y + i * ctx.font.get_linesize()))
+            ctx.write(surface, line, topleft=(self.rect.x, self.rect.y + i * ctx.font.get_linesize()))
 
 
 class Caption(Label):
@@ -515,8 +642,7 @@ class Square(Node):
     def draw(self, surface, value, ctx):
         rounded(surface, ctx.paint(self.color, ctx.theme.cell), self.rect, 0)
         if self.text:
-            image = ctx.render(self.text)
-            surface.blit(image, image.get_rect(center=self.rect.center))
+            ctx.write(surface, self.text, center=self.rect.center)
 
 
 class Unseen(Node):
@@ -577,18 +703,23 @@ class Picture(Node):
 
     def draw(self, surface, value, ctx):
         file = self.file_of(value)
-        picture = ctx.pictures.get(file, self.size)
-        if picture is not None:
-            surface.blit(picture, self.rect)
+        if ctx.pictures.original(file) is not None:
+            if isinstance(surface, Zoomed):
+                show_part(surface.surface, ctx.pictures.original(file), surface.frame.whole(self.rect))
+            else:
+                surface.blit(ctx.pictures.get(file, self.size), self.rect)
             return
+        rect, scale = self.rect, 1
+        if isinstance(surface, Zoomed):
+            rect, scale, surface = surface.frame.whole(rect), surface.frame.scale, surface.surface
         clip = surface.get_clip()
-        surface.set_clip(self.rect.clip(clip))
-        surface.fill(ctx.theme.cell, self.rect)
-        pygame.draw.rect(surface, ctx.theme.text, self.rect, 1)
-        name = ctx.render(file)
-        place = name.get_rect(center=self.rect.center)
+        surface.set_clip(rect.clip(clip))
+        surface.fill(ctx.theme.cell, rect)
+        pygame.draw.rect(surface, ctx.theme.text, rect, 1)
+        name = ctx.render(file, scale)
+        place = name.get_rect(center=rect.center)
         # a name that does not fit shows its beginning
-        place.left = max(place.left, self.rect.left + 2)
+        place.left = max(place.left, rect.left + 2)
         surface.blit(name, place)
         surface.set_clip(clip)
 
@@ -617,8 +748,7 @@ class Button(Node):
 
     def draw(self, surface, value, ctx):
         fill_button(surface, self, ctx)
-        image = ctx.render(self.title)
-        surface.blit(image, image.get_rect(center=self.rect.center))
+        ctx.write(surface, self.title, center=self.rect.center)
 
 
 # ---- layouts: a layout shows (child, value of the child) pairs that parts
@@ -912,21 +1042,25 @@ class Polygon(When):
         corners = [(self.rect.x + x, self.rect.y + y) for x, y in self.corners]
         if len(corners) < 3:
             return
+        line = self.width
+        if isinstance(surface, Zoomed):
+            frame, surface = surface.frame, surface.surface
+            corners, line = [frame.place(corner) for corner in corners], frame.length(line)
         if color.a != 255:
             left, top = (min(corner[a] for corner in corners) for a in (0, 1))
             right, low = (max(corner[a] for corner in corners) for a in (0, 1))
-            room = self.width + 1
+            room = line + 1
 
             def paint(layer, solid, _):
                 moved = [(x - left + room, y - top + room) for x, y in corners]
-                pygame.draw.polygon(layer, solid, moved, self.width)
-                if self.width < 2:
+                pygame.draw.polygon(layer, solid, moved, line)
+                if line < 2:
                     pygame.draw.aalines(layer, solid, True, moved)
 
             see_through(surface, tuple(color), (left - room, top - room, right - left + 2 * room, low - top + 2 * room), paint)
             return
-        pygame.draw.polygon(surface, color, corners, self.width)
-        if self.width < 2:
+        pygame.draw.polygon(surface, color, corners, line)
+        if line < 2:
             pygame.draw.aalines(surface, color, True, corners)
 
 
@@ -1071,8 +1205,6 @@ class Tooltip(Layers):
     rests on a widget whose OnHover selects a value under selection."""
 
     selection = ""
-    # pixels from the mouse
-    distance = 18
 
     def measure(self, value, ctx):
         # draw_tooltips shows it, after the rest of the frame
@@ -1080,22 +1212,247 @@ class Tooltip(Layers):
         return None
 
     def show(self, surface, value, ctx, pos):
+        def paint(target, rect):
+            self.place(rect)
+            self.draw(target, value, ctx)
+        show_beside(surface, super().measure(value, ctx), pos, ctx, paint)
+
+
+def show_beside(surface, size, pos, ctx, paint):
+    """Draws something of size beside the mouse at pos: after it, or before
+    it where there is no room. What is larger than surface gets smaller. It
+    cannot be clicked, and what is under it still can."""
+    if size is None or min(size) <= 0:
+        return
+    room = surface.get_size()
+    scale = min(1, *(most / n for most, n in zip(room, size)))
+    distance, corner = 18, []
+    for at, n, most in zip(pos, size, room):
+        length, start = round(n * scale), at + distance
+        if start + length > most:
+            start = at - distance - length
+        corner.append(max(0, min(start, most - length)))
+    names = "targets", "marks", "hints", "views", "frame"
+    before = [getattr(ctx, name) for name in names]
+    ctx.targets, ctx.marks, ctx.hints, ctx.views, ctx.frame = [], False, [], [], None
+    if scale == 1:
+        paint(surface, pygame.Rect(corner, size))
+    else:
+        paint(Zoomed(surface, Frame(*corner, scale, None)), pygame.Rect((0, 0), size))
+    for name, value in zip(names, before):
+        setattr(ctx, name, value)
+
+
+class WithTooltip(Layers):
+    """The first child, and the second beside the mouse while it rests on the
+    first."""
+
+    def parts(self, value, ctx):
+        return super().parts(value, ctx)[:1]
+
+    def draw(self, surface, value, ctx):
+        # what is inside comes later, so its own tooltip wins
+        self.frame = ctx.frame
+        ctx.hints.append((self, value, ctx))
+        super().draw(surface, value, ctx)
+
+    def show(self, surface, value, ctx, pos):
+        tip, read = self.nodes[1]
+        shown = read(value)
+
+        def paint(target, rect):
+            tip.place(rect)
+            tip.draw(target, shown, ctx)
+        show_beside(surface, tip.measure(shown, ctx), pos, ctx, paint)
+
+
+class Resized(Layers):
+    """The child with pixels of another size."""
+
+    def draw_at(self, surface, value, ctx, scale, at, clip):
+        """Draws the child scale times as large, with its pixel at in the
+        corner of the widget, cut off outside the widget with clip."""
+        outer = ctx.frame or Frame(0, 0, 1, None)
+        window = surface.surface if isinstance(surface, Zoomed) else surface
+        self.frame = ctx.frame
+        ctx.frame = Frame(outer.x + (self.rect.x - at[0] * scale) * outer.scale,
+                          outer.y + (self.rect.y - at[1] * scale) * outer.scale,
+                          scale * outer.scale, outer.outside(self.rect) if clip else outer.clip)
+        before = window.get_clip()
+        if clip:
+            window.set_clip(ctx.frame.clip.clip(before))
+        super().draw(Zoomed(window, ctx.frame), value, ctx)
+        window.set_clip(before)
+        ctx.frame = self.frame
+
+    def place(self, rect):
+        super().place(pygame.Rect((0, 0), pygame.Rect(rect).size))
+        self.rect = pygame.Rect(rect)
+
+    # the child has pixels of another size
+    outline = Node.outline
+
+
+class Scaled(Resized):
+    """The child, percent as large as it is."""
+
+    percent = 100
+
+    def measure(self, value, ctx):
         size = super().measure(value, ctx)
-        if size is None:
-            return
-        # after the mouse, or before it where there is no room
-        corner = []
-        for at, length, room in zip(pos, size, surface.get_size()):
-            start = at + self.distance
-            if start + length > room:
-                start = at - self.distance - length
-            corner.append(max(0, min(start, room - length)))
-        self.place(pygame.Rect(corner, size))
-        # what is under it can still be clicked, and it cannot
-        targets, marks = ctx.targets, ctx.marks
-        ctx.targets, ctx.marks = [], False
-        self.draw(surface, value, ctx)
-        ctx.targets, ctx.marks = targets, marks
+        return size and tuple(ceil(n * self.percent / 100) for n in size)
+
+    def draw(self, surface, value, ctx):
+        self.draw_at(surface, value, ctx, self.percent / 100, (0, 0), False)
+
+
+class Viewport(Resized):
+    """A window of size pixels onto the child, which the mouse makes larger
+    and moves. most is how large the child gets, in percent, and start how
+    large it is at first, or 0 to show all of it. What the player sees is no
+    part of the game."""
+
+    size = (0, 0)
+    most = 400
+    start = 0
+    # the scale of the child and its pixel in the corner, or None before the
+    # player changed them
+    view = None
+
+    def measure(self, value, ctx):
+        self.whole = super().measure(value, ctx)
+        return self.whole and self.size
+
+    def settle(self):
+        """Finds out what shows now, within what is possible."""
+        self.least = min(1, *(n / max(1, whole) for n, whole in zip(self.size, self.whole)))
+        self.largest = max(self.least, self.most / 100)
+        scale, at = self.view or (self.start / 100, None)
+        scale = min(self.largest, max(self.least, scale))
+        rest = [whole - n / scale for n, whole in zip(self.size, self.whole)]
+        self.now = (scale, tuple(most / 2 if most <= 0 or at is None else min(most, max(0, at[a]))
+                                 for a, most in enumerate(rest)))
+        if self.view:
+            self.view = self.now
+
+    def show(self, scale, at):
+        """Shows the pixel at of the child in the corner. Returns whether that
+        is something else than before."""
+        before = self.now
+        self.view = (scale, at)
+        self.settle()
+        return before[0] != self.now[0] or any(abs(a - b) > 1e-6 for a, b in zip(before[1], self.now[1]))
+
+    def zoom(self, pos, factor):
+        """Makes the child factor times as large, around pos."""
+        scale, at = self.now
+        wanted = min(self.largest, max(self.least, scale * factor))
+        if wanted == scale:
+            return False
+        inside = (pos[0] - self.rect.x, pos[1] - self.rect.y)
+        return self.show(wanted, [a + n / scale - n / wanted for a, n in zip(at, inside)])
+
+    def move(self, by):
+        scale, at = self.now
+        return self.show(scale, [a - n / scale for a, n in zip(at, by)])
+
+    def reset(self):
+        before, self.view = self.view, None
+        return before is not None
+
+    @property
+    def movable(self):
+        """Whether some of the child is cut off."""
+        return any(whole * self.now[0] > n + 1e-6 for n, whole in zip(self.size, self.whole))
+
+    def draw(self, surface, value, ctx):
+        self.settle()
+        ctx.views.append(self)
+        self.draw_at(surface, value, ctx, *self.now, True)
+
+
+def views_at(ctx, pos):
+    """The Viewports under pos, the topmost first."""
+    return [view for view in reversed(ctx.views) if covers(view, pos)]
+
+
+def zoom_at(ctx, pos, factor):
+    """Makes what a Viewport shows under pos factor times as large. Returns
+    whether something changed."""
+    return any(view.zoom(view.frame.local(pos) if view.frame else pos, factor) for view in views_at(ctx, pos))
+
+
+def grab(ctx, pos):
+    """The Viewport under pos that shows only a part of its child, to give to
+    drag, or None."""
+    return next((view for view in views_at(ctx, pos) if view.movable), None)
+
+
+def drag(view, by):
+    """Moves what view shows by pixels of the window. Returns whether
+    something changed."""
+    scale = view.frame.scale if view.frame else 1
+    return view.move([n / scale for n in by])
+
+
+def reset_view(ctx, pos):
+    """Shows again what the Viewport under pos showed at first. Returns
+    whether something changed."""
+    found = views_at(ctx, pos)
+    return bool(found) and found[0].reset()
+
+
+class Mouse:
+    """Finds the clicks among the events of the mouse. The other events change
+    what the Viewports of ctx show: the wheel makes it larger, dragging moves
+    it, and two clicks on nothing show all of it again."""
+
+    # how far the mouse moves with its button down before that is no click, in
+    # pixels, and how soon a second click makes it a double one, in seconds
+    still = 5
+    double = 0.4
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        # the Viewport under the button that is down
+        self.held = None
+        self.down = None
+        self.dragged = False
+        # when and where the last click on nothing was
+        self.last = None
+
+    def click(self, event):
+        """The click that event ends, or None."""
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button != 1:
+                return event if event.button == 3 else None
+            self.held, self.down, self.dragged = grab(self.ctx, event.pos), event, False
+            # what can be dragged waits for the button to go up
+            return self.press(event) if self.held is None else None
+        if event.type == pygame.MOUSEMOTION and self.held is not None:
+            far = hypot(*(a - b for a, b in zip(event.pos, self.down.pos)))
+            if self.dragged:
+                drag(self.held, event.rel)
+            elif far > self.still:
+                self.dragged = True
+                drag(self.held, [a - b for a, b in zip(event.pos, self.down.pos)])
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.held is not None:
+            self.held = None
+            return None if self.dragged else self.press(self.down)
+        elif event.type == pygame.MOUSEWHEEL:
+            zoom_at(self.ctx, pygame.mouse.get_pos(), exp(0.15 * event.y))
+        return None
+
+    def press(self, event):
+        before, self.last = self.last, None
+        if hit(self.ctx, event.pos, 1, self.ctx.state)[0] is None:
+            now = time.monotonic()
+            if before and now - before[0] < self.double and hypot(
+                    *(a - b for a, b in zip(event.pos, before[1]))) < 4 * self.still:
+                reset_view(self.ctx, event.pos)
+                return None
+            self.last = now, event.pos
+        return event
 
 
 # ---- animations: what they show takes no space, and no clicks
@@ -1563,8 +1920,7 @@ class ActionItem(Node):
 
     def draw(self, surface, value, ctx):
         rounded(surface, ctx.theme.cell, self.rect, 4)
-        image = ctx.render(self.text)
-        surface.blit(image, image.get_rect(midleft=(self.rect.x + ctx.theme.padding, self.rect.centery)))
+        ctx.write(surface, self.text, midleft=(self.rect.x + ctx.theme.padding, self.rect.centery))
 
     def action(self, state, button):
         return self.move
@@ -1635,6 +1991,7 @@ class WithActionList(Row):
 
 def draw_child(child, surface, value, ctx):
     """Draws child, then marks it if a click on it is legal now."""
+    child.frame = ctx.frame
     child.draw(surface, value, ctx)
     if ctx.state is not None and child.is_selected(ctx.state):
         child.outline(surface, ctx.theme.selected, 3)
@@ -1667,12 +2024,40 @@ def prepare(state, node, button):
     return effect if state.can_apply(effect) else None
 
 
+def covers(node, pos):
+    """Whether node is under pos in the window."""
+    frame = node.frame
+    if frame is None:
+        return node.rect.collidepoint(pos)
+    x, y = frame.local(pos)
+    return ((frame.clip is None or frame.clip.collidepoint(pos))
+            and node.rect.left <= x < node.rect.right and node.rect.top <= y < node.rect.bottom)
+
+
+def place_of(node):
+    """Where node is in the window, without what a Viewport cuts off."""
+    return node.rect if node.frame is None else node.frame.outside(node.rect)
+
+
+def outline(surface, ctx, node, color, width):
+    """Marks node with a line, over the finished frame."""
+    frame = node.frame
+    if frame is None:
+        node.outline(surface, color, width)
+        return
+    before = surface.get_clip()
+    if frame.clip is not None:
+        surface.set_clip(frame.clip.clip(before))
+    node.outline(Zoomed(surface, frame), color, width)
+    surface.set_clip(before)
+
+
 def hit(ctx, pos, button, state):
     """The topmost widget under pos where a click with button is legal now,
     with what the click would do, so that a unit standing on a square does
     not hide the moves of the square."""
     for node in reversed(ctx.targets):
-        if node.rect.collidepoint(pos) and button in node.buttons:
+        if button in node.buttons and covers(node, pos):
             effect = prepare(state, node, button)
             if effect is not None:
                 return node, effect
@@ -1699,22 +2084,38 @@ def look_at(ctx, state, pos):
     of none when pos is None. Returns whether it changed the selection."""
     pointed = None
     for node in reversed(ctx.targets) if pos is not None else ():
-        if 0 in node.buttons and node.rect.collidepoint(pos):
+        if 0 in node.buttons and covers(node, pos):
             effect = node.action(state, 0)
             if effect is not None:
                 pointed = effect.pointed
                 changed = selected(state, pointed[0]) != pointed[1]
                 effect()
             break
-    if pointed != ctx.pointed:
-        ctx.pointed, ctx.since = pointed, time.monotonic()
+    hint = hint_at(ctx, pos)
+    over = hint and (tuple(hint[0].rect), hint[0].frame and tuple(place_of(hint[0])))
+    if pointed != ctx.pointed or over != ctx.over:
+        ctx.pointed, ctx.over, ctx.since = pointed, over, time.monotonic()
     return pointed is not None and changed
 
 
+def hint_at(ctx, pos):
+    """The topmost WithTooltip under pos, with its value and its context, or
+    None."""
+    if pos is None:
+        return None
+    return next((found for found in reversed(ctx.hints) if covers(found[0], pos)), None)
+
+
 def draw_tooltips(surface, ctx, pos):
-    """Draws over the frame the Tooltips of what the mouse, at pos, rests
+    """Draws over the frame the tooltips of what the mouse, at pos, rests
     on."""
-    if ctx.pointed is None or time.monotonic() - ctx.since < ctx.tooltip_delay:
+    if time.monotonic() - ctx.since < ctx.tooltip_delay:
+        return
+    hint = hint_at(ctx, pos)
+    if hint is not None:
+        node, value, styled = hint
+        node.show(surface, value, styled, pos)
+    if ctx.pointed is None:
         return
     for tooltip, (value, styled) in list(ctx.tooltips.items()):
         if tooltip.selection == ctx.pointed[0]:
@@ -1725,7 +2126,7 @@ def hover(surface, ctx, pos):
     for button in (1, 3):
         node, effect = hit(ctx, pos, button, ctx.state)
         if node is not None:
-            node.outline(surface, ctx.theme.hover, 3)
+            outline(surface, ctx, node, ctx.theme.hover, 3)
             return True
     return False
 
@@ -1824,6 +2225,9 @@ def draw(surface, root, value, ctx, state=None):
     ctx.animations.clear()
     root.place(pygame.Rect((pad, pad), root.measure(value, ctx) or (0, 0)))
     ctx.targets.clear()
+    ctx.hints.clear()
+    ctx.views.clear()
+    ctx.frame = None
     surface.fill(ctx.theme.background)
     root.draw(surface, value, ctx)
 
@@ -1872,6 +2276,7 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
         surface = pygame.display.set_mode(size())
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
+        mouse = Mouse(ctx)
         paint()
         count = 0
         while frames is None or count < frames:
@@ -1880,8 +2285,8 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 break
             if any(event.type == pygame.KEYDOWN and event.key == pygame.K_a for event in events):
                 actions = not actions
-            moved = any((handoff.click(event) if handoff else dispatch(ctx, state, event))
-                        for event in events if event.type == pygame.MOUSEBUTTONDOWN)
+            clicks = filter(None, map(mouse.click, events))
+            moved = any((handoff.click(event) if handoff else dispatch(ctx, state, event)) for event in clicks)
             if players:
                 players()
             if step and not moved:

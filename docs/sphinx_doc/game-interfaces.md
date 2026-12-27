@@ -368,7 +368,7 @@ Run `rlc-pygame battle_ui.rl --viewer 0` to see the game as player 0.
 `Picture` shows a file at the size you give, in pixels. To put pieces on it, write
 a function that says where each one goes:
 
-<!-- draw battle_pictures -->
+<!-- code battle_sea -->
 ```rl
 cls Pixel:
     Int x
@@ -380,11 +380,16 @@ fun soldier_at(Game game, Int soldier) -> Pixel:
     pixel.y = 40 + game.soldiers[soldier].y.value * 80
     return pixel
 
+using Sea = Layers<
+    Picture<"map.png", 520, 320>,
+    Field<"soldiers", PlacedAt<soldier_at>>
+>
+```
+
+<!-- draw battle_pictures with battle_sea -->
+```rl
 map to_scene:
-    Game -> Layers<
-        Picture<"map.png", 520, 320>,
-        Field<"soldiers", PlacedAt<soldier_at>>
-    >
+    Game -> Sea
     Soldier -> Field<"player", PictureOf<"ship_{}.png", 40, 40>>
 ```
 
@@ -423,6 +428,55 @@ map simulation_events:
 `ComputedFor` is a `Computed` whose function also takes arguments, here the
 soldier under the mouse. Without `Tooltip` around it, the card stays in the
 window.
+
+Such a function can read secrets. When a card is one, take the viewer after the other
+arguments, and show nothing to anyone else:
+
+```rl
+fun card_seen(Game game, Int card, Int viewer) -> Card { game.cards[card].owner == viewer or viewer == -2 }:
+    return game.cards[card]
+```
+
+`WithTooltip` is shorter when the tooltip only needs the value under the mouse. It
+takes what to show, and what to show beside the mouse. Here that is the ship again, four
+times as large, and its health:
+
+<!-- draw battle_beside with battle_sea -->
+```rl
+using Ship = Field<"player", PictureOf<"ship_{}.png", 40, 40>>
+
+map to_scene:
+    Game -> Sea
+    Soldier -> WithTooltip<Ship, Boxed<Area{padding: 8, radius: 8, color: white},
+        Column<Scaled<400, Ship>, Titled<"Health ", Field<"health">>>
+    >>
+```
+
+![The ship under the mouse, larger, with its health](imgs/ui/battle_beside.png)
+
+* `Scaled` makes any widget larger or smaller. It also works outside a tooltip.
+* Nothing in the tooltip can be clicked.
+* For a secret, put what is beside the mouse in an `OwnerOnly`. Then only its owner sees it.
+
+### Zoom in on a map
+
+`Viewport` is a window onto something that is too large or too detailed to see at once.
+The player zooms with the wheel of the mouse or two fingers, and drags to move around:
+
+<!-- draw battle_viewport with battle_sea -->
+```rl
+map to_scene:
+    Game -> Row<Viewport<View{width: 520, height: 320, max_zoom: 500}, Sea>, Titled<"Round ", Field<"round">>>
+    Soldier -> Field<"player", PictureOf<"ship_{}.png", 40, 40>>
+```
+
+![A part of the map, two and a half times as large](imgs/ui/battle_viewport.png)
+
+* At first, all of it shows. Write `start_zoom: 100` to start at its usual size.
+* Two clicks on something that cannot be clicked show again what was there at first.
+* Clicks take what the player sees. Your events stay as they are.
+* What the player looks at is no part of the game: it is no action, and others do not see it.
+* Texts and shapes stay sharp. A picture does too, as long as its file has enough pixels.
 
 ### Change colors and sizes
 

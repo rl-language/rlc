@@ -9,8 +9,8 @@ import subprocess
 import pygame
 
 from .base import (
-    CHANCE, Context, Pictures, active_action, animate, circle, current_player, draw, hit, moment, prepare,
-    selection, theme_of, window_size,
+    CHANCE, Context, Pictures, active_action, animate, circle, current_player, draw, hit, moment, place_of,
+    prepare, selection, theme_of, window_size,
 )
 
 # how long the end of the game stays, in seconds
@@ -110,7 +110,7 @@ def reachable(ctx, state):
             effect = prepare(state, node, button)
             if effect is None:
                 continue
-            x, y, width, height = node.rect
+            x, y, width, height = place_of(node)
             for right, down in ((2, 2), (1, 1), (3, 1), (1, 3), (3, 3)):
                 place = (x + width * right // 4, y + height * down // 4)
                 if hit(ctx, place, button, state)[0] is node:

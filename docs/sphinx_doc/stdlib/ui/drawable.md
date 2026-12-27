@@ -32,7 +32,7 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
-**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`Wrap`](#wrap).
+**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
 
 ## Clickable
 
@@ -507,6 +507,10 @@ are. In the example, the number is the selected unit, so this shows its
 health.
 
 While no unit is selected, nothing is shown.
+
+A function with one more number gets the viewer in it, as those of `Computed`
+do. Check it before you return a secret, such as a card in a `Tooltip`. With a
+precondition, nothing is shown while it is false.
 
 **Example:**
 
@@ -1169,6 +1173,90 @@ map to_scene:
 
 map simulation_events:
     for<I> Game.units[I] -> OnHover<Select<"looked">, I>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
+### WithTooltip
+
+```rlc
+cls<Drawable K, Drawable Tip> WithTooltip:
+    K child
+    Tip tip
+```
+
+Shows a widget, and another one beside the mouse while the mouse rests on the
+first. Both show the same value. In the example, a card that is too small to
+read is shown three times as large, and its price below it.
+
+Nothing beside the mouse can be clicked. To show a secret only to its owner,
+put it in an `OwnerOnly`. Use `Tooltip` for something that depends on more than
+this value.
+
+**Example:**
+
+```rl
+using Look = Field<"kind", PictureOf<"cards/{}.png", 90, 126>>
+
+map to_scene:
+    Card -> WithTooltip<Look, Column<Scaled<300, Look>, Titled<"Price ", Field<"price">>>>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
+### Scaled
+
+```rlc
+cls<Int Percent, Drawable K> Scaled:
+    K child
+```
+
+Makes a widget larger or smaller, with everything in it. The number is in
+percent, so 200 is twice as large. Texts and pictures stay sharp.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game -> Row<Field<"map">, Scaled<50, Field<"discarded">>>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
+### View
+
+```rlc
+cls View:
+    # the size of the window, in pixels
+    Int width
+    Int height
+    # how large the player can make what is inside, in percent. Without it, 400
+    Int max_zoom
+    # how large it is at first, in percent. Without it, all of it shows
+    Int start_zoom
+```
+
+The window of a `Viewport`.
+
+### Viewport
+
+```rlc
+cls<View S, Drawable K> Viewport:
+    K child
+```
+
+A window onto something larger, such as a map. The wheel of the mouse or two
+fingers zoom in and out, and dragging moves around. Two clicks on something
+that cannot be clicked show again what was there at first.
+
+Clicks work as usual, on what the player sees. What the player looks at is no
+part of the game: it is no action, and other players do not see it.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game -> Row<Viewport<View{width: 600, height: 400}, Field<"map">>, Field<"hand">>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).

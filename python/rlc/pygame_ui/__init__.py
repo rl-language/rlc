@@ -11,6 +11,6 @@
 stdlib/ui/interface.rl writes, which build on the widgets of base.py.
 See play_ui.py for the rlc-pygame command."""
 from .base import (
-    ActionList, Context, Pictures, Players, Theme, WithActionList, as_text, dispatch, draw, draw_tooltips, hover, look_at,
+    ActionList, Context, Mouse, Pictures, Players, Theme, WithActionList, as_text, dispatch, draw, draw_tooltips, hover, look_at,
     rulebook_player, run, selected, selection, theme_of, window_size,
 )

@@ -100,6 +100,24 @@ fun<G, Language L, V, C, P, StringLiteral Name, K> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
+fun<G, Language L, V, C, P, K, Tip> emit(
+    Emitter<G, L> out,
+    WithTooltip<K, Tip> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
+fun<G, Language L, V, C, P, Int Percent, K> emit(
+    Emitter<G, L> out,
+    Scaled<Percent, K> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
+fun<G, Language L, V, C, P, View S, K> emit(
+    Emitter<G, L> out,
+    Viewport<S, K> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
 fun<G, Language L, V, C, P, K, Handlers...> emit(
     Emitter<G, L> out,
     WithEvents<K, Handlers...> widget,
@@ -322,9 +340,9 @@ fun<G, Language L, V, C, P, StringLiteral X, StringLiteral Y, Kinds...> emit(
 ## Elements at the pixels that functions of the game give
 
 ```rlc
-fun<G, Language L, Function F> position_arguments(
+fun<G, Language L, Function F> with_viewer(
     Emitter<G, L> out,
-    Call<F> position,
+    Call<F> asked,
     Vector<String> arguments,
     StringLiteral result,
     Bool valid

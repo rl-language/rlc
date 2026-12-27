@@ -24,6 +24,8 @@ class Hotseat:
         if self.covered:
             self.ctx.targets.clear()
             self.ctx.tooltips.clear()
+            self.ctx.hints.clear()
+            self.ctx.views.clear()
 
     def click(self, event):
         if self.covered:

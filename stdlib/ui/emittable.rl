@@ -129,7 +129,7 @@ fun<G, Language L, V> leave_simulation(Emitter<G, L> out, V path):
     let handlers : simulation_events(V)
     if !(handlers is Events<>):
         let match = out.matches.back()
-        if !match.found:
+        if !match.found and !out.beside:
             error_at(match.location, "no clickable target for simulation events on "s + s(match.simulation))
         out.matches.drop_back(1)
 
@@ -150,6 +150,8 @@ fun<G, Language L, E> append_clicks(Emitter<G, L> out, E event, Vector<ResolvedC
 # values that wait for a widget that is `Clickable`.
 fun<G, Language L, K, P> widget_clicks(Emitter<G, L> out, K widget, P pending) -> Vector<ResolvedClick>:
     let clicks : Vector<ResolvedClick>
+    if out.beside:
+        return clicks
     let handlers : events(K)
     out.event_location = source_location(events(K))
     append_clicks(out, handlers, clicks)

@@ -61,6 +61,15 @@ with load_program_from_args(args, optimize=True) as program:
     assert tooltip(frame(), (x, y)) is None
     ctx.tooltip_delay = 0
     assert tooltip(frame(), (x, y)) == (x + 18, y + 18, 100, 60)
+
+    # another one shows a secret, only to the player who may see it
+    def sees_secret(viewer):
+        ctx.viewer = viewer
+        surface = frame()
+        draw_tooltips(surface, ctx, (x, y))
+        return any(surface.get_at((x + 18 + i, y + 18 + 1))[:3] == (200, 0, 200) for i in range(100))
+    assert [sees_secret(viewer) for viewer in (1, 0, None)] == [True, False, False]
+
     # on the other side where there is no room, and always inside
     assert tooltip(frame(), (190, 200)) == (190 - 18 - 100, 200 - 18 - 60, 100, 60)
     assert ctx.targets == targets

@@ -48,6 +48,16 @@ def mouse(widget):
     return ("mouse", widget, None)
 
 
+def rest(widget):
+    """The mouse over the WithTooltip of that number."""
+    return ("rest", widget, None)
+
+
+def zoom(x, y, factor):
+    """The wheel of the mouse at a pixel."""
+    return ("zoom", (x, y), factor)
+
+
 def wait(milliseconds):
     return ("wait", milliseconds, None)
 
@@ -63,6 +73,8 @@ SCENES = {
     "battle_select": [click(0)],
     "battle_when": [act("GameShoot", soldier=0, target=2)],
     "battle_tooltip": [mouse(2)],
+    "battle_beside": [rest(0)],
+    "battle_viewport": [zoom(300, 110, 2.5)],
     "battle_animation": [act("GameShoot", soldier=1, target=3), wait(240)],
     "battle_glides": [act("GameMove", soldier=0, direction=1), wait(150)],
 }
@@ -145,6 +157,10 @@ def play(name, module, program, viewer=None):
             assert dispatch(ctx, state, event), (name, "a click did nothing")
         elif what == "mouse":
             pointer = ctx.targets[first].rect.center
+        elif what == "rest":
+            pointer = ctx.hints[first][0].rect.center
+        elif what == "zoom":
+            base.zoom_at(ctx, first, second)
         else:
             now[0] += first
         surface = frame()

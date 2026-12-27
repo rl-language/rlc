@@ -338,6 +338,10 @@ fun<Function F, K> is_drawable(Computed<F, K> kind):
 #
 # While no unit is selected, nothing is shown.
 #
+# A function with one more number gets the viewer in it, as those of `Computed`
+# do. Check it before you return a secret, such as a card in a `Tooltip`. With a
+# precondition, nothing is shown while it is false.
+#
 #     fun health_of(Game game, Int unit) -> Int:
 #         return game.units[unit].health
 #
@@ -803,6 +807,61 @@ cls<StringLiteral Name, Drawable K> Tooltip:
     K child
 
 fun<StringLiteral Name, K> is_drawable(Tooltip<Name, K> kind):
+    return
+
+# Shows a widget, and another one beside the mouse while the mouse rests on the
+# first. Both show the same value. In the example, a card that is too small to
+# read is shown three times as large, and its price below it.
+#
+# Nothing beside the mouse can be clicked. To show a secret only to its owner,
+# put it in an `OwnerOnly`. Use `Tooltip` for something that depends on more than
+# this value.
+#
+#     using Look = Field<"kind", PictureOf<"cards/{}.png", 90, 126>>
+#
+#     map to_scene:
+#         Card -> WithTooltip<Look, Column<Scaled<300, Look>, Titled<"Price ", Field<"price">>>>
+cls<Drawable K, Drawable Tip> WithTooltip:
+    K child
+    Tip tip
+
+fun<K, Tip> is_drawable(WithTooltip<K, Tip> kind):
+    return
+
+# Makes a widget larger or smaller, with everything in it. The number is in
+# percent, so 200 is twice as large. Texts and pictures stay sharp.
+#
+#     map to_scene:
+#         Game -> Row<Field<"map">, Scaled<50, Field<"discarded">>>
+cls<Int Percent, Drawable K> Scaled:
+    K child
+
+fun<Int Percent, K> is_drawable(Scaled<Percent, K> kind):
+    return
+
+# The window of a `Viewport`.
+cls View:
+    # the size of the window, in pixels
+    Int width
+    Int height
+    # how large the player can make what is inside, in percent. Without it, 400
+    Int max_zoom
+    # how large it is at first, in percent. Without it, all of it shows
+    Int start_zoom
+
+# A window onto something larger, such as a map. The wheel of the mouse or two
+# fingers zoom in and out, and dragging moves around. Two clicks on something
+# that cannot be clicked show again what was there at first.
+#
+# Clicks work as usual, on what the player sees. What the player looks at is no
+# part of the game: it is no action, and other players do not see it.
+#
+#     map to_scene:
+#         Game -> Row<Viewport<View{width: 600, height: 400}, Field<"map">>, Field<"hand">>
+cls<View S, Drawable K> Viewport:
+    K child
+
+fun<View S, K> is_drawable(Viewport<S, K> kind):
     return
 
 # ---- clicks

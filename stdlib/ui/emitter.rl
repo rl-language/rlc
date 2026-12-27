@@ -101,6 +101,8 @@ cls<G, Language L> Emitter:
     StringLiteral scene_location
     StringLiteral event_location
     Vector<SceneTarget> targets
+    # whether the widget is shown beside the mouse, where nothing clicks it
+    Bool beside
 
 # Whether the interface is written in Python.
 fun<G, Language L> is_python(Emitter<G, L> out) -> Bool:
@@ -431,7 +433,7 @@ gen<G, Language L> javascript_class(Emitter<G, L> out, String name, String base,
 
 # The classes of the runtimes, which a generated class cannot be named as.
 fun runtime_class_names() -> StringLiteral:
-    return "Node Label Paragraph EnumLabel Caption Unseen Square Ring Filled Picture PictureOf Button Framed ContentButton LegalRow Column Row Wrap Titled Layers WithSizes WithButtons Boxed Unmarked Tooltip When Switch OwnerOnly Computed ComputedFor Tinted Disc Polygon Animation Lasts Delayed Travels Rises Follows Expands Root Grid List Scatter Placed Spots Spot"
+    return "Node Label Paragraph EnumLabel Caption Unseen Square Ring Filled Picture PictureOf Button Framed ContentButton LegalRow Column Row Wrap Titled Layers WithSizes WithButtons Boxed Unmarked Tooltip WithTooltip Scaled Viewport When Switch OwnerOnly Computed ComputedFor Tinted Disc Polygon Animation Lasts Delayed Travels Rises Follows Expands Root Grid List Scatter Placed Spots Spot"
 
 # The same, as an import needs them.
 fun<G, Language L> runtime_classes(Emitter<G, L> out) -> String:

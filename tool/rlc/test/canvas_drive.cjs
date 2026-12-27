@@ -62,7 +62,7 @@ const page_html = `<!DOCTYPE html>
 import createModule from "./module.mjs";
 import * as rl from "./game.js";
 import { build } from "./ui.mjs";
-import { run, gameState, prepare } from "./base.mjs";
+import { run, gameState, placeOf, prepare } from "./base.mjs";
 
 await rl.load(createModule);
 const state = gameState(rl, rl.play());
@@ -82,7 +82,7 @@ window.ui = {
   game: state.game,
   targets: () => ctx.targets.map((node) => ({
     name: node.constructor.name,
-    rect: node.rect,
+    rect: placeOf(node),
     buttons: node.buttons,
     legal: node.buttons.filter((button) => button !== 0 && prepare(state, node, button) !== null),
   })),
@@ -196,6 +196,18 @@ server.listen(0, "127.0.0.1", async () => {
       } else if (step === "--hover") {
         const { x, y, w, h } = (await targets())[Number(steps[++i])].rect;
         await page.mouse.move(box.x + x + w / 2, box.y + y + h / 2);
+      } else if (step === "--wheel") {
+        // up to come closer
+        const [x, y, up] = steps[++i].split(",").map(Number);
+        await page.mouse.move(box.x + x, box.y + y);
+        await page.mouse.wheel(0, -up);
+        await page.waitForTimeout(50);
+      } else if (step === "--drag") {
+        const [x, y, right, down] = steps[++i].split(",").map(Number);
+        await page.mouse.move(box.x + x, box.y + y);
+        await page.mouse.down();
+        await page.mouse.move(box.x + x + right, box.y + y + down, { steps: 4 });
+        await page.mouse.up();
       } else if (step === "--rest") {
         await page.waitForTimeout(2 * (await page.evaluate(() => ui.ctx.tooltipDelay)));
       } else if (step === "--random") {

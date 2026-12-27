@@ -99,6 +99,39 @@ fun<G, Language L, V, C, P, StringLiteral Name, K> emit(Emitter<G, L> out, Toolt
     add_widgets_in(out, made, widget, value, cursor)
     return made
 
+fun<G, Language L, V, C, P, K, Tip> emit(Emitter<G, L> out, WithTooltip<K, Tip> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let made = widget_class(out, "WithTooltip", "with_tooltip")
+    let widgets : Vector<Emitted>
+    widgets.append(emit_widget(out, widget.child, value, cursor))
+    let around = out.beside
+    out.beside = true
+    widgets.append(emit_widget(out, widget.tip, value, cursor))
+    out.beside = around
+    add_children(out, made, children_of(out, widgets))
+    return made
+
+fun<G, Language L, V, C, P, Int Percent, K> emit(Emitter<G, L> out, Scaled<Percent, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    if Percent <= 0:
+        error_at(out.scene_location, "Scaled takes more than 0 percent"s)
+    let made = widget_class(out, "Scaled", "scaled")
+    add_field(out, made, "percent", to_string(Percent))
+    add_widgets_in(out, made, widget, value, cursor)
+    return made
+
+fun<G, Language L, V, C, P, View S, K> emit(Emitter<G, L> out, Viewport<S, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    if S.width <= 0 or S.height <= 0:
+        error_at(out.scene_location, "a Viewport needs a width and a height, as in View{width: 600, height: 400}"s)
+    if S.max_zoom < 0 or S.start_zoom < 0:
+        error_at(out.scene_location, "the zoom of a Viewport cannot be negative"s)
+    let made = widget_class(out, "Viewport", "viewport")
+    add_size(out, made, S.width, S.height)
+    if S.max_zoom != 0:
+        add_field(out, made, "most", to_string(S.max_zoom))
+    if S.start_zoom != 0:
+        add_field(out, made, "start", to_string(S.start_zoom))
+    add_widgets_in(out, made, widget, value, cursor)
+    return made
+
 fun<G, Language L, V, C, P, K, Handlers...> emit(Emitter<G, L> out, WithEvents<K, Handlers...> widget, V value, Cursor<C, P> cursor) -> Emitted:
     return emit_inside(out, widget.child, value, cursor)
 
@@ -183,10 +216,9 @@ fun<G, Language L, V, C, P, Function F, K, Args...> emit(Emitter<G, L> out, Comp
     for name, given of widget:
         if given is UIValue:
             arguments.append(given_code(out, given).code)
-    if arity_after_game(F, G) != arguments.size():
-        signature_error(out, out.event_location, function_name(F), type_name(G), "what is shown", arguments.size())
-    let made = widget_class(out, "ComputedFor", "computed")
     let asked : Call<F>
+    arguments = with_viewer(out, asked, arguments, "what is shown", true)
+    let made = widget_class(out, "ComputedFor", "computed")
     add_result(out, made, widget.child, asked, cursor)
     add_method(out, made, "result", "state", result_code(out, function_name(F), arguments))
     return made
@@ -346,7 +378,7 @@ fun<G, Language L, V, C, P, StringLiteral X, StringLiteral Y, Kinds...> emit(Emi
 
 # Returns the arguments of a function, with the viewer after them when it takes
 # one more. F returns `result`.
-fun<G, Language L, Function F> position_arguments(Emitter<G, L> out, Call<F> position, Vector<String> arguments, StringLiteral result, Bool valid) -> Vector<String>:
+fun<G, Language L, Function F> with_viewer(Emitter<G, L> out, Call<F> asked, Vector<String> arguments, StringLiteral result, Bool valid) -> Vector<String>:
     let given = arguments
     let arity = arity_after_game(F, G)
     if arity == arguments.size() + 1:
@@ -359,8 +391,8 @@ fun<G, Language L, Function F> position_arguments(Emitter<G, L> out, Call<F> pos
 
 # The pixel that X and Y give from the game and the arguments.
 fun<G, Language L, Function X, Function Y> pixel_code(Emitter<G, L> out, Call<X> x, Call<Y> y, Vector<String> arguments) -> String:
-    let across = call_code(out, function_name(X), position_arguments(out, x, arguments, "Int", returns_int(X)))
-    let down = call_code(out, function_name(Y), position_arguments(out, y, arguments, "Int", returns_int(Y)))
+    let across = call_code(out, function_name(X), with_viewer(out, x, arguments, "Int", returns_int(X)))
+    let down = call_code(out, function_name(Y), with_viewer(out, y, arguments, "Int", returns_int(Y)))
     if is_python(out):
         return across + ", "s + down
     return "["s + across + ", "s + down + "]"s
@@ -368,7 +400,7 @@ fun<G, Language L, Function X, Function Y> pixel_code(Emitter<G, L> out, Call<X>
 # The pixel that F gives from the game and the arguments.
 fun<G, Language L, Function F> pixel_code(Emitter<G, L> out, Call<F> position, Vector<String> arguments) -> String:
     let pixel : function_result(F)
-    return helper_call(out, "pixel", function_name(F), position_arguments(out, position, arguments, "a class with Int fields x and y", is_pixel(pixel)))
+    return helper_call(out, "pixel", function_name(F), with_viewer(out, position, arguments, "a class with Int fields x and y", is_pixel(pixel)))
 
 # What the functions of a Placed take after the game: the index of the
 # element, after those of the enclosing collections in an EveryIndex.

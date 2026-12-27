@@ -11,6 +11,7 @@
 # CODE: class GameComputedFor(ComputedFor):
 # CODE: def result(self, state):
 # CODE-NEXT: return call(state, "piece_card", selected(state, "looked"))
+# CODE: return call(state, "secret_card", selected(state, "looked"), state.viewer)
 # CODE: class Scene(Root):
 # CODE: theme = dict(background=(10, 20, 30), text=(200, 210, 220))
 import ui.scene
@@ -35,6 +36,10 @@ fun piece_card(Game game, Int piece) -> Card { game.pieces[piece] != 0 }:
     card.text = to_string(piece)
     return card
 
+# only the player with the number of the piece sees it
+fun secret_card(Game game, Int piece, Int viewer) -> Card { piece == viewer }:
+    return piece_card(game, piece)
+
 fun rules(Game game) -> String:
     return "take a piece with a click, until none of them is left"s
 
@@ -47,6 +52,7 @@ map to_scene:
         Boxed<Area{width: 200, height: 90}, Computed<rules, Paragraph<150>>>,
         ComputedFor<piece_card, Boxed<Area{width: 60, height: 40, color: Rgb{r: 0, g: 0, b: 200}, centered: true}, Field<"text">>, Selected<"looked">>,
         Tooltip<"looked", Boxed<Area{width: 100, height: 60, color: Rgb{r: 0, g: 120, b: 0}}, Caption<"">>>,
+        Tooltip<"looked", ComputedFor<secret_card, Boxed<Area{width: 140, height: 20, color: Rgb{r: 200, g: 0, b: 200}}, Field<"text">>, Selected<"looked">>>,
         Tooltip<"another", Boxed<Area{width: 200, height: 200, color: Rgb{r: 120, g: 0, b: 0}}, Caption<"">>>
     >
     Game.pieces[Int] -> Framed<Label<Text{}>>

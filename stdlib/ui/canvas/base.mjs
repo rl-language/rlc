@@ -101,6 +101,15 @@ export class Context {
     this.targets = [];
     // the Tooltips of the frame, with the value and the context of each
     this.tooltips = new Map();
+    // the WithTooltips of the frame, the topmost last, with the value and the
+    // context of what each shows beside the mouse
+    this.hints = [];
+    // where the one under the mouse is
+    this.over = "";
+    // the Viewports of the frame, the topmost last
+    this.views = [];
+    // the Frame of the Scaled or the Viewport that is being drawn
+    this.frame = null;
     // what the mouse is over, as [name, value] of its OnHover, and since when
     this.pointed = null;
     this.since = 0;
@@ -136,6 +145,9 @@ export class Context {
     styled.viewer = this.viewer;
     styled.targets = this.targets;
     styled.tooltips = this.tooltips;
+    styled.hints = this.hints;
+    styled.views = this.views;
+    styled.frame = this.frame;
     styled.marks = this.marks;
     styled.animations = this.animations;
     styled.clock = this.clock;
@@ -287,6 +299,9 @@ export class Node {
   static shaded = false;
   // how round what it draws is, for its marks, or null for the usual ones
   corner = null;
+  // the Frame it was drawn in, or null when it is as large as it says, and
+  // its rect is in pixels of the canvas
+  frame = null;
 
   constructor(indices) {
     this.indices = indices;
@@ -1067,8 +1082,6 @@ export class Unmarked extends Layers {
 // selection.
 export class Tooltip extends Layers {
   static selection = "";
-  // pixels from the mouse
-  static distance = 18;
 
   measure(value, ctx) {
     // drawTooltips shows it, after the rest of the frame
@@ -1076,26 +1089,251 @@ export class Tooltip extends Layers {
     return null;
   }
 
-  // room is the size of the canvas
   show(value, ctx, position, room) {
-    const size = super.measure(value, ctx);
-    if (size === null) return;
-    const { distance } = this.constructor;
-    // after the mouse, or before it where there is no room
-    const [x, y] = size.map((length, a) => {
-      const after = position[a] + distance;
-      const start = after + length > room[a] ? position[a] - distance - length : after;
-      return Math.round(Math.max(0, Math.min(start, room[a] - length)));
+    showBeside(super.measure(value, ctx), room, position, ctx, (rect) => {
+      this.place(rect);
+      this.draw(value, ctx);
     });
-    this.place({ x, y, w: size[0], h: size[1] });
-    // what is under it can still be clicked, and it cannot
-    const { targets, marks } = ctx;
-    ctx.targets = [];
-    ctx.marks = false;
-    this.draw(value, ctx);
-    ctx.targets = targets;
-    ctx.marks = marks;
   }
+}
+
+// Draws something of size beside the mouse at position: after it, or before
+// it where there is no room. What is larger than room, the size of the canvas,
+// gets smaller. It cannot be clicked, and what is under it still can.
+function showBeside(size, room, position, ctx, draw) {
+  if (size === null || size[0] <= 0 || size[1] <= 0) return;
+  const scale = Math.min(1, room[0] / size[0], room[1] / size[1]);
+  const distance = 18;
+  const [x, y] = size.map((n, a) => {
+    const length = n * scale;
+    const after = position[a] + distance;
+    const start = after + length > room[a] ? position[a] - distance - length : after;
+    return Math.round(Math.max(0, Math.min(start, room[a] - length)));
+  });
+  const { targets, marks, hints, views, frame, g } = ctx;
+  Object.assign(ctx, { targets: [], marks: false, hints: [], views: [], frame: null });
+  g.save();
+  g.translate(x, y);
+  g.scale(scale, scale);
+  draw({ x: 0, y: 0, w: size[0], h: size[1] });
+  g.restore();
+  Object.assign(ctx, { targets, marks, hints, views, frame });
+}
+
+// The first child, and the second beside the mouse while it rests on the
+// first.
+export class WithTooltip extends Layers {
+  parts(value, ctx) {
+    return super.parts(value, ctx).slice(0, 1);
+  }
+
+  draw(value, ctx) {
+    // what is inside comes later, so its own tooltip wins
+    this.frame = ctx.frame;
+    ctx.hints.push([this, value, ctx]);
+    super.draw(value, ctx);
+  }
+
+  show(value, ctx, position, room) {
+    const [tip, read] = this.nodes[1];
+    const shown = read(value);
+    showBeside(tip.measure(shown, ctx), room, position, ctx, (rect) => {
+      tip.place(rect);
+      tip.draw(shown, ctx);
+    });
+  }
+}
+
+// ---- parts that are larger or smaller
+
+// Where the pixels of a Scaled or a Viewport are on the canvas: the pixel
+// [a, b] is at [x + a * scale, y + b * scale], and shows only inside clip.
+class Frame {
+  constructor(x, y, scale, clip) {
+    Object.assign(this, { x, y, scale, clip });
+  }
+
+  // The pixel of the frame at a position on the canvas.
+  local([x, y]) {
+    return [(x - this.x) / this.scale, (y - this.y) / this.scale];
+  }
+
+  // Where rect is on the canvas, without what is cut off.
+  outside({ x, y, w, h }) {
+    const { scale, clip } = this;
+    const all = { x: this.x + x * scale, y: this.y + y * scale, w: w * scale, h: h * scale };
+    if (clip === null) return all;
+    const [left, top] = [Math.max(all.x, clip.x), Math.max(all.y, clip.y)];
+    return {
+      x: left, y: top,
+      w: Math.max(0, Math.min(all.x + all.w, clip.x + clip.w) - left),
+      h: Math.max(0, Math.min(all.y + all.h, clip.y + clip.h) - top),
+    };
+  }
+
+  // Draws in it what draw does, when the canvas is that of another Frame.
+  static draw(g, x, y, scale, clip, draw) {
+    g.save();
+    if (clip !== null) {
+      g.beginPath();
+      g.rect(clip.x, clip.y, clip.w, clip.h);
+      g.clip();
+    }
+    g.translate(x, y);
+    g.scale(scale, scale);
+    draw();
+    g.restore();
+  }
+}
+
+// The child, whose pixels start at x and y and are scale times as large.
+class Resized extends Layers {
+  // Draws the child, cut off outside clip unless that is null.
+  drawAt(value, ctx, x, y, scale, clip) {
+    const outer = ctx.frame ?? new Frame(0, 0, 1, null);
+    this.frame = ctx.frame;
+    ctx.frame = new Frame(outer.x + x * outer.scale, outer.y + y * outer.scale, scale * outer.scale,
+      clip === null ? outer.clip : outer.outside(clip));
+    Frame.draw(ctx.g, x, y, scale, clip, () => super.draw(value, ctx));
+    ctx.frame = this.frame;
+  }
+
+  place(rect) {
+    super.place({ x: 0, y: 0, w: rect.w, h: rect.h });
+    this.rect = rect;
+  }
+
+  // the child has pixels of another size
+  outline(ctx, color, width, inset = 0) {
+    Node.prototype.outline.call(this, ctx, color, width, inset);
+  }
+}
+
+// The child, percent as large as it is.
+export class Scaled extends Resized {
+  static percent = 100;
+
+  measure(value, ctx) {
+    return super.measure(value, ctx)?.map((n) => Math.ceil(n * this.constructor.percent / 100)) ?? null;
+  }
+
+  draw(value, ctx) {
+    this.drawAt(value, ctx, this.rect.x, this.rect.y, this.constructor.percent / 100, null);
+  }
+}
+
+// A window of size pixels onto the child, which the mouse makes larger and
+// moves. most is how large the child gets, in percent, and start how large it
+// is at first, or 0 to show all of it. What the player sees is no part of the
+// game.
+export class Viewport extends Resized {
+  static size = [0, 0];
+  static most = 400;
+  static start = 0;
+  // the scale of the child and its pixel in the corner, or null before the
+  // player changed them
+  view = null;
+
+  measure(value, ctx) {
+    this.whole = super.measure(value, ctx);
+    return this.whole && this.constructor.size;
+  }
+
+  // Finds out what shows now, within what is possible.
+  settle() {
+    const { size, most, start } = this.constructor;
+    const all = Math.min(...size.map((n, a) => n / Math.max(1, this.whole[a])));
+    this.least = Math.min(1, all);
+    this.largest = Math.max(this.least, most / 100);
+    const { scale: wanted, at } = this.view ?? { scale: start / 100, at: null };
+    const scale = Math.min(this.largest, Math.max(this.least, wanted));
+    this.now = {
+      scale,
+      at: size.map((n, a) => {
+        const rest = this.whole[a] - n / scale;
+        return rest <= 0 || at === null ? rest / 2 : Math.min(rest, Math.max(0, at[a]));
+      }),
+    };
+    if (this.view !== null) this.view = this.now;
+  }
+
+  // Shows the pixel at of the child in the corner. Returns whether that is
+  // something else than before.
+  show(scale, at) {
+    const before = this.now;
+    this.view = { scale, at };
+    this.settle();
+    return before.scale !== this.now.scale || before.at.some((n, a) => Math.abs(n - this.now.at[a]) > 1e-6);
+  }
+
+  // Makes the child factor times as large, around a position.
+  zoom([x, y], factor) {
+    const { scale, at } = this.now;
+    const next = Math.min(this.largest, Math.max(this.least, scale * factor));
+    if (next === scale) return false;
+    return this.show(next, [x - this.rect.x, y - this.rect.y].map((n, a) => at[a] + n / scale - n / next));
+  }
+
+  move(by) {
+    const { scale, at } = this.now;
+    return this.show(scale, at.map((n, a) => n - by[a] / scale));
+  }
+
+  reset() {
+    const before = this.view;
+    this.view = null;
+    return before !== null;
+  }
+
+  // Whether some of the child is cut off.
+  get movable() {
+    return this.whole.some((n, a) => n * this.now.scale > this.constructor.size[a] + 1e-6);
+  }
+
+  draw(value, ctx) {
+    this.settle();
+    ctx.views.push(this);
+    const { x, y } = this.rect;
+    const { scale, at } = this.now;
+    this.drawAt(value, ctx, x - at[0] * scale, y - at[1] * scale, scale, this.rect);
+  }
+}
+
+// The Viewports at position, the topmost first.
+function viewsAt(ctx, position) {
+  return ctx.views.filter((view) => covers(view, position)).reverse();
+}
+
+// Makes what a Viewport shows at position factor times as large. Returns
+// whether something changed.
+export function zoomAt(ctx, position, factor) {
+  return viewsAt(ctx, position).some((view) => view.zoom(view.frame?.local(position) ?? position, factor));
+}
+
+// The Viewport at position that shows only a part of its child, to give to
+// drag, or null.
+export function grab(ctx, position) {
+  return viewsAt(ctx, position).find((view) => view.movable) ?? null;
+}
+
+// Moves what view shows by pixels of the canvas. Returns whether something
+// changed.
+export function drag(view, by) {
+  return view.move(by.map((n) => n / (view.frame?.scale ?? 1)));
+}
+
+// Shows again what the Viewport at position showed at first. Returns whether
+// something changed.
+export function resetView(ctx, position) {
+  return viewsAt(ctx, position)[0]?.reset() ?? false;
+}
+
+// Where the Viewports are on the canvas, the topmost last, and what the mouse
+// can do there now, for a page that decides whether to scroll instead.
+export function viewsOf(ctx) {
+  return ctx.views.map((view) => ({
+    ...placeOf(view), closer: view.now.scale < view.largest, farther: view.now.scale > view.least, moves: view.movable,
+  }));
 }
 
 // ---- animations: what they show takes no space, and no clicks
@@ -1690,6 +1928,7 @@ class WithActionList extends Row {
 
 // Draws child, then marks it if a click on it is legal now.
 export function drawChild(child, value, ctx) {
+  child.frame = ctx.frame;
   child.draw(value, ctx);
   if (ctx.state !== null && child.is_selected(ctx.state)) child.outline(ctx, ctx.theme.selected, 3);
   if (child.buttons.length === 0) return;
@@ -1725,13 +1964,31 @@ function inside(rect, [x, y]) {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
 }
 
+// Whether node is at a position on the canvas.
+function covers({ rect, frame }, position) {
+  if (frame === null) return inside(rect, position);
+  return (frame.clip === null || inside(frame.clip, position)) && inside(rect, frame.local(position));
+}
+
+// Where node is on the canvas, without what a Viewport cuts off.
+export function placeOf({ rect, frame }) {
+  return frame === null ? rect : frame.outside(rect);
+}
+
+// Marks node with a line, over the finished frame.
+export function outline(ctx, node, color, width) {
+  const { frame } = node;
+  if (frame === null) node.outline(ctx, color, width);
+  else Frame.draw(ctx.g, frame.x, frame.y, frame.scale, frame.clip, () => node.outline(ctx, color, width));
+}
+
 // The topmost widget at position where a click with button is legal now,
 // with what the click would do, so that a unit standing on a square does not
 // hide the moves of the square.
 export function hit(ctx, position, button, state) {
   for (let i = ctx.targets.length - 1; i >= 0; i--) {
     const node = ctx.targets[i];
-    if (!inside(node.rect, position) || !node.buttons.includes(button)) continue;
+    if (!covers(node, position) || !node.buttons.includes(button)) continue;
     const effect = prepare(state, node, button);
     if (effect !== null) return [node, effect];
   }
@@ -1880,20 +2137,31 @@ export class Players {
 // Makes the OnHover of the topmost widget at position that has one. Returns
 // whether it changed something.
 export function lookAt(ctx, state, position) {
-  const node = ctx.targets.findLast((target) => target.buttons.includes(0) && inside(target.rect, position));
+  const node = ctx.targets.findLast((target) => target.buttons.includes(0) && covers(target, position));
   const effect = node?.action(state, 0) ?? null;
   const pointed = effect?.pointed ?? null;
   const changed = pointed !== null && state.selection[pointed[0]] !== pointed[1];
   effect?.();
-  if (`${pointed}` !== `${ctx.pointed}`) ctx.since = performance.now();
+  const hint = hintAt(ctx, position);
+  const over = hint ? JSON.stringify([hint[0].rect, hint[0].frame]) : "";
+  if (`${pointed}` !== `${ctx.pointed}` || over !== ctx.over) ctx.since = performance.now();
   ctx.pointed = pointed;
+  ctx.over = over;
   return changed;
 }
 
-// Draws over the frame the Tooltips of what the mouse, at position, rests on.
+// The topmost WithTooltip at position, with its value and its context.
+function hintAt(ctx, position) {
+  return ctx.hints.findLast(([node]) => covers(node, position));
+}
+
+// Draws over the frame the tooltips of what the mouse, at position, rests on.
 // room is the size of the canvas.
 export function drawTooltips(ctx, position, room) {
-  if (ctx.pointed === null || performance.now() - ctx.since < ctx.tooltipDelay) return;
+  if (performance.now() - ctx.since < ctx.tooltipDelay) return;
+  const [hint, shown, around] = hintAt(ctx, position) ?? [];
+  hint?.show(shown, around, position, room);
+  if (ctx.pointed === null) return;
   for (const [tooltip, [value, styled]] of [...ctx.tooltips]) {
     if (tooltip.constructor.selection === ctx.pointed[0]) tooltip.show(value, styled, position, room);
   }
@@ -1917,6 +2185,9 @@ export function draw(root, value, ctx, state = null) {
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
+  ctx.hints.length = 0;
+  ctx.views.length = 0;
+  ctx.frame = null;
   // a background can be transparent
   ctx.g.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.g.fillStyle = ctx.theme.background;
@@ -1928,10 +2199,116 @@ function hover(root, ctx, position) {
   for (const button of [1, 3]) {
     const [node] = hit(ctx, position, button, ctx.state);
     if (node !== null) {
-      node.outline(ctx, ctx.theme.hover, 3);
+      outline(ctx, node, ctx.theme.hover, 3);
       return;
     }
   }
+}
+
+// How far the mouse moves with its button down before that is no click, in
+// pixels, and how soon a second click makes it a double one, in milliseconds.
+const STILL = 5;
+const DOUBLE = 400;
+
+function distance([x, y], [a, b]) {
+  return Math.hypot(x - a, y - b);
+}
+
+// Calls click with the position and the button of each click on canvas, and
+// changes what the Viewports of ctx show: the wheel or two fingers make it
+// larger, dragging moves it, and two clicks on nothing show all of it again.
+// position returns where an event is, and moved is called after a change.
+function listen(ctx, canvas, position, click, moved) {
+  // the Viewport under the button or the finger that is down
+  let held = null;
+  // the distance and the middle of two fingers
+  let pinch = null;
+  let last = null;
+  const press = (at) => {
+    // the click on nothing before this one
+    const before = last;
+    last = null;
+    if (hit(ctx, at, 1, ctx.state)[0] === null) {
+      if (before !== null && performance.now() - before.time < DOUBLE && distance(at, before.at) < 4 * STILL) {
+        if (resetView(ctx, at)) moved();
+        return;
+      }
+      last = { time: performance.now(), at };
+    }
+    click(at, 1);
+  };
+  const hold = (at) => {
+    const view = grab(ctx, at);
+    held = view && { view, from: at, at, dragged: false };
+    return held !== null;
+  };
+  const pull = (at) => {
+    held.dragged ||= distance(at, held.from) > STILL;
+    if (!held.dragged) return;
+    const by = [at[0] - held.at[0], at[1] - held.at[1]];
+    held.at = at;
+    if (drag(held.view, by)) moved();
+  };
+  canvas.addEventListener("mousedown", (event) => {
+    if (event.button === 2) click(position(event), 3);
+    // what can be dragged waits for the button to go up
+    else if (event.button === 0 && !hold(position(event))) press(position(event));
+  });
+  // also outside the canvas
+  window.addEventListener("mousemove", (event) => {
+    if (held !== null) pull(position(event));
+  });
+  window.addEventListener("mouseup", (event) => {
+    if (event.button !== 0 || held === null) return;
+    const { from, dragged } = held;
+    held = null;
+    if (!dragged) press(from);
+  });
+  canvas.addEventListener("wheel", (event) => {
+    const lines = event.deltaMode === 0 ? 1 : 30;
+    // a touchpad says with ctrlKey that two fingers move apart
+    const factor = Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.0015));
+    if (!zoomAt(ctx, position(event), factor)) return;
+    event.preventDefault();
+    moved();
+  }, { passive: false });
+  // The page scrolls instead where there is nothing to change. A finger that
+  // stays makes the events of a mouse later.
+  const two = ({ touches }) => {
+    const [first, second] = [...touches].map(position);
+    return { apart: distance(first, second), middle: [(first[0] + second[0]) / 2, (first[1] + second[1]) / 2] };
+  };
+  canvas.addEventListener("touchstart", (event) => {
+    pinch = null;
+    if (event.touches.length === 1) hold(position(event.touches[0]));
+    else if (event.touches.length === 2) {
+      held = null;
+      pinch = two(event);
+      if (viewsAt(ctx, pinch.middle).length === 0) pinch = null;
+      else event.preventDefault();
+    }
+  }, { passive: false });
+  canvas.addEventListener("touchmove", (event) => {
+    if (pinch !== null && event.touches.length === 2) {
+      event.preventDefault();
+      const next = two(event);
+      const larger = zoomAt(ctx, pinch.middle, next.apart / Math.max(1, pinch.apart));
+      const view = grab(ctx, pinch.middle);
+      const along = view !== null && drag(view, [0, 1].map((a) => next.middle[a] - pinch.middle[a]));
+      pinch = next;
+      if (larger || along) moved();
+    } else if (held !== null) {
+      event.preventDefault();
+      pull(position(event.touches[0]));
+    }
+  }, { passive: false });
+  const end = (event) => {
+    if (pinch !== null || held?.dragged) event.preventDefault();
+    pinch = null;
+    held = null;
+  };
+  canvas.addEventListener("touchend", end, { passive: false });
+  canvas.addEventListener("touchcancel", end, { passive: false });
 }
 
 // Shows the game of state on canvas and applies the clicks on it. Options
@@ -2026,10 +2403,9 @@ export function run(build, state, canvas, options = {}) {
     return [(event.clientX - box.left) * drawn[0] / box.width, (event.clientY - box.top) * drawn[1] / box.height];
   };
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-  canvas.addEventListener("mousedown", (event) => {
-    const button = { 0: 1, 2: 3 }[event.button];
-    if (button !== undefined && dispatch(ctx, state, position(event), button)) changed();
-  });
+  listen(ctx, canvas, position, (at, button) => {
+    if (dispatch(ctx, state, at, button)) changed();
+  }, render);
   canvas.addEventListener("mousemove", (event) => {
     pointer = position(event);
     follow();

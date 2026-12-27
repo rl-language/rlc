@@ -266,7 +266,8 @@ can have one choice. An `Int` always needs a rule, since it has too many values.
 The functions of `Computed`, `When` and the others take the value that is shown, or
 the whole game. If one has a precondition, nothing is shown while it is false.
 
-**Know who looks.** Add an `Int` at the end to get the viewer:
+**Know who looks.** Add an `Int` at the end to get the viewer. In a `ComputedFor` it
+comes after the other arguments:
 
 ```rl
 fun turn(Game game, Int viewer) -> String:
