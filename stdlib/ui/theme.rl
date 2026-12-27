@@ -21,10 +21,14 @@ enum Palette:
 #
 #     map to_scene:
 #         Game -> Filled<Rectangle{width: 90, height: 40, color: Rgb{r: 47, g: 56, b: 73}}>
+#
+# `transparency` is how much you see of what is behind, from 0 for nothing to 100
+# for everything.
 cls Rgb:
     Int r
     Int g
     Int b
+    Int transparency
 
 # Returns a color, for a function that gives one to a `Tinted`.
 #
@@ -37,6 +41,12 @@ fun rgb(Int r, Int g, Int b) -> Rgb:
     color.r = r
     color.g = g
     color.b = b
+    return color
+
+# The same, for a color that lets you see what is behind.
+fun rgb(Int r, Int g, Int b, Int transparency) -> Rgb:
+    let color = rgb(r, g, b)
+    color.transparency = transparency
     return color
 
 # A color: a name such as `red`, or an `Rgb`.
@@ -75,6 +85,22 @@ cls Sizes:
     Weight weight
     # the color of the texts
     Color color
+
+# How the buttons in a `WithButtons` look. What you leave out does not change.
+#
+#     map to_scene:
+#         Game -> WithButtons<Buttons{color: orange, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
+cls Buttons:
+    Color color
+    # the color at the bottom, for a button that changes slowly from `color`
+    # at the top to this one
+    Color fade
+    # how round the corners are
+    Size radius
+    # how many pixels the shadow reaches around the button
+    Size shadow
+    # the space between the border and what is inside
+    Size padding
 
 # ---- themes
 

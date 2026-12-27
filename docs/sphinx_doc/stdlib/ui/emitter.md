@@ -447,12 +447,6 @@ gen<G, Language L> javascript_class(
 ```
 
 ```rlc
-fun runtime_class_names() -> StringLiteral
-```
-
-The classes of the runtimes, which a generated class cannot be named as.
-
-```rlc
 fun<G, Language L> runtime_classes(Emitter<G, L> out) -> String
 ```
 
@@ -525,3 +519,11 @@ fun is_one_of(String name, StringLiteral words) -> Bool
 ```
 
 Whether `name` is one of `words`, which are separated by spaces.
+
+## The declared classes
+
+```rlc
+fun runtime_class_names() -> StringLiteral
+```
+
+The classes of the runtimes, which a generated class cannot be named as.

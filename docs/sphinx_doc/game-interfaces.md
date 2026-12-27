@@ -185,6 +185,7 @@ act play() -> Game:
 * [Use pictures](#use-pictures)
 * [Show details under the mouse](#show-details-under-the-mouse)
 * [Change colors and sizes](#change-colors-and-sizes)
+* [Make panels and buttons look good](#make-panels-and-buttons-look-good)
 * [Give each player a color](#give-each-player-a-color)
 * [Move pieces smoothly](#move-pieces-smoothly)
 * [Animate a move](#animate-a-move)
@@ -446,6 +447,35 @@ map to_scene:
 ```
 
 ![The same map, smaller and on a dark background](imgs/ui/battle_theme.png)
+
+### Make panels and buttons look good
+
+A `Boxed` can go from one color to another, let you see what is behind it, and
+have a shadow. `WithButtons` does it for the buttons inside. `Centered` puts what
+is in a row at the middle of its height:
+
+<!-- draw battle_looks with battle_board -->
+```rl
+using Panel = Boxed<
+    Area{
+        width: 300, padding: 12, radius: 14, shadow: 10,
+        color: Rgb{r: 40, g: 58, b: 92, transparency: 15},
+        fade: Rgb{r: 14, g: 20, b: 36, transparency: 15}
+    },
+    WithSizes<Sizes{color: white}, Centered<Row<
+        Titled<"Round ", Field<"round">>,
+        WithButtons<
+            Buttons{color: Rgb{r: 224, g: 150, b: 50}, fade: Rgb{r: 176, g: 84, b: 30}, radius: 12, shadow: 6, padding: 12},
+            Button<"End turn", OnClick<GameEndTurn>>
+        >
+    >>>
+>
+
+map to_scene:
+    Game -> Layers<Battlefield, Panel>
+```
+
+![A see-through panel over the map, with a round orange button](imgs/ui/battle_looks.png)
 
 ### Give each player a color
 

@@ -82,6 +82,12 @@ fun<G, Language L, V, C, P, Sizes S, K> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
+fun<G, Language L, V, C, P, Buttons B, K> emit(
+    Emitter<G, L> out,
+    WithButtons<B, K> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
 fun<G, Language L, V, C, P, Area A, K> emit(
     Emitter<G, L> out,
     Boxed<A, K> widget,
@@ -379,6 +385,12 @@ fun<G, Language L, V, C, P, Function F, Kinds...> emit(
 fun<G, Language L, V, C, P, K> emit(
     Emitter<G, L> out,
     Stacked<K> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
+fun<G, Language L, V, C, P, K> emit(
+    Emitter<G, L> out,
+    Centered<K> widget,
     V value,
     Cursor<C, P> cursor
 ) -> Emitted

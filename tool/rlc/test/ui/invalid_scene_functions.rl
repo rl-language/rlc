@@ -16,6 +16,8 @@
 # RUN: not rlc %t/tinted.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TINTED
 # RUN: not rlc %t/glides.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=GLIDES
 # RUN: not rlc %t/no_time.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=NO-TIME
+# RUN: not rlc %t/clear.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CLEAR
+# RUN: not rlc %t/centered.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=CENTERED
 # UNSUPPORTED: interpret
 
 # Functions that the kinds of a scene cannot use.
@@ -36,6 +38,8 @@
 # TINTED: tinted.rl:3:13: error: points must return Rgb or Palette, the color of a Tinted
 # GLIDES: glides.rl:3:5: error: List is not a Movable, so it cannot be an argument of Glides
 # NO-TIME: no_time.rl:3:19: error: Glides takes more than 0 milliseconds
+# CLEAR: clear.rl:3:13: error: the transparency of an Rgb goes from 0 to 100
+# CENTERED: centered.rl:3:5: error: Grid<2> is not a Lined, so it cannot be an argument of Centered
 # OWNER: owner.rl:3:13: error: Game has no field named owner
 
 #--- game.rl
@@ -163,3 +167,13 @@ map to_scene:
 import game
 fun bid_made(Game game, GameBid action) -> GameBid:
     return action
+
+#--- clear.rl
+import game
+map to_scene:
+    Game -> Filled<Rectangle{width: 10, height: 10, color: Rgb{r: 0, g: 0, b: 0, transparency: 101}}>
+
+#--- centered.rl
+import game
+map to_scene:
+    Game -> Centered<Grid<2>>

@@ -186,6 +186,13 @@ fun<G, Language L> pair_code(Emitter<G, L> out, String first, String second) -> 
 fun<G, Language L> color_code(Emitter<G, L> out, Color color) -> String:
     if color is Rgb:
         let numbers = to_string(color.r) + ", "s + to_string(color.g) + ", "s + to_string(color.b)
+        if color.transparency < 0 or color.transparency > 100:
+            error_at(out.scene_location, "the transparency of an Rgb goes from 0 to 100"s)
+        if color.transparency != 0:
+            let opaque = 100 - color.transparency
+            if is_python(out):
+                return "("s + numbers + ", "s + to_string(opaque * 255 / 100) + ")"s
+            return "\"rgba("s + numbers + ", "s + to_string(opaque) + "%)\""s
         if is_python(out):
             return "("s + numbers + ")"s
         return "\"rgb("s + numbers + ")\""s
@@ -424,7 +431,7 @@ gen<G, Language L> javascript_class(Emitter<G, L> out, String name, String base,
 
 # The classes of the runtimes, which a generated class cannot be named as.
 fun runtime_class_names() -> StringLiteral:
-    return "Node Label Paragraph EnumLabel Caption Unseen Square Ring Filled Picture PictureOf Button Framed ContentButton LegalRow Column Row Wrap Titled Layers WithSizes Boxed Unmarked Tooltip When Switch OwnerOnly Computed ComputedFor Tinted Disc Polygon Animation Lasts Delayed Travels Rises Follows Expands Root Grid List Scatter Placed Spots Spot"
+    return "Node Label Paragraph EnumLabel Caption Unseen Square Ring Filled Picture PictureOf Button Framed ContentButton LegalRow Column Row Wrap Titled Layers WithSizes WithButtons Boxed Unmarked Tooltip When Switch OwnerOnly Computed ComputedFor Tinted Disc Polygon Animation Lasts Delayed Travels Rises Follows Expands Root Grid List Scatter Placed Spots Spot"
 
 # The same, as an import needs them.
 fun<G, Language L> runtime_classes(Emitter<G, L> out) -> String:

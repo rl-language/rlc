@@ -39,6 +39,7 @@ cls Rgb:
     Int r
     Int g
     Int b
+    Int transparency
 ```
 
 Any other color, as its amounts of red, green and blue, from 0 to 255.
@@ -49,6 +50,9 @@ Any other color, as its amounts of red, green and blue, from 0 to 255.
 map to_scene:
     Game -> Filled<Rectangle{width: 90, height: 40, color: Rgb{r: 47, g: 56, b: 73}}>
 ```
+
+`transparency` is how much you see of what is behind, from 0 for nothing to 100
+for everything.
 
 ### Color
 
@@ -74,6 +78,12 @@ fun owner_color(Unit unit) -> Rgb:
         return rgb(52, 112, 205)
     return rgb(190, 62, 70)
 ```
+
+```rlc
+fun rgb(Int r, Int g, Int b, Int transparency) -> Rgb
+```
+
+The same, for a color that lets you see what is behind.
 
 ## Sizes
 
@@ -135,6 +145,31 @@ change.
 ```rl
 map to_scene:
     Game -> WithSizes<Sizes{font: 32, font_name: "fonts/map.ttf"}, Field<"score">>
+```
+
+### Buttons
+
+```rlc
+cls Buttons:
+    Color color
+    # the color at the bottom, for a button that changes slowly from `color`
+    # at the top to this one
+    Color fade
+    # how round the corners are
+    Size radius
+    # how many pixels the shadow reaches around the button
+    Size shadow
+    # the space between the border and what is inside
+    Size padding
+```
+
+How the buttons in a `WithButtons` look. What you leave out does not change.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game -> WithButtons<Buttons{color: orange, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
 ```
 
 ## Themes

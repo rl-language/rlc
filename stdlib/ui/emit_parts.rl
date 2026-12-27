@@ -69,6 +69,18 @@ fun<G, Language L, V, C, P, Sizes S, K> emit(Emitter<G, L> out, WithSizes<S, K> 
     add_widgets_in(out, made, widget, value, cursor)
     return made
 
+fun<G, Language L, V, C, P, Buttons B, K> emit(Emitter<G, L> out, WithButtons<B, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let made = widget_class(out, "WithButtons", "with_buttons")
+    let entries : Vector<String>
+    add_color(out, entries, "button", B.color)
+    add_color(out, entries, "button_fade", B.fade)
+    add_pixels(out, entries, "button_radius", B.radius)
+    add_pixels(out, entries, "button_shadow", B.shadow)
+    add_pixels(out, entries, "padding", B.padding)
+    add_field(out, made, "style", dictionary_code(out, entries))
+    add_widgets_in(out, made, widget, value, cursor)
+    return made
+
 fun<G, Language L, V, C, P, Area A, K> emit(Emitter<G, L> out, Boxed<A, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let made = widget_class(out, "Boxed", "boxed")
     add_size(out, made, A.width, A.height)
@@ -77,6 +89,7 @@ fun<G, Language L, V, C, P, Area A, K> emit(Emitter<G, L> out, Boxed<A, K> widge
     add_field(out, made, "color", color_code(out, A.color))
     add_field(out, made, "border", color_code(out, A.border))
     add_field(out, made, "centered", bool_code(out, A.centered))
+    add_depth(out, made, A.fade, A.shadow)
     add_widgets_in(out, made, widget, value, cursor)
     return made
 
@@ -391,6 +404,11 @@ fun<G, Language L, V, C, P, Function F, Kinds...> emit(Emitter<G, L> out, Placed
 fun<G, Language L, V, C, P, K> emit(Emitter<G, L> out, Stacked<K> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let made = emit_inside(out, widget.child, value, cursor)
     add_text(out, made, field_text(out, "stack", bool_code(out, true)))
+    return made
+
+fun<G, Language L, V, C, P, K> emit(Emitter<G, L> out, Centered<K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let made = emit_inside(out, widget.child, value, cursor)
+    add_text(out, made, field_text(out, "middle", bool_code(out, true)))
     return made
 
 fun<G, Language L, V, C, P, Int Milliseconds, K> emit(Emitter<G, L> out, Glides<Milliseconds, K> widget, V value, Cursor<C, P> cursor) -> Emitted:

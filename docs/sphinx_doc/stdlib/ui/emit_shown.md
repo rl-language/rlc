@@ -76,6 +76,12 @@ fun<G, Language L, V, C, P, Circle Drawn> emit(
 ```
 
 ```rlc
+fun<G, Language L> add_depth(Emitter<G, L> out, Emitted made, Color fade, Int shadow)
+```
+
+Adds the second color of a background and its shadow, when it has them.
+
+```rlc
 fun<G, Language L> add_size(Emitter<G, L> out, Emitted made, Int width, Int height)
 ```
 

@@ -32,7 +32,7 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
-**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`When`](#when), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`Wrap`](#wrap).
+**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`Wrap`](#wrap).
 
 ## Clickable
 
@@ -264,6 +264,13 @@ cls Rectangle:
     Int width
     Int height
     Color color
+    # the color at the bottom, for a rectangle that changes slowly from `color`
+    # at the top to this one
+    Color fade
+    # how round the corners are
+    Int radius
+    # how many pixels the shadow reaches around it. It takes no space
+    Int shadow
 ```
 
 A rectangle, with its size in pixels. Without a color, it has the color of
@@ -652,7 +659,7 @@ map to_scene:
     Game -> Column<Caption<"My game">, Field<"board">, Field<"score">>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
 ### Row
 
@@ -670,7 +677,7 @@ map to_scene:
     Game -> Row<Field<"board">, Field<"score">>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
 ### Wrap
 
@@ -765,7 +772,7 @@ map to_scene:
     Game -> Field<"units", List<Field<"health">>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
 ### Scatter
 
@@ -868,6 +875,36 @@ What you can put in a `Stacked` or in an `EveryIndex`: a `Placed`, a `PlacedAt`,
 or the other of the two.
 
 **Satisfied by:** [`EveryIndex`](#everyindex), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Stacked`](#stacked).
+
+### Lined
+
+```rlc
+trait<T> Lined:
+    fun is_lined(T kind)
+```
+
+What you can put in a `Centered`: a `Row`, a `Column`, a `List` or a `Titled`.
+
+**Satisfied by:** [`Column`](#column), [`List`](#list), [`Row`](#row), [`Titled`](#titled).
+
+### Centered
+
+```rlc
+cls<Lined K> Centered:
+    K child
+```
+
+Puts the widgets of a `Row` at the middle of its height, instead of at the top,
+and those of a `Column` at the middle of its width, instead of at the left.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game -> Centered<Row<Picture<"coin.png", 40, 40>, Field<"coins">>>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
 
 ### Stacked
 
@@ -983,7 +1020,7 @@ map to_scene:
     Game -> Titled<"Turn ", Field<"turn">>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
 ### Area
 
@@ -1002,6 +1039,12 @@ cls Area:
     Color border
     # whether what is inside goes in the middle, instead of the top left
     Bool centered
+    # the color at the bottom, for a background that changes slowly from `color`
+    # at the top to this one
+    Color fade
+    # how many pixels the shadow reaches around the box. It takes no space, and
+    # needs a `color`
+    Int shadow
 ```
 
 The box of a `Boxed`, in pixels.
@@ -1038,6 +1081,25 @@ Changes the sizes, the font or the text color of the widgets inside.
 ```rl
 map to_scene:
     Game -> WithSizes<Sizes{font: 44, weight: bold}, Field<"score">>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
+### WithButtons
+
+```rlc
+cls<Buttons B, Drawable K> WithButtons:
+    K child
+```
+
+Changes how the buttons inside look: each `Button`, `Framed`, and those of an
+`ActionButtons`.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game -> WithButtons<Buttons{color: orange, fade: red, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).

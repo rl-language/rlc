@@ -39,6 +39,12 @@ class Theme:
     selected: tuple = (235, 140, 20)
     # the color that the Tinted around a widget gives
     tint: object = None
+    # the background of buttons, None for that of the cells, the color at its
+    # bottom, None for the same, how round they are and how far their shadow goes
+    button: object = None
+    button_fade: object = None
+    button_radius: int = 4
+    button_shadow: int = 0
     # a font file, or names of fonts of the computer, and otherwise that of
     # pygame
     font_name: str = ""
@@ -83,9 +89,24 @@ def circle(surface, color, center, radius, width=0):
         surface.blit(image, (center[0] - int(radius), center[1] - int(radius)))
 
 
+def see_through(surface, color, rect, paint):
+    """Draws what paint does with a layer, an opaque color and a rectangle, in
+    a color that is not opaque, which pygame would not mix with what is
+    behind."""
+    rect = pygame.Rect(rect)
+    layer = pygame.Surface(rect.size, pygame.SRCALPHA, 32)
+    paint(layer, tuple(color[:3]) + (255,), layer.get_rect())
+    layer.set_alpha(color[3])
+    surface.blit(layer, rect)
+
+
 def rounded(surface, color, rect, radius, width=0):
     """A rectangle with round corners, whose line is width pixels wide, or a
     filled one."""
+    color = tuple(pygame.Color(color))
+    if color[3] != 255:
+        see_through(surface, color, rect, lambda layer, solid, inside: rounded(layer, solid, inside, radius, width))
+        return
     x, y, w, h = pygame.Rect(rect)
     r = min(radius, w // 2, h // 2)
     if width and r < width:
@@ -100,10 +121,58 @@ def rounded(surface, color, rect, radius, width=0):
         surface.fill(color, (x, y + r, r, h - 2 * r))
         surface.fill(color, (x + w - r, y + r, r, h - 2 * r))
     if r > 0:
-        image = circle_image(r, width, tuple(pygame.Color(color)))
+        image = circle_image(r, width, color)
         for right in (0, 1):
             for low in (0, 1):
                 surface.blit(image, (x + right * (w - r), y + low * (h - r)), (right * r, low * r, r, r))
+
+
+@lru_cache(maxsize=512)
+def box_image(size, radius, color, fade, shadow):
+    """A rectangle of size pixels with color at the top and fade at the bottom,
+    over a shadow, with shadow pixels more on each side."""
+    w, h = size
+    shape = pygame.Surface(size, pygame.SRCALPHA, 32)
+    rounded(shape, (255, 255, 255), shape.get_rect(), radius)
+    image = pygame.Surface((w + 2 * shadow, h + 2 * shadow), pygame.SRCALPHA, 32)
+    if shadow:
+        dark = shape.copy()
+        dark.fill((0, 0, 0, 115 * color[3] // 255), special_flags=pygame.BLEND_RGBA_MULT)
+        image.blit(dark, (shadow, shadow))
+        # smaller and larger again is a blur
+        full, less = image.get_size(), max(1, shadow / 2)
+        image = pygame.transform.smoothscale(image, [max(1, round(n / less)) for n in full])
+        image = pygame.transform.smoothscale(image, full)
+    colors = pygame.Surface(size, pygame.SRCALPHA, 32)
+    for y in range(h):
+        far = y / max(1, h - 1)
+        colors.fill(tuple(round(a + (b - a) * far) for a, b in zip(color, fade)), (0, y, w, 1))
+    colors.blit(shape, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    if not shadow:
+        return colors
+    whole = pygame.Surface(image.get_size(), pygame.SRCALPHA, 32)
+    whole.blit(image, (0, shadow // 3))
+    whole.blit(colors, (shadow, shadow))
+    return whole
+
+
+def fill_box(surface, color, rect, radius, fade=None, shadow=0):
+    """Fills a rectangle with color at the top, and fade at the bottom unless
+    it is None, over a shadow that reaches shadow pixels around it."""
+    if fade is None and not shadow:
+        rounded(surface, color, rect, radius)
+        return
+    rect = pygame.Rect(rect)
+    color = tuple(pygame.Color(color))
+    fade = color if fade is None else tuple(pygame.Color(fade))
+    surface.blit(box_image(rect.size, radius, color, fade, shadow), (rect.x - shadow, rect.y - shadow))
+
+
+def fill_button(surface, node, ctx):
+    """Fills the background of the button node."""
+    theme = ctx.theme
+    node.corner = theme.button_radius
+    fill_box(surface, theme.button or theme.cell, node.rect, theme.button_radius, theme.button_fade, theme.button_shadow)
 
 
 class Pictures:
@@ -204,7 +273,11 @@ class Context:
         return (self.theme.tint if color == TINT else color) or usual
 
     def render(self, text):
-        return self.font.render(text, True, self.theme.text)
+        color = pygame.Color(self.theme.text)
+        image = self.font.render(text, True, color)
+        if color.a != 255:
+            image.set_alpha(color.a)
+        return image
 
 
 # ---- reading values of the game
@@ -337,6 +410,8 @@ class Node:
     # whether a legal click is marked, and an illegal one drawn in a shade
     marked = True
     shaded = False
+    # how round what it draws is, for its marks, or None for the usual ones
+    corner = None
 
     def __init__(self, indices):
         self.indices = indices
@@ -353,7 +428,8 @@ class Node:
 
     def outline(self, surface, color, width, inset=0):
         """Marks the widget, inset pixels inside its border."""
-        rounded(surface, color, self.rect.inflate(-2 * inset, -2 * inset), 4, width)
+        radius = 4 if self.corner is None else max(0, self.corner - inset)
+        rounded(surface, color, self.rect.inflate(-2 * inset, -2 * inset), radius, width)
 
     def action(self, state, button):
         """An action to apply, a function to call, or None."""
@@ -437,7 +513,7 @@ class Square(Node):
         return (ctx.theme.square_size, ctx.theme.square_size)
 
     def draw(self, surface, value, ctx):
-        surface.fill(ctx.paint(self.color, ctx.theme.cell), self.rect)
+        rounded(surface, ctx.paint(self.color, ctx.theme.cell), self.rect, 0)
         if self.text:
             image = ctx.render(self.text)
             surface.blit(image, image.get_rect(center=self.rect.center))
@@ -474,12 +550,16 @@ class Filled(Node):
 
     size = (0, 0)
     color = None
+    fade = None
+    radius = 0
+    shadow = 0
 
     def measure(self, value, ctx):
         return self.size
 
     def draw(self, surface, value, ctx):
-        surface.fill(ctx.paint(self.color, ctx.theme.cell), self.rect)
+        self.corner = self.radius or None
+        fill_box(surface, ctx.paint(self.color, ctx.theme.cell), self.rect, self.radius, ctx.paint(self.fade), self.shadow)
 
 
 class Picture(Node):
@@ -536,7 +616,7 @@ class Button(Node):
         return tuple(n + 2 * ctx.theme.padding for n in ctx.font.size(self.title))
 
     def draw(self, surface, value, ctx):
-        rounded(surface, ctx.theme.cell, self.rect, 4)
+        fill_button(surface, self, ctx)
         image = ctx.render(self.title)
         surface.blit(image, image.get_rect(center=self.rect.center))
 
@@ -592,6 +672,8 @@ class Container(Layout):
 
 class Column(Container):
     axis = 1
+    # whether the children go to the middle of the other axis
+    middle = False
 
     def arrange(self):
         a = self.axis
@@ -602,7 +684,11 @@ class Column(Container):
     def place(self, rect):
         super().place(rect)
         position = list(self.rect.topleft)
+        a = 1 - self.axis
+        start, cross = position[a], max((size[a] for size in self.sizes), default=0)
         for (child, _), size in zip(self.shown, self.sizes):
+            if self.middle:
+                position[a] = start + (cross - size[a]) // 2
             child.place(pygame.Rect(position, size))
             position[self.axis] += size[self.axis] + self.gap
 
@@ -790,7 +876,8 @@ class Tinted(When):
         if color is None:
             return None
         if self.names is None:
-            self.tint = (as_number(color.r), as_number(color.g), as_number(color.b))
+            opaque = max(0, min(255, (100 - as_number(color.transparency)) * 255 // 100))
+            self.tint = (as_number(color.r), as_number(color.g), as_number(color.b), opaque)
         else:
             name = self.names[as_number(color)]
             self.tint = None if name in ("none", TINT) else name
@@ -824,6 +911,19 @@ class Polygon(When):
         color = pygame.Color(ctx.paint(self.color, ctx.theme.active))
         corners = [(self.rect.x + x, self.rect.y + y) for x, y in self.corners]
         if len(corners) < 3:
+            return
+        if color.a != 255:
+            left, top = (min(corner[a] for corner in corners) for a in (0, 1))
+            right, low = (max(corner[a] for corner in corners) for a in (0, 1))
+            room = self.width + 1
+
+            def paint(layer, solid, _):
+                moved = [(x - left + room, y - top + room) for x, y in corners]
+                pygame.draw.polygon(layer, solid, moved, self.width)
+                if self.width < 2:
+                    pygame.draw.aalines(layer, solid, True, moved)
+
+            see_through(surface, tuple(color), (left - room, top - room, right - left + 2 * room, low - top + 2 * room), paint)
             return
         pygame.draw.polygon(surface, color, corners, self.width)
         if self.width < 2:
@@ -860,7 +960,7 @@ class Framed(Container):
             child.place(centered(size, self.rect.center))
 
     def draw(self, surface, value, ctx):
-        rounded(surface, ctx.theme.cell, self.rect, 4)
+        fill_button(surface, self, ctx)
         super().draw(surface, value, ctx)
 
 
@@ -911,6 +1011,11 @@ class WithSizes(Layers):
         super().draw(surface, value, ctx.restyled(self.style))
 
 
+class WithButtons(WithSizes):
+    """The children with the look of the buttons of the theme in style
+    replaced."""
+
+
 class Boxed(Container):
     """The child in a rectangle of at least size pixels, padding pixels away
     from its border. color and border are None for what is not drawn."""
@@ -920,12 +1025,14 @@ class Boxed(Container):
     radius = 0
     color = None
     border = None
+    fade = None
+    shadow = 0
     centered = False
 
     def inside(self, ctx):
-        # what is not legal fades into the panel
+        # what is not legal fades into the panel, unless one sees through it
         color = ctx.paint(self.color)
-        return ctx.restyled({"background": color}) if color else ctx
+        return ctx.restyled({"background": color}) if color and pygame.Color(color).a == 255 else ctx
 
     def measure(self, value, ctx):
         size = super().measure(value, self.inside(ctx))
@@ -942,8 +1049,9 @@ class Boxed(Container):
 
     def draw(self, surface, value, ctx):
         color, border = ctx.paint(self.color), ctx.paint(self.border)
+        self.corner = self.radius or None
         if color:
-            rounded(surface, color, self.rect, self.radius)
+            fill_box(surface, color, self.rect, self.radius, ctx.paint(self.fade), self.shadow)
         if border:
             rounded(surface, border, self.rect, self.radius, 1)
         super().draw(surface, value, self.inside(ctx))
@@ -1540,10 +1648,7 @@ def draw_child(child, surface, value, ctx):
         return
     enabled = {b for b in child.buttons if b and prepare(ctx.state, child, b) is not None}
     if not enabled and child.shaded:
-        shade = pygame.Surface(child.rect.size)
-        shade.fill(ctx.theme.background)
-        shade.set_alpha(165)
-        surface.blit(shade, child.rect)
+        rounded(surface, tuple(pygame.Color(ctx.theme.background))[:3] + (165,), child.rect, child.corner or 0)
     if 1 in enabled:
         child.outline(surface, ctx.theme.active, 2)
     if 3 in enabled:

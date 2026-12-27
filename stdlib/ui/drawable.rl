@@ -172,6 +172,13 @@ cls Rectangle:
     Int width
     Int height
     Color color
+    # the color at the bottom, for a rectangle that changes slowly from `color`
+    # at the top to this one
+    Color fade
+    # how round the corners are
+    Int radius
+    # how many pixels the shadow reaches around it. It takes no space
+    Int shadow
 
 # Draws a rectangle filled with a color. In the example it is a green table
 # under the board.
@@ -592,6 +599,33 @@ fun<Function X, Function Y, Kinds...> is_placement(Placed<X, Y, Kinds...> kind):
 fun<Function F, Kinds...> is_placement(PlacedAt<F, Kinds...> kind):
     return
 
+# What you can put in a `Centered`: a `Row`, a `Column`, a `List` or a `Titled`.
+trait<T> Lined:
+    fun is_lined(T kind)
+
+fun<Kinds...> is_lined(Row<Kinds...> kind):
+    return
+
+fun<Kinds...> is_lined(Column<Kinds...> kind):
+    return
+
+fun<Kinds...> is_lined(List<Kinds...> kind):
+    return
+
+fun<StringLiteral Title, K> is_lined(Titled<Title, K> kind):
+    return
+
+# Puts the widgets of a `Row` at the middle of its height, instead of at the top,
+# and those of a `Column` at the middle of its width, instead of at the left.
+#
+#     map to_scene:
+#         Game -> Centered<Row<Picture<"coin.png", 40, 40>, Field<"coins">>>
+cls<Lined K> Centered:
+    K child
+
+fun<K> is_drawable(Centered<K> kind):
+    return
+
 # Draws the elements of a `Placed` or a `PlacedAt` that are at the same pixel
 # on top of each other. Without it, they go side by side. `unit_at` is the
 # function in the example of `PlacedAt`.
@@ -685,6 +719,12 @@ cls Area:
     Color border
     # whether what is inside goes in the middle, instead of the top left
     Bool centered
+    # the color at the bottom, for a background that changes slowly from `color`
+    # at the top to this one
+    Color fade
+    # how many pixels the shadow reaches around the box. It takes no space, and
+    # needs a `color`
+    Int shadow
 
 # Draws a box around a widget.
 #
@@ -704,6 +744,17 @@ cls<Sizes S, Drawable K> WithSizes:
     K child
 
 fun<Sizes S, K> is_drawable(WithSizes<S, K> kind):
+    return
+
+# Changes how the buttons inside look: each `Button`, `Framed`, and those of an
+# `ActionButtons`.
+#
+#     map to_scene:
+#         Game -> WithButtons<Buttons{color: orange, fade: red, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
+cls<Buttons B, Drawable K> WithButtons:
+    K child
+
+fun<Buttons B, K> is_drawable(WithButtons<B, K> kind):
     return
 
 # Draws a widget on the background of a button. With a `WithEvents` around it,

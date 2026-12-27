@@ -65,6 +65,11 @@ it as `tint`. `Glides` moves the elements of a `Scatter`, a `Placed` or a
 `PlacedAt` to their new places, instead of showing them there at once. `rgb`
 returns a color.
 
+An `Rgb` has a `transparency`, from 0 to 100. The backgrounds of `Boxed` and
+`Filled` can change from `color` to `fade`, and have a `shadow`. `WithButtons`
+changes the colors, corners, shadow and padding of the buttons inside, and
+`Centered` puts the widgets of a `Row` or a `Column` at its middle.
+
 A generated widget no longer gets the name of a class of the runtimes, such as
 `Caption`. JavaScript refused to load a module with two of them.
 

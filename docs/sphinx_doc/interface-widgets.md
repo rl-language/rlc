@@ -91,9 +91,12 @@ picture.
 | --- | --- | --- |
 | `Titled<"Coins: ", Field<"number">>` | ![Coins: 7](imgs/ui/w_titled.png) | a text before something |
 | `Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<"number">>` | ![7 in a yellow box](imgs/ui/w_boxed.png) | a box around something. `Area` also has `width`, `height`, `border` and `centered` |
+| `Boxed<Area{padding: 14, radius: 14, color: orange, fade: red, shadow: 4}, Field<"number">>` | ![7 in a box that goes from orange to red, with a shadow](imgs/ui/w_depth.png) | a second color at the bottom, and a shadow. `Rectangle` has them too |
+| `Centered<Row<Ring<Circle{radius: 24, color: orange}>, Field<"number">>>` | ![A large disc, and a 7 at the middle of its height](imgs/ui/w_centered.png) | the widgets of a `Row` at the middle of its height, or those of a `Column` at the middle of its width |
 | `WithSizes<Sizes{font: 44, weight: bold}, Field<"number">>` | ![A large 7](imgs/ui/w_style.png) | other sizes, font or color |
 | `Tinted<warm, Row<Ring<Circle{radius: 12, color: tint}>, WithSizes<Sizes{color: tint}, Field<"number">>>>` | ![A 7 beside a disc, both red](imgs/ui/w_tinted.png) | gives the color `tint` inside. A function returns it, as an `Rgb` or a `Palette` |
 | `Framed<Field<"number">>` | ![7 on a button](imgs/ui/w_framed.png) | the background of a button |
+| `WithButtons<Buttons{color: orange, fade: yellow, radius: 14, shadow: 4, padding: 12}, Framed<Field<"number">>>` | ![7 on a round button with a shadow](imgs/ui/w_buttons.png) | changes how the buttons inside look |
 
 ## Buttons
 
@@ -160,6 +163,9 @@ color.
 A color is a name such as `red`, or `Rgb{r: 47, g: 56, b: 73}`. In a function, write
 `Palette::red` or `rgb(47, 56, 73)`. `tint` is the color of the `Tinted` around the
 widget.
+
+To see what is behind a color, write how much of it you see, from 0 to 100:
+`Rgb{r: 0, g: 0, b: 0, transparency: 60}`, or `rgb(0, 0, 0, 60)` in a function.
 
 ## Fonts
 

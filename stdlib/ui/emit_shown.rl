@@ -60,6 +60,13 @@ fun<G, Language L, V, C, P, Circle Drawn> emit(Emitter<G, L> out, Ring<Drawn> wi
     add_circle(out, made, Drawn)
     return made
 
+# Adds the second color of a background and its shadow, when it has them.
+fun<G, Language L> add_depth(Emitter<G, L> out, Emitted made, Color fade, Int shadow):
+    if color_code(out, fade) != either(out, "None", "null"):
+        add_field(out, made, "fade", color_code(out, fade))
+    if shadow != 0:
+        add_field(out, made, "shadow", to_string(shadow))
+
 # Adds the size of a widget in pixels.
 fun<G, Language L> add_size(Emitter<G, L> out, Emitted made, Int width, Int height):
     add_field(out, made, "size", pair_code(out, to_string(width), to_string(height)))
@@ -68,6 +75,9 @@ fun<G, Language L, V, C, P, Rectangle R> emit(Emitter<G, L> out, Filled<R> widge
     let made = widget_class(out, "Filled", "filled")
     add_size(out, made, R.width, R.height)
     add_field(out, made, "color", color_code(out, R.color))
+    if R.radius != 0:
+        add_field(out, made, "radius", to_string(R.radius))
+    add_depth(out, made, R.fade, R.shadow)
     return made
 
 fun<G, Language L, V, C, P, StringLiteral File, Int Width, Int Height> emit(Emitter<G, L> out, Picture<File, Width, Height> widget, V value, Cursor<C, P> cursor) -> Emitted:

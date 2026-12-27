@@ -27,6 +27,12 @@ export const defaultTheme = {
   selected: "rgb(235, 140, 20)",
   // the color that the Tinted around a widget gives
   tint: null,
+  // the background of buttons, null for that of the cells, the color at its
+  // bottom, null for the same, how round they are and how far their shadow goes
+  button: null,
+  button_fade: null,
+  button_radius: 4,
+  button_shadow: 0,
   // a font file, or names of fonts as in CSS
   font_name: "",
   bold: false,
@@ -279,6 +285,8 @@ export class Node {
   // whether a legal click is marked, and an illegal one drawn in a shade
   static marked = true;
   static shaded = false;
+  // how round what it draws is, for its marks, or null for the usual ones
+  corner = null;
 
   constructor(indices) {
     this.indices = indices;
@@ -305,7 +313,8 @@ export class Node {
     const { x, y, w, h } = this.rect;
     ctx.g.strokeStyle = color;
     ctx.g.lineWidth = width;
-    roundedRect(ctx.g, { x: x + inset, y: y + inset, w: w - 2 * inset, h: h - 2 * inset }, 3);
+    const radius = this.corner === null ? 3 : Math.max(0, this.corner - inset);
+    roundedRect(ctx.g, { x: x + inset, y: y + inset, w: w - 2 * inset, h: h - 2 * inset }, radius);
     ctx.g.stroke();
   }
 
@@ -391,6 +400,35 @@ function roundedRect(g, rect, radius) {
   g.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
 }
 
+// Fills a rectangle with color at the top, and fade at the bottom when it is
+// not null, over a shadow that reaches shadow pixels around it.
+function fillBox(g, rect, radius, color, fade = null, shadow = 0) {
+  g.save();
+  if (shadow > 0) {
+    // the pixels of a shadow are those of the screen
+    const scale = g.getTransform().a;
+    g.shadowColor = "rgba(0, 0, 0, 0.45)";
+    g.shadowBlur = shadow * scale;
+    g.shadowOffsetY = shadow * scale / 3;
+  }
+  g.fillStyle = color;
+  if (fade !== null) {
+    g.fillStyle = g.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+    g.fillStyle.addColorStop(0, color);
+    g.fillStyle.addColorStop(1, fade);
+  }
+  roundedRect(g, rect, radius);
+  g.fill();
+  g.restore();
+}
+
+// Fills the background of the button node.
+function fillButton(node, ctx) {
+  const { button, button_fade: fade, button_radius: radius, button_shadow: shadow, cell } = ctx.theme;
+  node.corner = radius;
+  fillBox(ctx.g, node.rect, radius, button ?? cell, fade, shadow);
+}
+
 // A square with text in the middle. color is null for that of the theme.
 export class Square extends Node {
   static text = "";
@@ -467,15 +505,18 @@ function drawCircle(g, rect, radius, width, color) {
 export class Filled extends Node {
   static size = [0, 0];
   static color = null;
+  static fade = null;
+  static radius = 0;
+  static shadow = 0;
 
   measure(value, ctx) {
     return this.constructor.size;
   }
 
   draw(value, ctx) {
-    const { x, y, w, h } = this.rect;
-    ctx.g.fillStyle = ctx.paint(this.constructor.color, ctx.theme.cell);
-    ctx.g.fillRect(x, y, w, h);
+    const { color, fade, radius, shadow } = this.constructor;
+    this.corner = radius || null;
+    fillBox(ctx.g, this.rect, radius, ctx.paint(color, ctx.theme.cell), ctx.paint(fade), shadow);
   }
 }
 
@@ -543,9 +584,7 @@ export class Button extends Node {
 
   draw(value, ctx) {
     const { x, y, w, h } = this.rect;
-    ctx.g.fillStyle = ctx.theme.cell;
-    roundedRect(ctx.g, this.rect, 4);
-    ctx.g.fill();
+    fillButton(this, ctx);
     ctx.write(this.constructor.title, x + w / 2, y + h / 2, "center");
   }
 }
@@ -601,6 +640,8 @@ export class Container extends Layout {
 
 export class Column extends Container {
   static axis = 1;
+  // whether the children go to the middle of the other axis
+  static middle = false;
 
   arrange() {
     const a = this.constructor.axis;
@@ -611,10 +652,13 @@ export class Column extends Container {
 
   place(rect) {
     super.place(rect);
-    const a = this.constructor.axis;
+    const { axis: a, middle } = this.constructor;
     const position = [rect.x, rect.y];
+    const start = position[1 - a];
+    const cross = Math.max(0, ...this.sizes.map((size) => size[1 - a]));
     this.shown.forEach(([child], i) => {
       const [w, h] = this.sizes[i];
+      if (middle) position[1 - a] = start + Math.floor((cross - this.sizes[i][1 - a]) / 2);
       child.place({ x: position[0], y: position[1], w, h });
       position[a] += this.sizes[i][a] + this.gap;
     });
@@ -811,7 +855,11 @@ export class Tinted extends When {
     if (color === null) return null;
     const { names } = this.constructor;
     const name = names?.[as_number(color)];
-    if (names === null) this.tint = `rgb(${[color.r, color.g, color.b].map(as_number).join(", ")})`;
+    if (names === null) {
+      const numbers = [color.r, color.g, color.b].map(as_number).join(", ");
+      const opaque = 100 - as_number(color.transparency);
+      this.tint = opaque === 100 ? `rgb(${numbers})` : `rgba(${numbers}, ${opaque}%)`;
+    }
     else this.tint = name === "none" || name === TINT ? null : name;
     return super.measure(value, ctx.restyled({ tint: this.tint }));
   }
@@ -896,9 +944,7 @@ export class Framed extends Container {
   }
 
   draw(value, ctx) {
-    ctx.g.fillStyle = ctx.theme.cell;
-    roundedRect(ctx.g, this.rect, 4);
-    ctx.g.fill();
+    fillButton(this, ctx);
     super.draw(value, ctx);
   }
 }
@@ -950,6 +996,9 @@ export class WithSizes extends Layers {
   }
 }
 
+// The children with the look of the buttons of the theme in style replaced.
+export class WithButtons extends WithSizes {}
+
 // The child in a rectangle of at least size pixels, padding pixels away from
 // its border. color and border are null for what is not drawn.
 export class Boxed extends Container {
@@ -958,12 +1007,14 @@ export class Boxed extends Container {
   static radius = 0;
   static color = null;
   static border = null;
+  static fade = null;
+  static shadow = 0;
   static centered = false;
 
-  // what is not legal fades into the panel
+  // what is not legal fades into the panel, unless one sees through it
   inside(ctx) {
     const color = ctx.paint(this.constructor.color);
-    return color === null ? ctx : ctx.restyled({ background: color });
+    return color === null || color.startsWith("rgba") ? ctx : ctx.restyled({ background: color });
   }
 
   measure(value, ctx) {
@@ -986,13 +1037,10 @@ export class Boxed extends Container {
   }
 
   draw(value, ctx) {
-    const { radius } = this.constructor;
+    const { radius, fade, shadow } = this.constructor;
+    this.corner = radius || null;
     const [color, border] = [this.constructor.color, this.constructor.border].map((c) => ctx.paint(c));
-    if (color !== null) {
-      ctx.g.fillStyle = color;
-      roundedRect(ctx.g, this.rect, radius);
-      ctx.g.fill();
-    }
+    if (color !== null) fillBox(ctx.g, this.rect, radius, color, ctx.paint(fade), shadow);
     if (border !== null) {
       const { x, y, w, h } = this.rect;
       ctx.g.strokeStyle = border;
@@ -1655,7 +1703,8 @@ export function drawChild(child, value, ctx) {
   if (enabled.length === 0 && child.constructor.shaded) {
     g.globalAlpha = 165 / 255;
     g.fillStyle = ctx.theme.background;
-    g.fillRect(r.x, r.y, r.w, r.h);
+    roundedRect(g, r, child.corner ?? 0);
+    g.fill();
     g.globalAlpha = 1;
   }
   if (enabled.includes(1)) child.outline(ctx, ctx.theme.active, 2, 1);
@@ -1868,6 +1917,8 @@ export function draw(root, value, ctx, state = null) {
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
+  // a background can be transparent
+  ctx.g.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.g.fillStyle = ctx.theme.background;
   ctx.g.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   root.draw(value, ctx);
