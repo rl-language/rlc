@@ -2,7 +2,8 @@
 
 # ---- colors
 
-# The colors that have a name. `none` is the usual color of the interface.
+# The colors that have a name. `none` is the usual color of the interface, and
+# `tint` is the color that the `Tinted` around a widget gives.
 enum Palette:
     none
     red
@@ -14,6 +15,7 @@ enum Palette:
     black
     white
     gray
+    tint
 
 # Any other color, as its amounts of red, green and blue, from 0 to 255.
 #
@@ -23,6 +25,19 @@ cls Rgb:
     Int r
     Int g
     Int b
+
+# Returns a color, for a function that gives one to a `Tinted`.
+#
+#     fun owner_color(Unit unit) -> Rgb:
+#         if unit.owner == 0:
+#             return rgb(52, 112, 205)
+#         return rgb(190, 62, 70)
+fun rgb(Int r, Int g, Int b) -> Rgb:
+    let color : Rgb
+    color.r = r
+    color.g = g
+    color.b = b
+    return color
 
 # A color: a name such as `red`, or an `Rgb`.
 using Color = Palette | Rgb

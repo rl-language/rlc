@@ -64,6 +64,7 @@ SCENES = {
     "battle_when": [act("GameShoot", soldier=0, target=2)],
     "battle_tooltip": [mouse(2)],
     "battle_animation": [act("GameShoot", soldier=1, target=3), wait(240)],
+    "battle_glides": [act("GameMove", soldier=0, direction=1), wait(150)],
 }
 VIEWERS = {"battle_secret": {"_0": 0, "_1": 1}}
 

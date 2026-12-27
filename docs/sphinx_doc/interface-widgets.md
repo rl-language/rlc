@@ -92,6 +92,7 @@ picture.
 | `Titled<"Coins: ", Field<"number">>` | ![Coins: 7](imgs/ui/w_titled.png) | a text before something |
 | `Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<"number">>` | ![7 in a yellow box](imgs/ui/w_boxed.png) | a box around something. `Area` also has `width`, `height`, `border` and `centered` |
 | `WithSizes<Sizes{font: 44, weight: bold}, Field<"number">>` | ![A large 7](imgs/ui/w_style.png) | other sizes, font or color |
+| `Tinted<warm, Row<Ring<Circle{radius: 12, color: tint}>, WithSizes<Sizes{color: tint}, Field<"number">>>>` | ![A 7 beside a disc, both red](imgs/ui/w_tinted.png) | gives the color `tint` inside. A function returns it, as an `Rgb` or a `Palette` |
 | `Framed<Field<"number">>` | ![7 on a button](imgs/ui/w_framed.png) | the background of a button |
 
 ## Buttons
@@ -115,6 +116,7 @@ These have no picture here:
 | `OwnerOnly<mine, others>` | shows `mine` to the owner of a value and `others` to everyone else. See [the recipe](game-interfaces.md#hide-what-others-must-not-see) |
 | `ComputedFor<function, widget, arguments...>` | a `Computed` with arguments, such as what is selected |
 | `Tooltip<"name", widget>` | a box beside the mouse. See [the recipe](game-interfaces.md#show-details-under-the-mouse) |
+| `Glides<300, widget>` | moves the elements of a `Scatter`, `Placed` or `PlacedAt` to their new places in 300 milliseconds. See [the recipe](game-interfaces.md#move-pieces-smoothly) |
 | `Unmarked<widget>` | leaves out the green borders, for when nearly everything can be clicked |
 | `Unseen` | nothing at all |
 
@@ -155,7 +157,9 @@ A class of yours that holds a list needs a rule to look like one. For a class
 what is under the mouse, and `selected`. What you leave out keeps its usual
 color.
 
-A color is a name such as `red`, or `Rgb{r: 47, g: 56, b: 73}`.
+A color is a name such as `red`, or `Rgb{r: 47, g: 56, b: 73}`. In a function, write
+`Palette::red` or `rgb(47, 56, 73)`. `tint` is the color of the `Tinted` around the
+widget.
 
 ## Fonts
 
@@ -191,6 +195,9 @@ fun is_big(Game game) -> Bool:
 
 fun radius(Game game) -> Int:
     return game.number * 4
+
+fun warm(Game game) -> Rgb:
+    return rgb(20 * game.number + 60, 60, 60)
 
 fun corners(Game game) -> Vector<Pixel>:
     let points : Vector<Pixel>

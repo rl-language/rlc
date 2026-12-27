@@ -185,6 +185,8 @@ act play() -> Game:
 * [Use pictures](#use-pictures)
 * [Show details under the mouse](#show-details-under-the-mouse)
 * [Change colors and sizes](#change-colors-and-sizes)
+* [Give each player a color](#give-each-player-a-color)
+* [Move pieces smoothly](#move-pieces-smoothly)
 * [Animate a move](#animate-a-move)
 
 ### Put pieces on a board
@@ -444,6 +446,50 @@ map to_scene:
 ```
 
 ![The same map, smaller and on a dark background](imgs/ui/battle_theme.png)
+
+### Give each player a color
+
+A color in a rule never changes. `Tinted` takes one from a function, and the
+widgets inside have it where you write `tint`:
+
+<!-- draw battle_tinted with battle_board -->
+```rl
+fun side_color(Soldier soldier) -> Rgb:
+    if soldier.player.value == 0:
+        return rgb(52, 112, 205)
+    return rgb(190, 62, 70)
+
+using Token = Tinted<side_color, Layers<
+    Ring<Circle{radius: 30, color: tint}>,
+    Ring<Circle{radius: 30, width: 4, color: white}>
+>>
+
+map to_scene:
+    Game -> Layers<Field<"map">, Field<"soldiers", Scatter<"x", "y", Token>>>
+```
+
+![Two blue and two red soldiers](imgs/ui/battle_tinted.png)
+
+The function can also return a name, as `Palette::red`. Then it returns a
+`Palette`.
+
+### Move pieces smoothly
+
+With a `Glides` around them, pieces go to their new place instead of jumping
+there. This takes 300 milliseconds:
+
+<!-- draw battle_glides with battle_board -->
+```rl
+map to_scene:
+    Game -> Layers<Field<"map">, Field<"soldiers", Glides<300, Scatter<"x", "y", Field<"player", Piece>>>>>
+```
+
+![A soldier between two squares](imgs/ui/battle_glides.png)
+
+`Glides` also takes a `Placed`, a `PlacedAt`, a `Stacked` or an `EveryIndex`.
+It knows a piece by its number in the list. If you remove a piece from the middle
+of a `Vector`, the ones after it take its number and move to the wrong place, so
+keep the pieces in an array.
 
 ### Animate a move
 

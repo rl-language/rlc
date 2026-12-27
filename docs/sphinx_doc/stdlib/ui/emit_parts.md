@@ -189,6 +189,12 @@ fun<G, Language L, V, C, P, Function F, Circle Drawn, K> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
+fun<G, Language L, V, C, P, Function F, K> emit(
+    Emitter<G, L> out,
+    Tinted<F, K> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
 fun<G, Language L, V, C, P, Function F, Stroke S> emit(
     Emitter<G, L> out,
     Polygon<F, S> widget,
@@ -373,6 +379,12 @@ fun<G, Language L, V, C, P, Function F, Kinds...> emit(
 fun<G, Language L, V, C, P, K> emit(
     Emitter<G, L> out,
     Stacked<K> widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
+fun<G, Language L, V, C, P, Int Milliseconds, K> emit(
+    Emitter<G, L> out,
+    Glides<Milliseconds, K> widget,
     V value,
     Cursor<C, P> cursor
 ) -> Emitted

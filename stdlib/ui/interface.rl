@@ -72,7 +72,7 @@ gen<G, Language L> javascript_module(Emitter<G, L> out, String declared, String 
     // The canvas interface of the game, written by stdlib/ui/interface.rl.
     import {
       Node, Label, Paragraph, EnumLabel, Caption, Unseen, Square, Ring, Filled, Picture, PictureOf, Button, Framed, ContentButton, LegalRow,
-      Column, Row, Wrap, Titled, Layers, WithSizes, Boxed, Unmarked, Tooltip, When, Switch, OwnerOnly, Computed, ComputedFor, Disc, Polygon, Animation, Lasts, Delayed, Travels, Rises, Follows, Expands, Root, Grid, List, Scatter, Placed,
+      Column, Row, Wrap, Titled, Layers, WithSizes, Boxed, Unmarked, Tooltip, When, Switch, OwnerOnly, Computed, ComputedFor, Tinted, Disc, Polygon, Animation, Lasts, Delayed, Travels, Rises, Follows, Expands, Root, Grid, List, Scatter, Placed,
       Spots, Spot,
       as_text, as_number, items, call, pixel, resultOf, select, look, selected,
     } from "./base.mjs";

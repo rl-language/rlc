@@ -60,6 +60,11 @@ the same, but some names in the rules changed:
 not the number of values that the variable can have. In Python and JavaScript, the
 `cell_size` of a theme is `square_size`.
 
+`Tinted` gives a color that a function returns to the widgets inside, which use
+it as `tint`. `Glides` moves the elements of a `Scatter`, a `Placed` or a
+`PlacedAt` to their new places, instead of showing them there at once. `rgb`
+returns a color.
+
 `PassiveWidget` is gone. The modules `ui.python_classes` and
 `ui.javascript_classes` are now `ui.interface`, and `ui.scene_theme` is
 `ui.theme`.

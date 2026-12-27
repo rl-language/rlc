@@ -37,6 +37,8 @@ class Theme:
     secondary: tuple = (102, 55, 180)
     hover: tuple = (0, 156, 234)
     selected: tuple = (235, 140, 20)
+    # the color that the Tinted around a widget gives
+    tint: object = None
     # a font file, or names of fonts of the computer, and otherwise that of
     # pygame
     font_name: str = ""
@@ -129,6 +131,10 @@ class Pictures:
         return pygame.transform.smoothscale(picture, size)
 
 
+# what a color is when it is that of the Tinted around the widget
+TINT = "tint"
+
+
 class Clock:
     """How far the animation that is being measured is."""
 
@@ -138,6 +144,8 @@ class Clock:
     progress = 0
     # whether something in it is still to be shown
     running = False
+    # whether a Glides moves its elements, or shows them where they are now
+    moving = True
 
     def now(self):
         return int(time.monotonic() * 1000)
@@ -180,6 +188,8 @@ class Context:
 
     def restyled(self, sizes):
         """A context with other sizes, sharing the targets and the state."""
+        sizes = {name: (self.theme.tint or getattr(self.theme, name)) if value == TINT else value
+                 for name, value in sizes.items()}
         key = tuple(sorted(sizes.items()))
         if key not in self.styles:
             self.styles[key] = Context(replace(self.theme, **sizes), pictures=self.pictures)
@@ -188,6 +198,10 @@ class Context:
         styled.marks, styled.tooltips = self.marks, self.tooltips
         styled.animations, styled.clock = self.animations, self.clock
         return styled
+
+    def paint(self, color, usual=None):
+        """The color of a widget, or usual when it has none."""
+        return (self.theme.tint if color == TINT else color) or usual
 
     def render(self, text):
         return self.font.render(text, True, self.theme.text)
@@ -423,7 +437,7 @@ class Square(Node):
         return (ctx.theme.square_size, ctx.theme.square_size)
 
     def draw(self, surface, value, ctx):
-        surface.fill(self.color or ctx.theme.cell, self.rect)
+        surface.fill(ctx.paint(self.color, ctx.theme.cell), self.rect)
         if self.text:
             image = ctx.render(self.text)
             surface.blit(image, image.get_rect(center=self.rect.center))
@@ -448,7 +462,7 @@ class Ring(Node):
         return (2 * self.radius, 2 * self.radius)
 
     def draw(self, surface, value, ctx):
-        circle(surface, self.color or ctx.theme.active, self.rect.center, self.radius, self.width)
+        circle(surface, ctx.paint(self.color, ctx.theme.active), self.rect.center, self.radius, self.width)
 
     def outline(self, surface, color, width, inset=0):
         circle(surface, color, self.rect.center, self.radius - inset, width)
@@ -465,7 +479,7 @@ class Filled(Node):
         return self.size
 
     def draw(self, surface, value, ctx):
-        surface.fill(self.color or ctx.theme.cell, self.rect)
+        surface.fill(ctx.paint(self.color, ctx.theme.cell), self.rect)
 
 
 class Picture(Node):
@@ -761,6 +775,31 @@ class Disc(When):
     outline = Ring.outline
 
 
+class Tinted(When):
+    """The children with the color that the function of the game returns, an
+    Rgb or a member of the enum Palette, whose names are in names."""
+
+    names = None
+    tint = None
+
+    def parts(self, value, ctx):
+        return [(node, read(value)) for node, read in self.nodes]
+
+    def measure(self, value, ctx):
+        color = self.ask(value, ctx)
+        if color is None:
+            return None
+        if self.names is None:
+            self.tint = (as_number(color.r), as_number(color.g), as_number(color.b))
+        else:
+            name = self.names[as_number(color)]
+            self.tint = None if name in ("none", TINT) else name
+        return super().measure(value, ctx.restyled({"tint": self.tint}))
+
+    def draw(self, surface, value, ctx):
+        super().draw(surface, value, ctx.restyled({"tint": self.tint}))
+
+
 class Polygon(When):
     """The shape whose corners the function of the game returns, in pixels
     from its place, where it takes no space. It has a line width pixels wide,
@@ -782,7 +821,7 @@ class Polygon(When):
         return (0, 0)
 
     def draw(self, surface, value, ctx):
-        color = pygame.Color(self.color or ctx.theme.active)
+        color = pygame.Color(ctx.paint(self.color, ctx.theme.active))
         corners = [(self.rect.x + x, self.rect.y + y) for x, y in self.corners]
         if len(corners) < 3:
             return
@@ -885,7 +924,8 @@ class Boxed(Container):
 
     def inside(self, ctx):
         # what is not legal fades into the panel
-        return ctx.restyled({"background": self.color}) if self.color else ctx
+        color = ctx.paint(self.color)
+        return ctx.restyled({"background": color}) if color else ctx
 
     def measure(self, value, ctx):
         size = super().measure(value, self.inside(ctx))
@@ -901,10 +941,11 @@ class Boxed(Container):
                         pygame.Rect(self.rect.move(self.padding, self.padding).topleft, size))
 
     def draw(self, surface, value, ctx):
-        if self.color:
-            rounded(surface, self.color, self.rect, self.radius)
-        if self.border:
-            rounded(surface, self.border, self.rect, self.radius, 1)
+        color, border = ctx.paint(self.color), ctx.paint(self.border)
+        if color:
+            rounded(surface, color, self.rect, self.radius)
+        if border:
+            rounded(surface, border, self.rect, self.radius, 1)
         super().draw(surface, value, self.inside(ctx))
 
 
@@ -1132,7 +1173,7 @@ class Expands(Node):
 
     def draw(self, surface, value, ctx):
         center = (self.rect.x + self.at[0], self.rect.y + self.at[1])
-        circle(surface, self.color or ctx.theme.active, center, self.size, min(self.width, self.size))
+        circle(surface, ctx.paint(self.color, ctx.theme.active), center, self.size, min(self.width, self.size))
 
 
 class Root(Layers):
@@ -1200,7 +1241,61 @@ class List(Elements, Column):
     """The elements one under the other."""
 
 
-class Scatter(Elements, Layout):
+class Gliding:
+    """A layout whose elements move from where they were to where they have
+    just been placed, for glides milliseconds. An element is known by its
+    number, and one that was not there before starts at its place."""
+
+    glides = 0
+
+    def __init__(self, indices):
+        super().__init__(indices)
+        # the last place of each element, with where it left from and when
+        self.places = {}
+        # the numbers of the elements that move, as an Animation has what it plays
+        self.playing = []
+
+    def measure(self, value, ctx):
+        self.clock = ctx.clock
+        if self.glides:
+            ctx.animations.append(self)
+        return super().measure(value, ctx)
+
+    def start(self, state, action, now):
+        """It moves because of a new position, and not because of an action."""
+
+    def place(self, rect):
+        super().place(rect)
+        if self.glides:
+            self.glide(self.clock.now())
+
+    def glide(self, now):
+        before, self.places, self.playing = self.places, {}, []
+        for child, _ in self.shown:
+            # centers, since what an element shows can change its size
+            to = tuple(a - b for a, b in zip(child.rect.center, self.rect.topleft))
+            number = child.indices[-1]
+            place = before.get(number)
+            if place is None or not self.clock.moving:
+                place = (to, to, None)
+            elif place[1] != to:
+                place = (self.position_at(place, now), to, now)
+            self.places[number] = place
+            if place[2] is None or now - place[2] >= self.glides:
+                continue
+            x, y = self.position_at(place, now)
+            child.place(child.rect.move(x - to[0], y - to[1]))
+            self.playing.append(number)
+
+    def position_at(self, place, now):
+        """Where an element is now. It starts and stops slowly."""
+        first, last, start = place
+        done = 1 if start is None else min(1, max(0, (now - start) / self.glides))
+        part = done * done * (3 - 2 * done)
+        return tuple(round(a + (b - a) * part) for a, b in zip(first, last))
+
+
+class Squares(Elements, Layout):
     """The elements on the squares of a grid of cells of the theme, at the
     column and row their fields x and y hold. It takes no space, so that in
     Layers the elements appear over a grid."""
@@ -1224,6 +1319,10 @@ class Scatter(Elements, Layout):
             column, row = self.at[i]
             child.place((self.rect.x + column * self.pitch,
                          self.rect.y + row * self.pitch, self.side, self.side))
+
+
+class Scatter(Gliding, Squares):
+    """The elements of Squares, which can move to their new squares."""
 
 
 def centered(size, center):
@@ -1258,7 +1357,7 @@ class Centered(Layout):
                 left += w + self.gap
 
 
-class Placed(Elements, Centered):
+class Placed(Gliding, Elements, Centered):
     """The elements at the pixels that position gives, with functions of the
     game, for the element at i. An element is not shown while the
     precondition of one of them does not hold."""
@@ -1631,7 +1730,8 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
     the list of legal actions is shown beside the game. The A key shows or
     hides it. viewer is the player who looks, as in Context, assets the
     directory of the pictures, and players a Players, called before each
-    frame. Without animations, nothing of an Animation is shown."""
+    frame. Without animations, nothing of an Animation is
+    shown, and nothing glides."""
     theme = theme or theme_of(root)
     pygame.display.init()
     pygame.font.init()
@@ -1639,6 +1739,8 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
         ctx = Context(theme, state, viewer, Pictures(assets))
         if animations:
             animate(ctx, state)
+        else:
+            ctx.clock.moving = False
         listed = None
         def shown():
             nonlocal listed

@@ -25,6 +25,8 @@ export const defaultTheme = {
   secondary: "rgb(102, 55, 180)",
   hover: "rgb(0, 156, 234)",
   selected: "rgb(235, 140, 20)",
+  // the color that the Tinted around a widget gives
+  tint: null,
   // a font file, or names of fonts as in CSS
   font_name: "",
   bold: false,
@@ -75,6 +77,9 @@ export class Pictures {
   }
 }
 
+// What a color is when it is that of the Tinted around the widget.
+const TINT = "tint";
+
 // The theme of a frame, the canvas it draws on, and the clickable widgets
 // drawn in it. viewer is the player who looks at the game, who does not see
 // what only other players know. It is null for someone who only sees what
@@ -100,7 +105,8 @@ export class Context {
     // it started or since its Delayed ended, the progress from 0 to 1000 of
     // the Lasts around what is measured, and whether something in it is still
     // to be shown.
-    this.clock = { elapsed: 0, progress: 0, running: false, now: () => performance.now() };
+    // With moving false, a Glides shows its elements where they are now.
+    this.clock = { elapsed: 0, progress: 0, running: false, moving: true, now: () => performance.now() };
     // whether what can be clicked now is marked
     this.marks = true;
     this.styles = new Map();
@@ -114,7 +120,9 @@ export class Context {
   }
 
   // A context with other sizes, sharing the targets and the state.
-  restyled(sizes) {
+  restyled(given) {
+    const sizes = Object.fromEntries(Object.entries(given).map(([name, value]) =>
+      [name, value === TINT ? this.theme.tint ?? this.theme[name] : value]));
     const key = JSON.stringify(sizes);
     if (!this.styles.has(key)) this.styles.set(key, new Context({ ...this.theme, ...sizes }, this.canvas, null, null, this.pictures));
     const styled = this.styles.get(key);
@@ -133,6 +141,11 @@ export class Context {
     const face = this.pictures.font(this.theme.font_name);
     const size = Math.round(this.theme.font_size * 0.7);
     return `${this.theme.bold ? "bold " : ""}${size}px ${face ? `${face}, ` : ""}sans-serif`;
+  }
+
+  // The color of a widget, or usual when it has none.
+  paint(color, usual = null) {
+    return (color === TINT ? this.theme.tint : color) ?? usual;
   }
 
   textSize(text) {
@@ -390,7 +403,7 @@ export class Square extends Node {
   draw(value, ctx) {
     const { text, color } = this.constructor;
     const { x, y, w, h } = this.rect;
-    ctx.g.fillStyle = color ?? ctx.theme.cell;
+    ctx.g.fillStyle = ctx.paint(color, ctx.theme.cell);
     ctx.g.fillRect(x, y, w, h);
     if (text) ctx.write(text, x + w / 2, y + h / 2, "center");
   }
@@ -421,7 +434,7 @@ export class Ring extends Node {
 
   draw(value, ctx) {
     const { radius, width, color } = this.constructor;
-    drawCircle(ctx.g, this.rect, radius, width, color ?? ctx.theme.active);
+    drawCircle(ctx.g, this.rect, radius, width, ctx.paint(color, ctx.theme.active));
   }
 
   outline(ctx, color, width, inset = 0) {
@@ -461,7 +474,7 @@ export class Filled extends Node {
 
   draw(value, ctx) {
     const { x, y, w, h } = this.rect;
-    ctx.g.fillStyle = this.constructor.color ?? ctx.theme.cell;
+    ctx.g.fillStyle = ctx.paint(this.constructor.color, ctx.theme.cell);
     ctx.g.fillRect(x, y, w, h);
   }
 }
@@ -774,12 +787,37 @@ export class Disc extends When {
 
   draw(value, ctx) {
     const { width, color } = this.constructor;
-    drawCircle(ctx.g, this.rect, this.radius, width, color ?? ctx.theme.active);
+    drawCircle(ctx.g, this.rect, this.radius, width, ctx.paint(color, ctx.theme.active));
     super.draw(value, ctx);
   }
 
   outline(ctx, color, width, inset = 0) {
     drawCircle(ctx.g, this.rect, this.radius - inset, width, color);
+  }
+}
+
+// The children with the color that the function of the game returns, an Rgb or
+// a member of the enum Palette, whose names are in the static field names.
+export class Tinted extends When {
+  static names = null;
+  tint = null;
+
+  parts(value, ctx) {
+    return this.nodes.map(([node, read]) => [node, read(value)]);
+  }
+
+  measure(value, ctx) {
+    const color = this.ask(value, ctx);
+    if (color === null) return null;
+    const { names } = this.constructor;
+    const name = names?.[as_number(color)];
+    if (names === null) this.tint = `rgb(${[color.r, color.g, color.b].map(as_number).join(", ")})`;
+    else this.tint = name === "none" || name === TINT ? null : name;
+    return super.measure(value, ctx.restyled({ tint: this.tint }));
+  }
+
+  draw(value, ctx) {
+    super.draw(value, ctx.restyled({ tint: this.tint }));
   }
 }
 
@@ -810,10 +848,10 @@ export class Polygon extends When {
     for (const [x, y] of this.corners) g.lineTo(this.rect.x + x, this.rect.y + y);
     g.closePath();
     if (width === 0) {
-      g.fillStyle = color ?? ctx.theme.active;
+      g.fillStyle = ctx.paint(color, ctx.theme.active);
       g.fill();
     } else {
-      g.strokeStyle = color ?? ctx.theme.active;
+      g.strokeStyle = ctx.paint(color, ctx.theme.active);
       g.lineWidth = width;
       g.stroke();
     }
@@ -924,7 +962,7 @@ export class Boxed extends Container {
 
   // what is not legal fades into the panel
   inside(ctx) {
-    const { color } = this.constructor;
+    const color = ctx.paint(this.constructor.color);
     return color === null ? ctx : ctx.restyled({ background: color });
   }
 
@@ -948,7 +986,8 @@ export class Boxed extends Container {
   }
 
   draw(value, ctx) {
-    const { color, border, radius } = this.constructor;
+    const { radius } = this.constructor;
+    const [color, border] = [this.constructor.color, this.constructor.border].map((c) => ctx.paint(c));
     if (color !== null) {
       ctx.g.fillStyle = color;
       roundedRect(ctx.g, this.rect, radius);
@@ -1199,7 +1238,7 @@ export class Expands extends Node {
   draw(value, ctx) {
     const { width, color } = this.constructor;
     const [x, y] = [this.rect.x + this.at[0], this.rect.y + this.at[1]];
-    drawCircle(ctx.g, { x, y, w: 0, h: 0 }, this.size, Math.min(width, this.size), color ?? ctx.theme.active);
+    drawCircle(ctx.g, { x, y, w: 0, h: 0 }, this.size, Math.min(width, this.size), ctx.paint(color, ctx.theme.active));
   }
 }
 
@@ -1273,13 +1312,75 @@ function elements(base) {
   };
 }
 
+// Moves the elements of a layout, a Scatter or a Placed, from where they were
+// to where they have just been placed. They take the milliseconds in the
+// static field glides. An element is known by its number, and one that was not
+// there before starts at its place.
+class Glide {
+  // the last place of each element, with where it left from and when
+  places = new Map();
+
+  apply(layout, { clock }) {
+    const { glides } = layout.constructor;
+    const now = clock.now();
+    const before = this.places;
+    this.places = new Map();
+    layout.playing = [];
+    for (const [child] of layout.shown) {
+      const { x, y, w, h } = child.rect;
+      // centers, since what an element shows can change its size
+      const to = [x + w / 2 - layout.rect.x, y + h / 2 - layout.rect.y];
+      const number = child.indices.at(-1);
+      let place = before.get(number);
+      if (!place || !clock.moving) place = { from: to, to, start: -Infinity };
+      else if (to.some((n, a) => n !== place.to[a])) place = { from: this.at(place, now, glides), to, start: now };
+      this.places.set(number, place);
+      if (now - place.start >= glides) continue;
+      const [left, top] = this.at(place, now, glides);
+      child.place({ x: x + left - to[0], y: y + top - to[1], w, h });
+      layout.playing.push(number);
+    }
+  }
+
+  // Where an element is now. It starts and stops slowly.
+  at({ from, to, start }, now, glides) {
+    const done = Math.min(1, Math.max(0, (now - start) / glides));
+    const part = done * done * (3 - 2 * done);
+    return to.map((n, a) => from[a] + (n - from[a]) * part);
+  }
+}
+
+// A layout of elements that can move to their new places, as in a Glides.
+function gliding(base) {
+  return class extends base {
+    static glides = 0;
+    // the numbers of the elements that move, as an Animation has what it plays
+    playing = [];
+    glide = new Glide();
+
+    measure(value, ctx) {
+      this.ctx = ctx;
+      if (this.constructor.glides !== 0) ctx.animations.push(this);
+      return super.measure(value, ctx);
+    }
+
+    // It moves because of a new position, and not because of an action.
+    start(state, action, now) {}
+
+    place(rect) {
+      super.place(rect);
+      if (this.constructor.glides !== 0) this.glide.apply(this, this.ctx);
+    }
+  };
+}
+
 // The elements one under the other.
 export class List extends elements(Column) {}
 
 // The elements on the squares of a grid of cells of the theme, at the column
 // and row their fields x and y hold. It takes no space, so that in Layers
 // the elements appear over a grid.
-export class Scatter extends elements(Layout) {
+class Squares extends elements(Layout) {
   static x = "";
   static y = "";
 
@@ -1304,6 +1405,8 @@ export class Scatter extends elements(Layout) {
     });
   }
 }
+
+export class Scatter extends gliding(Squares) {}
 
 // Children centered at the pixels in at, one for each of the parts, counted
 // from the top left corner of the layout, where those at the same pixel are
@@ -1336,7 +1439,7 @@ class Centered extends Layout {
 // The elements at the pixels that position gives, with functions of the
 // game, for the element at i. An element is not shown while the precondition
 // of one of them does not hold.
-export class Placed extends elements(Centered) {
+class Pixels extends elements(Centered) {
   position(state, i) {
     return [null, null];
   }
@@ -1352,6 +1455,8 @@ export class Placed extends elements(Centered) {
     });
   }
 }
+
+export class Placed extends gliding(Pixels) {}
 
 // ---- targets for the legal values of an action
 
@@ -1786,7 +1891,7 @@ function hover(root, ctx, position) {
 // { 1: "rl:choose", 2: (state, legal) => legal[0] }, and delay is how long they and chance
 // wait before a move, in milliseconds, with random in place of Math.random.
 // With chance false, its outcomes are chosen with the mouse, and with
-// animations false nothing of an Animation is shown.
+// animations false nothing of an Animation is shown, and nothing glides.
 // Returns the context, whose redraw method draws the game again after it
 // changed from outside, and whose showActions method shows or hides the list.
 export function run(build, state, canvas, options = {}) {
@@ -1801,6 +1906,7 @@ export function run(build, state, canvas, options = {}) {
     return listed;
   };
   if (options.animations ?? true) animate(ctx, state);
+  else ctx.clock.moving = false;
   let pointer = null;
   let drawn = [1, 1];
   // the next frame of the animations, while one plays

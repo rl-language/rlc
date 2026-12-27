@@ -191,6 +191,18 @@ fun<G, Language L, V, C, P, Function F, Circle Drawn, K> emit(Emitter<G, L> out,
     add_widgets_in(out, made, widget, value, cursor)
     return made
 
+fun<G, Language L, V, C, P, Function F, K> emit(Emitter<G, L> out, Tinted<F, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let color : function_result(F)
+    if !(color is Rgb) and !(color is Palette):
+        error_at(out.scene_location, s(function_name(F)) + " must return Rgb or Palette, the color of a Tinted"s)
+    let made = widget_class(out, "Tinted", "tinted")
+    let asked : Call<F>
+    add_function(out, made, value, asked)
+    if color is Palette:
+        add_field(out, made, "names", texts_code(out, enum_names(color)))
+    add_widgets_in(out, made, widget, value, cursor)
+    return made
+
 fun<G, Language L, V, C, P, Function F, Stroke S> emit(Emitter<G, L> out, Polygon<F, S> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let corner : scene_element(function_result(F))
     if !is_pixel(corner):
@@ -379,6 +391,13 @@ fun<G, Language L, V, C, P, Function F, Kinds...> emit(Emitter<G, L> out, Placed
 fun<G, Language L, V, C, P, K> emit(Emitter<G, L> out, Stacked<K> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let made = emit_inside(out, widget.child, value, cursor)
     add_text(out, made, field_text(out, "stack", bool_code(out, true)))
+    return made
+
+fun<G, Language L, V, C, P, Int Milliseconds, K> emit(Emitter<G, L> out, Glides<Milliseconds, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    if Milliseconds <= 0:
+        error_at(out.scene_location, "Glides takes more than 0 milliseconds"s)
+    let made = emit_inside(out, widget.child, value, cursor)
+    add_text(out, made, field_text(out, "glides", to_string(Milliseconds)))
     return made
 
 fun<G, Language L, V, C, P, K> emit(Emitter<G, L> out, EveryIndex<K> widget, V value, Cursor<C, P> cursor) -> Emitted:

@@ -363,6 +363,30 @@ fun<Function F, Circle C, K> is_drawable(Disc<F, C, K> kind):
 fun<Function F, Circle C, K> is_clickable(Disc<F, C, K> kind):
     return
 
+# Gives a color that depends on the game to the widgets inside. A function
+# returns it, as an `Rgb` or as a name such as `Palette::red`. The widgets
+# inside have it where you write the color `tint`: in a `Circle`, a
+# `Rectangle`, a `Style`, a `Stroke`, an `Area` or a `Sizes`. In the example,
+# the units of the first player are blue and the others are red.
+#
+# If the function has a precondition, nothing is shown while it is false.
+#
+#     fun owner_color(Unit unit) -> Rgb:
+#         if unit.owner == 0:
+#             return rgb(52, 112, 205)
+#         return rgb(190, 62, 70)
+#
+#     map to_scene:
+#         Unit -> Tinted<owner_color, Row<
+#             Ring<Circle{radius: 20, color: tint}>,
+#             WithSizes<Sizes{color: tint}, Field<"health">>
+#         >>
+cls<Function F, Drawable K> Tinted:
+    K child
+
+fun<Function F, K> is_drawable(Tinted<F, K> kind):
+    return
+
 # How to draw a `Polygon`. `width` is how thick the line is: with 0, the shape
 # is filled.
 cls Stroke:
@@ -604,6 +628,34 @@ fun<K> is_drawable(EveryIndex<K> kind):
     return
 
 fun<K> is_placement(EveryIndex<K> kind):
+    return
+
+# What you can put in a `Glides`: a `Scatter` or a `Placement`.
+trait<T> Movable:
+    fun is_movable(T kind)
+
+fun<StringLiteral X, StringLiteral Y, Kinds...> is_movable(Scatter<X, Y, Kinds...> kind):
+    return
+
+fun<Placement K> is_movable(K kind):
+    return
+
+# Moves the elements of a `Scatter`, a `Placed` or a `PlacedAt` to their new
+# place, instead of showing them there at once. `Milliseconds` is how long it
+# takes. The game does not wait for it. `unit_at` is the function in the
+# example of `PlacedAt`.
+#
+# An element is known by its number in the list. Use an array, or a list from
+# which you only remove the last element. Otherwise the elements after one that
+# is removed take its number, and seem to move to the next place. An element
+# that was not shown before appears at its place.
+#
+#     map to_scene:
+#         Game.units -> Glides<300, PlacedAt<unit_at, Field<"health">>>
+cls<Int Milliseconds, Movable K> Glides:
+    K child
+
+fun<Int Milliseconds, K> is_drawable(Glides<Milliseconds, K> kind):
     return
 
 # ---- decoration

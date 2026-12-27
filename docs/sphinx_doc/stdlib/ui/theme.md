@@ -24,9 +24,11 @@ enum Palette:
     black
     white
     gray
+    tint
 ```
 
-The colors that have a name. `none` is the usual color of the interface.
+The colors that have a name. `none` is the usual color of the interface, and
+`tint` is the color that the `Tinted` around a widget gives.
 
 **Satisfies:** [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](../serialization/to_byte_vector.md#bytevectorserializable), [`Enum`](../enum_utils.md#enum), [`Enumerable`](../enumeration.md#enumerable), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable).
 
@@ -55,6 +57,23 @@ using Color = Palette | Rgb
 ```
 
 A color: a name such as `red`, or an `Rgb`.
+
+### Functions
+
+```rlc
+fun rgb(Int r, Int g, Int b) -> Rgb
+```
+
+Returns a color, for a function that gives one to a `Tinted`.
+
+**Example:**
+
+```rl
+fun owner_color(Unit unit) -> Rgb:
+    if unit.owner == 0:
+        return rgb(52, 112, 205)
+    return rgb(190, 62, 70)
+```
 
 ## Sizes
 

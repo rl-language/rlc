@@ -32,7 +32,7 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
-**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`When`](#when), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`Wrap`](#wrap).
+**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`When`](#when), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`Wrap`](#wrap).
 
 ## Clickable
 
@@ -538,6 +538,38 @@ map to_scene:
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
+### Tinted
+
+```rlc
+cls<Function F, Drawable K> Tinted:
+    K child
+```
+
+Gives a color that depends on the game to the widgets inside. A function
+returns it, as an `Rgb` or as a name such as `Palette::red`. The widgets
+inside have it where you write the color `tint`: in a `Circle`, a
+`Rectangle`, a `Style`, a `Stroke`, an `Area` or a `Sizes`. In the example,
+the units of the first player are blue and the others are red.
+
+If the function has a precondition, nothing is shown while it is false.
+
+**Example:**
+
+```rl
+fun owner_color(Unit unit) -> Rgb:
+    if unit.owner == 0:
+        return rgb(52, 112, 205)
+    return rgb(190, 62, 70)
+
+map to_scene:
+    Unit -> Tinted<owner_color, Row<
+        Ring<Circle{radius: 20, color: tint}>,
+        WithSizes<Sizes{color: tint}, Field<"health">>
+    >>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
 ### Stroke
 
 ```rlc
@@ -758,7 +790,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable).
 
 ### Placed
 
@@ -791,7 +823,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Placement`](#placement).
+**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
 
 ### PlacedAt
 
@@ -823,7 +855,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Placement`](#placement).
+**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
 
 ### Placement
 
@@ -855,7 +887,7 @@ map to_scene:
     Game.units -> Stacked<PlacedAt<unit_at, Field<"health">>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Placement`](#placement).
+**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
 
 ### EveryIndex
 
@@ -883,7 +915,44 @@ map to_scene:
     Game.players[Int].cards -> EveryIndex<PlacedAt<card_at, Label<Text{}>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Placement`](#placement).
+**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
+
+### Movable
+
+```rlc
+trait<T> Movable:
+    fun is_movable(T kind)
+```
+
+What you can put in a `Glides`: a `Scatter` or a `Placement`.
+
+**Satisfied by:** [`EveryIndex`](#everyindex), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Scatter`](#scatter), [`Stacked`](#stacked).
+
+### Glides
+
+```rlc
+cls<Int Milliseconds, Movable K> Glides:
+    K child
+```
+
+Moves the elements of a `Scatter`, a `Placed` or a `PlacedAt` to their new
+place, instead of showing them there at once. `Milliseconds` is how long it
+takes. The game does not wait for it. `unit_at` is the function in the
+example of `PlacedAt`.
+
+An element is known by its number in the list. Use an array, or a list from
+which you only remove the last element. Otherwise the elements after one that
+is removed take its number, and seem to move to the next place. An element
+that was not shown before appears at its place.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game.units -> Glides<300, PlacedAt<unit_at, Field<"health">>>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
 
 ### Functions
 

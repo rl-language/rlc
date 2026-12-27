@@ -13,6 +13,9 @@
 # RUN: not rlc %t/played.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=PLAYED
 # RUN: not rlc %t/travels.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TRAVELS
 # RUN: not rlc %t/follows.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FOLLOWS
+# RUN: not rlc %t/tinted.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TINTED
+# RUN: not rlc %t/glides.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=GLIDES
+# RUN: not rlc %t/no_time.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=NO-TIME
 # UNSUPPORTED: interpret
 
 # Functions that the kinds of a scene cannot use.
@@ -30,6 +33,9 @@
 # PLAYED: played.rl:3:13: error: points must take Game and GamePut
 # TRAVELS: travels.rl:4:16: error: GameBid has no field amount of a class with Int fields x and y
 # FOLLOWS: follows.rl:4:16: error: is_even must return a class with Int fields x and y and take GameBid, Int
+# TINTED: tinted.rl:3:13: error: points must return Rgb or Palette, the color of a Tinted
+# GLIDES: glides.rl:3:5: error: List is not a Movable, so it cannot be an argument of Glides
+# NO-TIME: no_time.rl:3:19: error: Glides takes more than 0 milliseconds
 # OWNER: owner.rl:3:13: error: Game has no field named owner
 
 #--- game.rl
@@ -102,6 +108,29 @@ map to_scene:
 import game
 map to_scene:
     Game -> Disc<is_over, Circle{color: red}, Unseen>
+
+#--- tinted.rl
+import game
+map to_scene:
+    Game -> Tinted<points, Ring<Circle{radius: 4, color: tint}>>
+
+#--- glides.rl
+import game
+map to_scene:
+    Game.slots -> Glides<100, List<>>
+
+#--- no_time.rl
+import game
+map to_scene:
+    Game.slots -> Glides<0, PlacedAt<slot_at>>
+
+fun slot_at(Game game, Int slot) -> Spot:
+    let spot : Spot
+    return spot
+
+cls Spot:
+    Int x
+    Int y
 
 #--- two_radii.rl
 import game
