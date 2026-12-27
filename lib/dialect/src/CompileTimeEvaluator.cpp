@@ -1027,6 +1027,10 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 
 ValueTable& CompileTimeEvaluator::getSymbolTable()
 {
+	// the program being interpreted does not change, so all of its calls share
+	// one table: building it visits the whole module
+	if (getSession().isInterpreting())
+		return getSession().getBuilder(module).getSymbolTable();
 	if (builder == nullptr)
 		builder = std::make_unique<ModuleBuilder>(module);
 	return builder->getSymbolTable();
