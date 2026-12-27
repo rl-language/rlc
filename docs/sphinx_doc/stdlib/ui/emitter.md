@@ -444,6 +444,21 @@ gen<G, Language L> javascript_class(
     String doc,
     String body
 )
+```
+
+```rlc
+fun runtime_class_names() -> StringLiteral
+```
+
+The classes of the runtimes, which a generated class cannot be named as.
+
+```rlc
+fun<G, Language L> runtime_classes(Emitter<G, L> out) -> String
+```
+
+The same, as an import needs them.
+
+```rlc
 fun<G, Language L> is_declared(Emitter<G, L> out, String name) -> Bool
 ```
 

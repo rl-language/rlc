@@ -65,6 +65,9 @@ it as `tint`. `Glides` moves the elements of a `Scatter`, a `Placed` or a
 `PlacedAt` to their new places, instead of showing them there at once. `rgb`
 returns a color.
 
+A generated widget no longer gets the name of a class of the runtimes, such as
+`Caption`. JavaScript refused to load a module with two of them.
+
 `PassiveWidget` is gone. The modules `ui.python_classes` and
 `ui.javascript_classes` are now `ui.interface`, and `ui.scene_theme` is
 `ui.theme`.

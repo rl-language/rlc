@@ -422,7 +422,22 @@ gen<G, Language L> javascript_class(Emitter<G, L> out, String name, String base,
     }
     """
 
+# The classes of the runtimes, which a generated class cannot be named as.
+fun runtime_class_names() -> StringLiteral:
+    return "Node Label Paragraph EnumLabel Caption Unseen Square Ring Filled Picture PictureOf Button Framed ContentButton LegalRow Column Row Wrap Titled Layers WithSizes Boxed Unmarked Tooltip When Switch OwnerOnly Computed ComputedFor Tinted Disc Polygon Animation Lasts Delayed Travels Rises Follows Expands Root Grid List Scatter Placed Spots Spot"
+
+# The same, as an import needs them.
+fun<G, Language L> runtime_classes(Emitter<G, L> out) -> String:
+    let names = ""s
+    for c in s(runtime_class_names()):
+        if c == ' ':
+            names.append(",")
+        names.append(c)
+    return names
+
 fun<G, Language L> is_declared(Emitter<G, L> out, String name) -> Bool:
+    if is_one_of(name, runtime_class_names()):
+        return true
     for taken in out.names:
         if taken == name:
             return true
