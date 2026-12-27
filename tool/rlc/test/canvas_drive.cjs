@@ -201,7 +201,8 @@ server.listen(0, "127.0.0.1", async () => {
         const [x, y, up] = steps[++i].split(",").map(Number);
         await page.mouse.move(box.x + x, box.y + y);
         await page.mouse.wheel(0, -up);
-        await page.waitForTimeout(50);
+        // it gets there over some frames
+        await page.waitForTimeout(700);
       } else if (step === "--drag") {
         const [x, y, right, down] = steps[++i].split(",").map(Number);
         await page.mouse.move(box.x + x, box.y + y);

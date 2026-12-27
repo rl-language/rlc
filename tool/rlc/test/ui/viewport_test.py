@@ -9,7 +9,7 @@ import pygame
 from command_line import load_program_from_args, make_rlc_argparse
 from play_ui import build_ui
 from rlc.pygame_ui import Context, Mouse, Theme, dispatch, draw, draw_tooltips, hover, look_at, window_size
-from rlc.pygame_ui.base import place_of, zoom_at
+from rlc.pygame_ui.base import place_of, reset_view, zoom_at
 from rlc.pygame_ui.video import find_clicks
 
 source, stdlib, includes = sys.argv[2:]
@@ -24,6 +24,8 @@ with load_program_from_args(args, optimize=True) as program:
     ctx = Context(Theme(), state)
     ctx.tooltip_delay = 0
     mouse = Mouse(ctx)
+    time = [0]
+    ctx.clock.now = lambda: time[0]
 
     def frame(pos=None, viewer=None):
         ctx.viewer = viewer
@@ -59,6 +61,13 @@ with load_program_from_args(args, optimize=True) as program:
             frame()
         return done | send(pygame.MOUSEBUTTONUP, (x + by[0], y + by[1]), button=1)
 
+    def finish():
+        """Shows frames until the zoom is there."""
+        while mouse.glide.view:
+            time[0] += 16
+            mouse.glide.step()
+            frame()
+
     def marked():
         return state.state.marked
 
@@ -77,6 +86,29 @@ with load_program_from_args(args, optimize=True) as program:
     assert colors(*corners) == [RED] * 4
     assert not zoom_at(ctx, (58, 58), 2), "no larger than max_zoom"
     assert not zoom_at(ctx, (300, 100), 0.5), "not outside"
+
+    # the wheel gets there over some frames, around the mouse
+    reset_view(ctx, (58, 58))
+    frame()
+    time[0] = 0
+    assert mouse.glide.zoom((58, 58), 2) and mouse.glide.zoom((58, 58), 2)
+    assert view.now[0] == 0.5, "nothing before the first frame"
+    seen = []
+    while mouse.glide.view:
+        time[0] += 16
+        assert mouse.glide.step()
+        frame()
+        seen.append(view.now[0])
+        assert all(abs(a + 50 / view.now[0] - 100) < 1e-6 for a in view.now[1]), view.now
+    assert 10 < len(seen) < 40 and seen == sorted(set(seen)) and seen[-1] == 2, seen
+    assert max(b / a for a, b in zip([0.5] + seen, seen)) < 1.5, seen
+    assert not mouse.glide.zoom((58, 58), 2) and not mouse.glide.step()
+    # and at once for those who want no animations
+    ctx.clock.moving = False
+    assert mouse.glide.zoom((58, 58), 0.5) and mouse.glide.step() and view.now[0] == 1 and not mouse.glide.view
+    ctx.clock.moving = True
+    zoom_at(ctx, (58, 58), 2)
+    frame()
 
     # dragging moves it, no further than its border, and is no click
     assert not pull((180, 100), (-160, 0))
@@ -117,7 +149,9 @@ with load_program_from_args(args, optimize=True) as program:
     assert press((100, 150)) and marked() == 3 and state.is_done()
     frame()
     assert not press((100, 150)) and view.view is not None
-    assert not press((100, 150)) and view.view is None
+    assert not press((100, 150))
+    finish()
+    assert view.view is None
     assert colors(*corners) == [RED, BLUE, GREEN, BLACK]
 
     # a tooltip only its owner sees, three times as large

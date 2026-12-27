@@ -32,7 +32,7 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
-**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
+**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`InputBlocking`](#inputblocking), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
 
 ## Clickable
 
@@ -1143,6 +1143,33 @@ mouse stay.
 ```rl
 map to_scene:
     Game -> Unmarked<Field<"board">>
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
+### InputBlocking
+
+```rlc
+cls<Drawable K> InputBlocking:
+    K child
+```
+
+Keeps the mouse from what is behind a widget, such as a menu over a board.
+Without it, a click goes to the topmost widget with a legal action, even if
+something is drawn over it, so that a unit does not hide its square.
+
+What is behind gets no clicks, no `OnHover` and no tooltip, and a `Viewport`
+there does not move. What is inside works as usual, and so does what the
+`InputBlocking` itself is in. Only the rectangle of the widget is blocked, and
+only while it shows.
+
+**Example:**
+
+```rl
+using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<"offers">>
+
+map to_scene:
+    Game -> Layers<Field<"board">, When<is_trading, InputBlocking<Menu>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).

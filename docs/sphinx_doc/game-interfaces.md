@@ -461,7 +461,7 @@ map to_scene:
 ### Zoom in on a map
 
 `Viewport` is a window onto something that is too large or too detailed to see at once.
-The player zooms with the wheel of the mouse or two fingers, and drags to move around:
+The player zooms smoothly with the wheel of the mouse or two fingers, and drags to move around:
 
 <!-- draw battle_viewport with battle_sea -->
 ```rl
@@ -477,6 +477,23 @@ map to_scene:
 * Clicks take what the player sees. Your events stay as they are.
 * What the player looks at is no part of the game: it is no action, and others do not see it.
 * Texts and shapes stay sharp. A picture does too, as long as its file has enough pixels.
+
+### Open a panel over the board
+
+A click goes to the topmost widget with a legal action, even if something is drawn
+over it, so that a unit does not hide the square it stands on. Put a panel in an
+`InputBlocking` to keep the mouse from what is behind it:
+
+```rl
+using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<"offers">>
+
+map to_scene:
+    Game -> Layers<Field<"board">, When<is_trading, InputBlocking<Menu>>>
+```
+
+* What is behind gets no clicks and no tooltips, and a `Viewport` there does not move.
+* The buttons in the panel work as usual.
+* It blocks only the rectangle of the panel, and only while the panel shows.
 
 ### Change colors and sizes
 

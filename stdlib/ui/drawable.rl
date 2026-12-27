@@ -787,6 +787,25 @@ cls<Drawable K> Unmarked:
 fun<K> is_drawable(Unmarked<K> kind):
     return
 
+# Keeps the mouse from what is behind a widget, such as a menu over a board.
+# Without it, a click goes to the topmost widget with a legal action, even if
+# something is drawn over it, so that a unit does not hide its square.
+#
+# What is behind gets no clicks, no `OnHover` and no tooltip, and a `Viewport`
+# there does not move. What is inside works as usual, and so does what the
+# `InputBlocking` itself is in. Only the rectangle of the widget is blocked, and
+# only while it shows.
+#
+#     using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<"offers">>
+#
+#     map to_scene:
+#         Game -> Layers<Field<"board">, When<is_trading, InputBlocking<Menu>>>
+cls<Drawable K> InputBlocking:
+    K child
+
+fun<K> is_drawable(InputBlocking<K> kind):
+    return
+
 # Shows a widget beside the mouse, while the mouse is over something. An
 # `OnHover` with the same name says over what. In the example, you see the
 # health of the unit under the mouse.

@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
 from keyword import iskeyword
-from math import ceil, exp, floor, hypot
+from math import ceil, exp, floor, hypot, log
 from operator import attrgetter
 
 import pygame
@@ -339,6 +339,8 @@ class Context:
         self.over = None
         # the Viewports of the frame, the topmost last
         self.views = []
+        # the InputBlockings of the frame, the topmost last
+        self.blockers = []
         # the Frame of the Scaled or the Viewport that is being drawn
         self.frame = None
         # what the mouse is over, as (name, value) of its OnHover, and since
@@ -373,7 +375,7 @@ class Context:
         styled = self.styles[key]
         styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
         styled.marks, styled.tooltips = self.marks, self.tooltips
-        styled.hints, styled.views = self.hints, self.views
+        styled.hints, styled.views, styled.blockers = self.hints, self.views, self.blockers
         styled.frame = self.frame
         styled.animations, styled.clock = self.animations, self.clock
         return styled
@@ -540,6 +542,9 @@ class Node:
     # the Frame it was drawn in, or None when it is as large as it says, and
     # its rect is in pixels of the window
     frame = None
+    # how many InputBlockings were drawn before it was finished: those after
+    # them are in front of it
+    after = 0
 
     def __init__(self, indices):
         self.indices = indices
@@ -1200,6 +1205,15 @@ class Unmarked(Layers):
         ctx.marks = marks
 
 
+class InputBlocking(Layers):
+    """The child, which keeps the mouse from what is behind it."""
+
+    def draw(self, surface, value, ctx):
+        # before the child, which is not behind it
+        ctx.blockers.append(self)
+        super().draw(surface, value, ctx)
+
+
 class Tooltip(Layers):
     """The children beside the mouse and over everything else, while the mouse
     rests on a widget whose OnHover selects a value under selection."""
@@ -1232,9 +1246,9 @@ def show_beside(surface, size, pos, ctx, paint):
         if start + length > most:
             start = at - distance - length
         corner.append(max(0, min(start, most - length)))
-    names = "targets", "marks", "hints", "views", "frame"
+    names = "targets", "marks", "hints", "views", "blockers", "frame"
     before = [getattr(ctx, name) for name in names]
-    ctx.targets, ctx.marks, ctx.hints, ctx.views, ctx.frame = [], False, [], [], None
+    ctx.targets, ctx.marks, ctx.hints, ctx.views, ctx.blockers, ctx.frame = [], False, [], [], [], None
     if scale == 1:
         paint(surface, pygame.Rect(corner, size))
     else:
@@ -1345,8 +1359,11 @@ class Viewport(Resized):
 
     def zoom(self, pos, factor):
         """Makes the child factor times as large, around pos."""
+        return self.zoom_to(pos, self.now[0] * factor)
+
+    def zoom_to(self, pos, wanted):
         scale, at = self.now
-        wanted = min(self.largest, max(self.least, scale * factor))
+        wanted = min(self.largest, max(self.least, wanted))
         if wanted == scale:
             return False
         inside = (pos[0] - self.rect.x, pos[1] - self.rect.y)
@@ -1359,6 +1376,29 @@ class Viewport(Resized):
     def reset(self):
         before, self.view = self.view, None
         return before is not None
+
+    def approach(self, pos, wanted, part):
+        """Goes a part of the way to a scale, around pos. Returns whether it
+        is there."""
+        scale = wanted * (self.now[0] / wanted) ** (1 - part)
+        there = abs(log(scale / wanted)) < 0.001
+        self.zoom_to(pos, wanted if there else scale)
+        return there
+
+    def approach_start(self, part):
+        """Goes a part of the way to what showed at first. Returns whether it
+        is there."""
+        def middle(scale, at):
+            return [a + n / 2 / scale for a, n in zip(at, self.size)]
+        before, self.view = self.now, None
+        self.settle()
+        scale = self.now[0] * (before[0] / self.now[0]) ** (1 - part)
+        to = middle(*self.now)
+        now = [a + (b - a) * part for a, b in zip(middle(*before), to)]
+        if abs(log(scale / self.now[0])) < 0.001 and all(abs(a - b) * scale < 0.3 for a, b in zip(now, to)):
+            return True
+        self.show(scale, [a - n / 2 / scale for a, n in zip(now, self.size)])
+        return False
 
     @property
     def movable(self):
@@ -1373,7 +1413,7 @@ class Viewport(Resized):
 
 def views_at(ctx, pos):
     """The Viewports under pos, the topmost first."""
-    return [view for view in reversed(ctx.views) if covers(view, pos)]
+    return [view for view in reversed(ctx.views) if reaches(ctx, view, pos)]
 
 
 def zoom_at(ctx, pos, factor):
@@ -1402,6 +1442,65 @@ def reset_view(ctx, pos):
     return bool(found) and found[0].reset()
 
 
+class SmoothZoom:
+    """Changes what a Viewport shows over some frames, as the wheel of a mouse
+    does, whose steps are large. step goes on with it, once a frame."""
+
+    # two thirds of the way in this time, in milliseconds
+    time = 60
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.view = None
+        # where the mouse is, the scale to reach or None for what showed at
+        # first, and when the last step was
+        self.pos = self.scale = self.since = None
+
+    def goal(self, view):
+        """The scale that view will have."""
+        return self.scale if view is self.view and self.scale is not None else view.now[0]
+
+    def start(self, view, pos, scale):
+        if view is not self.view:
+            self.since = self.ctx.clock.now()
+        self.view, self.pos, self.scale = view, pos, scale
+
+    def zoom(self, pos, factor):
+        """As zoom_at. Returns whether the Viewport there changes, or still
+        does."""
+        views = views_at(self.ctx, pos)
+        for view in views:
+            goal = self.goal(view)
+            if goal < view.largest if factor > 1 else goal > view.least:
+                self.start(view, pos, min(view.largest, max(view.least, goal * factor)))
+                return True
+        return self.view in views
+
+    def reset(self, pos):
+        """As reset_view."""
+        view = next(iter(views_at(self.ctx, pos)), None)
+        if view is None or view.view is None:
+            return False
+        self.start(view, pos, None)
+        return True
+
+    def step(self):
+        """Returns whether something changed."""
+        view, clock = self.view, self.ctx.clock
+        if view is None:
+            return False
+        now = clock.now()
+        part = 1 - exp((self.since - now) / self.time) if clock.moving else 1
+        self.since = now
+        if self.scale is None:
+            there = view.approach_start(part)
+        else:
+            there = view.approach(view.frame.local(self.pos) if view.frame else self.pos, self.scale, part)
+        if there:
+            self.view = None
+        return True
+
+
 class Mouse:
     """Finds the clicks among the events of the mouse. The other events change
     what the Viewports of ctx show: the wheel makes it larger, dragging moves
@@ -1414,6 +1513,7 @@ class Mouse:
 
     def __init__(self, ctx):
         self.ctx = ctx
+        self.glide = SmoothZoom(ctx)
         # the Viewport under the button that is down
         self.held = None
         self.down = None
@@ -1427,6 +1527,8 @@ class Mouse:
             if event.button != 1:
                 return event if event.button == 3 else None
             self.held, self.down, self.dragged = grab(self.ctx, event.pos), event, False
+            if self.held and self.glide.scale is None:
+                self.glide.view = None
             # what can be dragged waits for the button to go up
             return self.press(event) if self.held is None else None
         if event.type == pygame.MOUSEMOTION and self.held is not None:
@@ -1440,7 +1542,7 @@ class Mouse:
             self.held = None
             return None if self.dragged else self.press(self.down)
         elif event.type == pygame.MOUSEWHEEL:
-            zoom_at(self.ctx, pygame.mouse.get_pos(), exp(0.15 * event.y))
+            self.glide.zoom(pygame.mouse.get_pos(), exp(0.15 * (getattr(event, "precise_y", 0) or event.y)))
         return None
 
     def press(self, event):
@@ -1449,7 +1551,7 @@ class Mouse:
             now = time.monotonic()
             if before and now - before[0] < self.double and hypot(
                     *(a - b for a, b in zip(event.pos, before[1]))) < 4 * self.still:
-                reset_view(self.ctx, event.pos)
+                self.glide.reset(event.pos)
                 return None
             self.last = now, event.pos
         return event
@@ -1510,11 +1612,11 @@ class Animation(Node):
             node.place(pygame.Rect(self.rect.topleft, size))
 
     def draw(self, surface, value, ctx):
-        targets, marks = ctx.targets, ctx.marks
-        ctx.targets, ctx.marks = [], False
+        before = ctx.targets, ctx.blockers, ctx.marks
+        ctx.targets, ctx.blockers, ctx.marks = [], [], False
         for node, shown in self.shown:
             node.draw(surface, shown, ctx)
-        ctx.targets, ctx.marks = targets, marks
+        ctx.targets, ctx.blockers, ctx.marks = before
 
 
 def active_action(action):
@@ -1993,6 +2095,7 @@ def draw_child(child, surface, value, ctx):
     """Draws child, then marks it if a click on it is legal now."""
     child.frame = ctx.frame
     child.draw(surface, value, ctx)
+    child.after = len(ctx.blockers)
     if ctx.state is not None and child.is_selected(ctx.state):
         child.outline(surface, ctx.theme.selected, 3)
     if not child.buttons:
@@ -2034,6 +2137,12 @@ def covers(node, pos):
             and node.rect.left <= x < node.rect.right and node.rect.top <= y < node.rect.bottom)
 
 
+def reaches(ctx, node, pos):
+    """Whether the mouse at pos is over node, with no InputBlocking
+    between."""
+    return covers(node, pos) and not any(covers(blocker, pos) for blocker in ctx.blockers[node.after:])
+
+
 def place_of(node):
     """Where node is in the window, without what a Viewport cuts off."""
     return node.rect if node.frame is None else node.frame.outside(node.rect)
@@ -2057,7 +2166,7 @@ def hit(ctx, pos, button, state):
     with what the click would do, so that a unit standing on a square does
     not hide the moves of the square."""
     for node in reversed(ctx.targets):
-        if button in node.buttons and covers(node, pos):
+        if button in node.buttons and reaches(ctx, node, pos):
             effect = prepare(state, node, button)
             if effect is not None:
                 return node, effect
@@ -2084,7 +2193,7 @@ def look_at(ctx, state, pos):
     of none when pos is None. Returns whether it changed the selection."""
     pointed = None
     for node in reversed(ctx.targets) if pos is not None else ():
-        if 0 in node.buttons and covers(node, pos):
+        if 0 in node.buttons and reaches(ctx, node, pos):
             effect = node.action(state, 0)
             if effect is not None:
                 pointed = effect.pointed
@@ -2103,7 +2212,7 @@ def hint_at(ctx, pos):
     None."""
     if pos is None:
         return None
-    return next((found for found in reversed(ctx.hints) if covers(found[0], pos)), None)
+    return next((found for found in reversed(ctx.hints) if reaches(ctx, found[0], pos)), None)
 
 
 def draw_tooltips(surface, ctx, pos):
@@ -2227,6 +2336,7 @@ def draw(surface, root, value, ctx, state=None):
     ctx.targets.clear()
     ctx.hints.clear()
     ctx.views.clear()
+    ctx.blockers.clear()
     ctx.frame = None
     surface.fill(ctx.theme.background)
     root.draw(surface, value, ctx)
@@ -2295,13 +2405,14 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)
             pos = pygame.mouse.get_pos() if pygame.mouse.get_focused() else None
+            mouse.glide.step()
             look_at(ctx, state, pos)
             paint()
             if pos is not None:
                 hover(surface, ctx, pos)
                 draw_tooltips(surface, ctx, pos)
             pygame.display.flip()
-            clock.tick(fps)
+            clock.tick(max(fps, 60) if mouse.glide.view else fps)
             count += 1
         return surface.copy()
     finally:

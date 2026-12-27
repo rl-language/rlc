@@ -32,6 +32,11 @@ fun<G, Language L, V, C, P, K> emit(Emitter<G, L> out, Unmarked<K> widget, V val
     add_widgets_in(out, made, widget, value, cursor)
     return made
 
+fun<G, Language L, V, C, P, K> emit(Emitter<G, L> out, InputBlocking<K> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let made = widget_class(out, "InputBlocking", "input_blocking")
+    add_widgets_in(out, made, widget, value, cursor)
+    return made
+
 fun<G, Language L, V, C, P, Int Width, Kinds...> emit(Emitter<G, L> out, Wrap<Width, Kinds...> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let made = widget_class(out, "Wrap", "wrap")
     add_field(out, made, "width", to_string(Width))

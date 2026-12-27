@@ -108,6 +108,8 @@ export class Context {
     this.over = "";
     // the Viewports of the frame, the topmost last
     this.views = [];
+    // the InputBlockings of the frame, the topmost last
+    this.blockers = [];
     // the Frame of the Scaled or the Viewport that is being drawn
     this.frame = null;
     // what the mouse is over, as [name, value] of its OnHover, and since when
@@ -147,6 +149,7 @@ export class Context {
     styled.tooltips = this.tooltips;
     styled.hints = this.hints;
     styled.views = this.views;
+    styled.blockers = this.blockers;
     styled.frame = this.frame;
     styled.marks = this.marks;
     styled.animations = this.animations;
@@ -302,6 +305,9 @@ export class Node {
   // the Frame it was drawn in, or null when it is as large as it says, and
   // its rect is in pixels of the canvas
   frame = null;
+  // how many InputBlockings were drawn before it was finished: those after
+  // them are in front of it
+  after = 0;
 
   constructor(indices) {
     this.indices = indices;
@@ -1077,6 +1083,15 @@ export class Unmarked extends Layers {
   }
 }
 
+// The child, which keeps the mouse from what is behind it.
+export class InputBlocking extends Layers {
+  draw(value, ctx) {
+    // before the child, which is not behind it
+    ctx.blockers.push(this);
+    super.draw(value, ctx);
+  }
+}
+
 // The children beside the mouse and over everything else, while the mouse
 // rests on a widget whose OnHover selects a value under the static field
 // selection.
@@ -1110,14 +1125,14 @@ function showBeside(size, room, position, ctx, draw) {
     const start = after + length > room[a] ? position[a] - distance - length : after;
     return Math.round(Math.max(0, Math.min(start, room[a] - length)));
   });
-  const { targets, marks, hints, views, frame, g } = ctx;
-  Object.assign(ctx, { targets: [], marks: false, hints: [], views: [], frame: null });
+  const { targets, marks, hints, views, blockers, frame, g } = ctx;
+  Object.assign(ctx, { targets: [], marks: false, hints: [], views: [], blockers: [], frame: null });
   g.save();
   g.translate(x, y);
   g.scale(scale, scale);
   draw({ x: 0, y: 0, w: size[0], h: size[1] });
   g.restore();
-  Object.assign(ctx, { targets, marks, hints, views, frame });
+  Object.assign(ctx, { targets, marks, hints, views, blockers, frame });
 }
 
 // The first child, and the second beside the mouse while it rests on the
@@ -1267,9 +1282,13 @@ export class Viewport extends Resized {
   }
 
   // Makes the child factor times as large, around a position.
-  zoom([x, y], factor) {
+  zoom(position, factor) {
+    return this.zoomTo(position, this.now.scale * factor);
+  }
+
+  zoomTo([x, y], wanted) {
     const { scale, at } = this.now;
-    const next = Math.min(this.largest, Math.max(this.least, scale * factor));
+    const next = Math.min(this.largest, Math.max(this.least, wanted));
     if (next === scale) return false;
     return this.show(next, [x - this.rect.x, y - this.rect.y].map((n, a) => at[a] + n / scale - n / next));
   }
@@ -1283,6 +1302,31 @@ export class Viewport extends Resized {
     const before = this.view;
     this.view = null;
     return before !== null;
+  }
+
+  // Goes a part of the way to a scale, around a position. Returns whether it
+  // is there.
+  approach(position, wanted, part) {
+    const next = wanted * (this.now.scale / wanted) ** (1 - part);
+    const there = Math.abs(Math.log(next / wanted)) < 0.001;
+    this.zoomTo(position, there ? wanted : next);
+    return there;
+  }
+
+  // Goes a part of the way to what showed at first. Returns whether it is
+  // there.
+  approachStart(part) {
+    const { size } = this.constructor;
+    const middle = ({ scale, at }) => at.map((n, a) => n + size[a] / 2 / scale);
+    const before = this.now;
+    this.view = null;
+    this.settle();
+    const scale = this.now.scale * (before.scale / this.now.scale) ** (1 - part);
+    const [from, to] = [middle(before), middle(this.now)];
+    const now = from.map((n, a) => n + (to[a] - n) * part);
+    if (Math.abs(Math.log(scale / this.now.scale)) < 0.001 && now.every((n, a) => Math.abs(n - to[a]) * scale < 0.3)) return true;
+    this.show(scale, now.map((n, a) => n - size[a] / 2 / scale));
+    return false;
   }
 
   // Whether some of the child is cut off.
@@ -1301,13 +1345,72 @@ export class Viewport extends Resized {
 
 // The Viewports at position, the topmost first.
 function viewsAt(ctx, position) {
-  return ctx.views.filter((view) => covers(view, position)).reverse();
+  return ctx.views.filter((view) => reaches(ctx, view, position)).reverse();
 }
 
 // Makes what a Viewport shows at position factor times as large. Returns
 // whether something changed.
 export function zoomAt(ctx, position, factor) {
   return viewsAt(ctx, position).some((view) => view.zoom(view.frame?.local(position) ?? position, factor));
+}
+
+// How soon a SmoothZoom is there: two thirds of the way in this time, in
+// milliseconds.
+const GLIDE = 60;
+
+// Changes what a Viewport shows over some frames, as the wheel of a mouse does,
+// whose steps are large. step goes on with it, once a frame while active.
+export class SmoothZoom {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.view = null;
+  }
+
+  get active() {
+    return this.view !== null;
+  }
+
+  // the scale that view will have
+  goal(view) {
+    return view === this.view && this.scale !== null ? this.scale : view.now.scale;
+  }
+
+  start(view, position, scale) {
+    if (view !== this.view) this.since = this.ctx.clock.now();
+    Object.assign(this, { view, position, scale });
+  }
+
+  // As zoomAt. Returns whether the Viewport there changes, or still does.
+  zoom(position, factor) {
+    const views = viewsAt(this.ctx, position);
+    const view = views.find((view) => factor > 1 ? this.goal(view) < view.largest : this.goal(view) > view.least);
+    if (view === undefined) return views.includes(this.view);
+    this.start(view, position, Math.min(view.largest, Math.max(view.least, this.goal(view) * factor)));
+    return true;
+  }
+
+  // As resetView.
+  reset(position) {
+    const [view] = viewsAt(this.ctx, position);
+    if (view === undefined || view.view === null) return false;
+    this.start(view, position, null);
+    return true;
+  }
+
+  stop() {
+    this.view = null;
+  }
+
+  // Returns whether something changed.
+  step() {
+    const { ctx: { clock }, view, position, scale } = this;
+    if (view === null) return false;
+    const now = clock.now();
+    const part = clock.moving ? 1 - Math.exp((this.since - now) / GLIDE) : 1;
+    this.since = now;
+    if (scale === null ? view.approachStart(part) : view.approach(view.frame?.local(position) ?? position, scale, part)) this.view = null;
+    return true;
+  }
 }
 
 // The Viewport at position that shows only a part of its child, to give to
@@ -1329,10 +1432,12 @@ export function resetView(ctx, position) {
 }
 
 // Where the Viewports are on the canvas, the topmost last, and what the mouse
-// can do there now, for a page that decides whether to scroll instead.
+// can do there now, for a page that decides whether to scroll instead. blocked
+// are the places where an InputBlocking is in front of it.
 export function viewsOf(ctx) {
   return ctx.views.map((view) => ({
     ...placeOf(view), closer: view.now.scale < view.largest, farther: view.now.scale > view.least, moves: view.movable,
+    blocked: ctx.blockers.slice(view.after).map(placeOf),
   }));
 }
 
@@ -1396,11 +1501,13 @@ export class Animation extends Node {
   }
 
   draw(value, ctx) {
-    const { targets, marks } = ctx;
+    const { targets, blockers, marks } = ctx;
     ctx.targets = [];
+    ctx.blockers = [];
     ctx.marks = false;
     for (const [node, shown] of this.shown) node.draw(shown, ctx);
     ctx.targets = targets;
+    ctx.blockers = blockers;
     ctx.marks = marks;
   }
 }
@@ -1930,6 +2037,7 @@ class WithActionList extends Row {
 export function drawChild(child, value, ctx) {
   child.frame = ctx.frame;
   child.draw(value, ctx);
+  child.after = ctx.blockers.length;
   if (ctx.state !== null && child.is_selected(ctx.state)) child.outline(ctx, ctx.theme.selected, 3);
   if (child.buttons.length === 0) return;
   ctx.targets.push(child);
@@ -1970,6 +2078,11 @@ function covers({ rect, frame }, position) {
   return (frame.clip === null || inside(frame.clip, position)) && inside(rect, frame.local(position));
 }
 
+// Whether the mouse at a position is over node, with no InputBlocking between.
+function reaches(ctx, node, position) {
+  return covers(node, position) && !ctx.blockers.slice(node.after).some((blocker) => covers(blocker, position));
+}
+
 // Where node is on the canvas, without what a Viewport cuts off.
 export function placeOf({ rect, frame }) {
   return frame === null ? rect : frame.outside(rect);
@@ -1988,7 +2101,7 @@ export function outline(ctx, node, color, width) {
 export function hit(ctx, position, button, state) {
   for (let i = ctx.targets.length - 1; i >= 0; i--) {
     const node = ctx.targets[i];
-    if (!covers(node, position) || !node.buttons.includes(button)) continue;
+    if (!node.buttons.includes(button) || !reaches(ctx, node, position)) continue;
     const effect = prepare(state, node, button);
     if (effect !== null) return [node, effect];
   }
@@ -2137,7 +2250,7 @@ export class Players {
 // Makes the OnHover of the topmost widget at position that has one. Returns
 // whether it changed something.
 export function lookAt(ctx, state, position) {
-  const node = ctx.targets.findLast((target) => target.buttons.includes(0) && covers(target, position));
+  const node = ctx.targets.findLast((target) => target.buttons.includes(0) && reaches(ctx, target, position));
   const effect = node?.action(state, 0) ?? null;
   const pointed = effect?.pointed ?? null;
   const changed = pointed !== null && state.selection[pointed[0]] !== pointed[1];
@@ -2152,7 +2265,7 @@ export function lookAt(ctx, state, position) {
 
 // The topmost WithTooltip at position, with its value and its context.
 function hintAt(ctx, position) {
-  return ctx.hints.findLast(([node]) => covers(node, position));
+  return ctx.hints.findLast(([node]) => reaches(ctx, node, position));
 }
 
 // Draws over the frame the tooltips of what the mouse, at position, rests on.
@@ -2187,6 +2300,7 @@ export function draw(root, value, ctx, state = null) {
   ctx.targets.length = 0;
   ctx.hints.length = 0;
   ctx.views.length = 0;
+  ctx.blockers.length = 0;
   ctx.frame = null;
   // a background can be transparent
   ctx.g.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -2218,7 +2332,8 @@ function distance([x, y], [a, b]) {
 // changes what the Viewports of ctx show: the wheel or two fingers make it
 // larger, dragging moves it, and two clicks on nothing show all of it again.
 // position returns where an event is, and moved is called after a change.
-function listen(ctx, canvas, position, click, moved) {
+// glide does what takes some frames.
+function listen(ctx, canvas, position, glide, click, moved) {
   // the Viewport under the button or the finger that is down
   let held = null;
   // the distance and the middle of two fingers
@@ -2230,7 +2345,7 @@ function listen(ctx, canvas, position, click, moved) {
     last = null;
     if (hit(ctx, at, 1, ctx.state)[0] === null) {
       if (before !== null && performance.now() - before.time < DOUBLE && distance(at, before.at) < 4 * STILL) {
-        if (resetView(ctx, at)) moved();
+        if (glide.reset(at)) moved();
         return;
       }
       last = { time: performance.now(), at };
@@ -2239,6 +2354,7 @@ function listen(ctx, canvas, position, click, moved) {
   };
   const hold = (at) => {
     const view = grab(ctx, at);
+    if (view !== null && glide.scale === null) glide.stop();
     held = view && { view, from: at, at, dragged: false };
     return held !== null;
   };
@@ -2268,7 +2384,7 @@ function listen(ctx, canvas, position, click, moved) {
     const lines = event.deltaMode === 0 ? 1 : 30;
     // a touchpad says with ctrlKey that two fingers move apart
     const factor = Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.0015));
-    if (!zoomAt(ctx, position(event), factor)) return;
+    if (!glide.zoom(position(event), factor)) return;
     event.preventDefault();
     moved();
   }, { passive: false });
@@ -2285,7 +2401,10 @@ function listen(ctx, canvas, position, click, moved) {
       held = null;
       pinch = two(event);
       if (viewsAt(ctx, pinch.middle).length === 0) pinch = null;
-      else event.preventDefault();
+      else {
+        glide.stop();
+        event.preventDefault();
+      }
     }
   }, { passive: false });
   canvas.addEventListener("touchmove", (event) => {
@@ -2337,6 +2456,7 @@ export function run(build, state, canvas, options = {}) {
   else ctx.clock.moving = false;
   let pointer = null;
   let drawn = [1, 1];
+  const glide = new SmoothZoom(ctx);
   // the next frame of the animations, while one plays
   let next = null;
   const render = () => {
@@ -2357,9 +2477,10 @@ export function run(build, state, canvas, options = {}) {
       hover(shown(), ctx, pointer);
       drawTooltips(ctx, pointer, drawn);
     }
-    if (next === null && ctx.animations.some(({ playing }) => playing.length !== 0)) {
+    if (next === null && (glide.active || ctx.animations.some(({ playing }) => playing.length !== 0))) {
       next = requestAnimationFrame(() => {
         next = null;
+        glide.step();
         render();
       });
     }
@@ -2403,7 +2524,7 @@ export function run(build, state, canvas, options = {}) {
     return [(event.clientX - box.left) * drawn[0] / box.width, (event.clientY - box.top) * drawn[1] / box.height];
   };
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-  listen(ctx, canvas, position, (at, button) => {
+  listen(ctx, canvas, position, glide, (at, button) => {
     if (dispatch(ctx, state, at, button)) changed();
   }, render);
   canvas.addEventListener("mousemove", (event) => {

@@ -124,6 +124,7 @@ These have no picture here:
 | `Viewport<View{width: 600, height: 400}, widget>` | a window onto a larger widget, to zoom and move around in. See [the recipe](game-interfaces.md#zoom-in-on-a-map) |
 | `Glides<300, widget>` | moves the elements of a `Scatter`, `Placed` or `PlacedAt` to their new places in 300 milliseconds. See [the recipe](game-interfaces.md#move-pieces-smoothly) |
 | `Unmarked<widget>` | leaves out the green borders, for when nearly everything can be clicked |
+| `InputBlocking<widget>` | keeps clicks, tooltips and the wheel from what is behind it. See [the recipe](game-interfaces.md#open-a-panel-over-the-board) |
 | `Unseen` | nothing at all |
 
 ## Animations

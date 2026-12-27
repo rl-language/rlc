@@ -244,7 +244,8 @@ K, without any event.
 
 `Viewport` is a window onto something larger, such as a map. The wheel of the
 mouse or two fingers zoom, and dragging moves around. `Scaled<300, K>` shows
-K three times as large.
+K three times as large. `InputBlocking<K>` keeps the mouse from what is behind K,
+such as a menu over a board.
 
 New in `ui.scene`: `Wrap`, `PlacedAt`, `ActionSpotsAt`, fonts in `WithSizes`,
 and functions that take the viewer, also those of a `ComputedFor`. Seats can be
