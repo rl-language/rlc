@@ -25,7 +25,9 @@ limitations under the License.
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/raw_ostream.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Location.h"
@@ -608,6 +610,45 @@ namespace mlir::rlc
 	// time functions are evaluated, unchanged, when templates are instantiated.
 	llvm::SmallVector<mlir::Operation*, 4> nonCompileTimeOperations(
 			mlir::ModuleOp module);
+
+	// The functions of a module by name, for the lookups below, which otherwise
+	// visit the whole module each time. It is used while it lives, so no
+	// function with a new name can be declared then, except the implicit ones,
+	// and no compile time function can be erased.
+	class FunctionNamesScope
+	{
+		public:
+		explicit FunctionNamesScope(mlir::ModuleOp module);
+		~FunctionNamesScope();
+		FunctionNamesScope(const FunctionNamesScope&) = delete;
+		FunctionNamesScope& operator=(const FunctionNamesScope&) = delete;
+
+		// the scope of module that lives now, or nullptr
+		static const FunctionNamesScope* of(mlir::ModuleOp module);
+
+		llvm::ArrayRef<CompileTimeFunctionOp> compileTimeFunctions(
+				llvm::StringRef name) const
+		{
+			auto found = compileTime.find(name);
+			if (found == compileTime.end())
+				return {};
+			return found->second;
+		}
+		bool hasFunction(llvm::StringRef name) const
+		{
+			return functions.contains(name);
+		}
+
+		private:
+		mlir::ModuleOp module;
+		const FunctionNamesScope* outer;
+		llvm::StringMap<llvm::SmallVector<CompileTimeFunctionOp, 1>> compileTime;
+		llvm::StringSet<> functions;
+	};
+
+	// Returns the compile time functions of module named name, in order.
+	llvm::SmallVector<CompileTimeFunctionOp, 4> compileTimeFunctionsNamed(
+			mlir::ModuleOp module, llvm::StringRef name);
 
 	// Returns the compile time function of module named name, or nullptr.
 	CompileTimeFunctionOp lookUpCompileTimeFunction(

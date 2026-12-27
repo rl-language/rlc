@@ -211,7 +211,12 @@ struct mlir::rlc::TargetInfoImpl
 				optimize(
 						// without optimizations, build fast as clang -O0 does
 						optimize ? CodeGenOptLevel::Aggressive : CodeGenOptLevel::None),
-				reloc(shared ? llvm::Reloc::PIC_ : llvm::Reloc::Static)
+				// linkers make position independent executables by default. In
+				// webassembly it is only for libraries loaded at run time.
+				reloc(
+						shared or not this->triple.isWasm() ? llvm::Reloc::PIC_
+																							 : llvm::Reloc::Static),
+				shared(shared)
 	{
 		std::string Error;
 		target = llvm::TargetRegistry::lookupTarget("", this->triple, Error);
@@ -225,7 +230,9 @@ struct mlir::rlc::TargetInfoImpl
 				"",
 				options,
 				reloc,
-				llvm::CodeModel::Large,
+				// the one of the target, as clang does. The large one makes every
+				// call indirect, which is slower to compile and to run.
+				std::nullopt,
 				this->optimize);
 		    targetMachine.push_back( unique_ptr<TargetMachine>(Ptr));
 
@@ -236,9 +243,9 @@ struct mlir::rlc::TargetInfoImpl
 	}
 
 	llvm::Triple triple;
-	llvm::CodeModel::Model model;
 	llvm::CodeGenOptLevel optimize;
 	llvm::Reloc::Model reloc;
+	bool shared;
 	const llvm::Target *target;
 	llvm::TargetOptions options;
     llvm::SmallVector<std::unique_ptr<llvm::TargetMachine>>  targetMachine;
@@ -292,7 +299,7 @@ bool mlir::rlc::TargetInfo::optimize() const
 
 bool mlir::rlc::TargetInfo::isShared() const
 {
-	return pimpl->reloc != llvm::Reloc::Static;
+	return pimpl->shared;
 }
 
 static void compile(

@@ -406,6 +406,36 @@ static bool holdsFunction(mlir::Value value)
 				 value.getDefiningOp<mlir::rlc::DeclarationStatement>();
 }
 
+// Whether a parameter can be seen to not accept an argument without deducing
+// template parameters. The implicit functions have one overload for each type,
+// so nearly all of the overloads of assign, init and drop end here.
+static bool cannotMatch(mlir::Type parameter, mlir::Type argument)
+{
+	while (true)
+	{
+		if (auto frame = mlir::dyn_cast<mlir::rlc::FrameType>(parameter))
+			parameter = frame.getUnderlying();
+		else if (auto context = mlir::dyn_cast<mlir::rlc::ContextType>(parameter))
+			parameter = context.getUnderlying();
+		else
+			break;
+	}
+	if (parameter == argument)
+		return false;
+	if (auto expected = mlir::dyn_cast<mlir::rlc::ClassType>(parameter))
+	{
+		auto given = mlir::dyn_cast<mlir::rlc::ClassType>(argument);
+		return not given or expected.getName() != given.getName();
+	}
+	if (mlir::isa<mlir::rlc::ArrayType>(parameter))
+		return not mlir::isa<mlir::rlc::ArrayType>(argument);
+	return mlir::isa<
+			mlir::rlc::AlternativeType,
+			mlir::rlc::IntegerType,
+			mlir::rlc::FloatType,
+			mlir::rlc::BoolType>(parameter);
+}
+
 llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 		mlir::Location callPoint,
 		bool isMemberCall,
@@ -420,6 +450,12 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 			continue;
 
 		if (casted.getNumInputs() != arguments.size())
+			continue;
+
+		if (llvm::any_of(
+						llvm::zip(casted.getInputs(), arguments), [](auto pair) {
+							return cannotMatch(std::get<0>(pair), std::get<1>(pair));
+						}))
 			continue;
 
 		if (name.starts_with("_") and

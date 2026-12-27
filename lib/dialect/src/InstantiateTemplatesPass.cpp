@@ -307,6 +307,8 @@ namespace mlir::rlc
 				originalEntiDecl[decl.getName()] = decl;
 			}
 			mlir::rlc::ModuleBuilder builder(getOperation());
+			// instances have the names of their templates
+			mlir::rlc::FunctionNamesScope names(getOperation());
 
 			bool replacedAtLeastOne = true;
 			while (replacedAtLeastOne)

@@ -774,6 +774,8 @@ static mlir::LogicalResult deduceOperationTypes(mlir::ModuleOp op)
 	mlir::IRRewriter rewriter(op.getContext());
 
 	mlir::rlc::FunctionTypeChecker checker(builder);
+	// checking bodies declares no functions
+	mlir::rlc::FunctionNamesScope names(op);
 	llvm::SmallVector<mlir::rlc::FunctionOp, 4> funs(
 			op.getOps<mlir::rlc::FunctionOp>());
 	for (auto fun : funs)

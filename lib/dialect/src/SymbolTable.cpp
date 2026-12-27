@@ -971,7 +971,7 @@ distinctActionStatements(
 	using ActionKey = std::pair<std::string, std::vector<const void*>>;
 	std::map<ActionKey, int> seenActionOverloads;
 
-	action.walk([&](mlir::rlc::ActionStatement statement) {
+	const auto add = [&](mlir::rlc::ActionStatement statement) {
 		std::vector<const void*> types;
 		for (auto type : statement.getResultTypes())
 			types.push_back(type.getAsOpaquePointer());
@@ -985,9 +985,40 @@ distinctActionStatements(
 			seenActionOverloads[key] = seenActionOverloads.size();
 
 		toReturn.emplace_back(seenActionOverloads[key], statement);
+	};
+
+	// Most of a body are expressions, which hold no statement. Every builder
+	// asks this of every action.
+	action.walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation* op) {
+		if (auto statement = mlir::dyn_cast<mlir::rlc::ActionStatement>(op))
+		{
+			add(statement);
+			return mlir::WalkResult::skip();
+		}
+		if (mlir::isa<
+						mlir::rlc::ExpressionStatement,
+						mlir::rlc::DeclarationStatement>(op))
+			return mlir::WalkResult::skip();
+		return mlir::WalkResult::advance();
 	});
 
 	return toReturn;
+}
+
+using NumberedStatements =
+		llvm::SmallVector<std::pair<int, mlir::rlc::ActionStatement>, 4>;
+
+// Of all the statements of an action, those that distinctActionStatements
+// gives by default: the first with each number. Asking for them again would
+// visit the whole body of the action.
+static NumberedStatements firstOfEach(const NumberedStatements& statements)
+{
+	NumberedStatements first;
+	// the numbers are given in order
+	for (auto statement : statements)
+		if (statement.first == static_cast<int>(first.size()))
+			first.push_back(statement);
+	return first;
 }
 
 void mlir::rlc::ModuleBuilder::removeActionFromRootTable(mlir::Operation* op)
@@ -1065,23 +1096,23 @@ void mlir::rlc::ModuleBuilder::registerAction(mlir::Operation* op)
 	actionToActionType[action.getResult()] = type;
 	actionTypeToAction[type] = action.getResult();
 
-	action.walk([&](mlir::rlc::ActionStatement statement) {
+	auto statements = distinctActionStatements(action, false);
+	for (auto statement : statements)
 		actionDeclToActionStatements[action.getResult()].push_back(
-				statement.getOperation());
-	});
+				statement.second.getOperation());
 
 	// stuff that we do only if we have already type checked
 	if (action.getActions().empty())
 		return;
 
-	for (auto statement : distinctActionStatements(action, false))
+	for (auto statement : statements)
 	{
 		auto resultValue = action.getActions()[statement.first];
 		actionFunctionResultToActionStement[resultValue].push_back(
 				statement.second);
 	}
 
-	for (auto statement : distinctActionStatements(action))
+	for (auto statement : firstOfEach(statements))
 	{
 		actionDeclToActionNames[action.getResult()].push_back(
 				statement.second.getName().str());

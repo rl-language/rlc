@@ -1908,6 +1908,7 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 		mlir::ModuleOp module, llvm::raw_ostream& output, llvm::StringRef entry)
 {
 	CtSessionScope scope(CtSession::Mode::interpret);
+	FunctionNamesScope names(module);
 	auto& session = scope.get();
 	assert(session.isInterpreting());
 	session.setOutput(&output);
