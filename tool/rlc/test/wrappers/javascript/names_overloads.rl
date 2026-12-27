@@ -15,6 +15,8 @@
 # DECL: dispose_(): number;
 # DECL: static name_(): Keyword;
 # DECL: export declare class default_ extends RLValue {
+# DECL: export declare class string_ extends RLValue {
+# DECL: export declare function then_(): number;
 # DECL: export declare function typeof_(x: number | bigint | Ref<number>): number;
 
 #--- source.rl
@@ -38,9 +40,18 @@ enum Keyword:
     name
     length
     prototype
+    constructor
 
 cls default:
     Int value
+
+# a type of TypeScript
+cls string:
+    Int size
+
+# import() would take the module for a promise
+fun then() -> Int:
+    return 8
 
 fun typeof(Int x) -> Int:
     return x + 1
@@ -115,6 +126,9 @@ console.log("enum", rl.Keyword.name_().name, rl.Keyword.length_().name, rl.Keywo
 console.log("class names", rl.Keyword.name, rl.default_.name);
 // CHECK: reserved 3
 console.log("reserved", rl.typeof_(2));
+
+// CHECK: more reserved 1 constructor 8 function
+console.log("more reserved", Object.assign(new rl.string_(), { size: 1 }).size, rl.Keyword.constructor_().name, rl.then_(), typeof (await import("./game.js")).load);
 
 // CHECK: overloads 1 2 3 4 5 1
 console.log("overloads", rl.pick(1), rl.pick(1.5), rl.pick(true), rl.pick(copy), rl.pick(1, 2), rl.pick(7n));

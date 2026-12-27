@@ -223,17 +223,23 @@ function allowed(rl, name, args) {
   return precondition === undefined || precondition(...args);
 }
 
+// The function name of the game. The wrapper adds an underscore to a name that
+// is a word of JavaScript, and to load, which is a function of its own.
+function exported(rl, name) {
+  return name !== "load" && name in rl ? rl[name] : rl[`${name}_`];
+}
+
 // What the function name of the game returns for args, or null when its
 // precondition does not hold.
 export function ask(state, name, ...args) {
-  return allowed(state.rl, name, args) ? state.rl[name](...args) : null;
+  return allowed(state.rl, name, args) ? exported(state.rl, name)(...args) : null;
 }
 
 // What the function name of the game returns, or null when one of args is
 // null or the precondition of the function does not hold.
 export function resultOf(state, name, ...args) {
   if (args.includes(null) || !allowed(state.rl, name, [state.game, ...args])) return null;
-  return state.rl[name](state.game, ...args);
+  return exported(state.rl, name)(state.game, ...args);
 }
 
 // The same for a function that returns a number.
@@ -1639,13 +1645,14 @@ function enumerates(rl) {
 // of the game, the player who has the turn and a random number, and returns
 // an AnyGameAction.
 export function rulebookPlayer(rl, name, random = Math.random) {
-  if (typeof rl[name] !== "function") {
+  const choose = exported(rl, name);
+  if (typeof choose !== "function") {
     throw new Error(`rl:${name} needs a function ${name}(Game game, Int player, Int random) -> AnyGameAction in the game`);
   }
   return (state) => {
     const game = state.game.clone();
     try {
-      return rl[name](game, currentPlayer(state), Math.floor(random() * 2 ** 31));
+      return choose(game, currentPlayer(state), Math.floor(random() * 2 ** 31));
     } finally {
       game.dispose();
     }

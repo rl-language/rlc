@@ -69,6 +69,19 @@ two `widget_of`. See
 [Your own widget](docs/sphinx_doc/interface-details.md#your-own-widget).
 `ui.inspect` gives the arguments of a click as the code that computes them.
 
+## Names that are keywords
+
+Fields, arguments, functions, classes and enum values can have a name that is
+a keyword in the language of a wrapper, as `from` in Python. The wrappers and
+the interfaces did not work with them. Now the name gets an underscore, as
+`from_`, and a `@` in C#. The C headers rename the keywords of C++ too, so a field `new` is
+`new_` also in C. See
+[Names that are keywords](docs/sphinx_doc/interoperating.md#names-that-are-keywords).
+
+In Ruby, the values of an enum are methods of its class, as
+`RLC::Signal.rock`. The wrapper of a program with an enum was not valid
+before. Classes start with a capital letter.
+
 ## Traits on classes and maps
 
 A class can ask a trait of its template arguments, as in

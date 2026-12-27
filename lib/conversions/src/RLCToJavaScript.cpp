@@ -66,7 +66,8 @@ namespace
 #include "JavaScriptRuntime.inc"
 			;
 
-	// words that cannot name a JavaScript function or class
+	// words that cannot name a JavaScript function or class. The interfaces in
+	// stdlib/ui read the wrapper, so ui/emitter.rl knows these names too.
 	const llvm::StringSet<> reservedWords = {
 		"await",			"break",		"case",		 "catch",			"class",	"const",
 		"continue",		"debugger", "default", "delete",		"do",			"else",
@@ -77,6 +78,14 @@ namespace
 		"with",				"yield",		"let",		 "static",		"implements", "interface",
 		"package",		"private",	"protected", "public",	"arguments", "eval",
 		"undefined",	"NaN",			"Infinity",
+		// a module that exports then is taken for a promise by import()
+		"then",
+	};
+
+	// words that name a type in TypeScript, so they cannot name a class
+	const llvm::StringSet<> reservedTypes = {
+		"any",		"asserts", "bigint", "boolean",	 "infer",	 "keyof",	 "never",
+		"number", "object",	 "readonly", "string", "symbol", "unique", "unknown",
 	};
 
 	// names the wrapper itself exports
@@ -98,7 +107,7 @@ namespace
 	const llvm::StringSet<> enumMembers = { "name" };
 	const llvm::StringSet<> staticMembers = {
 		"name", "length", "prototype", "caller", "arguments", "call",
-		"apply", "bind", "from",			"toString",
+		"apply", "bind", "from",			"toString", "constructor",
 	};
 
 	std::string jsString(llvm::StringRef text)
@@ -125,6 +134,13 @@ namespace
 		if (reservedWords.contains(name) or runtimeExports.contains(name))
 			return (name + "_").str();
 		return name.str();
+	}
+
+	std::string exportedType(llvm::StringRef name)
+	{
+		if (reservedTypes.contains(name))
+			return (name + "_").str();
+		return exportedName(name);
 	}
 
 	mlir::Type stripped(mlir::Type type)
@@ -378,12 +394,12 @@ namespace
 				{
 					if (casted.getName() == "PyObject")
 						return;
-					typeNames[casted] = exportedName(casted.mangledName());
+					typeNames[casted] = exportedType(casted.mangledName());
 					valueTypes.push_back(casted);
 				}
 				else if (auto casted = mlir::dyn_cast<AlternativeType>(type))
 				{
-					typeNames[casted] = exportedName(casted.getMangledName());
+					typeNames[casted] = exportedType(casted.getMangledName());
 					valueTypes.push_back(casted);
 				}
 			};
@@ -414,7 +430,7 @@ namespace
 						mlir::cast<AliasType>(alias.getDeclaredType()).getUnderlying();
 				if (not isSupported(aliased))
 					continue;
-				aliases.emplace_back(exportedName(alias.getName()), aliased);
+				aliases.emplace_back(exportedType(alias.getName()), aliased);
 			}
 			return mlir::success();
 		}

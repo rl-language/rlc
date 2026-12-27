@@ -209,6 +209,88 @@ fun<G, Language L> dictionary_code(Emitter<G, L> out, Vector<String> entries) ->
         return "dict("s + comma_separated(out, entries) + ")"s
     return "{ "s + comma_separated(out, entries) + " }"s
 
+# ---- the names of the game
+
+# A name of the game can be a word of the language, as `from` in Python. The
+# wrappers that rlc --python and rlc --javascript write add an underscore to
+# it, and an interface must do the same to read them. The lists here are those
+# of lib/conversions/src/ReservedNames.cpp and RLCToJavaScript.cpp.
+
+# Whether `name` is one of `words`, which are separated by spaces.
+fun is_one_of(String name, StringLiteral words) -> Bool:
+    let i = 0
+    while words[i] != '\0':
+        let length = 0
+        let same = true
+        while words[i] != '\0' and words[i] != ' ':
+            if length >= name.size():
+                same = false
+            else if name.get(length) != words[i]:
+                same = false
+            length = length + 1
+            i = i + 1
+        if same and length == name.size() and length != 0:
+            return true
+        if words[i] == ' ':
+            i = i + 1
+    return false
+
+# Whether `name` is a keyword of the language.
+fun<G, Language L> is_keyword(Emitter<G, L> out, String name) -> Bool:
+    if is_python(out):
+        return is_one_of(name, "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield")
+    return is_one_of(name, "await break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public arguments eval undefined NaN Infinity then")
+
+# The name of a field or of a method in the wrapper. A keyword can be one in
+# JavaScript, but not what every value of the wrapper has.
+fun<G, Language L> member_name(Emitter<G, L> out, String name) -> String:
+    let reserved = false
+    if is_python(out):
+        reserved = is_keyword(out, name) or is_one_of(name, "ctypes builtins")
+    else:
+        reserved = is_one_of(name, "constructor dispose clone toString owned disposed __proto__ valueOf toJSON then")
+    if reserved:
+        return name + "_"s
+    return name
+
+fun<G, Language L> member_name(Emitter<G, L> out, StringLiteral name) -> String:
+    return member_name(out, s(name))
+
+# The `member_name` of each field of a path, as `position.from_` for
+# `position.from`.
+fun<G, Language L> member_path(Emitter<G, L> out, String path) -> String:
+    let result = ""s
+    let name = ""s
+    let i = 0
+    while i < path.size():
+        if path.get(i) == '.':
+            result.append(member_name(out, name) + "."s)
+            name = ""s
+        else:
+            name.append(path.get(i))
+        i = i + 1
+    return result + member_name(out, name)
+
+# The name of a class in the wrapper.
+fun<G, Language L> class_name(Emitter<G, L> out, StringLiteral name) -> String:
+    let result = s(name)
+    let reserved = is_keyword(out, result)
+    if is_python(out):
+        reserved = reserved or is_one_of(result, "lib ctypes builtins wrappers signatures")
+    else:
+        reserved = reserved or is_one_of(result, "any asserts bigint boolean infer keyof never number object readonly string symbol unique unknown load RLError PreconditionError DisposedError RLValue RLArray RLAlternative RLEnum")
+    if reserved:
+        return result + "_"s
+    return result
+
+# Whether a method that makes an action cannot have a variable with this name,
+# because it is a keyword or because the method uses the name for something
+# else.
+fun<G, Language L> is_taken_in_methods(Emitter<G, L> out, String name) -> Bool:
+    if is_keyword(out, name):
+        return true
+    return is_one_of(name, "self state button action selected call pixel items as_number")
+
 # ---- reading the game
 
 # The state of the game.

@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include "ReservedNames.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Format.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -81,34 +82,34 @@ namespace mlir::rlc
 		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type))
 		{
 			writer.write("typedef union ");
-			writer.write(casted.mangledName());
+			writer.write(cName(casted.mangledName()));
 			writer.writenl("{ ");
 			// Defenition
 			writer.write("struct _Content");
-			writer.write(casted.mangledName());
+			writer.write(cName(casted.mangledName()));
 			writer.writenl("{");
 			for (auto field : (casted.getMembers()))
 			{
 				writer.write("   ");
 				writer.writeType(field.getType());
-				printFieldName(field.getName(), field.getType(), writer);
+				printFieldName(cName(field.getName()), field.getType(), writer);
 				writer.writenl(";");
 			}
 			writer.write(" ");
 			writer.writenl("} content;");
 			writer.write("} ");
-			writer.writenl(casted.mangledName() + ";");
+			writer.writenl(cName(casted.mangledName()) + ";");
 		}
 		if (auto casted = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
 		{
 			writer.write("struct ");
-			writer.write(casted.getMangledName());
+			writer.write(cName(casted.getMangledName()));
 			writer.writenl("{");
 
 			// Defenition
 			writer.write(" ");
 			writer.write("union _Content");
-			writer.write(casted.getMangledName());
+			writer.write(cName(casted.getMangledName()));
 			writer.writenl("{");
 			for (auto field : llvm::enumerate(casted.getUnderlying()))
 			{
@@ -164,7 +165,7 @@ namespace mlir::rlc
 			if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type))
 			{
 				writer.write("RLC_TYPE(");
-				writer.write(casted.getName());
+				writer.write(cName(casted.getName()));
 				writer.write(")");
 				writer.endLine();
 			}
@@ -206,10 +207,10 @@ namespace mlir::rlc
 			OS << "void";
 		});
 		s.add([&](AlternativeType type, llvm::raw_string_ostream& OS) {
-			OS << "struct " << type.getMangledName();
+			OS << "struct " << cName(type.getMangledName());
 		});
 		s.add([&](ClassType type, llvm::raw_string_ostream& OS) {
-			OS << "union " << type.mangledName();
+			OS << "union " << cName(type.mangledName());
 		});
 		s.add([](IntegerLiteralType type, llvm::raw_string_ostream& OS) -> void {
 			OS << type.getValue();
@@ -276,7 +277,8 @@ namespace mlir::rlc
 		writer.writenl("#ifdef RLC_GET_FUNCTION_DECLS");
 		writer.write("void ");
 		writer.write(mangledName);
-		printFunctionDecl(argsNames, type.getInputs(), resultType, writer);
+		ParameterNames parameters(argsNames, cName);
+		printFunctionDecl(parameters.get(), type.getInputs(), resultType, writer);
 		writer.writenl("#endif");
 		writer.endLine();
 	}
@@ -430,7 +432,7 @@ namespace mlir::rlc
 			w.write("typedef ");
 			w.writeType(op.getAliased());
 			w.write(" ");
-			w.write(op.getName());
+			w.write(cName(op.getName()));
 			w.writenl(";");
 		}
 	};

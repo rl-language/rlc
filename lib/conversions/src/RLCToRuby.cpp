@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include "ReservedNames.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
@@ -178,16 +179,6 @@ namespace mlir::rlc
 		return builtinCType(type.getResult(0));
 	}
 
-	static void printArgName(StreamWriter& writer, llvm::StringRef name)
-	{
-		if (name == "self")
-		{
-			writer.write("__self");
-		}
-		else
-			writer.write(name);
-	}
-
 	static void printFunctionDecl(
 			TypeRange typeRange,
 			llvm::ArrayRef<llvm::StringRef> infoRange,
@@ -200,7 +191,7 @@ namespace mlir::rlc
 			return;
 		for (size_t i = 0; i != typeRange.size(); i++)
 		{
-			printArgName(writer, infoRange[i]);
+			writer.write(infoRange[i]);
 			if (i != typeRange.size() - 1)
 				writer.write(", ");
 		}
@@ -238,7 +229,7 @@ namespace mlir::rlc
 				mlir::isa_and_nonnull<mlir::rlc::StringLiteralType>(type);
 		if (isa_and_nonnull<mlir::rlc::StringLiteralType>(type))
 		{
-			printArgName(writer, name);
+			writer.write(name);
 			return;
 		}
 		if (type != nullptr and builtinCType(type))
@@ -247,7 +238,7 @@ namespace mlir::rlc
 			writer.writeType(type, 0);
 			writer.write("(");
 		}
-		printArgName(writer, name);
+		writer.write(name);
 		if (isStringArg)
 		{
 			writer.write(".encode(\"utf-8\")");
@@ -321,7 +312,7 @@ namespace mlir::rlc
 				})
 				.Case([&](mlir::rlc::FloatType t) { w.write("Fiddle::SIZEOF_DOUBLE"); })
 				.Case(
-						[&](mlir::rlc::ClassType t) { w.write(t.mangledName(), ".size"); })
+						[&](mlir::rlc::ClassType t) { w.write(rubyClass(t.mangledName()), ".size"); })
 				.Case([&](mlir::rlc::AliasType t) {
 					w.write(rlc::typeToMangled(t), ".size");
 				})
@@ -340,9 +331,10 @@ namespace mlir::rlc
 			mlir::Type resultType,
 			bool isMemberFunction)
 	{
+		ParameterNames parameters(argsInfo, rubyParameter);
 		w.write("def _", mangledName, " ");
 		printFunctionDecl(
-				type.getInputs(), argsInfo, w, resultType, isMemberFunction);
+				type.getInputs(), parameters.get(), w, resultType, isMemberFunction);
 		w.endLine();
 
 		{
@@ -366,7 +358,7 @@ namespace mlir::rlc
 			}
 
 			w.write("MyLib::", mangledName);
-			printCallArgs(type.getInputs(), argsInfo, w, resultType);
+			printCallArgs(type.getInputs(), parameters.get(), w, resultType);
 			w.endLine();
 
 			// for functions that return something emit
@@ -643,14 +635,14 @@ namespace mlir::rlc
 				isUserDefined(type) and not mlir::isa<mlir::rlc::ArrayType>(type);
 		if (size != nullptr)
 		{
-			w.write("{\"", name, "[");
+			w.write("{\"", rubyMethod(name), "[");
 			w.writeType(size);
 			w.write("]\": ", (needs_rlc_introducer ? "RLC_" : ""));
 			w.writeType(type, 1);
 			w.write("}");
 			return;
 		}
-		w.write("{", name, ":", (needs_rlc_introducer ? "RLC_" : ""));
+		w.write("{", rubyMethod(name), ":", (needs_rlc_introducer ? "RLC_" : ""));
 		w.writeType(type, 1);
 		w.write("}");
 	}
@@ -707,7 +699,7 @@ namespace mlir::rlc
 			mlir::rlc::StreamWriter& w,
 			bool isMethod)
 	{
-		w.writenl("def ", name, "(*args)");
+		w.writenl("def ", rubyMethod(name), "(*args)");
 		{
 			auto _ = w.indent();
 			for (auto overload : overloads)
@@ -756,8 +748,8 @@ namespace mlir::rlc
 	{
 		if (auto clsType = mlir::dyn_cast<mlir::rlc::ClassType>(attr.getType()))
 		{
-			w.write(clsType.mangledName(), ".new(");
-			w.write("@content.", attr.getName(), ")");
+			w.write(rubyClass(clsType.mangledName()), ".new(");
+			w.write("@content.", rubyMethod(attr.getName()), ")");
 			return;
 		}
 		if (auto clsType =
@@ -765,10 +757,10 @@ namespace mlir::rlc
 		{
 			w.writeType(clsType);
 			w.write(".new(");
-			w.write("@content.", attr.getName(), ")");
+			w.write("@content.", rubyMethod(attr.getName()), ")");
 			return;
 		}
-		w.write("@content.", attr.getName(), ".content");
+		w.write("@content.", rubyMethod(attr.getName()), ".content");
 	}
 
 	static void emitMemberAccessors(
@@ -786,7 +778,8 @@ namespace mlir::rlc
 
 		for (auto member : type.getMembers())
 		{
-			w.writenl("def ", member.getName());
+			auto name = rubyMethod(member.getName());
+			w.writenl("def ", name);
 			{
 				auto _ = w.indent();
 				w.write("return ");
@@ -796,10 +789,10 @@ namespace mlir::rlc
 
 			w.writenl("end");
 
-			w.writenl("def ", member.getName(), "=(val)");
+			w.writenl("def ", name, "=(val)");
 			{
 				auto _ = w.indent();
-				w.write("@content.", member.getName(), ".content = val");
+				w.write("@content.", name, ".content = val");
 				w.endLine();
 			}
 
@@ -835,12 +828,14 @@ namespace mlir::rlc
 		for (auto value : llvm::enumerate(
 						 enumDecl.getBody().getOps<mlir::rlc::EnumFieldDeclarationOp>()))
 		{
-			w.writenl("def ", value.value().getName());
-			auto _ = w.indent();
-			w.writenl("__result = ", enumDecl.getName(), ".malloc");
-			w.writenl("__result.value = ", value.index());
-
-			w.writenl("return __result").endLine();
+			w.writenl("def self.", rubyEnumValue(value.value().getName()));
+			{
+				auto _ = w.indent();
+				w.writenl("__result = ", rubyClass(enumDecl.getName()), ".new");
+				w.writenl("__result.value = ", value.index());
+				w.writenl("return __result");
+			}
+			w.writenl("end").endLine();
 		}
 	}
 
@@ -967,7 +962,7 @@ namespace mlir::rlc
 				for (const auto& [type, name] :
 						 llvm::zip(type.getMemberTypes(), type.getMemberNames()))
 				{
-					w.write(name, ": ");
+					w.write(rubyMethod(name), ": ");
 					if (isUserDefined(type))
 					{
 						w.write("RLC::");
@@ -1373,7 +1368,7 @@ namespace mlir::rlc
 			OS << "RLC_" << typeToMangled(type);
 		});
 		matcher.add([&](mlir::rlc::ClassType type, llvm::raw_string_ostream& OS) {
-			OS << type.mangledName();
+			OS << rubyClass(type.mangledName());
 		});
 		matcher.add(
 				[&](mlir::rlc::OwningPtrType type, llvm::raw_string_ostream& OS) {
@@ -1405,7 +1400,7 @@ namespace mlir::rlc
 			OS << "MyLib::RLC_bool";
 		});
 		ser.add([&](mlir::rlc::ClassType type, llvm::raw_string_ostream& OS) {
-			OS << type.mangledName();
+			OS << rubyClass(type.mangledName());
 		});
 		ser.add(
 				[](mlir::rlc::StringLiteralType type, llvm::raw_string_ostream& OS) {
@@ -1436,11 +1431,16 @@ namespace mlir::rlc
 			StreamWriter& OS)
 	{
 		const bool returnVoid = mlir::isa<mlir::rlc::VoidType>(resultType);
-		OS.write("def ", actionName, "(");
+		llvm::SmallVector<llvm::StringRef> originalNames;
+		for (auto info : argsInfo)
+			originalNames.push_back(info.getName());
+		ParameterNames parameters(originalNames, rubyParameter);
+
+		OS.write("def ", rubyMethod(actionName), "(");
 		size_t i = 1;
-		for (auto [info, type] : llvm::zip(argsInfo, argTypes))
+		for (auto name : parameters.get())
 		{
-			OS.write(info.getName());
+			OS.write(name);
 			if (i++ != argsInfo.size())
 				OS.write(", ");
 		}
@@ -1448,10 +1448,10 @@ namespace mlir::rlc
 		{
 			auto _ = OS.indent();
 
-			for (auto [info, type] : llvm::zip(argsInfo, argTypes))
+			for (auto [name, type] : llvm::zip(parameters.get(), argTypes))
 			{
 				OS.write("if ");
-				OS.write(info.getName(), ".class != ");
+				OS.write(name, ".class != ");
 				OS.writeType(type);
 				OS.endLine();
 				OS.indentOnce(1);
@@ -1459,7 +1459,7 @@ namespace mlir::rlc
 						"raise \"",
 						actionName,
 						" invoked with incorrect argument type for argument ",
-						info.getName(),
+						name,
 						". Expected ");
 				OS.writeType(type);
 				OS.writenl("\"");
@@ -1488,9 +1488,9 @@ namespace mlir::rlc
 					"@content.to_ptr, ");
 
 			size_t i = 1;
-			for (auto [info, type] : llvm::zip(argsInfo, argTypes))
+			for (auto [name, type] : llvm::zip(parameters.get(), argTypes))
 			{
-				printArg(type, info.getName(), OS);
+				printArg(type, name, OS);
 				if (i++ != argsInfo.size())
 					OS.writenl(", ");
 			}

@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "ReservedNames.hpp"
 #include "rlc/conversions/RLCToC.hpp"
 
 #include "llvm/ADT/MapVector.h"
@@ -33,11 +34,12 @@ static std::string nonArrayTypeToString(
 	llvm::raw_string_ostream OS(O);
 	llvm::TypeSwitch<mlir::Type>(type)
 			.Case([&](mlir::rlc::ClassType Class) {
-				OS << (unionClassQualified ? "union " : "") << Class.mangledName();
+				OS << (unionClassQualified ? "union " : "")
+					 << mlir::rlc::cName(Class.mangledName());
 			})
 			.Case([&](mlir::rlc::AlternativeType alternative) {
 				OS << (unionClassQualified ? "struct " : "")
-					 << alternative.getMangledName();
+					 << mlir::rlc::cName(alternative.getMangledName());
 			})
 			.Case<mlir::rlc::FloatType>([&](mlir::rlc::FloatType) { OS << "double"; })
 			.Case<mlir::rlc::StringLiteralType>(
@@ -178,10 +180,12 @@ static void printMethodOfType(
 		mlir::FunctionType type,
 		llvm::StringRef name,
 		llvm::StringRef mangledName,
-		llvm::ArrayRef<llvm::StringRef> argNames,
+		llvm::ArrayRef<llvm::StringRef> originalNames,
 		mlir::rlc::ModuleBuilder& builder,
 		bool isDecl)
 {
+	mlir::rlc::ParameterNames argNames(originalNames, mlir::rlc::cName);
+	std::string selfName = mlir::rlc::cName(mlir::rlc::typeToMangled(self));
 	bool isSelfAssign = isFunctionSelfAssign(name, type, self);
 	bool returnsVoid = type.getResults().empty() or
 										 mlir::isa<mlir::rlc::VoidType>(type.getResults()[0]);
@@ -195,22 +199,22 @@ static void printMethodOfType(
 		// nothing to print
 	}
 	else if (isSelfAssign)
-		OS << mlir::rlc::typeToMangled(self) << "& ";
+		OS << selfName << "& ";
 	else if (returnsVoid)
 		OS << "void ";
 	else
 		OS << typeToString(type.getResults()[0]) << " ";
 
 	if (not isDecl)
-		OS << mlir::rlc::typeToMangled(self) << "::";
+		OS << selfName << "::";
 
 	if (name == "drop")
 	{
-		OS << "~" << mlir::rlc::typeToMangled(self) << "(";
+		OS << "~" << selfName << "(";
 	}
 	else if (name == "init")
 	{
-		OS << mlir::rlc::typeToMangled(self) << "(";
+		OS << selfName << "(";
 	}
 	else if (name == "assign")
 	{
@@ -222,7 +226,7 @@ static void printMethodOfType(
 	}
 	else
 	{
-		OS << name << "(";
+		OS << mlir::rlc::cName(name) << "(";
 	}
 
 	for (size_t i = 1; i < argNames.size(); i++)
@@ -357,7 +361,7 @@ static void printCPPOverloadPrecondition(
 		mlir::FunctionType type,
 		llvm::StringRef name,
 		llvm::StringRef mangledName,
-		llvm::ArrayRef<llvm::StringRef> argNames,
+		llvm::ArrayRef<llvm::StringRef> originalNames,
 		mlir::rlc::ModuleBuilder& builder)
 {
 	// do not emit a proper wrapper for arrays, it is not clear how to do that
@@ -368,6 +372,7 @@ static void printCPPOverloadPrecondition(
 	if (name == "main")
 		return;
 
+	mlir::rlc::ParameterNames argNames(originalNames, mlir::rlc::cName);
 	OS << "inline ";
 
 	OS << "bool can_" << name << "(";
@@ -404,7 +409,7 @@ static void printCPPOverload(
 		mlir::FunctionType type,
 		llvm::StringRef name,
 		llvm::StringRef mangledName,
-		llvm::ArrayRef<llvm::StringRef> argNames,
+		llvm::ArrayRef<llvm::StringRef> originalNames,
 		mlir::rlc::ModuleBuilder& builder)
 {
 	// do not emit a proper wrapper for arrays, it is not clear how to do that
@@ -417,6 +422,7 @@ static void printCPPOverload(
 
 	bool returnsVoid = type.getResults().empty() or
 										 mlir::isa<mlir::rlc::VoidType>(type.getResults()[0]);
+	mlir::rlc::ParameterNames argNames(originalNames, mlir::rlc::cName);
 	OS << "inline ";
 
 	if (returnsVoid)
@@ -424,7 +430,7 @@ static void printCPPOverload(
 	else
 		OS << typeToString(type.getResults()[0]) << " ";
 
-	OS << name << "(";
+	OS << mlir::rlc::cName(name) << "(";
 
 	for (size_t i = 0; i < argNames.size(); i++)
 	{
@@ -475,11 +481,12 @@ static void printTypeDecl(mlir::Type type, llvm::raw_ostream& OS)
 {
 	llvm::TypeSwitch<mlir::Type>(type)
 			.Case([&](mlir::rlc::AlternativeType alternative) {
-				OS << "struct " << alternative.getMangledName() << ";\n";
+				OS << "struct " << mlir::rlc::cName(alternative.getMangledName())
+					 << ";\n";
 			})
 			.Case([&](mlir::rlc::ClassType Class) {
-				OS << "typedef union " << Class.mangledName() << " "
-					 << Class.mangledName() << ";\n";
+				auto name = mlir::rlc::cName(Class.mangledName());
+				OS << "typedef union " << name << " " << name << ";\n";
 			})
 			.Case<
 					mlir::rlc::IntegerType,
@@ -556,15 +563,16 @@ static void printTypeDefinition(
 {
 	llvm::TypeSwitch<mlir::Type>(type)
 			.Case([&](mlir::rlc::AlternativeType alternative) {
-				OS << "struct " << alternative.getMangledName() << " {\n";
+				auto name = mlir::rlc::cName(alternative.getMangledName());
+				OS << "struct " << name << " {\n";
 
 				OS.indent(2);
-				OS << "union _Content" << alternative.getMangledName() << "{\n";
+				OS << "union _Content" << name << "{\n";
 
 				OS.indent(4);
 				OS << "#ifdef __cplusplus\n";
-				OS << "_Content" << alternative.getMangledName() << "() {};\n";
-				OS << "~_Content" << alternative.getMangledName() << "() {};\n";
+				OS << "_Content" << name << "() {};\n";
+				OS << "~_Content" << name << "() {};\n";
 				OS << "#endif\n";
 				for (auto field : llvm::enumerate(alternative.getUnderlying()))
 				{
@@ -582,19 +590,21 @@ static void printTypeDefinition(
 
 				OS << "#ifdef __cplusplus\n";
 				printMethodsOfType(type, OS, methods, builder, true);
-				printSpecialFunctions(alternative.getMangledName(), OS, methods);
+				printSpecialFunctions(name, OS, methods);
 				OS << "#endif\n";
 
 				OS << "};\n";
 			})
 			.Case([&](mlir::rlc::ClassType Class) {
-				OS << "typedef union " << Class.mangledName() << " {\n";
+				auto name = mlir::rlc::cName(Class.mangledName());
+				OS << "typedef union " << name << " {\n";
 
-				OS << "struct _Content" << Class.mangledName() << " {\n";
+				OS << "struct _Content" << name << " {\n";
 				for (auto field : Class.getMembers())
 				{
 					OS.indent(4);
-					printTypeField(field.getName(), field.getType(), OS);
+					printTypeField(
+							mlir::rlc::cName(field.getName()), field.getType(), OS);
 					OS << ";\n";
 				}
 				OS.indent(2);
@@ -602,10 +612,10 @@ static void printTypeDefinition(
 
 				OS << "#ifdef __cplusplus\n";
 				printMethodsOfType(type, OS, methods, builder, true);
-				printSpecialFunctions(Class.mangledName(), OS, methods);
+				printSpecialFunctions(name, OS, methods);
 				OS << "#endif\n";
 
-				OS << "} " << Class.mangledName() << ";\n";
+				OS << "} " << name << ";\n";
 			})
 			.Case<
 					mlir::rlc::IntegerType,
@@ -654,10 +664,12 @@ static void printFunctionSignature(
 		bool isMemberFunction,
 		llvm::StringRef cShortName,
 		mlir::FunctionType type,
-		llvm::ArrayRef<llvm::StringRef> fieldNames,
+		llvm::ArrayRef<llvm::StringRef> originalNames,
 		llvm::raw_ostream& OS,
 		bool trivialCopy = false)
 {
+	mlir::rlc::ParameterNames parameters(originalNames, mlir::rlc::cName);
+	auto fieldNames = parameters.get();
 	std::string name =
 			mlir::rlc::mangledName(originalName, isMemberFunction, type);
 	OS << "#ifdef RLC_GET_FUNCTION_DECLS\n";
@@ -707,7 +719,7 @@ static void printFunctionSignature(
 	OS << "\n";
 
 	OS << "RLC_VISIT_FUNCTION(" << originalName << ", " << name << ", ";
-	OS << cShortName;
+	OS << mlir::rlc::cName(cShortName);
 	OS << ", ";
 	if (type.getResults().empty())
 		OS << "void ";
@@ -780,7 +792,7 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 	OS << "#ifdef RLC_TYPE\n";
 	for (auto type : postOrderTypes(Module))
 		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type))
-			OS << "RLC_TYPE(" << casted.getName() << ")\n";
+			OS << "RLC_TYPE(" << mlir::rlc::cName(casted.getName()) << ")\n";
 	OS << "#undef RLC_TYPE\n";
 	OS << "#endif\n\n";
 
@@ -914,13 +926,13 @@ void rlc::rlcToCHeader(mlir::ModuleOp Module, llvm::raw_ostream& OS)
 			continue;
 		if (mlir::isa<mlir::rlc::ClassType>(alias.getAliased()))
 			OS << "typedef " << typeToString(alias.getAliased()) << " "
-				 << alias.getName() << ";\n";
+				 << mlir::rlc::cName(alias.getName()) << ";\n";
 		else if (mlir::isa<mlir::rlc::AlternativeType>(alias.getAliased()))
 			OS << "typedef " << typeToString(alias.getAliased()) << " "
-				 << alias.getName() << ";\n";
+				 << mlir::rlc::cName(alias.getName()) << ";\n";
 		else
 			OS << "typedef " << typeToString(alias.getAliased()) << " "
-				 << alias.getName() << ";\n";
+				 << mlir::rlc::cName(alias.getName()) << ";\n";
 	}
 
 	OS << "#ifdef __cplusplus\n";
@@ -1323,18 +1335,18 @@ public:
 						 << "> to_return;\n";
 					OS << "to_return.instantiate();\n";
 					OS << "godot::Object::cast_to<RLC" << typeToString(type, false)
-						 << ">(*to_return)->setNonOwning(&content->content." << name
+						 << ">(*to_return)->setNonOwning(&content->content." << mlir::rlc::cName(name)
 						 << ");\n";
 					OS << "return to_return;\n}\n";
 				}
 				else
 				{
 					OS << typeToString(type, false) << " get_" << name << "() {\n";
-					OS << "return content->content." << name << ";\n}\n";
+					OS << "return content->content." << mlir::rlc::cName(name) << ";\n}\n";
 
 					OS << "void set_" << name << "(" << typeToString(type, false)
 						 << " newVal) {\n";
-					OS << "content->content." << name << " =newVal;\n}\n";
+					OS << "content->content." << mlir::rlc::cName(name) << " =newVal;\n}\n";
 				}
 			}
 
@@ -1367,7 +1379,7 @@ public:
 
 				if (mlir::isa<mlir::rlc::ClassType>(type) or
 						mlir::isa<mlir::rlc::AlternativeType>(type))
-					OS << "content->content." << name << "= *(godot::Object::cast_to<RLC"
+					OS << "content->content." << mlir::rlc::cName(name) << "= *(godot::Object::cast_to<RLC"
 						 << typeToString(type, false) << ">(newVar)->content);\n";
 				else
 					OS << "set_" << name << "((" << typeToString(type, false)
@@ -1441,8 +1453,8 @@ public:
 				auto name = mlir::rlc::typeToMangled(type);
 				if (isUserDefiend)
 				{
-					OS << "if(auto casted = godot::Object::cast_to<RLC" << name
-						 << ">(other)){\n";
+					OS << "if(auto casted = godot::Object::cast_to<RLC"
+						 << typeToString(type, false) << ">(other)){\n";
 					OS << "*content = *((*casted).content);\n";
 				}
 				else

@@ -19,7 +19,7 @@ fun<G, Language L, V, C, P, A, Function F> emit(Emitter<G, L> out, Animation<A, 
     let alone : Cursor<Path<animated_value(function_result(F))>, Events<>>
     let item = emit_value(out, shown, alone).child
     let made = widget_class(out, "Animation", "animation")
-    add_field(out, made, "before", quoted(out, type_name(A)))
+    add_field(out, made, "before", quoted(out, class_name(out, type_name(A))))
     add_field(out, made, "function", quoted(out, function_name(F)))
     if !(shown is function_result(F)):
         add_field(out, made, "many", bool_code(out, true))
@@ -45,15 +45,15 @@ fun<G, Language L, V, C, P, StringLiteral Start, StringLiteral End, K> emit(Emit
     check_pixel_field(out, value, Start)
     check_pixel_field(out, value, End)
     let made = widget_class(out, "Travels", "travels")
-    add_field(out, made, "start", quoted(out, Start))
-    add_field(out, made, "end", quoted(out, End))
+    add_field(out, made, "start", quoted(out, member_name(out, Start)))
+    add_field(out, made, "end", quoted(out, member_name(out, End)))
     add_widgets_in(out, made, widget, value, cursor)
     return made
 
 fun<G, Language L, V, C, P, StringLiteral At, Int Pixels, K> emit(Emitter<G, L> out, Rises<At, Pixels, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
     check_pixel_field(out, value, At)
     let made = widget_class(out, "Rises", "rises")
-    add_field(out, made, "start", quoted(out, At))
+    add_field(out, made, "start", quoted(out, member_name(out, At)))
     add_field(out, made, "pixels", to_string(Pixels))
     add_widgets_in(out, made, widget, value, cursor)
     return made
@@ -70,6 +70,6 @@ fun<G, Language L, V, C, P, Function F, K> emit(Emitter<G, L> out, Follows<F, K>
 fun<G, Language L, V, C, P, StringLiteral At, Circle Drawn> emit(Emitter<G, L> out, Expands<At, Drawn> widget, V value, Cursor<C, P> cursor) -> Emitted:
     check_pixel_field(out, value, At)
     let made = widget_class(out, "Expands", "expands")
-    add_field(out, made, "start", quoted(out, At))
+    add_field(out, made, "start", quoted(out, member_name(out, At)))
     add_circle(out, made, Drawn)
     return made

@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "ReservedNames.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/conversions/CSharpConversions.hpp"
@@ -50,7 +51,7 @@ namespace mlir::rlc
 			OS << "void";
 		});
 		matcher.add([&](mlir::rlc::AliasType type, llvm::raw_string_ostream& OS) {
-			OS << type.getName();
+			OS << csharpName(type.getName());
 		});
 		matcher.add([&](mlir::rlc::FrameType type, llvm::raw_string_ostream& OS) {
 			OS << matcher.convert(type.getUnderlying());
@@ -60,7 +61,7 @@ namespace mlir::rlc
 		});
 		matcher.add(
 				[&](mlir::rlc::AlternativeType type, llvm::raw_string_ostream& OS) {
-					OS << type.getMangledName() << ".Content";
+					OS << csharpName(type.getMangledName()) << ".Content";
 				});
 
 		matcher.add([](mlir::rlc::IntegerType type, llvm::raw_string_ostream& OS) {
@@ -76,7 +77,7 @@ namespace mlir::rlc
 			OS << "bool";
 		});
 		matcher.add([&](mlir::rlc::ClassType type, llvm::raw_string_ostream& OS) {
-			OS << type.mangledName() << ".Content";
+			OS << csharpName(type.mangledName()) << ".Content";
 		});
 		matcher.add([](mlir::rlc::StringLiteralType type,
 									 llvm::raw_string_ostream& OS) { OS << "char*"; });
@@ -101,7 +102,7 @@ namespace mlir::rlc
 			OS << "void";
 		});
 		matcher.add([&](mlir::rlc::AliasType type, llvm::raw_string_ostream& OS) {
-			OS << type.getName();
+			OS << csharpName(type.getName());
 		});
 		matcher.add([&](mlir::rlc::FrameType type, llvm::raw_string_ostream& OS) {
 			OS << matcher.convert(type.getUnderlying());
@@ -111,7 +112,7 @@ namespace mlir::rlc
 		});
 		matcher.add(
 				[&](mlir::rlc::AlternativeType type, llvm::raw_string_ostream& OS) {
-					OS << type.getMangledName();
+					OS << csharpName(type.getMangledName());
 				});
 
 		matcher.add([](mlir::rlc::IntegerType type, llvm::raw_string_ostream& OS) {
@@ -127,7 +128,7 @@ namespace mlir::rlc
 			OS << "bool";
 		});
 		matcher.add([&](mlir::rlc::ClassType type, llvm::raw_string_ostream& OS) {
-			OS << type.mangledName();
+			OS << csharpName(type.mangledName());
 		});
 		matcher.add([](mlir::rlc::StringLiteralType type,
 									 llvm::raw_string_ostream& OS) { OS << "char*"; });
@@ -179,16 +180,6 @@ namespace mlir::rlc
 		return dereferencedReturnType;
 	}
 
-	static void writeName(llvm::StringRef name, StreamWriter& writer)
-	{
-		if (name != "out")
-		{
-			writer.write(name);
-			return;
-		}
-		writer.write("_" + name);
-	}
-
 	static void writeFunctionArgs(
 			mlir::TypeRange types,
 			llvm::ArrayRef<llvm::StringRef> args,
@@ -219,7 +210,7 @@ namespace mlir::rlc
 				writer.write("ref ");
 			writer.writeType(type, isBuiltinDeclaration);
 			writer.write(" ");
-			writeName(name, writer);
+			writer.write(csharpName(name));
 			if (++index != args.size())
 				writer.write(", ");
 		}
@@ -287,7 +278,7 @@ namespace mlir::rlc
 	{
 		writer.write("public ");
 		writer.writeType(returnType);
-		writer.write(" ", name);
+		writer.write(" ", csharpName(name));
 		writeFunctionArgs(
 				types,
 				args,
@@ -331,7 +322,7 @@ namespace mlir::rlc
 				writer.write("ref ");
 				if (not isCSharpBuiltinType(types[arg.index()]))
 					writer.write("*");
-				writer.write(arg.value());
+				writer.write(csharpName(arg.value()));
 				if (not isCSharpBuiltinType(types[arg.index()]))
 					writer.write(".__content");
 				if (arg.index() + 1 != args.size())
@@ -376,7 +367,7 @@ namespace mlir::rlc
 	{
 		writer.write("public static ");
 		writer.writeType(returnType);
-		writer.write(" ", name);
+		writer.write(" ", csharpName(name));
 		writeFunctionArgs(
 				types,
 				args,
@@ -408,7 +399,7 @@ namespace mlir::rlc
 
 				if (not isCSharpBuiltinType(types[arg.index()]))
 					writer.write("*");
-				writeName(arg.value(), writer);
+				writer.write(csharpName(arg.value()));
 				if (not isCSharpBuiltinType(types[arg.index()]))
 					writer.write(".__content");
 				if (arg.index() + 1 != args.size())
@@ -457,7 +448,7 @@ namespace mlir::rlc
 				return;
 			if (isTrivialCopy(op))
 			{
-				auto name = typeToMangled(op.getArgumentTypes().front());
+				auto name = csharpName(typeToMangled(op.getArgumentTypes().front()));
 				auto source = op.getArgumentTypes()[1];
 				writer.write(
 						"public static void ", op.getMangledName(), "(ref ", name,
@@ -686,7 +677,7 @@ namespace mlir::rlc
 			else
 				writer.write("public ");
 			writer.writeType(memberType, 1);
-			writer.writenl(" ", memberName, ";");
+			writer.writenl(" ", csharpName(memberName), ";");
 		}
 	}
 
@@ -717,7 +708,7 @@ namespace mlir::rlc
 	{
 		auto _ = writer.indent();
 
-		auto name = mlir::rlc::typeToMangled(type);
+		auto name = csharpName(mlir::rlc::typeToMangled(type));
 		writer.writenl("public ", name, "(", name, ".Content* referred) {");
 		writer.indentOnce(1);
 		writer.writenl("owning = false;");
@@ -795,7 +786,10 @@ namespace mlir::rlc
 			if (isCSharpBuiltinType(alternative.value()))
 				writer.write("?");
 			writer.write(" get_");
-			writer.writeType(alternative.value());
+			if (isCSharpBuiltinType(alternative.value()))
+				writer.writeType(alternative.value());
+			else
+				writer.write(typeToMangled(alternative.value()));
 			writer.write(
 					" { get => __content->__active_index== ", alternative.index(), " ? ");
 			if (not isCSharpBuiltinType(alternative.value()))
@@ -837,13 +831,14 @@ namespace mlir::rlc
 	static void emitGetterSetters(mlir::rlc::ClassType type, StreamWriter& writer)
 	{
 		auto _ = writer.indent();
-		for (auto [type, name] :
+		for (auto [type, memberName] :
 				 llvm::zip(type.getMemberTypes(), type.getMemberNames()))
 		{
-			if (name.starts_with("_"))
+			if (memberName.starts_with("_"))
 			{
 				continue;
 			}
+			auto name = csharpName(memberName);
 			writer.write("public ");
 			writer.writeType(type);
 			writer.write(" ", name, " { get => ");
@@ -939,7 +934,7 @@ namespace mlir::rlc
 			StreamWriter& writer,
 			MemberFunctionsTable& table)
 	{
-		writer.write("using ", type.getName(), " = ");
+		writer.write("using ", csharpName(type.getName()), " = ");
 		writer.writeType(type.getUnderlying());
 		writer.writenl(";");
 	}
@@ -949,7 +944,8 @@ namespace mlir::rlc
 			StreamWriter& writer,
 			MemberFunctionsTable& table)
 	{
-		writer.writenl("unsafe public class ", type.getMangledName(), "{");
+		writer.writenl(
+				"unsafe public class ", csharpName(type.getMangledName()), "{");
 
 		{
 			auto _ = writer.indent();
@@ -982,7 +978,8 @@ namespace mlir::rlc
 			StreamWriter& writer,
 			MemberFunctionsTable& table)
 	{
-		writer.writenl("unsafe public class ", type.mangledName(), "{");
+		writer.writenl(
+				"unsafe public class ", csharpName(type.mangledName()), "{");
 
 		{
 			auto _ = writer.indent();
@@ -1074,18 +1071,19 @@ namespace mlir::rlc
 		if (enumDecl)
 		{
 			auto _ = writer.indent();
+			auto enumName = csharpName(enumDecl.getName());
 			for (auto value : llvm::enumerate(
 							 enumDecl.getBody().getOps<mlir::rlc::EnumFieldDeclarationOp>()))
 			{
 				writer.write(
 						"public static ",
-						enumDecl.getName(),
+						enumName,
 						" ",
-						value.value().getName(),
+						csharpName(value.value().getName()),
 						"() {");
 				auto _ = writer.indent();
 				writer.writenl(
-						enumDecl.getName(), " __result = new ", enumDecl.getName(), "();");
+						enumName, " __result = new ", enumName, "();");
 				writer.writenl("__result.value = ", value.index(), ";");
 				writer.writenl("return __result;");
 				writer.writenl("}").endLine();

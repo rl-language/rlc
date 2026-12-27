@@ -43,7 +43,8 @@ fun<T> is_single_number(T argument) -> Bool:
         return true
     return is_bounded_number(argument)
 
-# position_x for position.x, unless another number has that name already
+# position_x for position.x, unless another number has that name already or the
+# language does not accept it
 fun<G, Language L> variable_name(Emitter<G, L> out, String path, Vector<String> taken) -> String:
     let name = ""s
     let i = 0
@@ -53,7 +54,7 @@ fun<G, Language L> variable_name(Emitter<G, L> out, String path, Vector<String> 
         else:
             name.append(path.get(i))
         i = i + 1
-    while contains(out, taken, name):
+    while contains(out, taken, name) or is_taken_in_methods(out, name):
         name.append('_')
     return name
 
@@ -130,7 +131,7 @@ gen<G, Language L> python_click(Emitter<G, L> out, ResolvedClick click, String m
             return None
         @end
         @end
-        action = state.module.@click.name@()
+        action = state.module.@class_name(out, click.name)@()
         @for i in range(click.arguments.size()):
         @assigned_number(out, true, click.paths.get(i), click.ranges.get(i), click.booleans.get(i), click.fields.get(i))@
         @end
@@ -154,7 +155,7 @@ gen<G, Language L> javascript_click(Emitter<G, L> out, ResolvedClick click, Stri
       if (!(@click.ranges.get(i).low@ <= @click.fields.get(i)@ && @click.fields.get(i)@ < @click.ranges.get(i).high@)) return null;
       @end
       @end
-      const action = new state.rl.@click.name@();
+      const action = new state.rl.@class_name(out, click.name)@();
       @for i in range(click.arguments.size()):
       @assigned_number(out, false, click.paths.get(i), click.ranges.get(i), click.booleans.get(i), click.fields.get(i))@
       @end
@@ -165,7 +166,7 @@ gen<G, Language L> javascript_click(Emitter<G, L> out, ResolvedClick click, Stri
 
 # The line that stores a number in the action.
 fun<G, Language L> assigned_number(Emitter<G, L> out, Bool python, String path, ValueRange range, Bool boolean, String code) -> String:
-    let line = "action."s + path
+    let line = "action."s + member_path(out, path)
     if range.bounded and !boolean:
         line.append(".value")
     line.append(" = "s + code)

@@ -57,12 +57,6 @@ Where a widget is: the path C of its value, how the language reads the value,
 and the events P of simulation_events that no widget around it took. Layout
 widgets pass it on unchanged.
 
-### Functions on Cursor
-
-```rlc
-fun<C, P, F> at_field(Cursor<C, P> cursor, F path, StringLiteral name) -> Cursor<F, P>
-```
-
 ## Functions
 
 ```rlc
@@ -139,6 +133,15 @@ fun<P> path_text(P path) -> String
 ```
 
 Game.board.slots\[i0\]\[i1\]
+
+```rlc
+fun<G, Language L, C, P, F> at_field(
+    Emitter<G, L> out,
+    Cursor<C, P> cursor,
+    F path,
+    StringLiteral name
+) -> Cursor<F, P>
+```
 
 ## The events of the values
 

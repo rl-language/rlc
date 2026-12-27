@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
+from keyword import iskeyword
 from operator import attrgetter
 
 import pygame
@@ -280,12 +281,19 @@ def allowed(module, name, args):
     return precondition is None or precondition(*args)
 
 
+def exported(name):
+    """What the wrapper calls the function name of the game, as pythonGlobal
+    of lib/conversions/src/ReservedNames.cpp."""
+    reserved = ("lib", "ctypes", "builtins", "wrappers", "signatures")
+    return name + "_" if iskeyword(name) or name in reserved else name
+
+
 def ask(state, name, *args):
     """What the function name returns for args, or None when its
     precondition does not hold."""
     if not allowed(state.module, name, args):
         return None
-    return getattr(state.module, name)(*args)
+    return getattr(state.module, exported(name))(*args)
 
 
 def call(state, name, *args):
@@ -1541,7 +1549,7 @@ def rulebook_player(module, name, seed=None):
     if ["AnyGameAction", "Game", "int", "int"] not in takes:
         raise ValueError(f"rl:{name} needs a function "
                          f"{name}(Game game, Int player, Int random) -> AnyGameAction in the game")
-    choose = getattr(module, name)
+    choose = getattr(module, exported(name))
     generator = random.Random(seed)
     return lambda state: choose(state.state.clone(), current_player(state), generator.randrange(2**31))
 

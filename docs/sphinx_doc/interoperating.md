@@ -418,6 +418,30 @@ Our large example [4Hammer](./4hammer.md) shows interop with godot and cmake.
 
 Unfortunately there is no way for an Unreal engine plugin to hook into the build system of Unreal. We have no way to package Rulebook in a way that can be hot reloaded from Unreal without the Unreal programmer providing some code themselves. For Unreal you have to start from the CPP interop and build from there.
 
+## Names that are keywords
+
+A name of your program can be a keyword of the other language, as `from` in
+Python. The wrapper then uses another name:
+
+| Wrapper | `from`, `class`, `new` |
+| --- | --- |
+| Python | `from_`, `class_`, `new` |
+| JavaScript, for functions and classes | `from`, `class_`, `new_` |
+| C and C++ | `from`, `class_`, `new_` |
+| Ruby | `from`, `class_`, `new` |
+| C# | `from`, `@class`, `@new` |
+
+The C headers avoid the keywords of C++ too, since both languages can include
+them. In Python, `lib`, `ctypes`, `builtins`, `wrappers` and `signatures` get
+an underscore as well, because the wrapper uses them. In Ruby, a class starts
+with a capital letter: `unit` is `Unit`.
+
+Do not give the names `from` and `from_` to two fields of the same class, or to
+two functions: they would be the same in the wrapper.
+
+[Interfaces](game-interfaces.md) do this on their own. In their rules, write the
+names of your program.
+
 ## CMake
 
 The Python package installs a CMake package that compiles Rulebook files, with correct incremental builds when an imported file changes, and adds tests, fuzzers and game windows to a project. It needs CMake 3.21.

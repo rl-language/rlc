@@ -56,7 +56,8 @@ fun<G, Language L> variable_name(
 ) -> String
 ```
 
-position_x for position.x, unless another number has that name already.
+position_x for position.x, unless another number has that name already or the
+language does not accept it.
 
 ```rlc
 fun<G, Language L, T> append_numbers(

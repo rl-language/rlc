@@ -21,6 +21,7 @@
 # CODE: // Game.board.slots[i0][i1]: Switch
 # CODE-NEXT: class BoardSlotsSwitch extends Switch {
 # CODE: ["square_2", BoardSlotsSquare2, ""],
+# CODE-NEXT:   ];
 # CODE-EMPTY:
 # CODE-NEXT:   static buttons = [1];
 # CODE-EMPTY:

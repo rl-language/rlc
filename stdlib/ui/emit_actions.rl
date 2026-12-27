@@ -135,7 +135,7 @@ fun<G, Language L, A, C> action_face(Emitter<G, L> out, A action, C path) -> Chi
 gen<G, Language L> python_shown_action(Emitter<G, L> out, StringLiteral action, String assigned):
     """
     def shown_action(self, state):
-        action = state.module.@action@()
+        action = state.module.@class_name(out, action)@()
         @if assigned.size() != 0:
         @assigned@
         @end
@@ -145,7 +145,7 @@ gen<G, Language L> python_shown_action(Emitter<G, L> out, StringLiteral action, 
 gen<G, Language L> javascript_shown_action(Emitter<G, L> out, StringLiteral action, String assigned):
     """
     shown_action(state) {
-      const action = new state.rl.@action@();
+      const action = new state.rl.@class_name(out, action)@();
       @if assigned.size() != 0:
       @assigned@
       @end
@@ -229,7 +229,7 @@ fun<G, Language L, A, K> spots_class(Emitter<G, L> out, A action, K widget, Acti
     add_click_methods(out, spot, clicks)
     let item = declare(out, spot, camel_case(out, title) + "Spot"s, "a legal "s + s(type_name(A))).child
     let made = widget_class(out, "Spots", "spots")
-    add_field(out, made, "makes", quoted(out, type_name(A)))
+    add_field(out, made, "makes", quoted(out, class_name(out, type_name(A))))
     add_field(out, made, "values", list_code(out, targets.ranges))
     add_field(out, made, "item", item.name)
     made.caption = title

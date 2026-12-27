@@ -383,3 +383,19 @@ modules are held to the same: say what one sees on the screen or what happens,
 not what a class is in terms of others, and give a whole rule as the example. `interface_generation.md`
 starts from the program one would write by hand and maps RLC's classes to it,
 because descriptions of the internals alone were not understood.
+
+## Names that are keywords of other languages
+
+`lib/conversions/src/ReservedNames.cpp` renames what is a keyword in Python,
+C, C++, Ruby or C#, and `RLCToJavaScript.cpp` has the lists of JavaScript and
+TypeScript. Mangled symbols and the keys of `wrappers` and `actions` in Python
+keep the original names. Compute mangled names from the original name, and
+write the renamed one.
+
+Interfaces read the wrappers, so `member_name`, `class_name` and
+`is_taken_in_methods` in `stdlib/ui/emitter.rl` repeat the lists of Python and
+JavaScript, and must change with them. Names of functions of the game go to the
+runtimes as they are: `exported` in both `base.py` and `base.mjs` renames them,
+because `can_from` is not renamed when `from` is. The tests are
+`wrappers/reserved_names.rl`, its Ruby and C# versions, `names_overloads.rl`
+and `ui/reserved_names.rl` with its canvas version.

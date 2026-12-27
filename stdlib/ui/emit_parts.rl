@@ -213,8 +213,8 @@ fun<G, Language L, V, C, P, StringLiteral Name, Kinds...> emit(Emitter<G, L> out
     let paths : paths_type(C)
     for name, field, path of value, paths:
         if s(name) == s(Name):
-            made = emit_element(out, widget, field, at_field(cursor, path, name))
-    made.child.access = joined(out, s(Name), made.child.access)
+            made = emit_element(out, widget, field, at_field(out, cursor, path, name))
+    made.child.access = joined(out, member_name(out, Name), made.child.access)
     made.child.attribute = s(Name)
     return made
 
@@ -224,7 +224,7 @@ fun<G, Language L, V, C, P, Kinds...> emit(Emitter<G, L> out, Fields<Kinds...> w
     let rows : Vector<Emitted>
     for name, field, path of value, paths:
         if !is_internal(name):
-            rows.append(titled_field(out, field, s(name), at_field(cursor, path, name)))
+            rows.append(titled_field(out, field, s(name), at_field(out, cursor, path, name)))
     let made = widget_class(out, "Column", "fields")
     add_children(out, made, children_of(out, rows))
     return made
@@ -239,7 +239,7 @@ fun<G, Language L, V, C, P, Int Count, StringLiteral[Count] Names> emit(Emitter<
             error_at(out.scene_location, s(type_name(V)) + " has no field named "s + s(Names[i]))
         for name, field, path of value, paths:
             if s(name) == s(Names[i]):
-                rows.append(titled_field(out, field, s(name), at_field(cursor, path, name)))
+                rows.append(titled_field(out, field, s(name), at_field(out, cursor, path, name)))
         i = i + 1
     let made = widget_class(out, "Column", "fields")
     add_children(out, made, children_of(out, rows))
@@ -247,7 +247,7 @@ fun<G, Language L, V, C, P, Int Count, StringLiteral[Count] Names> emit(Emitter<
 
 fun<G, Language L, F, C, P> titled_field(Emitter<G, L> out, F field, String name, Cursor<C, P> cursor) -> Emitted:
     let child = emit_value(out, field, cursor).child
-    child.access = joined(out, name, child.access)
+    child.access = joined(out, member_name(out, name), child.access)
     let row = titled_class(out, name + ": "s, child)
     row = declare(out, row, path_name(out, cursor.path) + "Titled"s, path_text(cursor.path) + ": Titled"s)
     row.child.attribute = name
@@ -312,8 +312,8 @@ fun<G, Language L, V, C, P, StringLiteral X, StringLiteral Y, Kinds...> emit(Emi
     assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
     let item = list_item(out, widget, element, cursor)
     let made = widget_class(out, "Scatter", "scatter")
-    add_field(out, made, "x", quoted(out, X))
-    add_field(out, made, "y", quoted(out, Y))
+    add_field(out, made, "x", quoted(out, member_name(out, X)))
+    add_field(out, made, "y", quoted(out, member_name(out, Y)))
     add_field(out, made, "item", child_code(out, item))
     return made
 

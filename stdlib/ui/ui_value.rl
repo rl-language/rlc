@@ -94,7 +94,7 @@ fun<G, Language L, Int N, StringLiteral Name> value_code(Emitter<G, L> out, Get<
         error_at(out.event_location, "Get reads an element of a collection that is not around the widget"s)
     if !contains(out, out.element_fields.get(N), s(Name)):
         error_at(out.event_location, "expected an Int or BInt field named "s + s(Name) + " on the element of the path"s)
-    return known_code(out, "as_number("s + out.elements.get(N) + "."s + s(Name) + ")"s)
+    return known_code(out, "as_number("s + out.elements.get(N) + "."s + member_name(out, Name) + ")"s)
 
 # The sum of two numbers. In the example, the units are counted from 1.
 #

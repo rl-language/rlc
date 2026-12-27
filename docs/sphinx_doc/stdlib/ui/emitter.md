@@ -249,6 +249,41 @@ fun<G, Language L> dictionary_code(Emitter<G, L> out, Vector<String> entries) ->
 ```
 
 ```rlc
+fun<G, Language L> is_keyword(Emitter<G, L> out, String name) -> Bool
+```
+
+Whether `name` is a keyword of the language.
+
+```rlc
+fun<G, Language L> member_name(Emitter<G, L> out, String name) -> String
+fun<G, Language L> member_name(Emitter<G, L> out, StringLiteral name) -> String
+```
+
+The name of a field or of a method in the wrapper. A keyword can be one in
+JavaScript, but not what every value of the wrapper has.
+
+```rlc
+fun<G, Language L> member_path(Emitter<G, L> out, String path) -> String
+```
+
+The `member_name` of each field of a path, as `position.from_` for
+`position.from`.
+
+```rlc
+fun<G, Language L> class_name(Emitter<G, L> out, StringLiteral name) -> String
+```
+
+The name of a class in the wrapper.
+
+```rlc
+fun<G, Language L> is_taken_in_methods(Emitter<G, L> out, String name) -> Bool
+```
+
+Whether a method that makes an action cannot have a variable with this name,
+because it is a keyword or because the method uses the name for something
+else.
+
+```rlc
 fun<G, Language L> root_code(Emitter<G, L> out) -> String
 ```
 
@@ -467,3 +502,11 @@ fun<G, Language L> trimmed(Emitter<G, L> out, String text) -> String
 ```
 
 Returns the text without the new lines at the end.
+
+## The names of the game
+
+```rlc
+fun is_one_of(String name, StringLiteral words) -> Bool
+```
+
+Whether `name` is one of `words`, which are separated by spaces.

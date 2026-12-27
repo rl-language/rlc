@@ -94,9 +94,9 @@ fun<P> path_text(P path) -> String:
             index = index + 1
     return out
 
-fun<C, P, F> at_field(Cursor<C, P> cursor, F path, StringLiteral name) -> Cursor<F, P>:
+fun<G, Language L, C, P, F> at_field(Emitter<G, L> out, Cursor<C, P> cursor, F path, StringLiteral name) -> Cursor<F, P>:
     let child : Cursor<F, P>
-    child.code = cursor.code + "."s + s(name)
+    child.code = cursor.code + "."s + member_name(out, name)
     return child
 
 # ---- the events of the values

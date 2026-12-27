@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+#include "ReservedNames.hpp"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "rlc/dialect/ActionArgumentAnalysis.hpp"
@@ -36,7 +37,8 @@ namespace mlir::rlc
 	{
 		writer.writenl("import ctypes");
 		writer.writenl("import os");
-		writer.writenl("from typing import overload");
+		// methods and functions of the program can be called overload
+		writer.writenl("from typing import overload as _overload");
 		writer.writenl("from pathlib import Path");
 		writer.writenl("import builtins");
 		writer.writenl("from collections import defaultdict");
@@ -215,6 +217,11 @@ namespace mlir::rlc
 			w.endLine().endLine();
 	}
 
+	static std::string pythonCallable(llvm::StringRef name, bool isMethod)
+	{
+		return isMethod ? pythonMember(name) : pythonGlobal(name);
+	}
+
 	static void declareOverload(
 			llvm::StringRef unmangledName,
 			llvm::ArrayRef<llvm::StringRef> argsInfo,
@@ -225,10 +232,11 @@ namespace mlir::rlc
 		mlir::Type resultType = type.getNumResults() == 0
 																? mlir::rlc::VoidType::get(type.getContext())
 																: type.getResult(0);
-		w.writenl("@overload");
-		w.write("def ", unmangledName);
+		ParameterNames parameters(argsInfo, pythonParameter);
+		w.writenl("@_overload");
+		w.write("def ", pythonCallable(unmangledName, isMemberFunction));
 		printFunctionDecl(
-				type.getInputs(), argsInfo, w, resultType, isMemberFunction);
+				type.getInputs(), parameters.get(), w, resultType, isMemberFunction);
 		w.indentOnce(1).writenl("return").endLine();
 	}
 
@@ -262,10 +270,11 @@ namespace mlir::rlc
 		auto mangledName =
 				mlir::rlc::mangledName(unmangledName, isMemberFunction, type);
 
+		ParameterNames parameters(argsInfo, pythonParameter);
 		printMangledWrapper(
 				unmangledName,
 				mangledName,
-				argsInfo,
+				parameters.get(),
 				type,
 				w,
 				resultType,
@@ -408,7 +417,7 @@ namespace mlir::rlc
 		w.write("_fields_ = [");
 		for (auto [type, name] : llvm::zip(types, memberNames))
 		{
-			w.write("(\"", name, "\", ");
+			w.write("(\"", pythonMember(name), "\", ");
 			w.writeType(type, 1);
 			w.write("), ");
 		}
@@ -441,7 +450,7 @@ namespace mlir::rlc
 			if (name.starts_with("_"))
 				continue;
 
-			w.write(name, ": ");
+			w.write(pythonMember(name), ": ");
 			w.writeType(type);
 			w.endLine();
 		}
@@ -469,11 +478,12 @@ namespace mlir::rlc
 	//     overload = f.known[types] = f.find(*args)
 	//   return overload(*args)
 	void emitOverloadDispatcher(
-			llvm::StringRef name,
+			llvm::StringRef unmangledName,
 			llvm::ArrayRef<mlir::FunctionType> overloads,
 			mlir::rlc::StreamWriter& w,
 			bool isMethod)
 	{
+		std::string name = pythonCallable(unmangledName, isMethod);
 		constexpr size_t fewOverloads = 8;
 		bool remembers = not isMethod and overloads.size() > fewOverloads;
 		if (remembers)
@@ -523,7 +533,7 @@ namespace mlir::rlc
 				auto _ = w.indent();
 				w.writenl(
 						"return ",
-						mangledName(name, isMethod, overload),
+						mangledName(unmangledName, isMethod, overload),
 						remembers ? "" : (isMethod ? "(self, *args)" : "(*args)"));
 			}
 
@@ -569,10 +579,15 @@ namespace mlir::rlc
 		for (auto value : llvm::enumerate(
 						 enumDecl.getBody().getOps<mlir::rlc::EnumFieldDeclarationOp>()))
 		{
+			auto enumName = pythonGlobal(enumDecl.getName());
 			w.writenl(
-					"def ", value.value().getName(), "() -> '", enumDecl.getName(), "':");
+					"def ",
+					pythonMember(value.value().getName()),
+					"() -> '",
+					enumName,
+					"':");
 			auto _ = w.indent();
-			w.writenl("__result = ", enumDecl.getName(), "()");
+			w.writenl("__result = ", enumName, "()");
 			w.writenl("__result.value = ", value.index());
 			w.writenl("return __result").endLine();
 		}
@@ -650,7 +665,7 @@ namespace mlir::rlc
 			if (mlir::isa<mlir::rlc::ClassType>(op.getAliased()) and
 					mlir::rlc::typeToMangled(op.getAliased()) == op.getName())
 				return;
-			w.write(op.getName(), " = ");
+			w.write(pythonGlobal(op.getName()), " = ");
 			w.writeType(
 					mlir::cast<mlir::rlc::AliasType>(op.getDeclaredType())
 							.getUnderlying());
@@ -780,7 +795,7 @@ namespace mlir::rlc
 			OS << "None";
 		});
 		matcher.add([&](mlir::rlc::AliasType type, llvm::raw_string_ostream& OS) {
-			OS << type.getName();
+			OS << pythonGlobal(type.getName());
 		});
 		matcher.add([&](mlir::rlc::FrameType type, llvm::raw_string_ostream& OS) {
 			OS << matcher.convert(type.getUnderlying());
@@ -790,7 +805,7 @@ namespace mlir::rlc
 		});
 		matcher.add(
 				[&](mlir::rlc::AlternativeType type, llvm::raw_string_ostream& OS) {
-					OS << type.getMangledName();
+					OS << pythonGlobal(type.getMangledName());
 				});
 	}
 
@@ -813,7 +828,7 @@ namespace mlir::rlc
 			if (type.getName() == "PyObject")
 				OS << "builtins.object";
 			else
-				OS << type.mangledName();
+				OS << pythonGlobal(type.mangledName());
 		});
 		matcher.add(
 				[&](mlir::rlc::OwningPtrType type, llvm::raw_string_ostream& OS) {
@@ -848,7 +863,7 @@ namespace mlir::rlc
 			if (type.getName() == "PyObject")
 				OS << "ctypes.py_object";
 			else
-				OS << type.mangledName();
+				OS << pythonGlobal(type.mangledName());
 		});
 		ser.add([](mlir::rlc::StringLiteralType type,
 							 llvm::raw_string_ostream& OS) { OS << "ctypes.c_char_p"; });
@@ -878,10 +893,15 @@ namespace mlir::rlc
 			StreamWriter& OS)
 	{
 		const bool returnVoid = mlir::isa<mlir::rlc::VoidType>(resultType);
-		OS.write("def ", actionName, "(self, ");
-		for (auto [info, type] : llvm::zip(argsInfo, argTypes))
+		llvm::SmallVector<llvm::StringRef> originalNames;
+		for (auto info : argsInfo)
+			originalNames.push_back(info.getName());
+		ParameterNames parameters(originalNames, pythonParameter);
+
+		OS.write("def ", pythonMember(actionName), "(self, ");
+		for (auto [name, type] : llvm::zip(parameters.get(), argTypes))
 		{
-			OS.write(info.getName(), ": '");
+			OS.write(name, ": '");
 			OS.writeType(type);
 			OS.write("', ");
 		}
@@ -894,10 +914,10 @@ namespace mlir::rlc
 		OS.writenl(":");
 		auto _ = OS.indent();
 
-		for (auto [info, type] : llvm::zip(argsInfo, argTypes))
+		for (auto [name, type] : llvm::zip(parameters.get(), argTypes))
 		{
 			OS.write("if ");
-			OS.write("not isinstance(", info.getName(), ",");
+			OS.write("not isinstance(", name, ",");
 			OS.writeType(type);
 			OS.writenl("):");
 			OS.indentOnce(1);
@@ -905,10 +925,10 @@ namespace mlir::rlc
 					"raise TypeError(f\"",
 					actionName,
 					" invoked with incorrect argument type for argument ",
-					info.getName(),
+					name,
 					". Expected ");
 			OS.writeType(type);
-			OS.writenl(" but got {type(", info.getName(), ")})\")").endLine();
+			OS.writenl(" but got {type(", name, ")})\")").endLine();
 		}
 
 		llvm::SmallVector<mlir::Type> args = { frameType };
@@ -932,9 +952,9 @@ namespace mlir::rlc
 				returnVoid ? "" : "ctypes.byref(__result), ",
 				"ctypes.byref(self), ");
 
-		for (auto [info, type] : llvm::zip(argsInfo, argTypes))
+		for (auto [name, type] : llvm::zip(parameters.get(), argTypes))
 		{
-			printArg(type, info.getName(), OS);
+			printArg(type, name, OS);
 		}
 		OS.writenl(")");
 
