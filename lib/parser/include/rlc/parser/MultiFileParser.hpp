@@ -96,14 +96,15 @@ namespace rlc
 				std::string AbslutePath;
 				auto id =
 						sourceManager->AddIncludeFile(current, llvm::SMLoc(), AbslutePath);
-				// could not find the file
+				// could not find the file. The others are still loaded, so that the
+				// LSP knows what they declare
 				if (id == 0)
 				{
 					if (!maybeError)
 						maybeError = llvm::createStringError(
 								llvm::inconvertibleErrorCode(),
 								std::string("cannot find file ") + current);
-					return maybeError;
+					continue;
 				}
 
 				if (alreadyLoaded.contains(AbslutePath))

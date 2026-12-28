@@ -1,5 +1,6 @@
 # RUN: split-file %s %t
 # RUN: rlc-lsp --annotated %t/main.rl -i %stdlib | FileCheck %t/main.rl
+# RUN: rlc-lsp --annotated %t/missing.rl -i %stdlib | FileCheck %t/missing.rl
 
 #--- shapes.rl
 cls Shared:
@@ -39,3 +40,15 @@ fun main() -> Int:
     # CHECK-NEXT: `map kinds:`
     return 0
 
+
+#--- missing.rl
+import shapes
+import does_not_exist
+
+# the other imports are loaded
+map kinds:
+    Shared.va
+    #        ^ completion
+    # CHECK: completion
+    # CHECK-NEXT: value Int
+    # CHECK-NOT: {{.}}
