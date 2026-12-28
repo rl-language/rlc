@@ -399,3 +399,22 @@ runtimes as they are: `exported` in both `base.py` and `base.mjs` renames them,
 because `can_from` is not renamed when `from` is. The tests are
 `wrappers/reserved_names.rl`, its Ruby and C# versions, `names_overloads.rl`
 and `ui/reserved_names.rl` with its canvas version.
+
+## Language server
+
+`TypeMentions` (`lib/lsp`) finds what the names written in types refer to, and
+definition, hover, references, rename and completion after a path all use it. It
+reads the text in the source ranges of the types, because checked types do not
+have the position of their parts, and because it must work on programs that do
+not parse. A map is represented by its first rule. Text that is not in a type,
+such as `Side::left` or the signatures in a trait after it was checked, is not
+renamed, and neither are types returned by actions, since the names of other
+classes derive from them.
+
+`rlc-lsp --annotated` (`tool/rlc-lsp/src/Annotated.cpp`) sends the requests in
+the comments of a program through the same `MessageHandler` as editors. Do not
+add a list of requests there: answers are printed by the fields they have. The
+tests are in `tool/rlc/test/lsp`, and `building.md` explains the syntax.
+
+`prettyType` writes paths in their long form, and `rlc_serialize` in the short
+one. Only types that were checked can be serialized.

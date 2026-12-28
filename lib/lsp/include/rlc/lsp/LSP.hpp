@@ -49,7 +49,9 @@ namespace mlir::rlc::lsp
 		LSPModuleInfo &operator=(LSPModuleInfo &&other);
 
 		mlir::ModuleOp getModule() const;
-		mlir::Operation *getOperation(const llvm::lsp::Position &pos) const;
+		// result is set to what a call to a map gives, if there is one there
+		mlir::Operation *getOperation(
+				const llvm::lsp::Position &pos, mlir::Type *result = nullptr) const;
 
 		mlir::LogicalResult getCompleteType(
 				const llvm::lsp::Position &completePos,
@@ -80,6 +82,12 @@ namespace mlir::rlc::lsp
 		void findReferencesOf(
 				const llvm::lsp::Position &pos,
 				std::vector<llvm::lsp::Location> &references) const;
+
+		// adds to action the edits that rename the type at a position
+		void rename(
+				const llvm::lsp::Position &pos,
+				llvm::StringRef newName,
+				llvm::lsp::WorkspaceEdit &action) const;
 
 		[[nodiscard]] int64_t getVersion() const { return version; }
 

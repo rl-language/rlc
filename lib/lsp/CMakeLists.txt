@@ -1,3 +1,3 @@
-rlcAddLibrary(lsp src/LSP.cpp src/LSPContext.cpp src/Protocol.cpp)
+rlcAddLibrary(lsp src/LSP.cpp src/LSPContext.cpp src/Protocol.cpp src/TypeMentions.cpp)
 target_link_libraries(lsp PUBLIC MLIRLspServerLib rlc::parser)
 

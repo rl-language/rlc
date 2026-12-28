@@ -1459,6 +1459,9 @@ static mlir::LogicalResult typeCheckCompileTimeFunctions(
 	llvm::StringMap<llvm::SmallVector<mlir::rlc::CompileTimeFunctionOp>> seen;
 	for (auto fun : op.getOps<mlir::rlc::CompileTimeFunctionOp>())
 	{
+		// the parser stopped before the body, and has reported why
+		if (fun.getBody().empty())
+			return mlir::failure();
 		if (resolveTypePatterns(builder, fun, deferUnknownTypeNames).failed())
 			return mlir::failure();
 		// a pattern matches types that exist already

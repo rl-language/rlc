@@ -2900,8 +2900,11 @@ Expected<mlir::Operation*> Parser::mapDeclaration()
 {
 	using namespace mlir::rlc;
 	next();	 // contextual "map"
+	auto nameStart = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
 	EXPECT(Token::Identifier);
 	auto name = builder.getStringAttr(lIdent);
+	auto nameRange = SourceRangeAttr::get(
+			nameStart, mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos()));
 	// map NAME -> Trait: what the rules give must implement the trait
 	mlir::StringAttr trait;
 	mlir::rlc::SourceRangeAttr traitRange;
@@ -2925,6 +2928,7 @@ Expected<mlir::Operation*> Parser::mapDeclaration()
 		{
 			first = op;
 			first->setAttr("map_header", name);
+			first->setAttr("map_name_range", nameRange);
 			if (trait)
 			{
 				first->setAttr("map_trait", trait);
@@ -2950,10 +2954,12 @@ Expected<mlir::Operation*> Parser::mapDeclaration()
 		}
 		auto loc = getCurrentSourcePos();
 		llvm::SmallVector<mlir::Type> parameters;
+		llvm::SmallVector<mlir::Attribute, 4> typeRanges;
 		if (accept<Token::KeywordFor>())
 		{
 			TRY(params, templateArguments());
 			parameters.append(params->begin(), params->end());
+			typeRanges = templateTypeRanges;
 		}
 		llvm::SmallVector<ShugarizedTypeAttr> patterns;
 		do
@@ -2980,8 +2986,11 @@ Expected<mlir::Operation*> Parser::mapDeclaration()
 					mlir::FunctionType::get(ctx, { input }, { kind }),
 					false);
 			if (!parameters.empty())
+			{
 				fun->setAttr(
 						"pattern_parameters", builder.getTypeArrayAttr(parameters));
+				fun->setAttr("template_type_ranges", builder.getArrayAttr(typeRanges));
+			}
 			if (!index)
 			{
 				markRow(fun);

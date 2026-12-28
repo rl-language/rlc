@@ -1,5 +1,15 @@
 # Unreleased
 
+## Language server and formatter
+
+* Paths are formatted in their short form, `Board.slots[Int]`, everywhere.
+* Definition, hover, references, rename and completion work on the names
+  written in types: classes, aliases, maps and the fields of paths, as in
+  `let x : kinds(Board.one.health)`.
+* Renaming a type changes the patterns of maps too, and never a type of an
+  imported file that is declared at the same line and column.
+* Opening a file does not write a copy of it to `/tmp/last.rl`.
+
 ## Standard library
 
 Bytes that were saved before cannot be read: `as_byte_vector` writes enums and

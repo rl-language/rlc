@@ -16,16 +16,15 @@ limitations under the License.
 #include "rlc/lsp/LSP.hpp"
 
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "mlir/Pass/PassManager.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
-#include "rlc/dialect/Paths.hpp"
-#include "rlc/dialect/TypeRequirements.hpp"
 #include "rlc/dialect/Types.hpp"
-#include "rlc/dialect/ValueLiterals.hpp"
+#include "rlc/lsp/TypeMentions.hpp"
 #include "rlc/parser/MultiFileParser.hpp"
 #include "rlc/utils/Error.hpp"
 
@@ -52,6 +51,14 @@ static llvm::Expected<llvm::lsp::Location> locToLoc(mlir::Location location)
 
 	return llvm::lsp::Location(
 			*uri, llvm::lsp::Range(locToPos(location), locToPos(location)));
+}
+
+static std::string absolutePath(llvm::StringRef file)
+{
+	llvm::SmallString<128> path(file);
+	(void) llvm::sys::fs::make_absolute(path);
+	llvm::sys::path::remove_dots(path, true);
+	return path.str().str();
 }
 
 static llvm::lsp::Range locsToRange(mlir::Location begin, mlir::Location end)
@@ -86,16 +93,40 @@ static llvm::lsp::Diagnostic rlcDiagToLSPDiag(
 	return toReturn;
 }
 
+// the type as one writes it, with paths in their short form
+static std::string writtenType(mlir::Type type)
+{
+	if (type == nullptr)
+		return "";
+	// types that were not checked, because of an error, cannot be serialized
+	bool isChecked = true;
+	type.walk([&](mlir::Type inner) {
+		isChecked &= mlir::isa<mlir::rlc::RLCSerializable>(inner);
+	});
+	auto serializable = mlir::dyn_cast<mlir::rlc::RLCSerializable>(type);
+	if (not isChecked or not serializable)
+		return mlir::rlc::prettyType(type);
+
+	std::string text;
+	llvm::raw_string_ostream OS(text);
+	mlir::rlc::SerializationContext ctx;
+	serializable.rlc_serialize(OS, ctx);
+	return text;
+}
+
+// the type declared at a position of the file of the module, and not of the
+// files it imports
 static mlir::rlc::TypeDeclarer getTypeDeclarer(
 		mlir::ModuleOp module, llvm::lsp::Position pos)
 {
+	auto file = mlir::cast<mlir::FileLineColLoc>(module.getLoc()).getFilename();
 	for (auto decl : module.getOps<mlir::rlc::TypeDeclarer>())
 	{
 		if (not decl.getDeclarationLocation().has_value())
-
 			continue;
 		auto loc = *decl.getDeclarationLocation();
-		if (locsToRange(loc.getStart(), loc.getEnd()).contains(pos))
+		if (loc.getStart().getFilename() == file and
+				locsToRange(loc.getStart(), loc.getEnd()).contains(pos))
 			return decl;
 	}
 	return nullptr;
@@ -104,7 +135,12 @@ static mlir::rlc::TypeDeclarer getTypeDeclarer(
 class mlir::rlc::lsp::LSPModuleInfoImpl
 {
 	public:
-	~LSPModuleInfoImpl() { module->erase(); }
+	~LSPModuleInfoImpl()
+	{
+		// it refers to the module
+		mentions.reset();
+		module->erase();
+	}
 	explicit LSPModuleInfoImpl(
 			llvm::StringRef path, llvm::StringRef contents, LSPContext &lspContext)
 			: context(mlir::MLIRContext::Threading::DISABLED),
@@ -238,129 +274,93 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 	mlir::ModuleOp getModule() const { return module; }
 
-	// Map results can contain nested class names (including generated actions).
-	// Limit lookup to the types in the checked result under the cursor.
-	mlir::Operation *typeArgumentAt(const llvm::lsp::Position &pos)
+	TypeMentions &getMentions()
+	{
+		if (not mentions)
+			mentions = std::make_unique<TypeMentions>(module, currentFileContent);
+		return *mentions;
+	}
+
+	// the identifier at a position of the file, which refers to its content
+	llvm::StringRef identifierAt(const llvm::lsp::Position &pos)
 	{
 		auto line = lineOfPosition(pos);
 		line.consume_front("\n");
 		auto identifier = [](char c) { return llvm::isAlnum(c) or c == '_'; };
 		size_t start = pos.character;
 		if (start >= line.size() or not identifier(line[start]))
-			return nullptr;
+			return "";
 		while (start and identifier(line[start - 1]))
 			--start;
-		auto name = line.drop_front(start).take_while(identifier);
-		mlir::Operation *found = nullptr;
-		module.walk([&](mlir::rlc::TypeUser user) {
-			if (found or not opIsInSameFile(user.getOperation()))
-				return;
-			for (auto written : user.getShugarizedTypes())
-			{
-				if (not written or not written.getLocation())
-					continue;
-				auto range = written.getLocation();
-				llvm::lsp::Range resultRange(
-						locToPos(range.getStart()), locToPos(range.getEnd()));
-				if (not resultRange.contains(pos))
-					continue;
-				if (auto map = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(
-								user.getOperation()))
-				{
-					auto patterns = map->getAttrOfType<mlir::ArrayAttr>("type_patterns");
-					if (!patterns || patterns.size() != 1)
-						continue;
-					auto path = mlir::rlc::asPath(
-							mlir::cast<mlir::TypeAttr>(patterns[0]).getValue());
-					if (!path)
-						continue;
-					llvm::SmallVector<mlir::Type> owners;
-					mlir::rlc::ModuleBuilder builder(module);
-					if (failed(
-									mlir::rlc::walkPath(
-											path, map.getLoc(), owners, builder.getSymbolTable())))
-						continue;
-					auto steps = path.getExplicitTemplateParameters();
-					auto begin = locToPos(range.getStart());
-					if (begin.line != pos.line)
-						continue;
-					// Count field selectors so repeated names resolve on the
-					// correct owner, including after an indexed step.
-					auto prefix = line.slice(begin.character, start);
-					auto ordinal = prefix.count('.');
-					if (!ordinal)
-					{
-						if (auto root =
-										mlir::dyn_cast<mlir::rlc::ClassType>(owners.front());
-								root && root.getName() == name)
-							found = findDeclarationOf(root);
-						continue;
-					}
-					for (size_t i = 1; i < steps.size(); ++i)
-					{
-						if (!mlir::isa<mlir::rlc::ValueLiteralType>(steps[i]) || --ordinal)
-							continue;
-						if (auto *owner = findDeclarationOf(owners[i - 1]))
-							for (auto field : mlir::cast<mlir::rlc::ClassDeclaration>(owner)
-																		.getOps<mlir::rlc::ClassFieldDeclaration>())
-								if (field.getDeclaration().getName() == name)
-									found = field.getOperation();
-						break;
-					}
-				}
-				if (mlir::isa<mlir::rlc::ReturnTypeStatement>(user.getOperation()))
-					written.getType().walk([&](mlir::rlc::ClassType cls) {
-						if (cls.getName() == name)
-							found = findDeclarationOf(cls);
-					});
-				written.getType().walk([&](mlir::rlc::ValueLiteralType literal) {
-					auto ref = mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(literal.getValue());
-					if (not ref or ref.getName().getValue() != name)
-						return;
-					for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
-						if (not fun.getIsMemberFunction() and fun.getUnmangledName() == name)
-							found = fun.getOperation();
-				});
-			}
-		});
-		return found ? found : parameterTypeAt(pos, name);
+		return line.drop_front(start).take_while(identifier);
 	}
 
-	// The trait or class called name when pos is in what constrains a template
-	// parameter, as in cls<Exactly<Circle> K>, or in what a map gives.
-	mlir::Operation *parameterTypeAt(
-			const llvm::lsp::Position &pos, llvm::StringRef name)
+	// What the name at a position refers to, when it is in a type, when it is
+	// the field of a member access, or when it is where a type, a field or a map
+	// is declared. result is what a call to a map gives.
+	mlir::Operation *namedAt(
+			const llvm::lsp::Position &pos, mlir::Type *result = nullptr)
 	{
-		auto isInside = [&](mlir::Attribute attribute) {
-			auto range = mlir::dyn_cast_or_null<mlir::rlc::SourceRangeAttr>(attribute);
-			return range and llvm::lsp::Range(
-													 locToPos(range.getStart()), locToPos(range.getEnd()))
-													 .contains(pos);
-		};
-		bool inside = false;
-		for (auto &op : module.getOps())
+		if (const auto *mention = getMentions().at(pos))
 		{
-			if (not opIsInSameFile(&op))
-				continue;
-			inside |= isInside(op.getAttr("map_trait_range"));
-			if (auto ranges = op.getAttrOfType<mlir::ArrayAttr>("template_type_ranges"))
-				inside |= llvm::any_of(ranges, isInside);
+			if (result)
+				*result = mention->result;
+			return mention->target;
 		}
-		if (not inside)
+		auto name = identifierAt(pos);
+		if (name.empty())
 			return nullptr;
-		for (auto trait : module.getOps<mlir::rlc::TraitDefinition>())
-			if (trait.getMetaType().getName() == name)
-				return trait;
-		for (auto declaration : module.getOps<mlir::rlc::ClassDeclaration>())
-			if (declaration.getName() == name)
-				return declaration;
-		return nullptr;
+		if (getTypeDeclarer(module, pos))
+			return getMentions().named(name);
+
+		mlir::Operation *found = nullptr;
+		module.walk([&](mlir::Operation *op) {
+			if (auto range =
+							op->getAttrOfType<mlir::rlc::SourceRangeAttr>("map_name_range");
+					range and opIsInSameFile(op) and
+					llvm::lsp::Range(
+							locToPos(range.getStart()), locToPos(range.getEnd()))
+							.contains(pos))
+				found = getMentions().compileTimeFunctionNamed(name);
+			if (auto field = mlir::dyn_cast<mlir::rlc::ClassFieldDeclaration>(op);
+					field and field.getDeclaration().getName() == name and
+					sameLineAsOp(pos, op))
+				found = op;
+		});
+		if (found)
+			return found;
+
+		module.walk([&](mlir::rlc::MemberAccess access) {
+			// the access is where its dot is
+			int start = locToPos(access.getLoc()).character + 1;
+			if (sameLineAsOp(pos, access) and memberName(access) == name and
+					start <= pos.character and
+					pos.character < start + static_cast<int>(name.size()))
+				found = fieldOf(access);
+		});
+		return found;
+	}
+
+	static llvm::StringRef memberName(mlir::rlc::MemberAccess access)
+	{
+		auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(
+				mlir::rlc::decayCtxFrmType(access.getValue().getType()));
+		if (not cls or access.getMemberIndex() >= cls.getMembers().size())
+			return "";
+		return cls.getMembers()[access.getMemberIndex()].getName();
+	}
+
+	mlir::Operation *fieldOf(mlir::rlc::MemberAccess access)
+	{
+		return getMentions().fieldOf(
+				access.getValue().getType(), memberName(access));
 	}
 
 	// zero based positions
-	mlir::Operation *getOperation(const llvm::lsp::Position &pos)
+	mlir::Operation *getOperation(
+			const llvm::lsp::Position &pos, mlir::Type *result = nullptr)
 	{
-		if (auto *decl = typeArgumentAt(pos))
+		if (auto *decl = namedAt(pos, result))
 			return decl;
 		for (const auto &pair :
 				 llvm::make_range(declarations.rbegin(), declarations.rend()))
@@ -524,8 +524,13 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			toReturn.label = op.getName();
 			list.items.push_back(toReturn);
 		}
+		// a map has a function for each rule
+		llvm::StringSet<> maps;
 		for (auto op : module.getOps<mlir::rlc::CompileTimeFunctionOp>())
 		{
+			if ((op->hasAttr("map_row") or op->hasAttr("map_extra")) and
+					not maps.insert(op.getUnmangledName()).second)
+				continue;
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::Function;
 			toReturn.label = op.getUnmangledName().str();
@@ -580,6 +585,22 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	mlir::LogicalResult getCompleteType(
 			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
+		auto line = lineOfPosition(completePos);
+		line.consume_front("\n");
+		auto fields = getMentions().fieldsAfterPath(
+				line.take_front(completePos.character));
+		for (const auto &[name, type] : fields)
+		{
+			llvm::lsp::CompletionItem item;
+			item.label = name;
+			item.kind = llvm::lsp::CompletionItemKind::Field;
+			item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
+			item.detail = writtenType(type);
+			list.items.push_back(item);
+		}
+		if (not fields.empty())
+			return mlir::success();
+
 		mlir::Operation *construct = nullptr;
 
 		module.walk([&](mlir::Operation *current) {
@@ -866,17 +887,45 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return nullptr;
 	}
 
+	static void addLocation(
+			mlir::Location location, std::vector<llvm::lsp::Location> &locations)
+	{
+		auto converted = locToLoc(location);
+		if (converted)
+			locations.push_back(*converted);
+		else
+			llvm::consumeError(converted.takeError());
+	}
+
+	// where something is declared. A map can be declared more than once, and each
+	// time it gets more rules.
+	llvm::SmallVector<mlir::Location> declarationsOf(mlir::Operation *op)
+	{
+		auto function = mlir::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(op);
+		if (not function)
+			return { op->getLoc() };
+		llvm::SmallVector<mlir::Location> locations;
+		for (auto other : module.getOps<mlir::rlc::CompileTimeFunctionOp>())
+		{
+			if (other.getUnmangledName() != function.getUnmangledName())
+				continue;
+			if (auto range = other->getAttrOfType<mlir::rlc::SourceRangeAttr>(
+							"map_name_range"))
+				locations.push_back(range.getStart());
+			else if (not other->hasAttr("map_row") and not other->hasAttr("map_extra"))
+				locations.push_back(other.getLoc());
+		}
+		return locations;
+	}
+
 	void getLocationsOf(
 			const llvm::lsp::Position &defPos,
 			std::vector<llvm::lsp::Location> &locations)
 	{
-		if (auto *decl = typeArgumentAt(defPos))
+		if (auto *decl = namedAt(defPos))
 		{
-			auto location = locToLoc(decl->getLoc());
-			if (location)
-				locations.push_back(*location);
-			else
-				llvm::consumeError(location.takeError());
+			for (auto location : declarationsOf(decl))
+				addLocation(location, locations);
 			return;
 		}
 		auto *nearestDecl =
@@ -910,6 +959,22 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		}
 	}
 
+	// the mentions of something, without its declaration: the functions made for
+	// an enum say that their types are written there
+	std::vector<TypeMention> mentionsOf(mlir::Operation *op)
+	{
+		auto found = getMentions().of(op);
+		auto declaration = mlir::dyn_cast<mlir::rlc::TypeDeclarer>(op);
+		if (not declaration or not declaration.getDeclarationLocation())
+			return found;
+		auto start = declaration.getDeclarationLocation()->getStart();
+		llvm::erase_if(found, [&](const TypeMention &mention) {
+			return mention.file == start.getFilename() and
+						 mention.range.start == locToPos(start);
+		});
+		return found;
+	}
+
 	void findReferencesOf(
 			const llvm::lsp::Position &pos,
 			std::vector<llvm::lsp::Location> &references)
@@ -917,17 +982,58 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		auto *nearestDecl = getOperation(pos);
 		if (nearestDecl == nullptr)
 			return;
+		for (const auto &mention : mentionsOf(nearestDecl))
+			if (auto uri = llvm::lsp::URIForFile::fromFile(absolutePath(mention.file)))
+				references.emplace_back(*uri, mention.range);
+			else
+				llvm::consumeError(uri.takeError());
+
+		module.walk([&](mlir::rlc::MemberAccess access) {
+			if (fieldOf(access) != nearestDecl)
+				return;
+			// the access is where its dot is
+			addLocation(access.getLoc(), references);
+			auto &range = references.back().range;
+			range.start.character++;
+			range.end.character = range.start.character + memberName(access).size();
+		});
 		for (auto result : nearestDecl->getResults())
-		{
 			for (const auto &use : result.getUsers())
+				addLocation(use->getLoc(), references);
+
+		// instantiating a template copies what it contains
+		llvm::sort(references);
+		references.erase(
+				std::unique(references.begin(), references.end()), references.end());
+	}
+
+	// the edits that rename the type under a position
+	void rename(
+			const llvm::lsp::Position &pos,
+			llvm::StringRef newName,
+			llvm::lsp::WorkspaceEdit &action)
+	{
+		auto declaration =
+				mlir::dyn_cast_or_null<mlir::rlc::TypeDeclarer>(namedAt(pos));
+		if (not declaration or not declaration.getDeclarationLocation())
+			return;
+		auto add = [&](llvm::StringRef file, llvm::lsp::Range range) {
+			auto uri = llvm::lsp::URIForFile::fromFile(absolutePath(file));
+			if (not uri)
 			{
-				auto maybeLoc = locToLoc(use->getLoc());
-				if (maybeLoc)
-					references.push_back(*maybeLoc);
-				else
-					llvm::consumeError(maybeLoc.takeError());
+				llvm::consumeError(uri.takeError());
+				return;
 			}
-		}
+			auto &edits = action.changes[uri->uri().str()];
+			edits.emplace_back();
+			edits.back().range = range;
+			edits.back().newText = newName.str();
+		};
+		auto range = *declaration.getDeclarationLocation();
+		add(range.getStart().getFilename(),
+				{ locToPos(range.getStart()), locToPos(range.getEnd()) });
+		for (const auto &mention : mentionsOf(declaration))
+			add(mention.file, mention.range);
 	}
 
 	void loadFile(
@@ -1003,6 +1109,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	mlir::ModuleOp module;
 	std::string currentFileContent;
 	LSPContext *lspContext;
+	std::unique_ptr<TypeMentions> mentions;
 };
 
 LSPModuleInfo::LSPModuleInfo(
@@ -1063,6 +1170,14 @@ void LSPModuleInfo::getLocationsOf(
 	impl->getLocationsOf(defPos, locations);
 }
 
+void LSPModuleInfo::rename(
+		const llvm::lsp::Position &pos,
+		llvm::StringRef newName,
+		llvm::lsp::WorkspaceEdit &action) const
+{
+	impl->rename(pos, newName, action);
+}
+
 void LSPModuleInfo::findReferencesOf(
 		const llvm::lsp::Position &pos,
 		std::vector<llvm::lsp::Location> &references) const
@@ -1102,9 +1217,9 @@ const LSPModuleInfo *RLCServer::getModuleFromUri(
 }
 
 mlir::Operation *LSPModuleInfo::getOperation(
-		const llvm::lsp::Position &pos) const
+		const llvm::lsp::Position &pos, mlir::Type *result) const
 {
-	return impl->getOperation(pos);
+	return impl->getOperation(pos, result);
 }
 
 static bool containsCompileTimeCall(mlir::Type type)
@@ -1119,7 +1234,7 @@ static std::string hoverText(mlir::Operation *op)
 	if (auto casted = llvm::dyn_cast<mlir::rlc::DeclarationStatement>(op))
 	{
 		auto text =
-				(casted.getSymName() + ": " + mlir::rlc::prettyType(casted.getType()))
+				(casted.getSymName() + ": " + writtenType(casted.getType()))
 						.str();
 		// show the call the user wrote, the type above is its result
 		auto yield =
@@ -1128,21 +1243,35 @@ static std::string hoverText(mlir::Operation *op)
 						yield.getArguments()[0].getDefiningOp<mlir::rlc::ConstructOp>())
 			if (auto shugarized = construct.getShugarizedType();
 					shugarized and containsCompileTimeCall(shugarized->getType()))
-				text += " (written as " + mlir::rlc::prettyType(shugarized->getType()) +
+				text += " (written as " + writtenType(shugarized->getType()) +
 								")";
 		return text;
 	}
 
 	if (auto field = llvm::dyn_cast<mlir::rlc::ClassFieldDeclaration>(op))
 		return (field.getDeclaration().getName() + ": " +
-						mlir::rlc::prettyType(field.getDeclaration().getDeshugarizedType()))
+						writtenType(field.getDeclaration().getDeshugarizedType()))
 				.str();
 
 	if (auto cls = llvm::dyn_cast<mlir::rlc::ClassDeclaration>(op))
 		return "cls " + mlir::rlc::prettyType(cls.getDeclaredType());
 
+	if (auto alias = llvm::dyn_cast<mlir::rlc::TypeAliasOp>(op))
+		return ("using " + alias.getName() + " = " +
+						writtenType(alias.getAliased()))
+				.str();
+
+	if (auto trait = llvm::dyn_cast<mlir::rlc::TraitDefinition>(op))
+		return ("trait " + trait.getMetaType().getName()).str();
+
+	if (auto global = llvm::dyn_cast<mlir::rlc::ConstantGlobalOp>(op))
+		return ("const " + global.getName() + ": " + writtenType(global.getType()))
+				.str();
+
 	if (auto casted = llvm::dyn_cast<mlir::rlc::CompileTimeFunctionOp>(op))
 	{
+		if (casted->hasAttr("map_row") or casted->hasAttr("map_extra"))
+			return ("map " + casted.getUnmangledName()).str();
 		return ("compile time function " + casted.getUnmangledName() + ": " +
 						mlir::rlc::prettyType(casted.getFunctionType()))
 				.str();
@@ -1192,12 +1321,15 @@ std::optional<llvm::lsp::Hover> RLCServer::findHover(
 		return toReturn;
 	}
 
-	mlir::Operation *op = maybeInfo->getOperation(hoverPos);
+	mlir::Type result;
+	mlir::Operation *op = maybeInfo->getOperation(hoverPos, &result);
 
 	if (op == nullptr)
 		return std::nullopt;
 
 	toReturn.contents.value = hoverText(op);
+	if (result)
+		toReturn.contents.value += ", here " + writtenType(result);
 	return toReturn;
 }
 
@@ -1304,94 +1436,6 @@ void RLCServer::findReferencesOf(
 	maybeInfo->findReferencesOf(pos, references);
 }
 
-static mlir::rlc::RLCSerializable rewrittenType(
-		mlir::Type currentType,
-		mlir::Type typeEditedByUser,
-		mlir::Type newTypeToBeWritten)
-{
-	if (currentType == typeEditedByUser)
-		return mlir::dyn_cast<mlir::rlc::RLCSerializable>(newTypeToBeWritten);
-	;
-
-	const auto replacer = [typeEditedByUser,
-												 newTypeToBeWritten](mlir::Type current)
-			-> std::optional<std::pair<mlir::Type, mlir::WalkResult>> {
-		if (typeEditedByUser == current)
-			return std::pair{ newTypeToBeWritten, mlir::WalkResult::skip() };
-
-		// only the arguments are written by the user, the result is not
-		if (auto casted = mlir::dyn_cast<mlir::rlc::TypeCallType>(current))
-		{
-			llvm::SmallVector<mlir::Type, 2> arguments;
-			for (auto arg : casted.getArguments())
-			{
-				mlir::Type rewritten =
-						rewrittenType(arg, typeEditedByUser, newTypeToBeWritten);
-				arguments.push_back(rewritten ? rewritten : arg);
-			}
-			return std::pair{ mlir::rlc::TypeCallType::get(
-														casted.getContext(),
-														casted.getName(),
-														arguments,
-														casted.getResult()),
-												mlir::WalkResult::skip() };
-		}
-
-		// values name classes and enums by text, rename them there
-		if (mlir::isa<
-						mlir::rlc::ValueLiteralType,
-						mlir::rlc::UncheckedValueLiteralType>(current))
-		{
-			auto oldName = mlir::rlc::prettyType(typeEditedByUser);
-			auto newName = mlir::rlc::prettyType(newTypeToBeWritten);
-			mlir::Attribute literal;
-			if (auto checked = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(current))
-				literal = mlir::rlc::valueToLiteral(
-						checked.getValueType(), checked.getValue(), true, true);
-			else
-				literal =
-						mlir::cast<mlir::rlc::UncheckedValueLiteralType>(current).getLiteral();
-			auto renamed = mlir::rlc::renameInLiteral(literal, oldName, newName);
-			if (renamed == literal)
-				return std::pair{ current, mlir::WalkResult::skip() };
-			return std::pair{ mlir::rlc::UncheckedValueLiteralType::get(
-														current.getContext(), renamed),
-												mlir::WalkResult::skip() };
-		}
-
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(current))
-		{
-			llvm::SmallVector<mlir::Type, 2> templateArguments;
-			for (auto arg : casted.getExplicitTemplateParameters())
-			{
-				templateArguments.push_back(
-						rewrittenType(arg, typeEditedByUser, newTypeToBeWritten));
-			}
-
-			return std::pair{
-				mlir::rlc::ClassType::getIdentified(
-						casted.getContext(), casted.getName(), templateArguments),
-				mlir::WalkResult::skip()
-			};
-		}
-
-		return std::pair{ current, mlir::WalkResult::advance() };
-	};
-	auto newType =
-			mlir::dyn_cast<mlir::rlc::RLCSerializable>(currentType.replace(replacer));
-	return newType;
-}
-
-static std::string toString(mlir::rlc::RLCSerializable type)
-{
-	std::string toReturn;
-	llvm::raw_string_ostream OS(toReturn);
-	mlir::rlc::SerializationContext ctx;
-	type.rlc_serialize(OS, { ctx });
-	OS.flush();
-	return toReturn;
-}
-
 llvm::lsp::WorkspaceEdit RLCServer::rename(
 		const llvm::lsp::URIForFile &uri,
 		llvm::StringRef newName,
@@ -1403,100 +1447,6 @@ llvm::lsp::WorkspaceEdit RLCServer::rename(
 	if (maybeInfo == nullptr)
 		return action;
 
-	auto decl = getTypeDeclarer(maybeInfo->getModule(), position);
-	if (decl == nullptr)
-		return action;
-
-	mlir::rlc::Renemable declType = mlir::cast<Renemable>(decl.getDeclaredType());
-	if (not declType)
-		return action;
-
-	auto renamedType = declType.rename(newName);
-	if (!renamedType)
-		return action;
-
-	action.changes[uri.file().str()].emplace_back();
-	action.changes[uri.file().str()].back().newText = newName;
-	action.changes[uri.file().str()].back().range.start =
-			locToPos(decl.getDeclarationLocation()->getStart());
-	action.changes[uri.file().str()].back().range.end =
-			locToPos(decl.getDeclarationLocation()->getEnd());
-
-	// the types value template parameters are declared with, as Palette in
-	// cls<Palette P>
-	auto replaceText = [&](SourceRangeAttr range, std::string text) {
-		auto& edits = action.changes[range.getStart().getFilename().str()];
-		edits.emplace_back();
-		edits.back().newText = std::move(text);
-		edits.back().range.start = locToPos(range.getStart());
-		edits.back().range.end = locToPos(range.getEnd());
-	};
-	std::string oldName = prettyType(declType);
-	if (auto cls = mlir::dyn_cast<ClassType>(mlir::Type(declType)))
-		oldName = cls.getName().str();
-	// declared is the class that has the parameters, if it is one
-	auto renameInParameters = [&](mlir::Operation* op,
-																llvm::ArrayRef<mlir::Type> parameters,
-																mlir::Type declared = nullptr) {
-		auto ranges = op->getAttrOfType<mlir::ArrayAttr>("template_type_ranges");
-		if (not ranges or ranges.size() != parameters.size())
-			return;
-		for (auto [range, parameter] : llvm::zip(ranges, parameters))
-		{
-			auto sourceRange = mlir::dyn_cast<mlir::rlc::SourceRangeAttr>(range);
-			auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(parameter);
-			if (declared and sourceRange and casted and
-					exactlyClass(requiredTrait(declared, parameter)) == oldName)
-			{
-				replaceText(sourceRange, exactlyTrait(newName));
-				continue;
-			}
-			if (not sourceRange or not casted or casted.getValueType() == nullptr)
-				continue;
-			auto newType =
-					rewrittenType(casted.getValueType(), declType, renamedType);
-			if (not newType or newType == casted.getValueType())
-				continue;
-			replaceText(sourceRange, toString(newType));
-		}
-	};
-	maybeInfo->getModule().walk([&](mlir::Operation* op) {
-		if (auto fun = mlir::dyn_cast<mlir::rlc::FunctionOp>(op))
-		{
-			llvm::SmallVector<mlir::Type, 4> parameters(
-					fun.getTemplateParameters().getAsValueRange<mlir::TypeAttr>());
-			renameInParameters(op, parameters);
-		}
-		if (auto decl = mlir::dyn_cast<mlir::rlc::ClassDeclaration>(op))
-			if (auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(decl.getDeclaredType()))
-				renameInParameters(op, cls.getExplicitTemplateParameters(), cls);
-		if (auto trait = mlir::dyn_cast<mlir::rlc::TraitDefinition>(op))
-			renameInParameters(op, trait.getMetaType().getTemplateParameters());
-		if (auto trait = op->getAttrOfType<mlir::StringAttr>("map_trait");
-				trait and exactlyClass(trait) == oldName)
-			replaceText(
-					op->getAttrOfType<SourceRangeAttr>("map_trait_range"),
-					exactlyTrait(newName));
-	});
-
-	maybeInfo->getModule().walk([&](mlir::rlc::TypeUser user) {
-		for (auto typeUse : user.getShugarizedTypes())
-		{
-			auto file = typeUse.getLocation().getStart().getFilename().str();
-
-			auto newType =
-					rewrittenType(typeUse.getDisplayType(), declType, renamedType);
-			if (!newType or newType == typeUse.getDisplayType())
-				continue;
-
-			action.changes[file].emplace_back();
-			action.changes[file].back().newText = toString(newType);
-			action.changes[file].back().range.start =
-					locToPos(typeUse.getLocation().getStart());
-			action.changes[file].back().range.end =
-					locToPos(typeUse.getLocation().getEnd());
-		}
-	});
-
+	maybeInfo->rename(position, newName, action);
 	return action;
 }
