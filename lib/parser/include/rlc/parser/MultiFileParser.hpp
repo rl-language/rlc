@@ -15,10 +15,13 @@ limitations under the License.
 */
 #pragma once
 
+#include <algorithm>
 #include <set>
 
 #include "llvm/Support/SourceMgr.h"
+#include "rlc/dialect/Operations.hpp"
 #include "rlc/parser/Parser.hpp"
+#include "rlc/utils/Error.hpp"
 
 namespace rlc
 {
@@ -101,12 +104,11 @@ namespace rlc
 				if (id == 0)
 				{
 					if (!maybeError)
-						maybeError = llvm::createStringError(
-								llvm::inconvertibleErrorCode(),
-								std::string("cannot find file ") + current);
+						maybeError = cannotFind(current);
 					continue;
 				}
 
+				pathOfFile[current] = AbslutePath;
 				if (alreadyLoaded.contains(AbslutePath))
 					continue;
 
@@ -148,7 +150,35 @@ namespace rlc
 			return includedFiles;
 		}
 
+		// the path of a file as an import names it, such as ui/scene.rl. Empty if
+		// it was not found.
+		std::string getPathOf(llvm::StringRef file) const
+		{
+			return pathOfFile.lookup(file);
+		}
+
+		// the file that an import names
+		static std::string fileOf(mlir::rlc::Import import)
+		{
+			auto file = import.getText().str();
+			std::replace(file.begin(), file.end(), '.', '/');
+			return file + ".rl";
+		}
+
 		private:
+		llvm::Error cannotFind(const std::string& file)
+		{
+			auto text = "cannot find file " + file;
+			for (auto import : module.getOps<mlir::rlc::Import>())
+				if (fileOf(import) == file)
+					return llvm::make_error<RlcError>(
+							text,
+							RlcErrorCategory::errorCode(RlcErrorCode::unknownReference),
+							import.getLoc());
+			return llvm::createStringError(llvm::inconvertibleErrorCode(), text);
+		}
+
+		llvm::StringMap<std::string> pathOfFile;
 		llvm::SourceMgr* sourceManager;
 		mlir::MLIRContext* context;
 		mlir::ModuleOp module;

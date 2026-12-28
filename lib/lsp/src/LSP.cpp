@@ -1045,6 +1045,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		::rlc::MultiFileParser parser(
 				&context, includes, &lspContext.getSourceManager(), module);
 		auto res = parser.parseFromBuffer(contents, path);
+		findImports(parser);
 
 		if (!res)
 		{
@@ -1079,6 +1080,55 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		manager.addPass(mlir::rlc::createTypeCheckPass());
 		manager.addPass(mlir::rlc::createValidateStorageQualifiersPass());
 		auto typeCheckResult = manager.run(module);
+		showErrorsOfOtherFiles();
+	}
+
+	// Finds which import of this file brings in each of the other files,
+	// directly or through the files it imports. Type checking removes imports.
+	void findImports(const ::rlc::MultiFileParser &parser)
+	{
+		llvm::StringMap<llvm::SmallVector<mlir::rlc::Import>> importsIn;
+		for (auto import : module.getOps<mlir::rlc::Import>())
+			importsIn[mlir::cast<mlir::FileLineColLoc>(import.getLoc()).getFilename()]
+					.push_back(import);
+
+		std::vector<std::pair<std::string, mlir::Location>> toVisit;
+		auto visit = [&](llvm::StringRef file, auto locationOf) {
+			for (auto import : importsIn.lookup(file))
+				if (auto found =
+								parser.getPathOf(::rlc::MultiFileParser::fileOf(import));
+						not found.empty() and found != path and
+						importOfFile.try_emplace(found, locationOf(import)).second)
+					toVisit.emplace_back(found, locationOf(import));
+		};
+		// what is imported here goes before what is imported by others
+		visit(path, [](mlir::rlc::Import import) { return import.getLoc(); });
+		for (size_t i = 0; i != toVisit.size(); i++)
+		{
+			auto [file, location] = toVisit[i];
+			visit(file, [&](mlir::rlc::Import) { return location; });
+		}
+	}
+
+	// Editors show the errors of one file, and the line of another file could be
+	// past the end of this one. They are shown where that file is imported.
+	void showErrorsOfOtherFiles()
+	{
+		for (auto &diagnostic : diagnostics)
+		{
+			auto location =
+					mlir::dyn_cast<mlir::FileLineColLoc>(diagnostic.location);
+			if (not location)
+				continue;
+			auto import = importOfFile.find(location.getFilename());
+			if (import == importOfFile.end())
+				continue;
+			diagnostic.text = location.getFilename().str() + ":" +
+												std::to_string(location.getLine()) + ":" +
+												std::to_string(location.getColumn()) + ": " +
+												diagnostic.text;
+			diagnostic.location = import->second;
+		}
 	}
 
 	llvm::ArrayRef<mlir::rlc::lsp::Diagnostic> getDiagnostics() const
@@ -1110,6 +1160,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	std::string currentFileContent;
 	LSPContext *lspContext;
 	std::unique_ptr<TypeMentions> mentions;
+	llvm::StringMap<mlir::Location> importOfFile;
 };
 
 LSPModuleInfo::LSPModuleInfo(

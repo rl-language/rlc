@@ -1,5 +1,8 @@
 # RUN: split-file %s %t
 # RUN: rlc-lsp --annotated %t/main.rl -i %stdlib | FileCheck %t/main.rl
+# RUN: rlc-lsp --annotated %t/uses_broken.rl -i %stdlib | FileCheck %t/uses_broken.rl
+# RUN: rlc-lsp --annotated %t/absent.rl -i %stdlib | FileCheck %t/absent.rl
+# RUN: not rlc %t/absent.rl -i %stdlib -o %t/out 2>&1 | FileCheck %t/absent.rl --check-prefix=RLC
 # RUN: rlc-lsp --annotated %t/missing.rl -i %stdlib | FileCheck %t/missing.rl
 
 #--- shapes.rl
@@ -52,3 +55,34 @@ map kinds:
     # CHECK: completion
     # CHECK-NEXT: value Int
     # CHECK-NOT: {{.}}
+
+#--- absent.rl
+import shapes
+import does_not_exist
+
+# CHECK: 2:8 `import does_not_exist` error: cannot find file does_not_exist.rl
+# RLC: absent.rl:2:8: error: cannot find file does_not_exist.rl
+fun main() -> Int:
+    return 0
+
+#--- broken.rl
+
+
+
+
+cls Broken:
+    Nope x
+
+#--- middle.rl
+import broken
+
+#--- uses_broken.rl
+import shapes
+import middle
+
+# An error in another file is shown at the import that leads to it, and not at
+# the same line of this file.
+# CHECK: diagnostics
+# CHECK-NEXT: 2:8 `import middle` error: {{.*}}broken.rl:5:1: No known type named Nope
+fun main() -> Int:
+    return 0

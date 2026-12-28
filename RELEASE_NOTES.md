@@ -9,6 +9,8 @@
 * Renaming a type changes the patterns of maps too, and never a type of an
   imported file that is declared at the same line and column.
 * Opening a file does not write a copy of it to `/tmp/last.rl`.
+* An error in an imported file is shown at its `import`, with the file and the
+  line it is in. Before, it was shown at that line of the open file.
 
 ## Standard library
 
