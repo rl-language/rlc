@@ -942,8 +942,9 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 		mlir::Type type, mlir::Location location)
 {
 	bool remembers = getSession().isInterpreting();
-	if (remembers and getSession().evaluatedTypes.contains(type))
-		return type;
+	if (remembers)
+		if (auto known = getSession().evaluatedTypes.lookup(type))
+			return known;
 	bool failed = false;
 	auto result = type.replace([&](mlir::Type sub) -> ReplaceResult {
 		if (failed)
@@ -1049,8 +1050,8 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 	});
 	if (failed)
 		return mlir::failure();
-	if (remembers and result == type)
-		getSession().evaluatedTypes.insert(type);
+	if (remembers)
+		getSession().evaluatedTypes[type] = result;
 	return result;
 }
 

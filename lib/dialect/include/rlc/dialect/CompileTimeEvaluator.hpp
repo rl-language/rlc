@@ -246,10 +246,12 @@ namespace mlir::rlc
 		LifecycleFunction lookUpLifecycleFunction(
 				mlir::ModuleOp module, llvm::StringRef name, mlir::TypeRange arguments);
 
-		// the types without calls to evaluate, which evaluateCalls returns as
-		// they are. Only used by the interpreter, since types are complete
-		// after type checking.
-		llvm::DenseSet<mlir::Type> evaluatedTypes;
+		// what evaluateCalls returns for each type. Only used by the
+		// interpreter, since types are complete after type checking.
+		llvm::DenseMap<mlir::Type, mlir::Type> evaluatedTypes;
+
+		// whether a type respects a trait. Only used by the interpreter.
+		llvm::DenseMap<std::pair<mlir::Type, mlir::Type>, bool> respectedTraits;
 
 		// what the template parameters of a function stand for, by its
 		// signature and by that of the instance. Only used by the interpreter.
@@ -696,7 +698,7 @@ namespace mlir::rlc
 
 	inline bool isTypeListBuiltin(mlir::ModuleOp module, llvm::StringRef name)
 	{
-		return (name == "field_types" || name == "field_paths" || name == "path_steps" ||
+		return (name == "field_types" || name == "field_paths" || name == "path_steps" || name == "function_inputs" ||
 						name == "alternative_types") &&
 					 isCompileTimeBuiltin(module, name);
 	}

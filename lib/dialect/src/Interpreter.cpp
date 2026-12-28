@@ -1339,13 +1339,18 @@ namespace
 			return mlir::failure();
 		if (auto trait = mlir::dyn_cast<TraitMetaType>(*target))
 		{
-			auto& table = evaluator.getSession()
-												.getBuilder(evaluator.getModule())
-												.getSymbolTable();
-			evaluator.setValue(
-					op.getResult(),
-					CtValue::boolean(
-							trait.typeRespectsTrait(op.getLoc(), type, table).succeeded()));
+			auto& session = evaluator.getSession();
+			std::pair<mlir::Type, mlir::Type> key(trait, type);
+			auto known = session.respectedTraits.find(key);
+			if (known == session.respectedTraits.end())
+			{
+				auto& table =
+						session.getBuilder(evaluator.getModule()).getSymbolTable();
+				bool respects =
+						trait.typeRespectsTrait(op.getLoc(), type, table).succeeded();
+				known = session.respectedTraits.try_emplace(key, respects).first;
+			}
+			evaluator.setValue(op.getResult(), CtValue::boolean(known->second));
 			return mlir::success();
 		}
 		if (not mlir::isa<AlternativeType>(type))

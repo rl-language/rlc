@@ -17,6 +17,8 @@ limitations under the License.
 
 #include "llvm/ADT/DenseMap.h"
 #include "mlir/IR/Operation.h"
+#include <memory>
+
 #include "mlir/IR/TypeRange.h"
 #include "mlir/IR/Types.h"
 
@@ -63,7 +65,9 @@ namespace mlir::rlc
 
 		private:
 		llvm::DenseMap<mlir::Type, mlir::Type> replacements;
-		// results of apply, valid until the next call to add
-		llvm::DenseMap<mlir::Type, mlir::Type> cache;
+		// results of apply, valid until the next call to add. Copies share them:
+		// the interpreter copies the substitution of a template at every call.
+		using Cache = llvm::DenseMap<mlir::Type, mlir::Type>;
+		std::shared_ptr<Cache> cache = std::make_shared<Cache>();
 	};
 }	 // namespace mlir::rlc

@@ -33,7 +33,7 @@ mlir::rlc::TypeSubstitution::TypeSubstitution(
 void mlir::rlc::TypeSubstitution::add(mlir::Type from, mlir::Type to)
 {
 	replacements[from] = to;
-	cache.clear();
+	cache = std::make_shared<Cache>();
 }
 
 mlir::Type mlir::rlc::TypeSubstitution::lookup(mlir::Type type) const
@@ -45,7 +45,7 @@ mlir::Type mlir::rlc::TypeSubstitution::apply(mlir::Type type)
 {
 	if (replacements.empty() or type == nullptr)
 		return type;
-	if (auto found = cache.find(type); found != cache.end())
+	if (auto found = cache->find(type); found != cache->end())
 		return found->second;
 
 	// skipping the replacement keeps it from being substituted again
@@ -54,7 +54,7 @@ mlir::Type mlir::rlc::TypeSubstitution::apply(mlir::Type type)
 			return std::pair{ found->second, mlir::WalkResult::skip() };
 		return std::nullopt;
 	});
-	cache[type] = result;
+	(*cache)[type] = result;
 	return result;
 }
 
