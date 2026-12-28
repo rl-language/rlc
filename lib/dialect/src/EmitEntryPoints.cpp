@@ -131,11 +131,15 @@ namespace mlir::rlc
 			auto* block = rewriter.createBlock(&body);
 			llvm::SmallVector<mlir::Type, 1> inputs;
 			llvm::SmallVector<llvm::StringRef, 1> names;
-			ClassType choices;
+			// The type of the input of a fuzzer. What to print comes after it.
+			ClassType bytes;
 			for (auto parameter : parameters)
 				if (auto type = mlir::dyn_cast<ClassType>(parameter);
-						type and type.getName() == "Choices")
-					choices = type;
+						type and type.getName() == "Vector")
+					bytes = type;
+			if (bytes and not entry.takesInput)
+				return mlir::emitError(loc)
+							 << entry.library << " is a fuzzer, so it needs --fuzzer";
 
 			auto declare = [&](llvm::StringRef name, auto makeValue) {
 				auto position = rewriter.saveInsertionPoint();
@@ -174,40 +178,21 @@ namespace mlir::rlc
 			const llvm::StringRef types[] = { anyActionTypeAttr, resumptionTypeAttr };
 			for (auto [index, attribute] : llvm::enumerate(types))
 			{
-				if (parameters.size() < index + 2 or parameters[index + 1] == choices)
+				if (parameters.size() < index + 2 or parameters[index + 1] == bytes)
 					break;
 				auto type = typeOf(start, attribute, entry.library);
 				if (mlir::failed(type))
 					return mlir::failure();
 				arguments.push_back(construct(index == 0 ? "any" : "groups", *type));
 			}
-			if (choices)
+			if (bytes)
 			{
-				auto value = construct("choices", choices);
-				arguments.push_back(value);
-				CallOp prepared;
-				if (entry.takesInput)
-				{
-					auto type = inputType(module, choices);
-					if (not type)
-						return mlir::failure();
-					inputs.push_back(type);
-					names.push_back("input");
-					auto input = block->addArgument(type, loc);
-					prepared = call("read", true, { value, input });
-				}
-				else
-				{
-					auto first = rewriter.create<Constant>(loc, (int64_t) seed);
-					auto second = rewriter.create<Constant>(loc, (int64_t) steps);
-					prepared = call("randomize", true, { value, first, second });
-				}
-				if (not prepared)
-					return mlir::failure();
-				auto printed = rewriter.create<Constant>(
-						loc, static_cast<int64_t>(entry.print));
-				if (not call("print_steps", true, { value, printed }))
-					return mlir::failure();
+				inputs.push_back(bytes);
+				names.push_back("input");
+				arguments.push_back(block->addArgument(bytes, loc));
+				if (arguments.size() < parameters.size())
+					arguments.push_back(rewriter.create<Constant>(
+							loc, static_cast<int64_t>(entry.print)));
 			}
 
 			mlir::Region returned;
@@ -248,18 +233,6 @@ namespace mlir::rlc
 			fun.getBody().takeBody(body);
 			markSynthetic(fun);
 			return mlir::success();
-		}
-
-		// The type of the argument of `read`, which is Vector<Byte>.
-		mlir::Type inputType(mlir::ModuleOp module, ClassType choices)
-		{
-			for (auto fun : module.getOps<FunctionOp>())
-				if (fun.getUnmangledName() == "read" and
-						fun.getFunctionType().getNumInputs() == 2 and
-						fun.getFunctionType().getInput(0) == choices)
-					return fun.getFunctionType().getInput(1);
-			mlir::emitError(module.getLoc()) << "Choices has no method read";
-			return nullptr;
 		}
 
 		void runOnOperation() override

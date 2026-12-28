@@ -335,10 +335,6 @@ def EmitEntryPointsPass : Pass<"rlc-emit-entry-points", "mlir::ModuleOp"> {
            "the functions to emit">,
     Option<"action", "action", "std::string", /*default=*/"\"play\"",
            "the action function to use">,
-    Option<"seed", "seed", "int64_t", /*default=*/"1",
-           "the seed of a fuzzer that is not given an input">,
-    Option<"steps", "steps", "int64_t", /*default=*/"100",
-           "the steps of a fuzzer that is not given an input">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }

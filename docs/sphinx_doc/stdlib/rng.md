@@ -73,7 +73,7 @@ Chooses the seed of a generator with 64 actions, one for each bit, so that
 chance is a part of the actions of the game. `rng` is the generator once it
 is done.
 
-**Satisfies:** [`Playable`](entry/choices.md#playable), [`Tensorable`](observation.md#tensorable).
+**Satisfies:** [`Playable`](entry/fuzzing.md#playable), [`Tensorable`](observation.md#tensorable).
 
 ### Functions on ConfigureRNG
 

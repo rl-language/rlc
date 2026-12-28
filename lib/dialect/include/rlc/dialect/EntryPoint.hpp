@@ -24,7 +24,7 @@ namespace mlir::rlc
 	class FunctionOp;
 
 	// What a fuzzer prints of the steps it does, numbered as the constants of
-	// stdlib/entry/choices.rl.
+	// stdlib/entry/fuzzing.rl.
 	enum class FuzzPrint
 	{
 		nothing,

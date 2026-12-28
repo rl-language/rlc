@@ -3,48 +3,40 @@
 
 import action
 import enumeration
-import entry.choices
+import entry.fuzzing
 import serialization.print
-import string
 import collections.vector
 
-# Plays the legal actions that `choices` picks. The program stops when a function of
-# the game fails, and when nothing is legal but the game is not over. Without an
-# input it starts again when a game ends.
-fun<Playable G, A> fuzz_legal(G game, A any, Choices choices) -> Int:
+# Plays the legal actions that the bytes of `input` pick. The program stops when a
+# function of the game fails, and when nothing is legal but the game is not over.
+fun<Playable G, A, Groups> fuzz_legal(G game, A any, Groups groups, Vector<Byte> input, Int printed):
     let errors = get_enumeration_errors(any)
     if errors.size() != 0:
         print(errors)
         assert(false, "these actions cannot be listed, use --fuzz-mode=bytes")
-    let moves = enumerate(any)
+    # lists only the actions of the place where the game is waiting
+    let candidates : ActionGroupCache<Groups, A>
     let current = game
     check_game(current)
-    while choices.next():
+    let position = 0
+    while position < input.size():
         if current.is_done():
-            if choices.has_input():
-                return 0
-            choices.remark("the game is over, this is a new one"s)
-            current = game
-        let legal = legal_positions(moves, current)
+            return
+        ref moves = candidates.get(resume_index_of(current))
+        let valid = make_valid_actions_vector(moves, current)
+        get_valid_actions(valid, moves, current)
+        let legal : Vector<Int>
+        let i = 0
+        while i < moves.size():
+            if valid.get(i) == byte(1):
+                legal.append(i)
+            i = i + 1
         if legal.size() == 0:
             print(current)
             assert(false, "no action is legal, but the game is not over")
-        ref chosen = moves.get(legal.get(choices.choose(legal.size())))
-        if choices.prints_actions():
+        ref chosen = moves.get(legal.get(parse_choice(legal.size(), input, position)))
+        if printed == PRINT_ACTIONS:
             print(chosen)
         if chosen is ApplicableTo<G>:
             apply(chosen, current)
         check_game(current)
-    return 0
-
-# Returns the positions of the actions that are legal now.
-fun<G, A> legal_positions(Vector<A> moves, G game) -> Vector<Int>:
-    let positions : Vector<Int>
-    let i = 0
-    while i < moves.size():
-        ref candidate = moves.get(i)
-        if candidate is ApplicableTo<G>:
-            if can apply(candidate, game):
-                positions.append(i)
-        i = i + 1
-    return positions

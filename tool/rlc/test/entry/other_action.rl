@@ -4,13 +4,10 @@
 # RUN: rlc %s -i %stdlib --action=duel --interpret=show | FileCheck %s --check-prefix=SHOW
 # RUN: printf 'click 0\nclick 2\nquit\n' > %t.in
 # RUN: rlc %s -i %stdlib --action=duel --interpret=play_ui < %t.in | FileCheck %s --check-prefix=PLAY
-# RUN: rlc %s -i %stdlib --action=duel --interpret=fuzz | FileCheck %s --check-prefix=FUZZ
-# RUN: rlc %s -i %stdlib --action=duel --interpret=fuzz --fuzz-mode=bytes | FileCheck %s --check-prefix=FUZZ
-# RUN: rlc %s -i %stdlib --action=duel --interpret=fuzz --fuzz-mode=ui | FileCheck %s --check-prefix=CLICKS
-# RUN: rlc %s -i %stdlib --action=duel --interpret=fuzz --fuzz-mode=ui --fuzz-print=actions > %t.actions
-# RUN: FileCheck %s --check-prefix=FUZZ < %t.actions
-# RUN: not grep click %t.actions
-# RUN: rlc %s -i %stdlib --action=duel --interpret=fuzz --fuzz-mode=ui --fuzz-print=nothing | FileCheck %s --check-prefix=NOTHING
+# RUN: rlc %s -i %stdlib --action=duel --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-print=actions -o %t.legal%exeext
+# RUN: %t.legal%exeext %t.in 2>/dev/null | FileCheck %s --check-prefix=FUZZ
+# RUN: rlc %s -i %stdlib --action=duel --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=ui --fuzz-print=clicks -o %t.ui%exeext
+# RUN: %t.ui%exeext %t.in 2>/dev/null | FileCheck %s --check-prefix=CLICKS
 # RUN: rlc %s -i %stdlib --action=duel --interpret=canvas | FileCheck %s --check-prefix=CANVAS
 # UNSUPPORTED: interpret
 
@@ -20,9 +17,8 @@
 # PLAY: "7"
 # PLAY: "4"
 # FUZZ: take {n:
-# CLICKS: click
-# CLICKS: 0 problems
-# NOTHING: {{^}}# 100 steps, 0 problems
+# CLICKS: click {{[0-2]}}
+# CLICKS-NOT: #
 # CANVAS: export const build
 
 import action

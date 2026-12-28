@@ -2,96 +2,76 @@
 # is wrong with the interface as well as with the game.
 
 import action
+import enumeration
 import algorithms.equal
 import algorithms.hash
-import entry.choices
+import entry.fuzzing
 import string
 import serialization.print
 import collections.vector
 import ui.play
 
-# Clicks where `choices` says. Without an input it starts again when a game ends, and
-# returns 1 when there are problems. The clicks it prints can be given to `play_ui`, up
-# to the end of the first game.
-fun<Playable G, A> fuzz_ui(G game, A any, Choices choices) -> Int:
-    let fuzzer : Fuzzer<G, A>
-    fuzzer.choices = choices
-    fuzzer.moves = every_action(any)
+# Clicks where the bytes of `input` say. The program stops at the first problem. The
+# clicks it prints can be given to `play_ui`, to see the screen where that happened.
+fun<Playable G, A, Groups> fuzz_ui(G game, A any, Groups groups, Vector<Byte> input, Int printed):
+    let fuzzer : Fuzzer<G, A, Groups>
+    fuzzer.input = input
+    fuzzer.printed = printed
+    fuzzer.can_list = get_enumeration_errors(any).size() == 0
+    if printed == PRINT_CLICKS:
+        fuzzer.numbered = every_action(any)
     let current = game
     check_game(current)
-    while fuzzer.choices.next():
+    while fuzzer.position < input.size():
         if current.is_done():
-            if choices.has_input():
-                return 0
-            choices.remark("the game is over, this is a new one"s)
-            current = game
-        if !fuzzer.step(current):
-            current = game
+            return
+        fuzzer.step(current)
         check_game(current)
-        fuzzer.steps = fuzzer.steps + 1
-    if choices.has_input():
-        return 0
-    return int(fuzzer.finish() != 0)
 
-# What a target was during a game, to find those that were never legal.
-cls SeenTarget:
-    String rule
-    String makes
-    Bool legal
-
-# Plays a game through its interface. Lines that start with # tell what is
+# Plays a game through its interface. A line that starts with # tells what is
 # wrong.
 #
 # On the turn of a player it finds the legal actions that no click plays, and when
 # there is nothing to click at all. It also finds functions of the interface that
 # change the game.
-cls<G, A> Fuzzer:
-    Choices choices
+cls<G, A, Groups> Fuzzer:
+    Vector<Byte> input
+    Int position
+    Int printed
     Screen<A> screen
-    Vector<A> moves
-    Vector<SeenTarget> seen
-    Vector<String> problems
-    Int steps
+    # whether the actions can be listed
+    Bool can_list
+    # the actions of each place where the game waits
+    ActionGroupCache<Groups, A> candidates
+    # all the actions, with the numbers that `play_ui` gives them
+    Vector<A> numbered
 
     # Prints a command of `play_ui`, when clicks are printed.
     fun say(String command):
-        if self.choices.prints_clicks():
+        if self.printed == PRINT_CLICKS:
             print(command)
+
+    # Prints the command that plays an action, when clicks are printed.
+    fun say_move(A action):
+        let i = 0
+        while i < self.numbered.size():
+            if equal(self.numbered.get(i), action):
+                self.say("move "s + to_string(i))
+                return
+            i = i + 1
 
     # Prints an action, when actions are printed.
     fun say_action(A action):
-        if self.choices.prints_actions():
+        if self.printed == PRINT_ACTIONS:
             print(action)
 
-    # Prints a problem, once. With an input it stops the program, which is how
-    # libFuzzer learns of it.
+    # Prints a problem and stops the program, which is how libFuzzer learns of it.
     fun report(String problem):
-        if self.choices.has_input():
-            print("# "s + problem)
-            assert(false, "the interface has a problem")
-        for known in self.problems:
-            if known == problem:
-                return
-        self.problems.append(problem)
         print("# "s + problem)
+        assert(false, "the interface has a problem")
 
-    # Remembers which targets were there, and which were legal.
-    fun remember_targets():
-        for target in self.screen.targets:
-            let found = false
-            for old in self.seen:
-                if old.rule == target.rule and old.makes == target.makes:
-                    found = true
-                    old.legal = old.legal or target.legal
-            if !found:
-                let made : SeenTarget
-                made.rule = target.rule
-                made.makes = target.makes
-                made.legal = target.legal
-                self.seen.append(made)
-
-    # Plays one step. Returns false when nothing can be done.
-    fun step(G game) -> Bool:
+    # Plays one step.
+    fun step(G game):
         let player = player_of(game)
         let viewer = max(player, -1)
         if self.screen.viewer != viewer:
@@ -103,7 +83,6 @@ cls<G, A> Fuzzer:
         show_game(self.screen, game)
         if compute_hash_of(game) != before:
             self.report("a function of the interface changes the game"s)
-        self.remember_targets()
 
         let clicks : Vector<Int>
         let i = 0
@@ -112,41 +91,38 @@ cls<G, A> Fuzzer:
                 clicks.append(i)
             i = i + 1
         let legal : Vector<Int>
+        # -1 is waited on by nothing, so it has no actions
+        let place = -1
+        if self.can_list:
+            place = resume_index_of(game)
+        ref moves = self.candidates.get(place)
+        let valid = make_valid_actions_vector(moves, game)
+        get_valid_actions(valid, moves, game)
         i = 0
-        while i < self.moves.size():
-            if can_play(self.moves.get(i), game):
+        while i < moves.size():
+            if valid.get(i) == byte(1):
                 legal.append(i)
             i = i + 1
 
         if player != -1:
-            for position in actions_without_click(self.screen, game, self.moves):
-                self.report("nothing to click for "s + action_text(self.moves.get(position)))
+            for position in actions_without_click(self.screen, game, moves):
+                self.report("nothing to click for "s + action_text(moves.get(position)))
             if clicks.size() == 0:
                 self.report("player "s + to_string(player) + " has nothing to click"s)
         if clicks.size() + legal.size() == 0:
             self.report("nothing can be done, but the game is not over"s)
-            return false
 
         let clicks_now = clicks.size() != 0 and player != -1
         if legal.size() != 0 and clicks_now:
-            clicks_now = self.choices.choose(3) != 0
+            clicks_now = parse_choice(3, self.input, self.position) != 0
         if clicks_now or legal.size() == 0:
-            let chosen = clicks.get(self.choices.choose(clicks.size()))
+            let chosen = clicks.get(parse_choice(clicks.size(), self.input, self.position))
             self.say("click "s + to_string(chosen))
             if self.screen.targets.get(chosen).plays():
                 self.say_action(self.screen.targets.get(chosen).action)
             click_target(self.screen, game, chosen)
         else:
-            let chosen = legal.get(self.choices.choose(legal.size()))
-            self.say("move "s + to_string(chosen))
-            self.say_action(self.moves.get(chosen))
-            play_action(self.moves.get(chosen), game)
-        return true
-
-    # Prints what to look at after playing. Returns how many problems there were.
-    fun finish() -> Int:
-        for target in self.seen:
-            if !target.legal:
-                print("# never legal in this run: "s + target.makes + " of "s + target.rule)
-        print("# "s + to_string(self.steps) + " steps, "s + to_string(self.problems.size()) + " problems"s)
-        return self.problems.size()
+            let chosen = legal.get(parse_choice(legal.size(), self.input, self.position))
+            self.say_move(moves.get(chosen))
+            self.say_action(moves.get(chosen))
+            play_action(moves.get(chosen), game)

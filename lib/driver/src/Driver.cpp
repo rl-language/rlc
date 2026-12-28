@@ -42,7 +42,7 @@ namespace mlir::rlc
 		manager.addPass(mlir::rlc::createTypeCheckPass());
 		if (not entryPoints.empty() and request != Request::format)
 			manager.addPass(mlir::rlc::createEmitEntryPointsPass(
-					{ entryPoints, entryAction, fuzzSeed, fuzzSteps }));
+					{ entryPoints, entryAction }));
 		if (warnUnused)
 			manager.addPass(mlir::rlc::createWarnUnusedPass({ interpretEntry }));
 		if (request == Request::dumpDot or request == Request::dumpParsableGraph)

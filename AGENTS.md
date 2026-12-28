@@ -250,14 +250,15 @@ move.
 
 ## Entry points
 
-`--fuzzer`, `--interpret=fuzz|show|play_ui|pygame|canvas` and `--entry=learn` start
+`--fuzzer`, `--interpret=show|play_ui|pygame|canvas` and `--entry=learn` start
 the action that `--action` names, `play` by default. `getEntryPoints` in `Main.cpp`
 decides which ones, `MultiFileParser` loads `entry/NAME.rl` when the program has no
 function with that name, and `EmitEntryPointsPass`, right after type checking,
 writes the function that starts the action and calls the template. It passes as many
 of the game, the `Any` action and the resumption groups as the template takes. A
-parameter of class `Choices` (`stdlib/entry/choices.rl`) gets the input of libFuzzer or a
-seed, and what `--fuzz-print` says. A new fuzz mode is a file `entry/fuzz_NAME.rl`.
+parameter of type `Vector<Byte>` gets the input of libFuzzer, and an `Int` after it
+what `--fuzz-print` says. Only compiled programs fuzz: the interpreter does not. A
+new fuzz mode is a file `entry/fuzz_NAME.rl`.
 
 `--interact` runs in the interpreter only and calls actions. `play_ui` reads with
 `read_line` instead, so it is a function like the others.

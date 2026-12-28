@@ -132,6 +132,14 @@ Parses an action whose kind takes a single byte. The kind is the remainder of
 that byte divided by the number of kinds, so that every byte is valid.
 
 ```rlc
+fun parse_choice(Int count, Vector<Byte> input, Int read_bytes) -> Int { count > 0 }
+```
+
+Reads a number from 0 to `count - 1`, to choose one of `count` things. It takes
+one byte when that is enough, and otherwise eight. Returns 0 when there are no
+more bytes.
+
+```rlc
 fun<AllActionsVariant> parse_actions(
     AllActionsVariant variant,
     Vector<Byte> input
@@ -212,3 +220,10 @@ fun<Groups, AllActionsVariant> append_group_actions(
 
 Appends to out the candidate actions of the group at position target
 of a Resumption\*Action alternative.
+
+```rlc
+fun<G> resume_index_of(G game) -> Int
+```
+
+Returns the `resume_index` of a game, to give to `ActionGroupCache`. A template
+cannot read the field itself, since it does not know the type of the game.

@@ -3,27 +3,24 @@
 # `Int`.
 
 import action
-import entry.choices
+import collections.vector
+import entry.fuzzing
 import serialization.print
-import string
 
-# Plays the actions that `choices` spells, byte after byte. The program stops when a
-# function of the game fails. Without an input it starts again when a game ends.
-fun<Playable G, A> fuzz_bytes(G game, A any, Choices choices) -> Int:
+# Plays the actions that the bytes of `input` spell. The program stops when a
+# function of the game fails.
+fun<Playable G, A> fuzz_bytes(G game, A any, Vector<Byte> input, Int printed):
     let current = game
     check_game(current)
-    while choices.next():
+    let position = 0
+    while position < input.size():
         if current.is_done():
-            if choices.has_input():
-                return 0
-            choices.remark("the game is over, this is a new one"s)
-            current = game
-        if !choices.read_action(any):
-            return 0
+            return
+        if !parse_action_optimized(any, input, position):
+            return
         if any is ApplicableTo<G>:
             if can apply(any, current):
-                if choices.prints_actions():
+                if printed == PRINT_ACTIONS:
                     print(any)
                 apply(any, current)
                 check_game(current)
-    return 0

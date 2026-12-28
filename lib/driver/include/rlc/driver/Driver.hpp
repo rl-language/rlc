@@ -106,13 +106,6 @@ namespace mlir::rlc
 			entryAction = std::move(action);
 		}
 
-		// what a fuzzer without an input does
-		void setFuzzRun(int64_t seed, int64_t steps)
-		{
-			fuzzSeed = seed;
-			fuzzSteps = steps;
-		}
-
 		// where the output of the interpreted function goes when the program is
 		// compiled afterwards
 		void setInterpretOutput(llvm::raw_ostream *stream)
@@ -161,8 +154,6 @@ namespace mlir::rlc
 		bool interactive = false;
 		std::vector<EntryPoint> entryPoints;
 		std::string entryAction = "play";
-		int64_t fuzzSeed = 1;
-		int64_t fuzzSteps = 100;
 		llvm::raw_ostream *interpretOutput = nullptr;
 		std::string exportOnly = "";
 		bool hidesFunctions = false;

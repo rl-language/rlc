@@ -404,12 +404,6 @@ fun check(AskUserData state):
     assert(state.nationality_id != 7, "there is no country 7")
 ```
 
-You can also try it without compiling. This plays 1000 steps at random:
-
-```bash
-rlc file.rl --interpret=fuzz --action=ask_user_data --fuzz-mode=bytes --fuzz-steps=1000
-```
-
 With minimal effort, you've created a **property-based test** that finds bugs by driving your interactive sequence with random—but valid—input.
 
 In this case, the fix is simple: update the action statement with a guard condition:

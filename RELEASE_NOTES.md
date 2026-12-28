@@ -123,8 +123,8 @@ two `widget_of`. See
 `ui.inspect` is gone.
 
 `--interpret=show` prints an interface as text, `--interpret=play_ui` plays it from
-the keyboard, and `--interpret=fuzz --fuzz-mode=ui` plays at random and says what
-cannot be clicked. They need neither a compiled game nor a window. See
+the keyboard. They need neither a compiled game nor a window. `--fuzzer --fuzz-mode=ui`
+plays at random and stops when something cannot be clicked. See
 [Check it without a window](docs/sphinx_doc/game-interfaces.md#check-it-without-a-window).
 
 A path to a field that does not exist, as `Field<Game.scoer>`, is an error of the

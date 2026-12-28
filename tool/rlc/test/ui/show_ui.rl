@@ -2,8 +2,11 @@
 # RUN: printf 'click 4\nclick 4\nplayer 1\nquit\n' > %t.in
 # RUN: not rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=play_ui < %t.in 2>/dev/null | FileCheck %s --check-prefix=PLAY
 # RUN: rlc %S/harbor/harbor_ui.rl -i %stdlib -i %S/harbor --interpret=show 2>/dev/null | FileCheck %s --check-prefix=HARBOR
-# RUN: rlc %S/harbor/harbor_ui.rl -i %stdlib -i %S/harbor --interpret=fuzz --fuzz-mode=ui 2>/dev/null | FileCheck %s --check-prefix=FUZZ
-# RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=fuzz --fuzz-mode=ui 2>/dev/null | sed '/^#/,$d' > %t.txt
+# RUN: rlc %S/harbor/harbor_ui.rl -i %stdlib -i %S/harbor --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=ui -o %t.harbor%exeext
+# RUN: %t.harbor%exeext -runs=20 -seed=1 -artifact_prefix=%t. 2>/dev/null | count 0
+# RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=ui --fuzz-print=clicks -o %t.fuzz%exeext
+# RUN: printf abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz > %t.bytes
+# RUN: %t.fuzz%exeext %t.bytes 2>/dev/null > %t.txt
 # RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=play_ui 2>/dev/null < %t.txt | FileCheck %s --check-prefix=REPLAY
 # RUN: python %S/show_check.py %stdlib
 # UNSUPPORTED: interpret
@@ -28,9 +31,6 @@
 # HARBOR: chance plays one of these:
 # HARBOR-NEXT: move 0: GameRoll {face: 1}
 
-# FUZZ-NOT: # nothing
-# FUZZ: # 100 steps, 0 problems
-
-# what fuzz_ui prints before the end of the first game plays that game
+# what fuzz_ui prints plays the same game
 # REPLAY-NOT: cannot do this now
 # REPLAY: the game is over

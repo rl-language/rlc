@@ -8,10 +8,10 @@
 | [`collections.vector`](collections/vector.md) | Sequences of elements whose size can change |
 | [`diagnostics`](diagnostics.md) | Errors that generators report about the program they read |
 | [`entry.canvas`](entry/canvas.md) | The generator of the interface of a game for a browser, as JavaScript classes that draw on a canvas: `rlc GAME.rl --interpret=canvas -o FILE.mjs` |
-| [`entry.choices`](entry/choices.md) | What the fuzz modes of `rlc` share, which are the files `entry/fuzz_*.rl` |
 | [`entry.fuzz_bytes`](entry/fuzz_bytes.md) | The fuzz mode `bytes` |
 | [`entry.fuzz_legal`](entry/fuzz_legal.md) | The fuzz mode `legal`, which is the default |
 | [`entry.fuzz_ui`](entry/fuzz_ui.md) | The fuzz mode `ui` |
+| [`entry.fuzzing`](entry/fuzzing.md) | What the fuzz modes of `rlc` share, which are the files `entry/fuzz_*.rl` |
 | [`entry.learn`](entry/learn.md) | What Python and JavaScript need of a game, to train on it and to show it |
 | [`entry.play_ui`](entry/play_ui.md) | `rlc GAME.rl --interpret=play_ui` plays a game through its interface, as text |
 | [`entry.pygame`](entry/pygame.md) | The generator that `rlc-pygame` runs, which writes the interface of a game as Python classes for pygame: `rlc GAME.rl --interpret=pygame -o FILE.py` |

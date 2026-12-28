@@ -113,8 +113,6 @@ in a few categories: **introspection**, **output generation**, **compilation** a
   game as text, play it from the keyboard, or write it for pygame or for a web page.
   See [Game interfaces](game-interfaces.md). A program that has a function with that
   name runs its own.
-* `--interpret=fuzz` – play the action at random. See
-  [Automatic testing](language_tour.md#automatic-testing).
 * `--entry=NAME,...` – add these functions of the standard library, which are in the
   folder `entry`, for the action. `--entry=learn` adds what `rlc-learn` and
   `rlc-pygame` need from a compiled game.
@@ -138,15 +136,12 @@ in a few categories: **introspection**, **output generation**, **compilation** a
   disabled by `-O2`).
 * `--sanitize` – enable runtime sanitizer instrumentation.
 * `--fuzzer` – build the program as a fuzzer; implies `--sanitize`.
-* `--fuzz-mode=MODE` – what `--fuzzer` and `--interpret=fuzz` do: `legal` plays legal
+* `--fuzz-mode=MODE` – what `--fuzzer` does: `legal` plays legal
   actions, `bytes` reads the actions from bytes and `ui` clicks on the interface.
-  Without it they call the function `fuzz` of the program, or do `legal` if it has
-  none. Any other name uses `entry/fuzz_MODE.rl` from the folders given with `-i`.
-* `--fuzz-print=actions|clicks|nothing` – what is printed of each step. Without it
-  `--fuzzer` prints nothing, and `--interpret=fuzz` prints the clicks with
-  `--fuzz-mode=ui` and otherwise the actions.
-* `--fuzz-seed=N`, `--fuzz-steps=N` – with `--interpret=fuzz`, which games are played,
-  and how long. The default is 100 steps.
+  Without it, it calls the function `fuzz` of the program, or does `legal` if there
+  is none. Any other name uses `entry/fuzz_MODE.rl` from the folders given with `-i`.
+* `--fuzz-print=actions|clicks|nothing` – what `--fuzzer` prints of each step. The
+  default is `nothing`. `clicks` needs `--fuzz-mode=ui`.
 * `--fuzzer-lib <path>` – path to the library implementing the fuzzer runtime.
 * `--pylib` – link against the Python interpreter.  When enabled assertions use
   the symbol `rl_py_abort`.

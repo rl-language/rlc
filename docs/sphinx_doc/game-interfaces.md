@@ -704,33 +704,26 @@ chance makes them and not a player.
 ### Look for mistakes
 
 ```bash
-rlc tic_tac_toe_ui.rl --interpret=fuzz --fuzz-mode=ui
+rlc tic_tac_toe_ui.rl --fuzzer --fuzz-mode=ui --fuzz-print=clicks --emit-precondition-checks -o fuzz_game
+./fuzz_game
 ```
 
-It plays 100 steps at random. It prints a line that starts with `#` when:
+This plays random games until it finds a mistake, and saves the game that led to it in a
+file `crash-...`. It stops when:
 
 * a player has a legal action, but there is nothing to click for it
 * a player has nothing to click at all
 * a function of the interface changes the game
-* some button was never legal. This may be fine, if the game was short
 
-The other lines are commands for `play_ui`. Give it those that come before the
-mistake to see that screen.
-
-| Option | What it does |
-| --- | --- |
-| `--fuzz-print=actions` | prints the actions of the game instead of the clicks |
-| `--fuzz-print=nothing` | prints only the mistakes |
-| `--fuzz-steps=1000` | plays more steps |
-| `--fuzz-seed=2` | plays other games. The same seed plays the same games |
-
-With a large map each step takes seconds. Compile it then. It plays until it finds a
-mistake, and saves the game that led to it:
+The line that starts with `#` says what is wrong. Play that game again to see its
+clicks:
 
 ```bash
-rlc tic_tac_toe_ui.rl --fuzzer --fuzz-mode=ui -O2 --emit-precondition-checks -o fuzz_game
-./fuzz_game
+./fuzz_game crash-FILENAME
 ```
+
+The lines before the mistake are commands for `play_ui`. Give it those to see that
+screen. With `--fuzz-print=actions` you get the actions of the game instead.
 
 [Automatic testing](language_tour.md#automatic-testing) explains the other ways to
 fuzz a game.
