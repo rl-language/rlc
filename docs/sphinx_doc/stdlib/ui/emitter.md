@@ -20,7 +20,7 @@ This is `radius = 20` in Python and `static radius = 20;` in JavaScript.
 import ui.emitter
 ```
 
-It also imports [`string`](../string.md), [`collections.vector`](../collections/vector.md), [`diagnostics`](../diagnostics.md), [`enum_utils`](../enum_utils.md), [`ui.theme`](../ui/theme.md), [`ui.values`](../ui/values.md).
+It also imports [`string`](../string.md), [`collections.vector`](../collections/vector.md), [`diagnostics`](../diagnostics.md), [`export`](../export.md), [`enum_utils`](../enum_utils.md), [`ui.theme`](../ui/theme.md), [`ui.values`](../ui/values.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/emitter.rl)
 
@@ -187,6 +187,12 @@ fun<G, Language L> quoted(Emitter<G, L> out, StringLiteral text) -> String
 ```
 
 A text between double quotes, as both languages read it.
+
+```rlc
+fun<G, Language L> called(Emitter<G, L> out, StringLiteral function) -> String
+```
+
+The name of a function of the game that the interface calls, between quotes.
 
 ```rlc
 fun<G, Language L> comma_separated(Emitter<G, L> out, Vector<String> parts) -> String

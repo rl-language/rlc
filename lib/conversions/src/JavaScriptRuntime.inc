@@ -84,7 +84,7 @@ function __rl_fn(symbol) {
   const fn = __rl_mod()["_" + symbol];
   if (typeof fn !== "function") {
     throw new RLError(
-      `the WebAssembly module does not export ${symbol}: link it with -sEXPORT_ALL -Wl,--export-all`
+      `the WebAssembly module does not export ${symbol}: link it with -sEXPORT_ALL -Wl,--export-all, and if it was compiled with --export-only add the function there`
     );
   }
   return fn;

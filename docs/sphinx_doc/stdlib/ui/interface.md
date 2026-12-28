@@ -29,6 +29,14 @@ of stdlib/ui/canvas/base.mjs. They read the game through the wrapper that
 rlc --javascript writes.
 
 ```rlc
+fun export_runtime_functions()
+```
+
+Keeps the functions that stdlib/ui/canvas/base.mjs and the wrapper call in
+every game, if the game has them. A call that is added there needs its name
+here.
+
+```rlc
 fun<G, Language L> write_interface(Emitter<G, L> out, G game) -> String
 ```
 

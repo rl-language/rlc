@@ -1140,7 +1140,7 @@ RLC_Dialect<mnemonic, [CallableOpInterface, AutomaticAllocationScope, TypeChecka
 
 
 		bool isInternal() {
-			return getUnmangledName().starts_with("_");
+			return getUnmangledName().starts_with("_") or (*this)->hasAttr(hiddenAttrName);
 		}
 
         llvm::SmallVector<llvm::StringRef, 4> getArgNames() {

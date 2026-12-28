@@ -13,6 +13,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include <optional>
+
 #include "fstream"
 #include "llvm/CodeGen/CommandFlags.h"
 #include "llvm/InitializePasses.h"
@@ -32,9 +34,9 @@ limitations under the License.
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/IR/BuiltinDialect.h"
 #include "mlir/Dialect/Index/IR/IndexDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/Verifier.h"
 #include "mlir/InitAllDialects.h"
 #include "mlir/InitAllTranslations.h"
@@ -393,6 +395,24 @@ static cl::opt<std::string> interpretProgram(
 		cl::value_desc("function"),
 		cl::cat(astDumperCategory));
 
+static cl::opt<std::string> interpretOutput(
+		"interpret-output",
+		cl::desc(
+				"with --interpret=name, write what the function prints and returns "
+				"to a file, then compile the program without that function"),
+		cl::init(""),
+		cl::value_desc("file"),
+		cl::cat(astDumperCategory));
+
+static cl::opt<std::string> exportOnly(
+		"export-only",
+		cl::desc("make visible outside of the compiled program only the functions "
+						 "with these names, separated by commas, in which * stands for any "
+						 "text. The program can add names with export_always while it is "
+						 "interpreted"),
+		cl::value_desc("names"),
+		cl::cat(astDumperCategory));
+
 static cl::opt<bool> safeInterpreter(
 		"safe",
 		cl::desc(
@@ -497,7 +517,7 @@ static mlir::rlc::Driver::Request getRequest()
 		return Driver::Request::format;
 	if (printIncludedFiles)
 		return Driver::Request::printIncludedFiles;
-	if (interpretProgram.getNumOccurrences() != 0)
+	if (interpretProgram.getNumOccurrences() != 0 and interpretOutput.empty())
 		return Driver::Request::interpret;
 	return Driver::Request::executable;
 }
@@ -612,6 +632,8 @@ static mlir::rlc::Driver configureDriver(
 	driver.setWrapperLibrary(wrapperLibrary);
 	if (not interpretProgram.empty())
 		driver.setInterpretEntry(interpretProgram);
+	if (exportOnly.getNumOccurrences() != 0)
+		driver.setExportOnly(exportOnly);
 
 	return driver;
 }
@@ -737,10 +759,16 @@ int main(int argc, char *argv[])
 	context.appendDialectRegistry(Registry);
 	context.loadAllAvailableDialects();
 
-	if (safeInterpreter and
-			getRequest() != mlir::rlc::Driver::Request::interpret)
+	if (safeInterpreter and interpretProgram.getNumOccurrences() == 0)
 	{
 		errs() << "--safe needs --interpret\n";
+		return errorCode(-1);
+	}
+	if (not interpretOutput.empty() and
+			(interpretProgram.empty() or interpretOutput == outputFile))
+	{
+		errs() << "--interpret-output needs --interpret=name, and a file other "
+							"than that of -o\n";
 		return errorCode(-1);
 	}
 
@@ -786,7 +814,20 @@ int main(int argc, char *argv[])
 		return errorCode(0);
 	}
 
+	std::optional<raw_fd_ostream> interpreted;
+	if (not interpretOutput.empty())
+	{
+		interpreted.emplace(interpretOutput, error);
+		if (error)
+		{
+			errs() << interpretOutput << ": " << error.message() << "\n";
+			return errorCode(-1);
+		}
+	}
+
 	auto driver = configureDriver(argv, sourceManager, OS, targetInfo);
+	if (interpreted)
+		driver.setInterpretOutput(&*interpreted);
 	// lld, which links in this process on windows, resets every command line
 	// option, including those of rlc. Copy the ones that are read after it.
 	const std::string writtenFile = outputFile;

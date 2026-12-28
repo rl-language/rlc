@@ -108,9 +108,16 @@ in a few categories: **introspection**, **output generation**, **compilation** a
 * `--safe` – with `--interpret`, do not let the program use files. See
   [Programs that are not trusted](#programs-that-are-not-trusted).
 
+* `--interpret-output <file>` – with `--interpret=name`, write the output of
+  the function to `file`, then compile the program. See
+  [Generating and compiling at once](#generating-and-compiling-at-once).
+
 ### Compilation flags
 
 * `-O2` – enable optimizations and disable runtime checks.
+* `--export-only <names>` – make only these functions callable from outside of
+  the compiled program. See
+  [Choosing what is exported](#choosing-what-is-exported).
 * `-g` – generate debug information.
 * `--emit-precondition-checks` – insert checks for function preconditions
   (enabled by default, disabled by `-O2`).
@@ -141,6 +148,29 @@ in a few categories: **introspection**, **output generation**, **compilation** a
   line after the main input file.  Directories specified with `-i` are searched
   for imported files.
 
+## Choosing what is exported
+
+Every function whose name does not start with an underscore can be called from
+outside, such as from Python or JavaScript. That includes each instance of the
+templates of the standard library, so the compiler has to optimize and keep many
+functions that nobody calls. When you know which ones you need, name them:
+
+```bash
+rlc file.rl -O2 --shared --export-only=play,score,bot_* -o library.so
+```
+
+`*` stands for any text. All the functions with a matching name stay, including
+their preconditions and what creates, copies and destroys the values they take
+and return. The others can only be called by the program itself, and those that
+it does not call are gone. A name that no function has is an error.
+
+A wrapper that is generated for the program still has all functions. Calling
+one that is not exported is an error.
+
+A generator that runs with `--interpret-output` can export the functions that
+the code it writes calls, with `export_always` of
+[`export`](stdlib/export.md). The one that writes interfaces does.
+
 ## Interpreting programs
 
 `rlc --interpret file.rl` runs `main` without compiling the program. What the
@@ -158,6 +188,14 @@ the compiled program, while `--emit-bound-checks` and
 takes no arguments, instead of `main`. When it returns a `String` the string
 is written to the output after what the function printed, which is how a
 generator writes a file (see `docs/format_strings_design.md`).
+
+### Generating and compiling at once
+
+`rlc --interpret=name --interpret-output out.txt file.rl -o program` writes the
+output of `name` to `out.txt` and then compiles the program, without the function
+`name`. A generator can use what only the interpreter runs, so it is not part of
+the compiled program. If the function fails, or returns an integer other than 0,
+nothing is compiled.
 
 ### Programs that are not trusted
 

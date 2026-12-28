@@ -387,6 +387,17 @@ def AddPreconditionsCheckPass : Pass<"rlc-add-preconditions-check", "mlir::Modul
   let dependentDialects = ["rlc::RLCDialect"];
 }
 
+def HideFunctionsPass : Pass<"rlc-hide-functions", "mlir::ModuleOp"> {
+  let summary = "makes private every function that was not asked for, and erases those that nobody reaches";
+  let options = [
+    Option<"names", "names", "std::string", /*default=*/"",
+           "names and patterns of the functions to keep visible, separated by commas">,
+    Option<"keep_main", "keep main", "bool", /*default=*/"false",
+           "the program starts from main, if it has one">,
+  ];
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
 def InterpretPass : Pass<"rlc-interpret", "mlir::ModuleOp"> {
   let summary = "runs the main function of the program with the interpreter";
   let options = [
@@ -396,6 +407,8 @@ def InterpretPass : Pass<"rlc-interpret", "mlir::ModuleOp"> {
            "where the value returned by main is stored">,
     Option<"entry", "entry", "std::string", /*default=*/"\"main\"",
            "the function to run">,
+    Option<"keep_compiling", "keep compiling", "bool", /*default=*/"false",
+           "the program is compiled afterwards, without the function that was run">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }

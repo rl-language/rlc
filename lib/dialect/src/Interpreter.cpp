@@ -1967,6 +1967,9 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 			output << *text;
 		}
 	output.flush();
+	module->setAttr(
+			exportsAttrName,
+			mlir::ArrayAttr::get(module.getContext(), session.exports.getArrayRef()));
 	if (result->getKind() == CtValue::Kind::integer)
 		return result->getInt();
 	return 0;
@@ -1982,6 +1985,24 @@ namespace mlir::rlc
 	struct InterpretPass: impl::InterpretPassBase<InterpretPass>
 	{
 		using impl::InterpretPassBase<InterpretPass>::InterpretPassBase;
+
+		// A generator of source code uses what only the interpreter can run, and
+		// nobody runs it again, so it is not part of the compiled program.
+		mlir::LogicalResult prepareToCompile(int64_t result)
+		{
+			if (result != 0)
+				return mlir::emitError(getOperation().getLoc())
+							 << entry << " returned " << result
+							 << " while it was interpreted, so the program is not compiled";
+			for (auto fun :
+					 llvm::make_early_inc_range(getOperation().getOps<FunctionOp>()))
+				if (entry != "main" and fun.getUnmangledName() == entry and
+						not fun.getIsMemberFunction() and
+						fun.getFunctionType().getNumInputs() == 0 and
+						fun.getResult().use_empty())
+					fun.erase();
+			return mlir::success();
+		}
 
 		void runOnOperation() override
 		{
@@ -2001,6 +2022,8 @@ namespace mlir::rlc
 			}
 			if (exit_code != nullptr)
 				*exit_code = *result;
+			if (keep_compiling and mlir::failed(prepareToCompile(*result)))
+				signalPassFailure();
 		}
 	};
 }	 // namespace mlir::rlc

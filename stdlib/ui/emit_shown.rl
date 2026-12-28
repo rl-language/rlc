@@ -6,6 +6,7 @@ fun<G, Language L, V, C, P, Text T> emit(Emitter<G, L> out, Label<T> widget, V v
     let made = widget_class(out, "Label", "label")
     let shown = "value"s
     if s(T.method) != "":
+        export_always(T.method)
         shown = "value."s + member_name(out, T.method) + "()"s
     else if is_bounded_number(value):
         shown = "value.value"s

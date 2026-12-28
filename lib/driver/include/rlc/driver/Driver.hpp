@@ -96,6 +96,21 @@ namespace mlir::rlc
 			interpretEntry = std::move(entry);
 		}
 
+		// where the output of the interpreted function goes when the program is
+		// compiled afterwards
+		void setInterpretOutput(llvm::raw_ostream *stream)
+		{
+			interpretOutput = stream;
+		}
+
+		// names and patterns of the only functions that the compiled program
+		// makes visible, separated by commas
+		void setExportOnly(std::string names)
+		{
+			exportOnly = std::move(names);
+			hidesFunctions = true;
+		}
+
 		// file name of the library that the python wrapper loads
 		void setWrapperLibrary(std::string name)
 		{
@@ -126,6 +141,9 @@ namespace mlir::rlc
 		int jobsCount = 1;
 		int64_t *interpretExitCode = nullptr;
 		std::string interpretEntry = "main";
+		llvm::raw_ostream *interpretOutput = nullptr;
+		std::string exportOnly = "";
+		bool hidesFunctions = false;
 		std::string wrapperLibrary = "";
 		bool skipParsing = false;
 		bool debug = false;

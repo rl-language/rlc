@@ -86,6 +86,7 @@ cls<Function F> ActionFrom:
     Bool unused
 
 fun<Function F> action_function(ActionFrom<F> action) -> StringLiteral:
+    export_always(function_name(F))
     return function_name(F)
 
 fun<G, Language L, Function F> check_action_function(Emitter<G, L> out, ActionFrom<F> action, Int count):

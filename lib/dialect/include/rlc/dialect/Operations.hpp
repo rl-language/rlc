@@ -123,6 +123,13 @@ namespace mlir::rlc
 	};
 }	 // namespace mlir::rlc
 
+namespace mlir::rlc
+{
+	// The attribute of a function that is not visible outside of the program,
+	// see HideFunctionsPass.
+	inline constexpr llvm::StringLiteral hiddenAttrName = "rlc.hidden";
+}	 // namespace mlir::rlc
+
 #define GET_OP_CLASSES
 #include "rlc/dialect/Operations.inc"
 

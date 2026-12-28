@@ -38,6 +38,7 @@ namespace
 	enum class Library : int
 	{
 		none,
+		exportAlways,
 		vectorInit,
 		vectorDrop,
 		vectorRelease,
@@ -61,13 +62,19 @@ namespace
 	Library classify(mlir::Operation* op)
 	{
 		auto fun = mlir::dyn_cast<FunctionOp>(op);
-		if (not fun or not fun.getIsMemberFunction() or
-				not fun.getPrecondition().empty())
+		if (not fun or not fun.getPrecondition().empty())
 			return Library::none;
 		auto inputs = fun.getFunctionType().getInputs();
 		auto position = fun.getLoc()->findInstanceOf<mlir::FileLineColLoc>();
 		if (inputs.empty() or not position)
 			return Library::none;
+		if (not fun.getIsMemberFunction())
+			return fun.getUnmangledName() == "export_always" and
+										 inputs.size() == 1 and
+										 llvm::sys::path::filename(position.getFilename()) ==
+												 "export.rl"
+								 ? Library::exportAlways
+								 : Library::none;
 		auto cls = mlir::dyn_cast<ClassType>(inputs[0]);
 		if (not cls)
 			return Library::none;
@@ -482,6 +489,14 @@ std::optional<CtValue> mlir::rlc::callLibraryFunction(
 	auto function = static_cast<Library>(known->second);
 	if (function == Library::none)
 		return std::nullopt;
+	if (function == Library::exportAlways)
+	{
+		auto name = literalOf(*arguments[0]);
+		if (not name)
+			return std::nullopt;
+		session.exports.insert(mlir::StringAttr::get(fun->getContext(), *name));
+		return CtValue();
+	}
 	if (function >= Library::stringInit)
 		return runString(function, session, arguments, returnedSlot);
 	return runVector(function, session, arguments, returnedSlot);

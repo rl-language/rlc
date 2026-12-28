@@ -25,6 +25,7 @@ limitations under the License.
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
@@ -273,6 +274,9 @@ namespace mlir::rlc
 		// which function of the standard library each function is, see
 		// InterpretLibrary.cpp
 		llvm::DenseMap<mlir::Operation*, int> libraryFunctions;
+
+		// the names given to export_always, in the order they were given
+		llvm::SetVector<mlir::Attribute> exports;
 
 		// How to evaluate the operations of each name, or nullptr for those
 		// that only the interpreter runs. Looking up an interface is slow, and
@@ -608,6 +612,10 @@ namespace mlir::rlc
 	// The attribute of a module whose program can only use memory and write its
 	// output while it is interpreted.
 	inline constexpr llvm::StringLiteral safeProgramAttrName = "rlc.safe";
+
+	// The attribute of a module with the names that its program gave to
+	// export_always while it was interpreted.
+	inline constexpr llvm::StringLiteral exportsAttrName = "rlc.exports";
 
 	// Runs the function named entry, main by default, of module, writing what
 	// it prints on output. The function takes no arguments. When it returns a

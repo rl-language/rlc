@@ -13,6 +13,7 @@
 import string
 import collections.vector
 import diagnostics
+import export
 import enum_utils
 import ui.theme
 import ui.values
@@ -143,6 +144,11 @@ fun<G, Language L> quoted(Emitter<G, L> out, String text) -> String:
 
 fun<G, Language L> quoted(Emitter<G, L> out, StringLiteral text) -> String:
     return quoted(out, s(text))
+
+# The name of a function of the game that the interface calls, between quotes.
+fun<G, Language L> called(Emitter<G, L> out, StringLiteral function) -> String:
+    export_always(function)
+    return quoted(out, function)
 
 # Joins texts with commas.
 fun<G, Language L> comma_separated(Emitter<G, L> out, Vector<String> parts) -> String:
@@ -327,7 +333,7 @@ fun<G, Language L> vector_element(Emitter<G, L> out, String vector, String index
 # A call of `helper`, a function of the runtimes, with the function `name` of
 # the game.
 fun<G, Language L> helper_call(Emitter<G, L> out, StringLiteral helper, StringLiteral name, Vector<String> arguments) -> String:
-    let code = s(helper) + "(state, "s + quoted(out, name)
+    let code = s(helper) + "(state, "s + called(out, name)
     for given in arguments:
         code.append(", "s + given)
     code.append(")")

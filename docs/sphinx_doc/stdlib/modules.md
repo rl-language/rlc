@@ -9,6 +9,7 @@
 | [`diagnostics`](diagnostics.md) | Errors that generators report about the program they read |
 | [`enum_utils`](enum_utils.md) | What all the enums have in common, and loops over their members |
 | [`enumeration`](enumeration.md) | Listing every value of a type, as all the moves that an action allows |
+| [`export`](export.md) | What a program needs to be callable from outside, said by the program itself |
 | [`hidden`](hidden.md) | Values that players and networks do not see |
 | [`learn`](learn.md) | What Python and JavaScript need of a game, to train on it and to show it |
 | [`machine_learning`](machine_learning.md) | The old name of what is now in `hidden` and `observation` |

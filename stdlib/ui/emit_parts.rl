@@ -155,7 +155,7 @@ fun<G, Language L, V, Function F> asks_game(Emitter<G, L> out, V value, Call<F> 
 
 # Adds the function that a widget calls, F, and what it takes.
 fun<G, Language L, V, Function F> add_function(Emitter<G, L> out, Emitted made, V value, Call<F> asked):
-    add_field(out, made, "function", quoted(out, function_name(F)))
+    add_field(out, made, "function", called(out, function_name(F)))
     if asks_game(out, value, asked):
         add_field(out, made, "whole_game", bool_code(out, true))
     if asks_viewer(F):

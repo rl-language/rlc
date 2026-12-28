@@ -115,7 +115,19 @@ The page also needs the game itself and its wrapper. `module.mjs` is the program
 compiled with emcc, `game.js` is what `rlc --javascript` writes, and `base.mjs` is
 in `stdlib/ui/canvas`.
 [wasm_build.py](https://github.com/drblallo/rlc/blob/master/tool/rlc/test/wasm_build.py)
-shows the commands. The page then does:
+shows the commands.
+
+You can compile the game in the
+same run, and leave out all functions that neither the interface nor you call. That
+makes large games compile faster and load faster:
+
+```bash
+rlc game_ui.rl $STDLIB/ui/canvas_entry.rl --interpret=emit_ui --interpret-output=ui.mjs --export-only=play --target=wasm32-unknown-emscripten --compile -O2 -o game.o
+```
+
+If a player is `"rl:choose"`, add `choose` to the names.
+
+The page then does:
 
 ```js
 import createModule from "./module.mjs";

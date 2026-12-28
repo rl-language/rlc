@@ -20,7 +20,7 @@ fun<G, Language L, V, C, P, A, Function F> emit(Emitter<G, L> out, Animation<A, 
     let item = emit_value(out, shown, alone).child
     let made = widget_class(out, "Animation", "animation")
     add_field(out, made, "before", quoted(out, class_name(out, type_name(A))))
-    add_field(out, made, "function", quoted(out, function_name(F)))
+    add_field(out, made, "function", called(out, function_name(F)))
     if !(shown is function_result(F)):
         add_field(out, made, "many", bool_code(out, true))
     add_field(out, made, "item", child_code(out, item))
@@ -63,7 +63,7 @@ fun<G, Language L, V, C, P, Function F, K> emit(Emitter<G, L> out, Follows<F, K>
     if !asks_about(F, V) or !asks_viewer(F) or !is_pixel(position):
         error_at(out.scene_location, s(function_name(F)) + " must return a class with Int fields x and y and take "s + s(type_name(V)) + ", Int"s)
     let made = widget_class(out, "Follows", "follows")
-    add_field(out, made, "function", quoted(out, function_name(F)))
+    add_field(out, made, "function", called(out, function_name(F)))
     add_widgets_in(out, made, widget, value, cursor)
     return made
 

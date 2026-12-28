@@ -16,8 +16,23 @@ fun<T> python_classes(T game) -> String:
 # of stdlib/ui/canvas/base.mjs. They read the game through the wrapper that
 # rlc --javascript writes.
 fun<T> javascript_classes(T game) -> String:
+    export_runtime_functions()
     let out : Emitter<T, Language::javascript>
     return write_interface(out, game)
+
+# Keeps the functions that stdlib/ui/canvas/base.mjs and the wrapper call in
+# every game, if the game has them. A call that is added there needs its name
+# here.
+fun export_runtime_functions():
+    export_always("apply")
+    export_always("enumerate")
+    export_always("get")
+    export_always("get_current_player")
+    export_always("is_done")
+    export_always("resumption_group")
+    export_always("s")
+    export_always("size")
+    export_always("to_string")
 
 fun<G, Language L> write_interface(Emitter<G, L> out, G game) -> String:
     let scene = emit_game(out, game)

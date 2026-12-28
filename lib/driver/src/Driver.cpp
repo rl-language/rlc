@@ -64,9 +64,12 @@ namespace mlir::rlc
 		if (request == Request::interpret)
 		{
 			manager.addPass(mlir::rlc::createInterpretPass(
-					{ OS, interpretExitCode, interpretEntry }));
+					{ OS, interpretExitCode, interpretEntry, false }));
 			return;
 		}
+		if (interpretOutput != nullptr)
+			manager.addPass(mlir::rlc::createInterpretPass(
+					{ interpretOutput, interpretExitCode, interpretEntry, true }));
 		manager.addPass(mlir::rlc::createStripCompileTimeFunctionsPass());
 
 		if (mutationInstrumentation)
@@ -202,6 +205,9 @@ namespace mlir::rlc
 		manager.addPass(mlir::rlc::createLowerToCfPass());
 		manager.addPass(mlir::rlc::createActionStatementsToCoroPass());
 		manager.addPass(mlir::rlc::createStripFunctionMetadataPass());
+		if (hidesFunctions)
+			manager.addPass(mlir::rlc::createHideFunctionsPass(
+					{ exportOnly, request == Request::executable }));
 		manager.addPass(mlir::rlc::createRewriteCallSignaturesPass());
 		manager.addPass(mlir::rlc::createRemoveUninitConstructsPass());
 		if (request == Request::dumpFlatIR)
