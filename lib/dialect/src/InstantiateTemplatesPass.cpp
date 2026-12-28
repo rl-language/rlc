@@ -187,6 +187,8 @@ namespace mlir::rlc
 				for (auto* user : llvm::make_early_inc_range(use->getUsers()))
 				{
 					auto call = mlir::dyn_cast<CallOp>(user);
+					if (call)
+						call.setIsMemberCall(function.getIsMemberFunction());
 					if (not call or call.getNumResults() == 0 or
 							not mlir::isa<VoidType>(call.getResult(0).getType()))
 						continue;
@@ -202,7 +204,7 @@ namespace mlir::rlc
 								"expression");
 					rewriter.setInsertionPoint(call);
 					rewriter.create<CallOp>(
-							call.getLoc(), function.getResult(), false, call.getArgs());
+							call.getLoc(), function.getResult(), function.getIsMemberFunction(), call.getArgs());
 					rewriter.eraseOp(call);
 				}
 				rewriter.replaceOp(use, function.getResult());

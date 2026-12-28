@@ -15,6 +15,7 @@ limitations under the License.
 */
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
+#include "FunctionReferences.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 
@@ -41,7 +42,7 @@ namespace mlir::rlc
 							mlir::cast<mlir::FlatSymbolRefAttr>(constant.getValues())
 									.getValue());
 
-			llvm::StringSet<> referenced;
+			llvm::StringMap<llvm::SmallVector<NameLiteralAttr, 1>> referenced;
 			getOperation().walk([&](mlir::rlc::TypeUser user) {
 				for (auto use : user.getShugarizedTypes())
 				{
@@ -49,7 +50,7 @@ namespace mlir::rlc
 						continue;
 					use.getType().walk([&](mlir::rlc::ValueLiteralType value) {
 						if (auto id = mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(value.getValue()))
-							referenced.insert(id.getName().getValue());
+							referenced[id.getName().getValue()].push_back(id);
 					});
 				}
 			});
@@ -66,7 +67,11 @@ namespace mlir::rlc
 				if (not llvm::isa<mlir::rlc::FunctionOp>(global))
 					continue;
 				auto fun = llvm::cast<mlir::rlc::FunctionOp>(global);
-				if (not fun.getIsMemberFunction() and referenced.contains(fun.getUnmangledName()))
+				auto refs = referenced.find(fun.getUnmangledName());
+				if (refs != referenced.end() and
+						llvm::any_of(refs->second, [&](NameLiteralAttr id) {
+							return matchesFunctionReference(fun, id);
+						}))
 					continue;
 				if (isSynthetic(&global))
 					continue;

@@ -20,6 +20,7 @@ limitations under the License.
 
 #include "TemplateArguments.hpp"
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
+#include "FunctionReferences.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
@@ -252,13 +253,13 @@ static mlir::LogicalResult checkValueArguments(
 			auto raw = mlir::dyn_cast<mlir::rlc::UncheckedValueLiteralType>(value);
 			auto name = raw ? mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(raw.getLiteral())
 											: mlir::rlc::NameLiteralAttr();
-			if (not name or not name.getEnumName().getValue().empty())
-				return mlir::emitError(errorPoint, "expected a free function name");
-			auto symbol = name.getName().getValue();
+			if (not name)
+				return mlir::emitError(errorPoint, "expected a function name");
+			auto symbol = mlir::rlc::functionReferenceName(name);
 			mlir::rlc::FunctionOp target;
 			for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
 			{
-				if (fun.getIsMemberFunction() or fun.getUnmangledName() != symbol)
+				if (not mlir::rlc::matchesFunctionReference(fun, name))
 					continue;
 				if (target)
 					return mlir::emitError(errorPoint) << "overloaded function " << symbol
@@ -266,11 +267,12 @@ static mlir::LogicalResult checkValueArguments(
 				target = fun;
 			}
 			if (not target)
-				return mlir::emitError(errorPoint) << "unknown free function " << symbol;
+				return mlir::emitError(errorPoint) << (name.getQualifier().getValue().empty() ?
+						"unknown free function " : "unknown member function ") << symbol;
 			if (not target.getTemplateParameters().empty())
 				return mlir::emitError(errorPoint) << "template function " << symbol
 							 << " cannot be a template argument";
-			// A unique free name identifies the function even before its signature
+			// A unique qualified name identifies the function even before its signature
 			// is resolved. Preserve the identifier for formatting and mangling.
 			binding = mlir::rlc::ValueLiteralType::get(valueType.getContext(), valueType, name);
 			continue;

@@ -23,6 +23,7 @@ limitations under the License.
 #include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/Diagnostics.h"
 #include "rlc/dialect/Lifetimes.hpp"
+#include "FunctionReferences.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/SymbolTable.h"
@@ -2069,7 +2070,7 @@ mlir::FunctionType mlir::rlc::compileTimeBuiltinSignature(
 		result = StringLiteralType::get(context);
 	else if (
 			name == "is_class" or name == "is_alternative" or name == "is_array" or
-			name == "is_enumeration")
+			name == "is_enumeration" or name == "function_is_member")
 		result = BoolType::get(context);
 	else if (
 			name == "indexed_path" or name == "path_root" or
@@ -2196,17 +2197,20 @@ static mlir::Attribute evaluateBuiltin(
 			}
 		return mlir::ArrayAttr::get(context, paths);
 	}
-	if (name == "function_name" or name == "function_inputs" or name == "function_result")
+	if (name == "function_name" or name == "function_is_member" or
+			name == "function_inputs" or name == "function_result")
 	{
 		auto literal = mlir::dyn_cast<ValueLiteralType>(type);
 		if (literal and mlir::isa<mlir::FunctionType>(literal.getValueType()))
 		{
-			auto id = mlir::cast<NameLiteralAttr>(literal.getValue()).getName();
+			auto reference = mlir::cast<NameLiteralAttr>(literal.getValue());
+			if (name == "function_is_member")
+				return mlir::BoolAttr::get(context, not reference.getQualifier().getValue().empty());
 			if (name == "function_name")
-				return id;
+				return reference.getName();
 			for (auto fun : module.getOps<FunctionOp>())
 			{
-				if (fun.getIsMemberFunction() or fun.getUnmangledName() != id.getValue())
+				if (not matchesFunctionReference(fun, reference))
 					continue;
 				auto signature = fun.getFunctionType();
 				if (name == "function_result")

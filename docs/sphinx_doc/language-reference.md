@@ -418,10 +418,10 @@ these types. A named `const` declaration cannot replace a literal here.
 
 ##### Function references
 
-A `Function` parameter accepts the unquoted name of a unique,
-non-template free function. An overloaded name, member function or
-function template is rejected. Two functions with the same signature
-but different names give distinct specializations.
+A `Function` parameter accepts a free function such as `increment` or an
+unbound method such as `Counter::add`. Use the name of the declaring
+class to qualify the method. Overloads and templates are rejected.
+Two classes with a method of the same name give distinct specializations.
 
 ```rlc
 cls<Function F> Handler:
@@ -448,7 +448,11 @@ fun main() -> Int:
 
 The reference supplies compile-time metadata without adding a field to
 `Handler`. A generator can inspect the signature and emit a call using
-`function_name(F)`. Calling an unconstrained `F` directly is unsupported.
+`function_name(F)`. A template can also call `F` directly. Pass the receiver
+first for a method. For example, with `Handler<Counter::add>`, the call
+`F(counter, n)` invokes `counter.add(n)`. The arguments must match the
+input types exactly. Check the result type with `is` before using it as
+a concrete type.
 
 ##### Variadic types and pack expansion
 
@@ -613,8 +617,9 @@ These builtin compile time functions describe a type:
 | `alternative_types(T)` | the list of the types of the alternative `T` |
 | `array_size(T)` | the number of elements of the array `T` |
 | `element_type(T)` | the type of the elements of the array `T` |
-| `function_name(F)` | the name of a function reference as a `StringLiteral` |
-| `function_inputs(F)` | the list of parameter types in declaration order |
+| `function_name(F)` | the unqualified function name as a `StringLiteral` |
+| `function_is_member(F)` | whether the reference names a method |
+| `function_inputs(F)` | the parameter types in order, including the receiver first for methods |
 | `function_result(F)` | the return type, or `Void` for a function with no result |
 | `source_location(call)` | the selected result location of a type-returning compile-time call |
 | `path_root(P)` | the type at the start of a path |

@@ -156,7 +156,12 @@ fun<Function F> handler_name(Handler<F> handler) -> StringLiteral:
     return function_name(F)
 ```
 
-The function name contributes to the identity of the specialization.
+For a unique non-template method on a concrete class, write
+`Handler<Counter::add>`. The class and method name together identify
+the specialization. `function_is_member(F)` returns true for this reference
+and `function_name(F)` returns `"add"`. The receiver is the first input,
+so `F(counter, n)` calls `counter.add(n)`.
+
 Compile-time code can inspect `function_inputs(F)` in declaration order
 and `function_result(F)` for the return type.
 

@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "rlc/dialect/TypeRequirements.hpp"
+#include "FunctionReferences.hpp"
 #include "rlc/dialect/Operations.hpp"
 
 #include <limits>
@@ -3193,14 +3194,13 @@ mlir::rlc::FunctionOp mlir::rlc::ValueLiteralUse::getReferencedFunction(
 		mlir::Type inputType, mlir::TypeRange arguments)
 {
 	auto literal = mlir::cast<mlir::rlc::ValueLiteralType>(inputType);
-	auto name = mlir::cast<mlir::rlc::NameLiteralAttr>(literal.getValue())
-									.getName()
-									.getValue();
+	auto reference = mlir::cast<NameLiteralAttr>(literal.getValue());
+	auto name = functionReferenceName(reference);
 	auto module = getOperation()->getParentOfType<mlir::ModuleOp>();
 	for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
 	{
 		// a reference names a function without overloads
-		if (fun.getIsMemberFunction() or fun.getUnmangledName() != name)
+		if (not matchesFunctionReference(fun, reference))
 			continue;
 		if (mlir::TypeRange(fun.getFunctionType().getInputs()) == arguments)
 			return fun;
@@ -3216,7 +3216,7 @@ mlir::rlc::FunctionOp mlir::rlc::ValueLiteralUse::getReferencedFunction(
 						")");
 		return nullptr;
 	}
-	auto _ = logError(*this, "Unknown free function " + name);
+	auto _ = logError(*this, "Unknown function " + name);
 	return nullptr;
 }
 

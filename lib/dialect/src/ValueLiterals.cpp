@@ -196,8 +196,8 @@ namespace
 				bool report)
 		{
 			auto name = mlir::dyn_cast<NameLiteralAttr>(literal);
-			if (not name or (not name.getEnumName().getValue().empty() and
-											 name.getEnumName().getValue() != cls.getName()))
+			if (not name or (not name.getQualifier().getValue().empty() and
+											 name.getQualifier().getValue() != cls.getName()))
 			{
 				if (report)
 				{
@@ -589,7 +589,7 @@ mlir::Attribute mlir::rlc::renameInLiteral(
 	};
 	if (auto name = mlir::dyn_cast<NameLiteralAttr>(literal))
 		return NameLiteralAttr::get(
-				context, renamed(name.getEnumName()), name.getName());
+				context, renamed(name.getQualifier()), name.getName());
 	if (auto structLiteral = mlir::dyn_cast<StructLiteralAttr>(literal))
 		return StructLiteralAttr::get(
 				context,
@@ -634,8 +634,8 @@ void mlir::rlc::printLiteral(llvm::raw_ostream& OS, mlir::Attribute literal)
 		return printString(OS, string.getValue());
 	if (auto name = mlir::dyn_cast<NameLiteralAttr>(literal))
 	{
-		if (not name.getEnumName().getValue().empty())
-			OS << name.getEnumName().getValue() << "::";
+		if (not name.getQualifier().getValue().empty())
+			OS << name.getQualifier().getValue() << "::";
 		OS << name.getName().getValue();
 		return;
 	}
@@ -687,8 +687,8 @@ void mlir::rlc::collectLiteralTypeNames(
 {
 	if (auto name = mlir::dyn_cast<NameLiteralAttr>(literal))
 	{
-		if (not name.getEnumName().getValue().empty())
-			out.push_back(name.getEnumName().getValue());
+		if (not name.getQualifier().getValue().empty())
+			out.push_back(name.getQualifier().getValue());
 		return;
 	}
 	if (auto structLiteral = mlir::dyn_cast<StructLiteralAttr>(literal))

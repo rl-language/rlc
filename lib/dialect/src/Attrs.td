@@ -47,13 +47,14 @@ def RLC_StructLiteralAttr : RLC_Attr<"StructLiteral", "struct_literal"> {
 }
 
 def RLC_NameLiteralAttr : RLC_Attr<"NameLiteral", "name_literal"> {
-  let summary = "an enum member, written as Enum::member or as member alone";
+  let summary = "a possibly qualified enum member or function reference";
   let description = [{
     A member without the name of its enum is looked up in the enum the
-    parameter or field expects.
+    parameter or field expects. For Function arguments the qualifier names
+    the receiver class of an unbound method, or is empty for free functions.
   }];
-  let parameters = (ins "mlir::StringAttr":$enum_name, "mlir::StringAttr":$name);
-  let assemblyFormat = "`<` $enum_name `,` $name `>`";
+  let parameters = (ins "mlir::StringAttr":$qualifier, "mlir::StringAttr":$name);
+  let assemblyFormat = "`<` $qualifier `,` $name `>`";
 }
 
 // a member of an enum in a checked value
