@@ -170,7 +170,7 @@ add_custom_command(
     OUTPUT ${MD_FILES}
     COMMAND rlc-doc --library ${CMAKE_SOURCE_DIR}/stdlib -o ${CMAKE_BINARY_DIR}/stdlib
         --source-url=https://github.com/rl-language/rlc/blob/master/stdlib
-        --entry-module=learn --entry-module=ui.pygame_entry --entry-module=ui.canvas_entry --entry-module=ui.text
+        --entry-module=learn --entry-module=ui.pygame_entry --entry-module=ui.canvas_entry --entry-module=ui.access_entry
     DEPENDS rlc-doc ${STDLIBFILES} ${STDLIB_LIST})
 
 add_custom_target(stdlibdoc ALL DEPENDS ${MD_FILES})

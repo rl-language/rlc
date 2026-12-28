@@ -26,6 +26,46 @@ fun snapshot() -> String:
 
 Run `rlc game.rl --interpret=snapshot` to print the result.
 
+## Inspect and click a scene in the interpreter
+
+Run a game with a parameterless `play()` from the repository root:
+
+```bash
+rlc tool/rlc/test/examples/space_hulk/ui.rl stdlib/ui/access_entry.rl -i stdlib -i tool/rlc/test/examples/space_hulk --interact=interact_ui
+```
+
+Read the numbers in square brackets. For example, the following lines
+describe a spawn point and a selectable marine on the initial board:
+
+```text
+(27,8) [0] click GamePlaceBlip {index: 1}
+Unit 0 M (3,13) [6] click select unit 0
+```
+
+Enter `click 0` to place a blip at column 27, row 8. Locations are
+zero-based game coordinates. Scattered pieces are listed separately from
+the grid, so their positions remain readable when they overlap. The grid
+ruler assumes one character per cell. An unlabeled RGB square uses `X`.
+The final `0. click <id: Int>` line is the interpreter's command menu.
+Use the bracketed ID as the argument, including for a right-click entry.
+Type `:quit` to stop.
+
+In an RLC test, import `ui.text`, create a `let view : TextView` and keep
+it across calls. Set `view.seat` for a player-specific view (public by
+default). `describe_ui(game, view)` returns a string and updates `view.count`.
+`click_ui(game, view, id)` walks the same scene again, performs the selected
+interaction and returns whether it succeeded. IDs depend on traversal order.
+Read a fresh description after every change, including selection changes.
+Scene queries must be deterministic and side-effect free.
+
+This interpreter backend handles grid and list entries, vector scatter
+positions, explicit buttons and enumerable action buttons. It supports
+integer and bounded integer click arguments from indices, constants,
+selections and two-argument queries, and single-argument `ActionFrom`
+bindings. Unsupported bindings can be omitted. Button enumeration can
+be expensive for large action spaces. The view reports logical locations
+and does not simulate pixel hit testing, occlusion, hover or animation.
+
 ## Start
 
 Install pygame, then give your game to `rlc-pygame`:

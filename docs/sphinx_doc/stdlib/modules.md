@@ -22,6 +22,8 @@
 | [`serialization.print`](serialization/print.md) | Printing to the standard output |
 | [`serialization.to_byte_vector`](serialization/to_byte_vector.md) | How values are written as bytes and read back |
 | [`string`](string.md) | Strings, and how values are written as text and read back |
+| [`ui.access`](ui/access.md) | Interaction state for the text backend |
+| [`ui.access_entry`](ui/access_entry.md) | An interpreted session for a parameterless play() action |
 | [`ui.canvas_entry`](ui/canvas_entry.md) | The generator of the canvas interface (ui/interface.rl) |
 | [`ui.clicks`](ui/clicks.md) | Checks the clicks of the events of a widget, and writes what they do |
 | [`ui.drawable`](ui/drawable.md) | What you can draw: texts, boards, pictures, buttons and animations |
