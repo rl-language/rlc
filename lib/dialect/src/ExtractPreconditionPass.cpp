@@ -102,9 +102,21 @@ namespace mlir::rlc
 					[&](mlir::rlc::CanOp canOp) { canOps.push_back(canOp); });
 			for (auto canOp : canOps)
 			{
+				// The CanOp's who still have users are those that referred to an
+				// empty precondition, which holds for any arguments.
+				for (auto* user : llvm::make_early_inc_range(canOp->getUsers()))
+				{
+					auto call = mlir::dyn_cast<mlir::rlc::CallOp>(user);
+					if (not call or call.getCallee() != canOp.getResult())
+						continue;
+					mlir::OpBuilder builder(call);
+					auto holds =
+							builder.create<mlir::rlc::Constant>(call.getLoc(), true);
+					call.getResult(0).replaceAllUsesWith(holds.getResult());
+					call.erase();
+				}
 				if (not canOp->getUses().empty())
-				{	 // The CanOp's who still have users are those that referred to an
-					 // empty precondition.
+				{
 					mlir::OpBuilder builder(canOp);
 					auto t = builder.create<mlir::rlc::Constant>(canOp->getLoc(), true);
 					canOp.replaceAllUsesWith(t.getResult());
