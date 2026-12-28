@@ -421,31 +421,21 @@ def as_text(value):
     return str(value)
 
 
-def _unbox(value):
-    try:
-        return value.value
-    except AttributeError:
-        return value
-
-
 def as_number(value):
     """A number of the game, as an int, reading bounded ints by their value."""
-    return int(_unbox(value))
+    return int(getattr(value, "value", value))
 
 
 def items(collection):
     """The elements of an array, or of a vector of the game, which has size
     and get methods."""
-    try:
-        size, get = collection.size, collection.get
-    except AttributeError:
-        # BoundedVector can lack forwarding methods in a stripped wrapper.
-        try:
-            inner = collection._data
-            size, get = inner.size, inner.get
-        except AttributeError:
-            return list(collection)
-    return [getattr(item, "contents", item) for item in (get(i) for i in range(size()))]
+    if hasattr(collection, "size") and hasattr(collection, "get"):
+        found = (collection.get(i) for i in range(collection.size()))
+        return [getattr(item, "contents", item) for item in found]
+    # BoundedVector wraps a Vector. Its forwarding methods may be unused.
+    if hasattr(getattr(collection, "_data", None), "get"):
+        return items(collection._data)
+    return list(collection)
 
 
 def same(value):
@@ -760,7 +750,7 @@ class PictureOf(Picture):
         if self.names:
             text = self.names[as_number(value)]
         else:
-            text = as_text(_unbox(value))
+            text = as_text(getattr(value, "value", value))
         return self.file.replace("{}", text)
 
 
@@ -1642,9 +1632,8 @@ class Animation(Node):
 
 def active_action(action):
     """The action that an AnyGameAction holds, or action itself."""
-    try:
-        content = action._content
-    except AttributeError:
+    content = getattr(action, "_content", None)
+    if content is None:
         return action
     return getattr(content, content._fields_[action.resume_index][0])
 
@@ -2272,11 +2261,8 @@ def current_player(state):
     the game is over."""
     if state.is_done():
         return None
-    try:
-        function = state.module.get_current_player
-    except AttributeError:
-        return 0
-    return as_number(function(state.state))
+    function = getattr(state.module, "get_current_player", None)
+    return 0 if function is None else as_number(function(state.state))
 
 
 def rulebook_player(module, name, seed=None):

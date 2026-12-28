@@ -1,7 +1,9 @@
 # The numbers that a click passes to an action, such as the position of the
 # square that was clicked. `ui.scene` imports this.
 
+import ui.call_now
 import ui.emitter
+import ui.screen
 import ui.signatures
 
 # A number that you pass to an action or to a function: a `Constant`, the
@@ -18,8 +20,10 @@ import ui.signatures
 # A click on a unit with `OnClick<GameHeal, I, Constant<1>>` then runs
 # `unit = self.indices[0]` and `amount = 1`.
 #
-# You only write a `value_code` to add a kind of number of your own. The one in the
-# example is the double of another number.
+# `value_now` returns the number itself, for `ui.show`.
+#
+# You only write these to add a kind of number of your own. The one in the example
+# is the double of another number.
 #
 #     cls<UIValue A> Double:
 #         A number
@@ -28,8 +32,14 @@ import ui.signatures
 #         let number = given_code(out, value.number)
 #         number.code = "2 * ("s + number.code + ")"s
 #         return number
+#
+#     fun<G, S, A> value_now(Screen<S> screen, G game, Double<A> value) -> GivenNumber:
+#         let given = any_value_now(screen, game, value.number)
+#         given.number = 2 * given.number
+#         return given
 trait<T> UIValue:
     fun<G, Language L> value_code(Emitter<G, L> out, T value) -> ValueCode
+    fun<G, S> value_now(Screen<S> screen, G game, T value) -> GivenNumber
 
 # Returns a number that always has a value.
 fun<G, Language L> known_code(Emitter<G, L> out, String code) -> ValueCode:
@@ -58,6 +68,13 @@ fun<G, Language L, V> given_code(Emitter<G, L> out, V value) -> ValueCode:
         error_at(out.event_location, "OwnValue is the value of a button, so it must be alone in a rule of argument"s)
     return result
 
+# Returns the number that a value has now, whose type is a `UIValue`.
+fun<G, S, V> any_value_now(Screen<S> screen, G game, V value) -> GivenNumber:
+    let given : GivenNumber
+    if value is UIValue:
+        given = value_now(screen, game, value)
+    return given
+
 # Always the same number. For a `Bool` write 0 or 1, and for an enum the
 # position of the value.
 #
@@ -68,6 +85,9 @@ cls<Int N> Constant:
 
 fun<G, Language L, Int N> value_code(Emitter<G, L> out, Constant<N> value) -> ValueCode:
     return known_code(out, to_string(N))
+
+fun<G, S, Int N> value_now(Screen<S> screen, G game, Constant<N> value) -> GivenNumber:
+    return known_number(N)
 
 # The position of an element in its list, starting from 0. You do not write
 # it: `for<I>` makes it, and `I` is its name. `N` is 0 for the outermost list,
@@ -80,6 +100,12 @@ cls<T, Int N> PathIndex:
 
 fun<G, Language L, Int N> value_code(Emitter<G, L> out, PathIndex<Int, N> value) -> ValueCode:
     return known_code(out, index_code(out, N))
+
+fun<G, S, Int N> value_now(Screen<S> screen, G game, PathIndex<Int, N> value) -> GivenNumber:
+    if N < screen.indices.size():
+        return known_number(screen.indices.get(N))
+    let missing : GivenNumber
+    return missing
 
 # A field of the clicked element. Use it when the action needs something other
 # than the position. In the example, `pick` gets the `id` of the unit.
@@ -98,6 +124,16 @@ fun<G, Language L, Int N, Q> value_code(Emitter<G, L> out, Get<PathIndex<Int, N>
         error_at(out.event_location, "expected an Int or BInt field named "s + s(name) + " on the element of the path"s)
     return known_code(out, "as_number("s + out.elements.get(N) + "."s + member_name(out, name) + ")"s)
 
+fun<G, S, Int N, Q> value_now(Screen<S> screen, G game, Get<PathIndex<Int, N>, Q> value) -> GivenNumber:
+    let missing : GivenNumber
+    if N < screen.elements.size():
+        let selector : Q
+        let wanted = field_key(selector)
+        for field in screen.elements.get(N):
+            if field.field == wanted:
+                return known_number(field.number)
+    return missing
+
 # The sum of two numbers. In the example, the units are counted from 1.
 #
 #     map simulation_events:
@@ -113,6 +149,13 @@ fun<G, Language L, A, B> value_code(Emitter<G, L> out, Add<A, B> value) -> Value
         error_at(out.event_location, "Selected and Call cannot be added to other arguments"s)
     return known_code(out, left.code + " + "s + right.code)
 
+fun<G, S, A, B> value_now(Screen<S> screen, G game, Add<A, B> value) -> GivenNumber:
+    let left = any_value_now(screen, game, value.left)
+    let right = any_value_now(screen, game, value.right)
+    left.known = left.known and right.known
+    left.number = left.number + right.number
+    return left
+
 # What the player selected with a `Select` of the same name. While nothing is
 # selected, the action is not legal.
 #
@@ -126,6 +169,9 @@ cls<StringLiteral Name> Selected:
 
 fun<G, Language L, StringLiteral Name> value_code(Emitter<G, L> out, Selected<Name> value) -> ValueCode:
     return optional_code(out, "selected(state, "s + quoted(out, Name) + ")"s)
+
+fun<G, S, StringLiteral Name> value_now(Screen<S> screen, G game, Selected<Name> value) -> GivenNumber:
+    return screen.selected(s(Name))
 
 # What a function returns. The function takes the game and the numbers after
 # it, and returns an `Int`. In the example, a click gives a unit all the
@@ -150,6 +196,21 @@ fun<G, Language L, Function F, Args...> value_code(Emitter<G, L> out, Call<F, Ar
         signature_error(out, out.event_location, function_name(F), type_name(G), "Int", arguments.size())
     return optional_code(out, call_code(out, function_name(F), function_is_member(F), arguments))
 
+fun<G, S, Function F, Args...> value_now(Screen<S> screen, G game, Call<F, Args...> value) -> GivenNumber:
+    let missing : GivenNumber
+    let numbers : Vector<Int>
+    for argument of value:
+        let given = any_value_now(screen, game, argument)
+        if !given.known:
+            return missing
+        numbers.append(given.number)
+    let function : Signature<F>
+    let result : function_result(F)
+    if result is Int:
+        if call_with_game(function, game, numbers, screen.viewer, result):
+            return known_number(result)
+    return missing
+
 # ---- the arguments of buttons
 
 # Makes a button for each value of an argument. An argument without a rule
@@ -167,6 +228,11 @@ fun<G, Language L> value_code(Emitter<G, L> out, OwnValue value) -> ValueCode:
     let result : ValueCode
     result.own = true
     return result
+
+fun<G, S> value_now(Screen<S> screen, G game, OwnValue value) -> GivenNumber:
+    let given : GivenNumber
+    given.own = true
+    return given
 
 # Where a button takes the arguments of an action from. Write a rule for one
 # argument, or for every argument of a type. An argument without a rule gets a

@@ -19,6 +19,7 @@ import collections.vector
 import ui.scene
 import ui.emitter
 import ui.clicks
+import ui.pending_events
 
 # A widget T that shows a V, which can be written in the language L. `emit`
 # returns its class.
@@ -77,22 +78,6 @@ fun<G, Language L, C, P, F> at_field(Emitter<G, L> out, Cursor<C, P> cursor, F p
     return child
 
 # ---- the events of the values
-
-# The first field is the newest rule of simulation_events. Older rules follow
-# it in reverse order.
-cls<E, Older...> PendingEvents:
-    E newest
-    Older previous...
-
-fun pending_events(type V, type P) -> type:
-    if simulation_events(V) is Events<>:
-        return P
-    return PendingEvents<simulation_events(V), field_types(P)...>
-
-fun child_events(type K, type P) -> type:
-    if K is Clickable:
-        return Events<>
-    return P
 
 fun<G, Language L, V, T> enter_simulation(Emitter<G, L> out, V path, T value):
     let handlers : simulation_events(V)

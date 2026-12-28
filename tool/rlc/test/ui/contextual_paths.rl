@@ -2,11 +2,11 @@
 # RUN: FileCheck %s --input-file %t.py
 # RUN: rlc %s -i %stdlib -i %S/.. --interpret=check_paths -o %t
 # RUN: rlc %s -i %stdlib -i %S/.. --format > %t.rl
-# RUN: rlc %t.rl -i %stdlib -i %S/.. --format | diff %t.rl -
+# RUN: rlc %t.rl -i %stdlib -i %S -i %S/.. --format | diff %t.rl -
 # UNSUPPORTED: interpret
 
 import tic_tac_toe
-import ui.inspect
+import scene_targets
 
 using Mark = Switch<Square<Style{}>, Square<Style{"X"}>, Square<Style{"O"}>>
 

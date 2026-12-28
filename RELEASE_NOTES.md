@@ -92,7 +92,15 @@ A generated widget no longer gets the name of a class of the runtimes, such as
 A widget of your own has one function `emit` for both languages, instead of
 two `widget_of`. See
 [Your own widget](docs/sphinx_doc/interface-details.md#your-own-widget).
-`ui.inspect` gives the arguments of a click as the code that computes them.
+`ui.inspect` is gone.
+
+`show_ui` prints an interface as text, `play_ui` plays it from the keyboard, and
+`fuzz_ui` plays at random and says what cannot be clicked. They need neither a
+compiled game nor a window. See
+[Check it without a window](docs/sphinx_doc/game-interfaces.md#check-it-without-a-window).
+
+A path to a field that does not exist, as `Field<Game.scoer>`, is an error of the
+rule that names it. Before, only the generator found it.
 
 ## Names that are keywords
 

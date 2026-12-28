@@ -3,7 +3,7 @@
 # RUN: rlc %s -i %stdlib --interpret=inspect_paths -o %t.out
 # UNSUPPORTED: interpret
 
-import ui.inspect
+import scene_targets
 import action
 
 cls Stats:

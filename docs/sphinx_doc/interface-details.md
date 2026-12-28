@@ -434,6 +434,22 @@ map to_scene:
 * `ActionButtons`, in `stdlib/ui/emit_actions.rl`, is an example that makes a
   widget out of others.
 
+### Show it as text
+
+`show_ui` writes `(no show function)` beside a widget that it doesn't know. Write a
+`show` to say what one sees:
+
+```rl
+import ui.show
+
+fun<G, A, V, C, P, Int Max, Int Width> show(Screen<A> screen, G game, Bar<Max, Width> widget, V value, C path, P pending) -> Bool:
+    screen.line("Bar "s + value_text(value) + " of "s + to_string(Max))
+    return true
+```
+
+It returns `false` when there is nothing to see. A widget that only arranges what is
+inside of it needs `is_layout` instead, which is empty as `is_drawable`.
+
 ### Draw from Python
 
 A program that calls `draw` itself passes the state too, to get the borders of
@@ -454,16 +470,6 @@ error_at(location, "invalid event")
 
 `source_location` gives the file, line and column of the rule that chose a type.
 `error_at` prints the message there and stops.
-
-## Test an interface without a window
-
-`ui.inspect` lists what can be clicked, without drawing. Call
-`resolve_scene(game)` from a function run by the interpreter. It returns one entry
-for each widget that takes clicks, with its type and its clicks.
-
-A list is visited once, with one element that stands for all. A container of your
-own needs an overload of `inspect_children`; other widgets of yours count as having
-nothing inside.
 
 To write a new backend, read [](interface_generation.md) first.
 

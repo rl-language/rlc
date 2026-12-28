@@ -72,7 +72,7 @@ cls ResolvedClick:
     # only when that one is not legal, as FirstLegal says
     Bool alternative
 
-# A widget that takes clicks, which `ui.inspect` lists.
+# A widget that takes clicks, with the code of what they do.
 cls SceneTarget:
     StringLiteral widget
     Vector<ResolvedClick> clicks

@@ -113,7 +113,7 @@ cls SceneTarget:
     Vector<ResolvedClick> clicks
 ```
 
-A widget that takes clicks, which `ui.inspect` lists.
+A widget that takes clicks, with the code of what they do.
 
 ## EventMatch
 

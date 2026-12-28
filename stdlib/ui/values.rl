@@ -43,15 +43,23 @@ fun<T> is_bounded_number(T value) -> Bool:
         return false
     if is_class(T):
         if value is Enumerable:
-            let fields = 0
-            let found = false
             let paths : paths_type(Path<T>)
-            for name, field, path of value, paths:
-                fields = fields + 1
-                if field is Int:
-                    found = path is T.value
-            return found and fields == 1
+            # what has no fields, as a Bool, is not a class to go through
+            if paths is FieldPaths<>:
+                return false
+            else:
+                return only_has_value(value, paths)
     return false
+
+# Whether `Int value` is the only field of a class.
+fun<T, Paths> only_has_value(T value, Paths paths) -> Bool:
+    let fields = 0
+    let found = false
+    for name, field, path of value, paths:
+        fields = fields + 1
+        if field is Int:
+            found = path is T.value
+    return found and fields == 1
 
 # Returns the number in a value of a type that `is_bounded_number` accepts.
 fun<T> number_in(T value) -> Int:

@@ -6,6 +6,7 @@ import string
 import diagnostics
 import collections.vector
 import ui.emitter
+import ui.screen
 import ui.ui_value
 
 # What `Select` has, to tell it from the actions.
@@ -17,6 +18,7 @@ trait<T> FunctionAction:
     fun action_is_member(T action) -> Bool
     fun action_function(T action) -> StringLiteral
     fun<G, Language L> check_action_function(Emitter<G, L> out, T action, Int count)
+    fun<G, A> returned_action(Screen<A> screen, G game, T action, Vector<Int> numbers, ClickTarget<A> target)
 
 # ---- the numbers of an action
 

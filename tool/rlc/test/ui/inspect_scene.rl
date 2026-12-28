@@ -5,7 +5,7 @@
 # RUN: rlc %S/harbor/harbor_ui.rl %s -i %stdlib -i %S/harbor --interpret=inspect_spots -o %t
 # UNSUPPORTED: interpret
 
-import ui.inspect
+import scene_targets
 
 fun inspect_board() -> Int:
     let game : Game

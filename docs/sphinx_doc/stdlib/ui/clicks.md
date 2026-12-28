@@ -6,7 +6,7 @@ Checks the clicks of the events of a widget, and writes what they do.
 import ui.clicks
 ```
 
-It also imports [`action`](../action.md), [`range`](../range.md), [`string`](../string.md), [`diagnostics`](../diagnostics.md), [`collections.vector`](../collections/vector.md), [`ui.emitter`](../ui/emitter.md), [`ui.ui_value`](../ui/ui_value.md).
+It also imports [`action`](../action.md), [`range`](../range.md), [`string`](../string.md), [`diagnostics`](../diagnostics.md), [`collections.vector`](../collections/vector.md), [`ui.emitter`](../ui/emitter.md), [`ui.screen`](../ui/screen.md), [`ui.ui_value`](../ui/ui_value.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/clicks.rl)
 
@@ -28,6 +28,7 @@ trait<T> FunctionAction:
     fun action_is_member(T action) -> Bool
     fun action_function(T action) -> StringLiteral
     fun<G, Language L> check_action_function(Emitter<G, L> out, T action, Int count)
+    fun<G, A> returned_action(Screen<A> screen, G game, T action, Vector<Int> numbers, ClickTarget<A> target)
 ```
 
 What `ActionFrom` has, to tell it from the actions.

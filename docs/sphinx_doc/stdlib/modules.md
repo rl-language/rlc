@@ -22,7 +22,7 @@
 | [`serialization.print`](serialization/print.md) | Printing to the standard output |
 | [`serialization.to_byte_vector`](serialization/to_byte_vector.md) | How values are written as bytes and read back |
 | [`string`](string.md) | Strings, and how values are written as text and read back |
-| [`ui.access`](ui/access.md) | Interaction state for interpreted scenes |
+| [`ui.call_now`](ui/call_now.md) | Calls the functions that a scene names, for `ui.show` |
 | [`ui.canvas_entry`](ui/canvas_entry.md) | The generator of the canvas interface (ui/interface.rl) |
 | [`ui.clicks`](ui/clicks.md) | Checks the clicks of the events of a widget, and writes what they do |
 | [`ui.drawable`](ui/drawable.md) | What you can draw: texts, boards, pictures, buttons and animations |
@@ -33,15 +33,16 @@
 | [`ui.emittable`](ui/emittable.md) | Goes through the scene of a game and writes a class for each distinct widget |
 | [`ui.emitter`](ui/emitter.md) | The source of an interface while it is written: a class for each distinct widget, in Python for pygame or in JavaScript for a browser |
 | [`ui.event`](ui/event.md) | What happens when you click something, or move the mouse over it |
-| [`ui.inspect`](ui/inspect.md) | Lists what can be clicked in the interface of a game, to test it without drawing |
 | [`ui.interface`](ui/interface.md) | The source of the interface of a game, in Python for pygame or in JavaScript for a browser |
+| [`ui.pending_events`](ui/pending_events.md) | Which widget takes the clicks of a rule of `simulation_events` |
+| [`ui.play`](ui/play.md) | Plays a game through its interface without a window: what is on the screen, what can be done, and a player that tries things at random |
 | [`ui.pygame_entry`](ui/pygame_entry.md) | The generator that rlc-pygame runs, which writes the interface of the game as Python classes for pygame (ui/interface.rl) |
 | [`ui.scene`](ui/scene.md) | Draws a game in a window or in a browser |
+| [`ui.screen`](ui/screen.md) | What one player sees of a game, as text, and what they can click |
+| [`ui.screen_entry`](ui/screen_entry.md) | The interface of a game as text, for the command line |
+| [`ui.show`](ui/show.md) | Writes the interface of a game as text on a `Screen`, with what can be clicked |
 | [`ui.signatures`](ui/signatures.md) | What the functions that a scene names take and return |
-| [`ui.svg`](ui/svg.md) | SVG snapshots of interpreted scenes |
-| [`ui.svg_entry`](ui/svg_entry.md) | An interpreted session for a parameterless play() action |
-| [`ui.svg_layout`](ui/svg_layout.md) | Pixel layout recorded during the typed scene traversal |
-| [`ui.text`](ui/text.md) | A text snapshot of a game, using the same to_scene rules as the windows |
+| [`ui.targets`](ui/targets.md) | What a click does now, for `ui.show` |
 | [`ui.theme`](ui/theme.md) | Colors, sizes and fonts |
 | [`ui.ui_value`](ui/ui_value.md) | The numbers that a click passes to an action, such as the position of the square that was clicked |
 | [`ui.values`](ui/values.md) | The values that a type of the game can have, as an interface shows them and gives them to actions |

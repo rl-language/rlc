@@ -253,7 +253,7 @@ map to_scene:
     Game -> Row<Ring<Circle{radius: 20, width: 4, color: orange}>, Field<Game.turn>>
 ```
 
-**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
+**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Rectangle
 
@@ -300,7 +300,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
+**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Picture
 
@@ -318,7 +318,7 @@ map to_scene:
     Game -> Layers<Picture<"map.png", 880, 600>, Field<Game.board>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### PictureOf
 
@@ -665,7 +665,7 @@ map to_scene:
     Game -> Column<Caption<"My game">, Field<Game.board>, Field<Game.score>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout), [`Lined`](#lined).
 
 ### Row
 
@@ -683,7 +683,7 @@ map to_scene:
     Game -> Row<Field<Game.board>, Field<Game.score>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout), [`Lined`](#lined).
 
 ### Wrap
 
@@ -702,7 +702,7 @@ map to_scene:
     Game -> Wrap<300, LegalButtons<GameWait, GamePaint>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Layers
 
@@ -720,7 +720,7 @@ map to_scene:
     Game -> Layers<Picture<"map.png", 880, 600>, Field<Game.score>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Grid
 
@@ -836,7 +836,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
+**Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels), [`Movable`](#movable), [`Placement`](#placement).
 
 ### PlacedAt
 
@@ -868,7 +868,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
+**Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels), [`Movable`](#movable), [`Placement`](#placement).
 
 ### Placement
 
@@ -1071,7 +1071,7 @@ map to_scene:
     Game -> Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<Game.score>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### WithSizes
 
@@ -1089,7 +1089,7 @@ map to_scene:
     Game -> WithSizes<Sizes{font: 44, weight: bold}, Field<Game.score>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### WithButtons
 
@@ -1108,7 +1108,7 @@ map to_scene:
     Game -> WithButtons<Buttons{color: orange, fade: red, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Framed
 
@@ -1127,7 +1127,7 @@ map to_scene:
     Game -> WithEvents<Framed<Field<Game.score>>, OnClick<GameWait>>
 ```
 
-**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
+**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Unmarked
 
@@ -1147,7 +1147,7 @@ map to_scene:
     Game -> Unmarked<Field<Game.board>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### InputBlocking
 
@@ -1174,7 +1174,7 @@ map to_scene:
     Game -> Layers<Field<Game.board>, When<is_trading, InputBlocking<Menu>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Tooltip
 
@@ -1250,7 +1250,7 @@ map to_scene:
     Game -> Row<Field<Game.map>, Scaled<50, Field<Game.discarded>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### View
 
@@ -1288,7 +1288,7 @@ map to_scene:
     Game -> Row<Viewport<View{width: 600, height: 400}, Field<Game.map>>, Field<Game.hand>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ## Clicks
 
@@ -1308,7 +1308,7 @@ map to_scene:
     Game -> Column<Field<Game.board>, Button<"I am done", OnClick<GameWait>>>
 ```
 
-**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents).
+**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`Layout`](../ui/show.md#layout), [`ShowsEvents`](../ui/show.md#showsevents).
 
 ### WithEvents
 
@@ -1328,7 +1328,7 @@ map to_scene:
     Game -> WithEvents<Ring<Circle{radius: 20, color: red}>, OnClick<GameWait>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents).
+**Satisfies:** [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
 
 ## Buttons made from actions
 
@@ -1407,7 +1407,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels).
 
 ### ActionSpotsAt
 
@@ -1437,7 +1437,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels).
 
 ### ActionTitle
 
@@ -1527,7 +1527,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### animated_value
 
@@ -1560,7 +1560,7 @@ map to_scene:
     Shot -> Lasts<400, Travels<Shot.start, Shot.end, Ring<Circle{radius: 4, color: yellow}>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Delayed
 
@@ -1582,7 +1582,7 @@ map to_scene:
     >
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Travels
 
@@ -1602,7 +1602,7 @@ map to_scene:
     Shot -> Lasts<400, Travels<Shot.start, Shot.end, Picture<"arrow.png", 30, 30>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Rises
 
@@ -1622,7 +1622,7 @@ map to_scene:
     Shot -> Lasts<800, Rises<Shot.end, 30, Caption<"Hit!">>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Follows
 
@@ -1648,7 +1648,7 @@ map to_scene:
     Shot -> Lasts<600, Follows<falls, Ring<Circle{radius: 6}>>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ### Expands
 
@@ -1667,7 +1667,7 @@ map to_scene:
     Shot -> Lasts<250, Expands<Shot.end, Circle{radius: 20, width: 3, color: orange}>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`Drawable`](#drawable), [`Layout`](../ui/show.md#layout).
 
 ## Defaults
 

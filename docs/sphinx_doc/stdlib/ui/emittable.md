@@ -19,7 +19,7 @@ simulation_events rule captures is the index N.
 import ui.emittable
 ```
 
-It also imports [`string`](../string.md), [`diagnostics`](../diagnostics.md), [`collections.vector`](../collections/vector.md), [`ui.scene`](../ui/scene.md), [`ui.emitter`](../ui/emitter.md), [`ui.clicks`](../ui/clicks.md).
+It also imports [`string`](../string.md), [`diagnostics`](../diagnostics.md), [`collections.vector`](../collections/vector.md), [`ui.scene`](../ui/scene.md), [`ui.emitter`](../ui/emitter.md), [`ui.clicks`](../ui/clicks.md), [`ui.pending_events`](../ui/pending_events.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/emittable.rl)
 
@@ -97,22 +97,7 @@ fun<G, Language L, C, P, F> at_field(
 
 ## The events of the values
 
-### PendingEvents
-
 ```rlc
-cls<E, Older...> PendingEvents:
-    E newest
-    Older previous...
-```
-
-The first field is the newest rule of simulation_events. Older rules follow
-it in reverse order.
-
-### Functions
-
-```rlc
-fun pending_events(type V, type P) -> type
-fun child_events(type K, type P) -> type
 fun<G, Language L, V, T> enter_simulation(Emitter<G, L> out, V path, T value)
 fun<G, Language L, V> leave_simulation(Emitter<G, L> out, V path)
 ```

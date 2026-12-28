@@ -18,7 +18,7 @@ Stores elements contiguously, as the vector of C++. Operations that
 reallocate storage invalidate references to its elements. Retrieve an
 element again after changing the vector.
 
-**Satisfies:** [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](../serialization/to_byte_vector.md#bytevectorserializable), [`CustomEnumerationError`](../enumeration.md#customenumerationerror), [`CustomEqual`](../algorithms/equal.md#customequal), [`CustomTensorWarnings`](../observation.md#customtensorwarnings), [`Hashable`](../algorithms/hash.md#hashable), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable), [`Tensorable`](../observation.md#tensorable).
+**Satisfies:** [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](../serialization/to_byte_vector.md#bytevectorserializable), [`CustomEnumerationError`](../enumeration.md#customenumerationerror), [`CustomEqual`](../algorithms/equal.md#customequal), [`CustomTensorWarnings`](../observation.md#customtensorwarnings), [`Hashable`](../algorithms/hash.md#hashable), [`Listed`](../ui/show.md#listed), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable), [`Tensorable`](../observation.md#tensorable).
 
 ### Methods of Vector
 
@@ -131,7 +131,7 @@ A vector that never has more than `max_size` elements.
 Machine learning can observe it, since the room it takes is known: that of
 `max_size` elements, however many there are.
 
-**Satisfies:** [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`CustomTensorWarnings`](../observation.md#customtensorwarnings), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable), [`Tensorable`](../observation.md#tensorable).
+**Satisfies:** [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`CustomTensorWarnings`](../observation.md#customtensorwarnings), [`Listed`](../ui/show.md#listed), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable), [`Tensorable`](../observation.md#tensorable).
 
 ### Methods of BoundedVector
 

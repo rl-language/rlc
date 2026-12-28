@@ -7,7 +7,7 @@ square that was clicked. `ui.scene` imports this.
 import ui.ui_value
 ```
 
-It also imports [`ui.emitter`](../ui/emitter.md), [`ui.signatures`](../ui/signatures.md).
+It also imports [`ui.call_now`](../ui/call_now.md), [`ui.emitter`](../ui/emitter.md), [`ui.screen`](../ui/screen.md), [`ui.signatures`](../ui/signatures.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/ui_value.rl)
 
@@ -16,6 +16,7 @@ It also imports [`ui.emitter`](../ui/emitter.md), [`ui.signatures`](../ui/signat
 ```rlc
 trait<T> UIValue:
     fun<G, Language L> value_code(Emitter<G, L> out, T value) -> ValueCode
+    fun<G, S> value_now(Screen<S> screen, G game, T value) -> GivenNumber
 ```
 
 A number that you pass to an action or to a function: a `Constant`, the
@@ -32,8 +33,10 @@ interface. In Python:
 A click on a unit with `OnClick<GameHeal, I, Constant<1>>` then runs
 `unit = self.indices[0]` and `amount = 1`.
 
-You only write a `value_code` to add a kind of number of your own. The one in the
-example is the double of another number.
+`value_now` returns the number itself, for `ui.show`.
+
+You only write these to add a kind of number of your own. The one in the example
+is the double of another number.
 
 **Example:**
 
@@ -45,6 +48,11 @@ fun<G, Language L, A> value_code(Emitter<G, L> out, Double<A> value) -> ValueCod
     let number = given_code(out, value.number)
     number.code = "2 * ("s + number.code + ")"s
     return number
+
+fun<G, S, A> value_now(Screen<S> screen, G game, Double<A> value) -> GivenNumber:
+    let given = any_value_now(screen, game, value.number)
+    given.number = 2 * given.number
+    return given
 ```
 
 **Satisfied by:** [`Add`](#add), [`Call`](#call), [`Constant`](#constant), [`OwnValue`](#ownvalue), [`Selected`](#selected).
@@ -194,24 +202,52 @@ fun<G, Language L, V> given_code(Emitter<G, L> out, V value) -> ValueCode
 As `any_code`, for a value that is not that of a button.
 
 ```rlc
+fun<G, S, V> any_value_now(Screen<S> screen, G game, V value) -> GivenNumber
+```
+
+Returns the number that a value has now, whose type is a `UIValue`.
+
+```rlc
 fun<G, Language L, Int N> value_code(Emitter<G, L> out, Constant<N> value) -> ValueCode
+fun<G, S, Int N> value_now(Screen<S> screen, G game, Constant<N> value) -> GivenNumber
 fun<G, Language L, Int N> value_code(
     Emitter<G, L> out,
     PathIndex<Int, N> value
 ) -> ValueCode
+fun<G, S, Int N> value_now(
+    Screen<S> screen,
+    G game,
+    PathIndex<Int, N> value
+) -> GivenNumber
 fun<G, Language L, Int N, Q> value_code(
     Emitter<G, L> out,
     Get<PathIndex<Int, N>, Q> value
 ) -> ValueCode
+fun<G, S, Int N, Q> value_now(
+    Screen<S> screen,
+    G game,
+    Get<PathIndex<Int, N>, Q> value
+) -> GivenNumber
 fun<G, Language L, A, B> value_code(Emitter<G, L> out, Add<A, B> value) -> ValueCode
+fun<G, S, A, B> value_now(Screen<S> screen, G game, Add<A, B> value) -> GivenNumber
 fun<G, Language L, StringLiteral Name> value_code(
     Emitter<G, L> out,
     Selected<Name> value
 ) -> ValueCode
+fun<G, S, StringLiteral Name> value_now(
+    Screen<S> screen,
+    G game,
+    Selected<Name> value
+) -> GivenNumber
 fun<G, Language L, Function F, Args...> value_code(
     Emitter<G, L> out,
     Call<F, Args...> value
 ) -> ValueCode
+fun<G, S, Function F, Args...> value_now(
+    Screen<S> screen,
+    G game,
+    Call<F, Args...> value
+) -> GivenNumber
 ```
 
 ## The arguments of buttons
@@ -298,4 +334,5 @@ map value_titles:
 
 ```rlc
 fun<G, Language L> value_code(Emitter<G, L> out, OwnValue value) -> ValueCode
+fun<G, S> value_now(Screen<S> screen, G game, OwnValue value) -> GivenNumber
 ```

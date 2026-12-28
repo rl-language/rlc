@@ -1,11 +1,11 @@
 # RUN: split-file %s %t
-# RUN: not rlc %t/list.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=LIST
-# RUN: not rlc %t/float.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FLOAT
-# RUN: not rlc %t/arity.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ARITY
-# RUN: not rlc %t/rule.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RULE
-# RUN: not rlc %t/two.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TWO
-# RUN: not rlc %t/after.rl -i %stdlib --interpret=inspect_ui -o %t.out 2>&1 | FileCheck %s --check-prefix=AFTER
-# RUN: rlc %t/first.rl -i %stdlib --interpret=inspect_ui -o %t.out
+# RUN: not rlc %t/list.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=LIST
+# RUN: not rlc %t/float.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FLOAT
+# RUN: not rlc %t/arity.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ARITY
+# RUN: not rlc %t/rule.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RULE
+# RUN: not rlc %t/two.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TWO
+# RUN: not rlc %t/after.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out 2>&1 | FileCheck %s --check-prefix=AFTER
+# RUN: rlc %t/first.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out
 # UNSUPPORTED: interpret
 
 # Mistakes in the clicks that give arguments of a class, and in FirstLegal.
@@ -17,7 +17,7 @@
 # AFTER: after.rl:3:13: error: duplicate event for the same mouse button
 
 #--- base.rl
-import ui.inspect
+import scene_targets
 import action
 import collections.vector
 cls Position:

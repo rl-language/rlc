@@ -15,6 +15,10 @@ that every legal action, as enumerate lists them, has a click that does
 what the action does, with some selection. The program must be built with
 stdlib/learn.rl, as rlc.program does.
 
+Before each of these clicks and actions, it also compares the legal clicks of
+the window with those that `show` of stdlib/ui/show.rl writes for the same
+game, viewer and selection.
+
 With --chance, the turns of chance are played at random before each frame.
 """
 import argparse
@@ -105,6 +109,46 @@ def selections(ctx, state):
     return found
 
 
+def described(state, effect, button):
+    """A legal click as shown_targets of show_probe.rl writes it."""
+    module = state.module
+    if not callable(effect):
+        action = module.AnyGameAction()
+        action.assign(effect)
+        return f"{button} {as_text(module.shown_action(action))}"
+    chosen = selection(state)
+    saved = dict(chosen)
+    # a click on what is selected already forgets it, so nothing must be
+    chosen.clear()
+    effect()
+    [(name, value)] = chosen.items()
+    chosen.clear()
+    chosen.update(saved)
+    return f"{button} select {name} {value}"
+
+
+different = set()
+
+
+def compare_with_show(ctx, state):
+    """Whether show offers the same clicks as the window."""
+    global failed
+    module = state.module
+    window = sorted(described(state, prepare(state, node, button), button)
+                    for node, button in legal(ctx, state))
+    selections = module.no_selections()
+    for name, value in selection(state).items():
+        module.add_selection(selections, name, value)
+    viewer = {None: -1, "all": -2}.get(ctx.viewer, ctx.viewer)
+    shown = sorted(as_text(module.shown_targets(state.state, viewer, selections)).splitlines())
+    for text in sorted(set(window) | set(shown)):
+        counts = window.count(text), shown.count(text)
+        if counts[0] != counts[1] and text not in different:
+            different.add(text)
+            print(f"FAIL: '{text}' is {counts[0]} times in the window, and {counts[1]} times in show")
+            failed = True
+
+
 def uncovered(ctx, state, moves, frame):
     """The legal moves that no click does, with any selection."""
     module = state.module
@@ -120,6 +164,7 @@ def uncovered(ctx, state, moves, frame):
             chosen.update(choice)
             # a selection can change which widgets are there
             frame()
+            compare_with_show(ctx, state)
             for node in ctx.targets:
                 for button in node.buttons:
                     effect = prepare(state, node, button)
@@ -137,7 +182,8 @@ def click(ctx, state, node, button):
     dispatch(ctx, state, event)
 
 
-with load_program_from_args(args, optimize=True) as program:
+probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "show_probe.rl")
+with load_program_from_args(args, optimize=True, extra_source_files=[probe]) as program:
     state = program.start()
     if options.actions:
         root = WithActionList(root, state)
@@ -168,6 +214,7 @@ with load_program_from_args(args, optimize=True) as program:
         if not choices:
             break
         node, button = rng.choice(choices)
+        compare_with_show(ctx, state)
         before = snapshot(ctx, state)
         click(ctx, state, node, button)
         frame()

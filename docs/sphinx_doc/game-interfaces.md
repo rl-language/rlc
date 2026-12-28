@@ -7,64 +7,6 @@ same rules work in a window and in a browser.
 This page builds an interface one rule at a time. After that come
 [short recipes](#recipes) for common needs.
 
-## Render a text snapshot
-
-Import `ui.text` and call `render_text(game)` to get the public scene as a
-string. Pass a seat as the second argument for that player's view.
-The renderer follows `to_scene` rules, shows unsupported widgets in angle
-brackets and skips animations and input handling.
-
-Add this function to a game with a parameterless `play()`:
-
-```rl
-import ui.text
-
-fun snapshot() -> String:
-    let game = play()
-    return render_text(game)
-```
-
-Run `rlc game.rl --interpret=snapshot` to print the result.
-
-## Inspect and click an SVG scene
-
-For a game with a parameterless `play()`, run the interpreter from the source
-tree to save the opening frame or step through the game.
-
-```sh
-game=tool/rlc/test/ui/tic_tac_toe_ui.rl
-rlc "$game" stdlib/ui/svg_entry.rl -i stdlib -i tool/rlc/test --interpret=preview_svg -o board.svg
-rlc "$game" stdlib/ui/svg_entry.rl -i stdlib -i tool/rlc/test --interact=interact_svg
-```
-
-Each frame is a complete SVG. Nested groups describe the layout. Add the
-`translate(x y)` offsets of a group and its ancestors to get its position.
-Interactive groups carry `data-width` and `data-height` in scene pixels.
-Look for `data-click="1"` and type `click 1` at the prompt to mark the top
-middle square. A `data-right-click` ID uses the same command. Read IDs from
-the newest frame after every move. Type `:quit` to stop.
-
-To see one frame at a time in a resizable window, install the Python package
-with the `rl_language_core[svg]` extra or install `pygame` and `resvg-py`.
-The viewer sends left and right clicks to the same interpreter process.
-
-```sh
-rlc-svg "$game" -i tool/rlc/test
-rlc-svg tool/rlc/test/examples/space_hulk/ui.rl -i tool/rlc/test/examples/space_hulk
-```
-
-Use `--stdlib stdlib` to select the source tree's library. Add `-o board.svg`
-to export the first frame without opening a window. From a source checkout
-you can run `PYTHONPATH=python python python/play_svg.py` in place of `rlc-svg`.
-
-In RLC, import `ui.svg` and call `render_svg(game)` for a public snapshot.
-For repeated interactions keep a `TextView`, optionally set its `seat`, call
-`render_svg(game, view)`, then `click_ui(game, view, id)` and render again.
-The SVG backend follows the scene rules and estimates text widths. It shows
-static states, uses labels for pictures and unsupported widgets, and approximates
-some layout and theme settings. Check animations and final styling in the
-graphical backend.
-
 ## Start
 
 Install pygame, then give your game to `rlc-pygame`:
@@ -700,6 +642,77 @@ all.
 | `--viewer 0` | shows what player 0 sees |
 | `--actions` | lists every legal action beside the game. The A key does the same |
 | `--no-animations` | plays no animations |
+
+## Check it without a window
+
+`show_ui` prints the interface as text. It takes less than a second, since nothing
+is compiled and no window opens. `$STDLIB` is the folder `lib/rlc/stdlib` of your
+installation.
+
+```bash
+rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interpret=show_ui
+```
+
+This is the interface of the first section, after a click in the middle:
+
+```text
+Game.board: Column    (tic_tac_toe_ui.rl:18:19)
+  Computed<Board::current_player> > Label "player 2"
+  slots: Grid2D    (tic_tac_toe_ui.rl:19:25)
+    [0]: Grid<3>
+      [0]: Switch > Square    target 0: GameMark {x: 0, y: 0}  (tic_tac_toe_ui.rl:20:35)
+      ...
+    [1]: Grid<3>
+      [0]: Switch > Square    target 3: GameMark {x: 0, y: 1}  (tic_tac_toe_ui.rl:20:35)
+      [1]: Switch > Square "X" red    target 4: GameMark {x: 1, y: 1} (not legal)  (tic_tac_toe_ui.rl:20:35)
+```
+
+* Each line is a widget, and what is inside of it is below. `>` puts both on one line.
+* `slots` and `[1]` are the part of the game that it shows.
+* `(tic_tac_toe_ui.rl:19:25)` is the rule that chose it.
+* `target 4` is something to click, with what the click does.
+
+It doesn't say where things are in the window. Use `rlc-pygame` to see that.
+
+### Play it from the keyboard
+
+```bash
+rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interact=play_ui
+```
+
+It prints the screen after each command:
+
+| Command | What it does |
+| --- | --- |
+| `click 4` | clicks target 4 |
+| `move 2` | plays an action that is listed below the screen |
+| `player 1` | shows what player 1 sees. `player -1` shows what everyone sees |
+
+Below the screen are the legal actions that nothing on the screen plays:
+
+```text
+legal, but nothing to click:
+  move 9: GamePass {}
+```
+
+This means that a button is missing. The rolls of the dice are listed too, since
+chance makes them and not a player.
+
+### Look for mistakes
+
+```bash
+rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interpret=fuzz_ui
+```
+
+`fuzz_ui` plays 100 steps at random. It prints a line that starts with `#` when:
+
+* a player has a legal action, but there is nothing to click for it
+* a player has nothing to click at all
+* a function of the interface changes the game
+* some button was never legal. This may be fine, if the game was short
+
+The other lines are commands for `play_ui`. Give it those that come before the
+mistake to see that screen.
 
 ## If something goes wrong
 

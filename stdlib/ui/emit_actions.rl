@@ -15,23 +15,8 @@ fun<G, Language L> button_class(Emitter<G, L> out, String title) -> Emitted:
     made.caption = title
     return made
 
-# "Begin move" for GameBeginMove, an action of Game
-fun<G, Language L> action_title(Emitter<G, L> out, StringLiteral action, StringLiteral game) -> String:
-    let text = s(action)
-    let title = ""s
-    let i = s(game).size()
-    while i < text.size():
-        let c = text.get(i)
-        if title.size() != 0 and c >= 'A' and c <= 'Z':
-            title.append(' ')
-            title.append(c + byte(32))
-        else:
-            title.append(c)
-        i = i + 1
-    return title
-
 fun<G, Language L, V, C, P> emit(Emitter<G, L> out, ActionTitle widget, V value, Cursor<C, P> cursor) -> Emitted:
-    return caption_class(out, action_title(out, type_name(V), type_name(G)))
+    return caption_class(out, action_title(type_name(V), type_name(G)))
 
 # ---- where the arguments come from
 
@@ -96,7 +81,7 @@ fun<G, Language L, A> action_click(Emitter<G, L> out, A action, Vector<ActionNum
 fun<G, Language L, A> append_buttons(Emitter<G, L> out, A action, Vector<Emitted> widgets):
     let numbers = action_numbers(out, action)
     let click = action_click(out, action, numbers)
-    let title = action_title(out, type_name(A), type_name(G))
+    let title = action_title(type_name(A), type_name(G))
     let chosen = -1
     let position = 0
     while position < numbers.size():
@@ -222,7 +207,7 @@ fun<G, Language L, A, K> spots_class(Emitter<G, L> out, A action, K widget, Acti
     let clicks : Vector<ResolvedClick>
     clicks.append(targets.click)
     record_target(out, type_name(A), clicks)
-    let title = action_title(out, type_name(A), type_name(G))
+    let title = action_title(type_name(A), type_name(G))
     let spot = widget_class(out, "Spot", "item")
     add_field(out, spot, "content", child_code(out, emit_alone(out, widget, action, out.scene_location)))
     add_method(out, spot, "position", "state", pixel)

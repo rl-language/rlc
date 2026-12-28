@@ -29,16 +29,6 @@ fun<G, Language L> button_class(Emitter<G, L> out, String title) -> Emitted
 Starts the class of a button with a title.
 
 ```rlc
-fun<G, Language L> action_title(
-    Emitter<G, L> out,
-    StringLiteral action,
-    StringLiteral game
-) -> String
-```
-
-"Begin move" for GameBeginMove, an action of Game.
-
-```rlc
 fun<G, Language L, V, C, P> emit(
     Emitter<G, L> out,
     ActionTitle widget,

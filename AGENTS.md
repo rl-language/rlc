@@ -248,6 +248,27 @@ interface is one file for both backends. With 155 spots plus 3100 candidate
 two-argument actions, a pygame frame takes about 1.3 ms, and 7 ms after a
 move.
 
+## Interfaces as text
+
+`ui.show` writes what a player sees as text, with what each click does, and
+`ui/screen_entry.rl` has `show_ui`, `play_ui` and `fuzz_ui`, which run in the
+interpreter. It is for finding mistakes in an interface without compiling the
+game or looking at pictures, so it says nothing about positions, except for the
+pixels that functions of the game give. It is not a backend: it runs on the
+state of the game, not on the generator.
+
+A `ClickTarget` is one thing to click, with its action. A widget that shows
+something, changes the value or chooses a child has a `show`, others have
+`is_layout`. Whether a widget shows nothing must agree with `None` in `base.py`.
+`tool/rlc/test/ui/classes_drive.py` compares the legal clicks of `show` with
+those of pygame, in each state and with each selection. `ui.pending_events`
+decides which widget takes a click, for the generator too. A new kind of argument
+needs `value_now` beside `value_code`, and a new event `add_targets` beside
+`add_clicks`.
+
+Actions cannot hold an `AnyGameAction` in their frame, since the type does not
+exist when frames are type checked. `play_ui` computes the screen again instead.
+
 ## Traits on the parameters of classes
 
 A class drops the traits of its parameters when it is declared, since traits
@@ -290,8 +311,8 @@ default and gives a button for each value.
 
 The generator is one library for both languages. Each widget has one `emit`,
 in the files `ui.emit_*`, and `Emitter<G, Language L>` writes the syntax. Only
-methods have a text for each language. `ui.inspect` runs the generator and
-returns the clicks it met.
+methods have a text for each language. `tool/rlc/test/ui/scene_targets.rl` runs
+the generator for the tests and returns the clicks it met.
 
 Every function of the generator takes the `Emitter` first, also when it only
 handles text. `ui.scene` imports the emitter, since `Event` and `UIValue` name
@@ -364,9 +385,7 @@ and `observation` are modules of their own, and `machine_learning` only
 imports them. `hidden` and the action groups must not depend on machine
 learning, since interfaces and games use them. `Byte`, arrays and vectors are
 not enumerable. In `string`, numbers and lists that do not fit are not read,
-and `load_file` replaces the string; the interpreter does the same. Still to
-be decided is whether `ui.inspect` stays, with a readable list of clicks, or
-moves next to the tests. `docs/sphinx_doc/interface_generation.md` explains how
+and `load_file` replaces the string; the interpreter does the same. `docs/sphinx_doc/interface_generation.md` explains how
 interfaces are generated; its drawings are `imgs/ui_*.svg`, edited by hand. Enums have no `==` by
 design. All tests passed after the review of `enum_utils`. The user asked not
 to run them between modules.
