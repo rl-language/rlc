@@ -1267,11 +1267,21 @@ void mlir::rlc::AlternativeType::rlc_serialize(
 	}
 }
 
+static void serializeLongForm(
+		mlir::rlc::ClassType type,
+		llvm::raw_ostream &OS,
+		const mlir::rlc::SerializationContext &ctx);
+
 void mlir::rlc::ArrayType::rlc_serialize(
 		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
 {
-	mlir::cast<mlir::rlc::RLCSerializable>(getUnderlying())
-			.rlc_serialize(OS, ctx);
+	// in Board.one[3] the brackets would be a step of the path
+	if (auto path = mlir::dyn_cast<mlir::rlc::ClassType>(getUnderlying());
+			path and path.getName() == "Path")
+		serializeLongForm(path, OS, ctx);
+	else
+		mlir::cast<mlir::rlc::RLCSerializable>(getUnderlying())
+				.rlc_serialize(OS, ctx);
 	OS << "[";
 	mlir::cast<mlir::rlc::RLCSerializable>(getSize()).rlc_serialize(OS, ctx);
 	OS << "]";
@@ -1341,40 +1351,20 @@ void mlir::rlc::IntegerLiteralType::rlc_serialize(
 	OS << getValue();
 }
 
-void mlir::rlc::ClassType::rlc_serialize(
-		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
+// Name<A, B>
+static void serializeLongForm(
+		mlir::rlc::ClassType type,
+		llvm::raw_ostream &OS,
+		const mlir::rlc::SerializationContext &ctx)
 {
-	auto args = getExplicitTemplateParameters();
-	if (getName() == "Path" && args.size() > 1 && mlir::isa<ValueLiteralType>(args[1])
-			&& llvm::isa<ClassType, AliasType>(args.front())
-			&& llvm::all_of(args.drop_front(), [](mlir::Type step) {
-				if (auto literal = mlir::dyn_cast<ValueLiteralType>(step))
-					return mlir::isa<StringAttr>(literal.getValue());
-				return mlir::isa<TemplateParameterType, IntegerType>(step);
-			}))
-	{
-		mlir::cast<RLCSerializable>(args.front()).rlc_serialize(OS, ctx);
-		for (auto step : args.drop_front())
-		{
-			if (auto field = mlir::dyn_cast<ValueLiteralType>(step))
-				OS << "." << mlir::cast<StringAttr>(field.getValue()).getValue();
-			else
-			{
-				OS << "[";
-				mlir::cast<RLCSerializable>(step).rlc_serialize(OS, ctx);
-				OS << "]";
-			}
-		}
-		return;
-	}
-	OS << getName();
-	if (getExplicitTemplateParameters().size() != 0)
+	OS << type.getName();
+	if (type.getExplicitTemplateParameters().size() != 0)
 	{
 		auto ctx2 = ctx;
 		auto _ = ctx2.startTemplate();
 		OS << "<";
 		for (auto templateParameter :
-				 llvm::drop_end(getExplicitTemplateParameters()))
+				 llvm::drop_end(type.getExplicitTemplateParameters()))
 		{
 			mlir::cast<mlir::rlc::RLCSerializable>(templateParameter)
 					.rlc_serialize(OS, ctx2);
@@ -1382,12 +1372,79 @@ void mlir::rlc::ClassType::rlc_serialize(
 		}
 
 		mlir::cast<mlir::rlc::RLCSerializable>(
-				getExplicitTemplateParameters().back())
+				type.getExplicitTemplateParameters().back())
 				.rlc_serialize(OS, ctx2);
-		if (isPackParameter(getExplicitTemplateParameters().back()))
+		if (mlir::rlc::isPackParameter(type.getExplicitTemplateParameters().back()))
 			OS << "...";
 		OS << ">";
 	}
+}
+
+// the name of the field a step of a path visits, or null for an index. The
+// formatter keeps literals as they were written, so they may be unchecked.
+static mlir::StringAttr pathFieldName(mlir::Type step)
+{
+	if (auto literal = mlir::dyn_cast<mlir::rlc::ValueLiteralType>(step))
+		return mlir::dyn_cast<mlir::StringAttr>(literal.getValue());
+	if (auto literal = mlir::dyn_cast<mlir::rlc::UncheckedValueLiteralType>(step))
+		return mlir::dyn_cast<mlir::StringAttr>(literal.getLiteral());
+	return nullptr;
+}
+
+// Writes Path<Board, "slots", I> as Board.slots[I]. Returns false, without
+// writing anything, when the parser would not read the short form back: it
+// needs a field right after the root, and only a plain name between brackets.
+static bool serializePathShorthand(
+		mlir::rlc::ClassType type,
+		llvm::raw_ostream &OS,
+		const mlir::rlc::SerializationContext &ctx)
+{
+	using namespace mlir::rlc;
+	auto args = type.getExplicitTemplateParameters();
+	if (type.getName() != "Path" or args.size() < 2 or not pathFieldName(args[1]))
+		return false;
+
+	// a root that is itself a path would merge with the steps
+	auto rootClass = mlir::dyn_cast<ClassType>(args.front());
+	if (not mlir::isa<ClassType, AliasType, TypeCallType>(args.front()) or
+			(rootClass and rootClass.getName() == "Path"))
+		return false;
+
+	// parameters are written without their trait, as inside of < >
+	auto stepCtx = ctx;
+	auto _ = stepCtx.startTemplate();
+	std::string text;
+	llvm::raw_string_ostream stream(text);
+	mlir::cast<RLCSerializable>(args.front()).rlc_serialize(stream, stepCtx);
+	for (auto step : args.drop_front())
+	{
+		if (auto field = pathFieldName(step))
+		{
+			stream << "." << field.getValue();
+			continue;
+		}
+		auto serializable = mlir::dyn_cast<RLCSerializable>(step);
+		if (not serializable or mlir::isa<TypeType>(step))
+			return false;
+		std::string index;
+		llvm::raw_string_ostream indexStream(index);
+		serializable.rlc_serialize(indexStream, stepCtx);
+		if (index.empty() or llvm::isDigit(index.front()) or
+				not llvm::all_of(
+						index, [](char c) { return llvm::isAlnum(c) or c == '_'; }))
+			return false;
+		stream << "[" << index << "]";
+	}
+	OS << text;
+	return true;
+}
+
+void mlir::rlc::ClassType::rlc_serialize(
+		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
+{
+	if (serializePathShorthand(*this, OS, ctx))
+		return;
+	serializeLongForm(*this, OS, ctx);
 }
 
 void mlir::rlc::PackExpansionType::rlc_serialize(
