@@ -608,7 +608,12 @@ static void registerConversions(
 						mlir::emitError(errorPoint, "Path requires a root type");
 						return nullptr;
 					}
-					return makePath(steps);
+					auto path = makePath(steps);
+					// A path written in full must exist. One that depends on template
+					// parameters may not, since T.x also asks whether T has an x.
+					if (steps.size() != 1 and canCheckRequirements(path))
+						pendingRequirements.emplace_back(errorPoint, path);
+					return path;
 				}
 
 				// a name that is not a type, given to a value parameter, is a member

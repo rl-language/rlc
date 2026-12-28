@@ -4,6 +4,7 @@
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
 
 namespace mlir::rlc
@@ -181,6 +182,26 @@ namespace mlir::rlc
 			}
 	}
 
+	// A path asks that each of its fields exists, and that what it indexes is a
+	// collection.
+	static mlir::LogicalResult checkPath(
+			ClassType path, mlir::Location location, ValueTable& table, bool emitErrors)
+	{
+		auto& satisfied = dialectOf(path).satisfiedRequirements;
+		if (satisfied.contains(path))
+			return mlir::success();
+		std::optional<mlir::ScopedDiagnosticHandler> silencer;
+		if (not emitErrors)
+			silencer.emplace(path.getContext(), [](mlir::Diagnostic&) {
+				return mlir::success();
+			});
+		llvm::SmallVector<mlir::Type> owners;
+		if (walkPath(path, location, owners, table).failed())
+			return mlir::failure();
+		satisfied.insert(path);
+		return mlir::success();
+	}
+
 	mlir::LogicalResult checkRequirements(
 			mlir::ModuleOp module,
 			mlir::Type type,
@@ -188,6 +209,9 @@ namespace mlir::rlc
 			ValueTable& table,
 			bool emitErrors)
 	{
+		if (auto path = asPath(type))
+			return checkPath(path, location, table, emitErrors);
+
 		if (requirementsOf(type) == nullptr or
 				dialectOf(type).satisfiedRequirements.contains(type))
 			return mlir::success();

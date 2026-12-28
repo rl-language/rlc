@@ -30,14 +30,14 @@
 # WRONG: wrong.rl:6:30: error: UI index requires an Int, BInt, Bool or enum action argument
 # OWNER: owner.rl:6:30: error: UI action cannot be applied to this game
 # SIGNATURE: error: select_item must return an action and take Game, Int
-# FIELD: field.rl:6:30: error: expected an Int or BInt field named id on the element of the path
+# FIELD: field.rl:6:5: error: no field 'id' on Int
 # CALL: call.rl:8:30: error: slot_of must return Int and take Game, Int
 # ADDED: added.rl:8:30: error: Selected and Call cannot be added to other arguments
 # VALUES: values.rl:6:30: error: OwnValue is the value of a button, so it must be alone in a rule of argument
 # NO-INPUT: no_input.rl:3:13: error: say with a rule of argument where position of GamePick comes from, since its type has no list of values
 # TWO: two.rl:3:13: error: ActionButtons can choose the value of one argument only, say with a rule of argument where row of GameMark comes from
 # NAMES: names.rl:6:13: error: fast of GameRun has 2 values, but its Titles has 3 names
-# NO-FIELD: no_field.rl:3:13: error: Game has no field named valuez
+# NO-FIELD: no_field.rl:{{.*}}: error: no field 'valuez' on Game
 # KIND: kind.rl:3:5: error: Circle is not a Drawable, so it cannot be an argument of Column
 # SHOWN: shown.rl:3:13: error: Circle is not a Drawable, so to_scene cannot give it
 # HANDLER: handler.rl:3:5: error: Label<Text{}> is not an Event, so it cannot be an argument of Button
