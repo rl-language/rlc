@@ -193,6 +193,24 @@ fun<G, Language L, V, C, P, Kinds...> emit(Emitter<G, L> out, Switch<Kinds...> w
         add_field(out, made, "first", to_string(range.low))
     return made
 
+# One widget for each type, in order. Each gets the value that is held, and is
+# found by its type, since the place is that of the whole variable.
+fun<G, Language L, V, C, P> emit(Emitter<G, L> out, CurrentValue widget, V value, Cursor<C, P> cursor) -> Emitted:
+    if !is_alternative(V):
+        error_at(out.scene_location, "CurrentValue needs a variable of several types, not "s + s(type_name(V)))
+    let options : held_types(V)
+    let widgets : Vector<Emitted>
+    for option of options:
+        widgets.append(emit_held(out, option, cursor))
+    let made = widget_class(out, "CurrentValue", "current")
+    add_children(out, made, children_of(out, widgets))
+    return made
+
+fun<G, Language L, T, C, P> emit_held(Emitter<G, L> out, T option, Cursor<C, P> cursor) -> Emitted:
+    let held : Cursor<Path<T>, P>
+    held.code = "current_value("s + cursor.code + ")"s
+    return emit_value(out, option, held)
+
 fun<G, Language L, V, C, P, K, Otherwise...> emit(Emitter<G, L> out, OwnerOnly<K, Otherwise...> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let owner : V.owner
     if !has_field(value, owner):

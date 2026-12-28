@@ -126,6 +126,7 @@ These have no picture here:
 | `Glides<300, widget>` | moves the elements of a `Scatter`, `Placed` or `PlacedAt` to their new places in 300 milliseconds. See [the recipe](game-interfaces.md#move-pieces-smoothly) |
 | `Unmarked<widget>` | leaves out the green borders, for when nearly everything can be clicked |
 | `InputBlocking<widget>` | keeps clicks, tooltips and the wheel from what is behind it. See [the recipe](game-interfaces.md#open-a-panel-over-the-board) |
+| `CurrentValue` | what a variable of several types, such as `Unit \| Door`, holds now, with the rule of that type. It shows nothing for `Nothing` |
 | `Unseen` | nothing at all |
 
 ## Animations

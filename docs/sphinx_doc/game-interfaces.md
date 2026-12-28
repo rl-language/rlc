@@ -147,7 +147,8 @@ That is a complete interface, in about ten lines.
 
 * A part of the game without a rule gets a widget that fits its type. A number
   becomes a text, an array a grid, a class the list of its fields. A class with a
-  single field shows just that field.
+  single field shows just that field. A variable of several types, such as
+  `Unit | Door`, shows what it holds now.
 * The left side can be a **place**, as `Game.board.slots`, or a **type**, as
   `Board`. A rule for a type works wherever that type appears.
 * If more than one rule fits, the most precise one wins. A place beats a type.

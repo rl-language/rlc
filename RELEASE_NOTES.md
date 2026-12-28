@@ -71,6 +71,11 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 
 * `Unnamed` shows the fields of a class without their names, as in
   `Game.board -> Unnamed`.
+* A variable of several types, such as `Unit | Door`, shows what it holds now,
+  with the rule of that type. Before, it was an error. The widget is
+  `CurrentValue`. `Nothing` shows nothing.
+* A rule for a field is used also when the class around it has no rule and the
+  type of the field has no default widget.
 * A class with a single field and no rule shows that field without its name. A
   `Game` that only has a `board` does not need `Game -> Field<Game.board>`.
 The library of interfaces was rewritten. The interfaces that it generates are

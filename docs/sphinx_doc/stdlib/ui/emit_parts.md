@@ -180,6 +180,26 @@ fun<G, Language L, V, C, P, Kinds...> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
+```
+
+```rlc
+fun<G, Language L, V, C, P> emit(
+    Emitter<G, L> out,
+    CurrentValue widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
+```
+
+One widget for each type, in order. Each gets the value that is held, and is
+found by its type, since the place is that of the whole variable.
+
+```rlc
+fun<G, Language L, T, C, P> emit_held(
+    Emitter<G, L> out,
+    T option,
+    Cursor<C, P> cursor
+) -> Emitted
 fun<G, Language L, V, C, P, K, Otherwise...> emit(
     Emitter<G, L> out,
     OwnerOnly<K, Otherwise...> widget,

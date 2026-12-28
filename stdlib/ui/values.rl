@@ -108,6 +108,15 @@ fun<T> number_fields(T element) -> Vector<String>:
                 fields.append(field_key(path))
     return fields
 
+# One field for each type that a variable such as `Unit | Door` can hold.
+cls<Types...> HeldTypes:
+    Types types...
+
+fun held_types(type T) -> type:
+    if is_alternative(T):
+        return HeldTypes<alternative_types(T)...>
+    return HeldTypes<>
+
 # Whether `value` has the fields `x` and `y`, which are numbers.
 fun<T> is_pixel(T value) -> Bool:
     if !is_class(T):

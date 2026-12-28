@@ -472,6 +472,29 @@ fun<G, A, V, C, P, K...> show(
     C path,
     P pending
 ) -> Bool
+fun<G, A, V, C, P> show(
+    Screen<A> screen,
+    G game,
+    CurrentValue widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
+
+```rlc
+fun<G, A, V, T, P> show_held(
+    Screen<A> screen,
+    G game,
+    V value,
+    T option,
+    P pending
+) -> Bool
+```
+
+Shows the value if it is a T, which is the type of `option`.
+
+```rlc
 fun<G, A, V, C, P, K, Rest...> show(
     Screen<A> screen,
     G game,

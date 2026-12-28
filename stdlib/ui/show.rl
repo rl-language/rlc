@@ -583,6 +583,22 @@ fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Switch<K...> widget, V v
         chosen = any_number(value) - value_range(value).low
     return show_child(screen, game, widget, "Switch"s, chosen, value, path, pending)
 
+fun<G, A, V, C, P> show(Screen<A> screen, G game, CurrentValue widget, V value, C path, P pending) -> Bool:
+    let options : held_types(V)
+    let shown = false
+    for option of options:
+        if show_held(screen, game, value, option, pending):
+            shown = true
+    return shown
+
+# Shows the value if it is a T, which is the type of `option`.
+fun<G, A, V, T, P> show_held(Screen<A> screen, G game, V value, T option, P pending) -> Bool:
+    if value is T:
+        let held : Path<T>
+        screen.write_around("CurrentValue"s)
+        return show_value(screen, game, value, held, pending)
+    return false
+
 fun<G, A, V, C, P, K, Rest...> show(Screen<A> screen, G game, OwnerOnly<K, Rest...> widget, V value, C path, P pending) -> Bool:
     let field : V.owner
     let owner = number_at(value, field)

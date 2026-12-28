@@ -7,7 +7,7 @@ the widgets that you write in the rules of `to_scene`. `ui.scene` imports this.
 import ui.drawable
 ```
 
-It also imports [`string`](../string.md), [`bounded_arg`](../bounded_arg.md), [`collections.vector`](../collections/vector.md), [`hidden`](../hidden.md), [`ui.theme`](../ui/theme.md), [`ui.event`](../ui/event.md), [`ui.ui_value`](../ui/ui_value.md).
+It also imports [`string`](../string.md), [`bounded_arg`](../bounded_arg.md), [`collections.vector`](../collections/vector.md), [`hidden`](../hidden.md), [`none`](../none.md), [`ui.theme`](../ui/theme.md), [`ui.event`](../ui/event.md), [`ui.ui_value`](../ui/ui_value.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/drawable.rl)
 
@@ -32,7 +32,7 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
-**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`InputBlocking`](#inputblocking), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unnamed`](#unnamed), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
+**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`CurrentValue`](#currentvalue), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`InputBlocking`](#inputblocking), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unnamed`](#unnamed), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
 
 ## Clickable
 
@@ -57,7 +57,7 @@ fun is_clickable(Score kind):
     return
 ```
 
-**Satisfied by:** [`Button`](#button), [`Disc`](#disc), [`Filled`](#filled), [`Framed`](#framed), [`PictureOf`](#pictureof), [`Ring`](#ring), [`Square`](#square), [`Switch`](#switch).
+**Satisfied by:** [`Button`](#button), [`CurrentValue`](#currentvalue), [`Disc`](#disc), [`Filled`](#filled), [`Framed`](#framed), [`PictureOf`](#pictureof), [`Ring`](#ring), [`Square`](#square), [`Switch`](#switch).
 
 ## Showing one variable
 
@@ -414,15 +414,14 @@ cls<Drawable... Kinds> Fields:
 ```
 
 Shows all the fields of a class, with their names. This is what a class with
-several fields and no rule looks like, so you rarely write it. When you do, give one
-widget for each field, in order.
+several fields and no rule looks like, so you rarely write it. Each field looks
+as its rule says.
 
 **Example:**
 
 ```rl
 map to_scene:
-    # the four fields of a Player: name, health, coins, color
-    Player -> Fields<Label<Text{}>, Label<Text{}>, Label<Text{}>, EnumLabel>
+    Player -> Fields<>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -489,6 +488,28 @@ using Mark = Switch<
 
 map to_scene:
     Game.board[Int][Int] -> Mark
+```
+
+**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
+
+### CurrentValue
+
+```rlc
+cls CurrentValue
+```
+
+Shows what a variable of several types, such as `Unit | Door`, holds now. A
+`Unit` looks as the rule for `Unit` says, and a `Door` as the rule for `Door`.
+These variables look like this without a rule. Nothing is shown for `Nothing`.
+
+**Example:**
+
+```rl
+map to_scene:
+    # what is in front of the player: a Unit, a Door or Nothing
+    Game.target -> Framed<CurrentValue>
+    Unit -> Picture<"unit.png", 40, 40>
+    Door -> Picture<"door.png", 40, 40>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
@@ -1701,6 +1722,7 @@ map to_scene -> Drawable:
     for<T, Int M> BoundedVector<T, M> -> List<>
     for<Int A, Int B> BInt<A, B> -> Field<BInt<A, B>.value>
     for<T> Hidden<T> -> Unseen
+    Nothing -> Unseen
     for<T> HiddenInformation<T> -> OwnerOnly<Field<HiddenInformation<T>.value>>
     Int, Float, Bool, String -> Label<Text{}>
 ```
@@ -1742,6 +1764,6 @@ where its action waits, and is not one of them.
 fun default_scene(type T) -> type
 ```
 
-Returns the widget for a type without a rule: the name for an enum, the field
-of a class that has only one, and all of the fields with their names for the
-other classes.
+Returns the widget for a type without a rule: the name for an enum, what it
+holds now for a type such as `Unit | Door`, the field of a class that has only
+one, and all of the fields with their names for the other classes.

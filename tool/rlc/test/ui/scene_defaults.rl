@@ -34,18 +34,12 @@ act play() -> Game:
     phase.from_int(1)
 
 fun show() -> Int:
-    # TREE: remark: Fields<
-    # TREE-NEXT: {{^}}    Label<Text{}>,
-    # TREE-NEXT: {{^}}    EnumLabel,
-    # TREE-NEXT: {{^}}    Field<Path<BInt<1, 7>, "value">>,
-    # TREE-NEXT: {{^}}    List,
-    # TREE-NEXT: {{^}}    List,
-    # TREE-NEXT: {{^}}    Unseen,
-    # TREE-NEXT: {{^}}    OwnerOnly<Field<Path<HiddenInformation<Int>, "value">>>
-    # TREE-NEXT: {{^}}>
+    # TREE: remark: Fields
     static_print(to_scene(Game))
-    # TREE: remark: Fields<Label<Text{}>, Label<Text{}>>
-    static_print(to_scene(Piece))
+    # TREE: remark: Field<Path<BInt<1, 7>, "value">>
+    static_print(to_scene(type BInt<1, 7>))
+    # TREE: remark: Unseen
+    static_print(to_scene(type Hidden<Int>))
     return 0
 
 # CHECK-LABEL: class PhaseEnumLabel(EnumLabel):

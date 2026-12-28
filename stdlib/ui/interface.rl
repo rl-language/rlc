@@ -87,7 +87,7 @@ gen<G, Language L> javascript_module(Emitter<G, L> out, String declared, String 
     // The canvas interface of the game, written by stdlib/ui/interface.rl.
     import {
       @runtime_classes(out)@,
-      as_text, as_number, items, call, pixel, resultOf, select, look, selected,
+      as_text, as_number, items, current_value, call, pixel, resultOf, select, look, selected,
     } from "./base.mjs";
 
     @declared@// the whole game

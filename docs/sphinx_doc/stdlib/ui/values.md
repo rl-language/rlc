@@ -33,6 +33,15 @@ positions of the members of an enum, 0 and 1 for a `Bool`. They go from
 `low` to `high` excluded, and `names` has the names of the values, in order.
 A type that is not `bounded` has too many values, and no names.
 
+## HeldTypes
+
+```rlc
+cls<Types...> HeldTypes:
+    Types types...
+```
+
+One field for each type that a variable such as `Unit | Door` can hold.
+
 ## Functions
 
 ```rlc
@@ -82,6 +91,10 @@ fun<T> number_fields(T element) -> Vector<String>
 
 Store the complete reflected path of each numeric field for Get. The
 collection stack may hold elements of different types at every depth.
+
+```rlc
+fun held_types(type T) -> type
+```
 
 ```rlc
 fun<T> is_pixel(T value) -> Bool

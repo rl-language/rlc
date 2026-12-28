@@ -428,6 +428,11 @@ def as_number(value):
     return int(getattr(value, "value", value))
 
 
+def current_value(value):
+    """What a value of several types, such as Unit | Door, holds now."""
+    return getattr(value._content, f"_alternative{value.resume_index}")
+
+
 def items(collection):
     """The elements of an array, or of a vector of the game, which has size
     and get methods."""
@@ -951,6 +956,16 @@ class Switch(Layers):
     def parts(self, value, ctx):
         node, read = self.nodes[as_number(value) - self.first]
         return [(node, read(value))]
+
+
+class CurrentValue(Layers):
+    """The child for the type that a value of several types holds now."""
+
+    hides = True
+
+    def parts(self, value, ctx):
+        node, read = self.nodes[value.resume_index]
+        return [(node, read(current_value(value)))]
 
 
 class Computed(When):

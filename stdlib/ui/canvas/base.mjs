@@ -198,6 +198,11 @@ export function as_number(value) {
   return Number(value);
 }
 
+// What a value of several types, such as Unit | Door, holds now.
+export function current_value(value) {
+  return value.as(value.kind);
+}
+
 // The elements of an array or a vector of the game, or of a bounded
 // vector, which has size and get methods.
 export function items(collection) {
@@ -804,6 +809,16 @@ export class Switch extends Layers {
   parts(value, ctx) {
     const [node, read] = this.nodes[as_number(value) - this.constructor.first];
     return [[node, read(value)]];
+  }
+}
+
+// The child for the type that a value of several types holds now.
+export class CurrentValue extends Layers {
+  static hides = true;
+
+  parts(value, ctx) {
+    const [node, read] = this.nodes[value._tag()];
+    return [[node, read(current_value(value))]];
   }
 }
 

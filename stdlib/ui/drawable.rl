@@ -5,6 +5,7 @@ import string
 import bounded_arg
 import collections.vector
 import hidden
+import none
 import ui.theme
 import ui.event
 import ui.ui_value
@@ -266,12 +267,11 @@ fun is_drawable(Unnamed kind):
     return
 
 # Shows all the fields of a class, with their names. This is what a class with
-# several fields and no rule looks like, so you rarely write it. When you do, give one
-# widget for each field, in order.
+# several fields and no rule looks like, so you rarely write it. Each field looks
+# as its rule says.
 #
 #     map to_scene:
-#         # the four fields of a Player: name, health, coins, color
-#         Player -> Fields<Label<Text{}>, Label<Text{}>, Label<Text{}>, EnumLabel>
+#         Player -> Fields<>
 cls<Drawable... Kinds> Fields:
     Kinds children...
 
@@ -329,6 +329,24 @@ fun<Kinds...> is_drawable(Switch<Kinds...> kind):
     return
 
 fun<Kinds...> is_clickable(Switch<Kinds...> kind):
+    return
+
+# Shows what a variable of several types, such as `Unit | Door`, holds now. A
+# `Unit` looks as the rule for `Unit` says, and a `Door` as the rule for `Door`.
+# These variables look like this without a rule. Nothing is shown for `Nothing`.
+#
+#     map to_scene:
+#         # what is in front of the player: a Unit, a Door or Nothing
+#         Game.target -> Framed<CurrentValue>
+#         Unit -> Picture<"unit.png", 40, 40>
+#         Door -> Picture<"door.png", 40, 40>
+cls CurrentValue:
+    Bool unused
+
+fun is_drawable(CurrentValue kind):
+    return
+
+fun is_clickable(CurrentValue kind):
     return
 
 # Shows what a function returns, using the widget `K`. If the function has a
@@ -1169,15 +1187,17 @@ fun shown_field_count(type T) -> Int:
             return count - 1
     return count
 
-# Returns the widget for a type without a rule: the name for an enum, the field
-# of a class that has only one, and all of the fields with their names for the
-# other classes.
+# Returns the widget for a type without a rule: the name for an enum, what it
+# holds now for a type such as `Unit | Door`, the field of a class that has only
+# one, and all of the fields with their names for the other classes.
 fun default_scene(type T) -> type:
     if is_enumeration(T):
         return EnumLabel
+    if is_alternative(T):
+        return CurrentValue
     if shown_field_count(T) == 1:
         return Unnamed
-    return Fields<to_scene(field_types(T))...>
+    return Fields<>
 
 # How each type, or each part, of the game is drawn. You add rules to it, and they
 # win over the ones here. Rules for a part of the game win over rules for a type.
@@ -1192,6 +1212,7 @@ map to_scene -> Drawable:
     for<T, Int M> BoundedVector<T, M> -> List<>
     for<Int A, Int B> BInt<A, B> -> Field<BInt<A, B>.value>
     for<T> Hidden<T> -> Unseen
+    Nothing -> Unseen
     for<T> HiddenInformation<T> -> OwnerOnly<Field<HiddenInformation<T>.value>>
     Int, Float, Bool, String -> Label<Text{}>
 

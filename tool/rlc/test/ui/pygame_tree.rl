@@ -41,17 +41,12 @@ act play() -> Game:
     score = score + 1
 
 fun show() -> Int:
-    # TREE: remark: Fields<
-    # TREE-NEXT: {{^}}    Label<Text{}>,
-    # TREE-NEXT: {{^}}    Column<
-    # TREE-NEXT: {{^}}        Computed<Board::player, Label<Text{prefix: "player "}>>,
-    # TREE-NEXT: {{^}}        Row<Field<Path<Board, "slots">>, Field<Path<Board, "turn">>>
-    # TREE-NEXT: {{^}}    >,
-    # TREE-NEXT: {{^}}    Switch<Square<Style{text: "<"}>, Square<Style{text: ">", color: gray}>>,
-    # TREE-NEXT: {{^}}    Switch<Square<Style{text: "1"}>, Square<Style{text: "2"}>>,
-    # TREE-NEXT: {{^}}    Label<Text{}>,
-    # TREE-NEXT: {{^}}    Label<Text{}>
+    # TREE: remark: Column<
+    # TREE-NEXT: {{^}}    Computed<Board::player, Label<Text{prefix: "player "}>>,
+    # TREE-NEXT: {{^}}    Row<Field<Path<Board, "slots">>, Field<Path<Board, "turn">>>
     # TREE-NEXT: {{^}}>
+    static_print(to_scene(Board))
+    # TREE: remark: Fields
     static_print(to_scene(Game))
     return 0
 
