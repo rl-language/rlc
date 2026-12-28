@@ -13,27 +13,29 @@
 # RUN: not rlc %s -i %stdlib --compile --export-only=scores -o %t.no.o 2>&1 | FileCheck %s --check-prefix=MISSING
 # RUN: not rlc %s -i %stdlib --compile --interpret=fails --interpret-output=%t.txt -o %t.no.o 2>&1 | FileCheck %s --check-prefix=FAILS
 # RUN: not rlc %s -i %stdlib --compile --interpret-output=%t.txt -o %t.no.o 2>&1 | FileCheck %s --check-prefix=NEEDS
-# UNSUPPORTED: windows, darwin
+# UNSUPPORTED: system-windows
+
+# On a Mac the names of symbols start with one more underscore.
 
 import string
 import export
 
-# ALL-DAG: T rl_helper__int64_t_r_int64_t
-# ALL-DAG: T rl_nobody__r_int64_t
-# ALL-DAG: T rl_write__r_String
+# ALL-DAG: T {{_?}}rl_helper__int64_t_r_int64_t
+# ALL-DAG: T {{_?}}rl_nobody__r_int64_t
+# ALL-DAG: T {{_?}}rl_write__r_String
 
-# CHECK-DAG: T rl_bot_first__Position_r_int64_t
-# CHECK-DAG: T rl_can_score__Position_r_bool
-# CHECK-DAG: T rl_m_drop__Position
-# CHECK-DAG: T rl_m_init__Position
-# CHECK-DAG: T rl_asked__int64_t_r_int64_t
-# CHECK-DAG: T rl_score__Position_r_int64_t
+# CHECK-DAG: T {{_?}}rl_bot_first__Position_r_int64_t
+# CHECK-DAG: T {{_?}}rl_can_score__Position_r_bool
+# CHECK-DAG: T {{_?}}rl_m_drop__Position
+# CHECK-DAG: T {{_?}}rl_m_init__Position
+# CHECK-DAG: T {{_?}}rl_asked__int64_t_r_int64_t
+# CHECK-DAG: T {{_?}}rl_score__Position_r_int64_t
 
-# GONE-NOT: T rl_helper
+# GONE-NOT: T {{_?}}rl_helper
 # GONE-NOT: rl_nobody
 # GONE-NOT: rl_write
 # GONE-NOT: rl_fails
-# GONE-NOT: T rl_m_init__Other
+# GONE-NOT: T {{_?}}rl_m_init__Other
 
 # TEXT: asked
 
