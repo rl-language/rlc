@@ -1,0 +1,15 @@
+// RUN: rlc-lsp --delimited-json-style --pretty < %s | FileCheck %s
+{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"processId":1,"rootUri":"file:///","capabilities":{}}}
+// CHECK: "id": 0
+// CHECK: "definitionProvider": true
+// -----
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"test:///program.rl","languageId":"rulebook","version":1,"text":"cls Circle:\n    Int radius\n\nfun main() -> Int:\n    let c : Circle\n    return missing\n"}}}
+// CHECK: "method": "textDocument/publishDiagnostics"
+// CHECK: "message": "No known value missing"
+// -----
+{"jsonrpc":"2.0","id":1,"method":"shutdown"}
+// CHECK: "id": 1
+// CHECK-NEXT: "jsonrpc": "2.0"
+// CHECK-NEXT: "result": null
+// -----
+{"jsonrpc":"2.0","method":"exit"}

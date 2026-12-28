@@ -51,6 +51,39 @@ lit -sv rlc-release/tool/rlc/test --filter tic_tac_toe
 lit -sv -Dinterpret=1 rlc-release/tool/rlc/test
 ```
 
+### Test the language server
+
+`rlc-lsp --annotated` opens a program and answers the requests written in its
+comments. A caret points at the line above, and the word after it is the name of
+a request of the protocol, without `textDocument/`.
+
+```rlc
+cls Circle:
+    Int radius
+
+fun main() -> Int:
+    let c : Circle
+    #       ^ definition
+    # CHECK: `cls Circle:`
+    #   ^ hover
+    # CHECK: c: Circle
+    return 0
+```
+
+It prints the errors of the program, then each request and its answer:
+
+```text
+diagnostics
+5:13 definition
+  1:1 `cls Circle:`
+5:9 hover
+  c: Circle
+```
+
+Write `name=value` after a request for the parameters it needs besides the
+position, as in `^ rename newName=Disk`. The comments that follow a request are
+not part of the program. The tests are in `tool/rlc/test/lsp`.
+
 ## Run the compiler
 
 Save the [first example](language-reference.md#rlc) as `example.rl` in the workspace. The installed compiler locates its own runtime and standard library.

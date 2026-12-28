@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "Annotated.hpp"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Path.h"
@@ -51,6 +52,13 @@ static llvm::cl::opt<std::string> IPC(
 
 static llvm::cl::list<std::string> IncludeDirs(
 		"i", llvm::cl::desc("<include dirs>"), llvm::cl::cat(Category));
+
+static llvm::cl::opt<std::string> Annotated(
+		"annotated",
+		llvm::cl::desc("print the answers to the requests written in the comments of "
+									 "a program, to test the server"),
+		llvm::cl::init(""),
+		llvm::cl::cat(Category));
 
 namespace mlir::rlc::lsp
 {
@@ -166,13 +174,6 @@ namespace mlir::rlc::lsp
 		{
 			llvm::lsp::PublishDiagnosticsParams diagParams(
 					params.textDocument.uri, params.textDocument.version);
-			std::error_code EC;
-			llvm::raw_fd_ostream OS(
-					"/tmp/last.rl",
-					EC,
-					llvm::sys::fs::CreationDisposition::CD_CreateAlways);
-			if (not EC)
-				OS << params.textDocument.text;
 			server->addOrUpdateDocument(
 					params.textDocument.uri,
 					params.textDocument.text,
@@ -286,9 +287,12 @@ int main(int argc, char *argv[])
 	for (auto include : IncludeDirs)
 		context.addInclude(include);
 
+	std::string sent;
+	llvm::raw_string_ostream sentStream(sent);
 	llvm::lsp::JSONTransport transport(
 			stdin,
-			llvm::outs(),
+			Annotated.empty() ? llvm::outs()
+												: static_cast<llvm::raw_ostream &>(sentStream),
 			DelimitedJSONStyle ? llvm::lsp::JSONStreamStyle::Delimited
 												 : llvm::lsp::JSONStreamStyle::Standard,
 			PrettyPrint);
@@ -319,6 +323,10 @@ int main(int argc, char *argv[])
 
 	handler.method("textDocument/references", &lsp, &LSPServer::onReference);
 	handler.method("textDocument/definition", &lsp, &LSPServer::onGoToDefinition);
+
+	if (not Annotated.empty())
+		return mlir::failed(
+				runAnnotatedRequests(handler, sent, Annotated, llvm::outs()));
 
 	mlir::LogicalResult result = mlir::success();
 	if (llvm::Error error = transport.run(handler))

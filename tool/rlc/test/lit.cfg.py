@@ -44,12 +44,13 @@ llvm_config.with_environment("PATH", config.rlc_opt_tool_dir, append_path=True)
 llvm_config.with_environment("PATH", config.llvm_tools_dir, append_path=True)
 
 rlc_doc_tool_dir = os.path.join(config.rlc_tool_dir, "..", "rlc-doc")
-tool_dirs = [config.rlc_tool_dir, config.rlc_opt_tool_dir, rlc_doc_tool_dir, config.llvm_tools_dir]
+rlc_lsp_tool_dir = os.path.join(config.rlc_tool_dir, "..", "rlc-lsp")
+tool_dirs = [config.rlc_tool_dir, config.rlc_opt_tool_dir, rlc_doc_tool_dir, rlc_lsp_tool_dir, config.llvm_tools_dir]
 
 # clang++ is found in PATH, replacing the clang in it breaks where programs
 # have an extension
 clang = ToolSubst("clang", post="-.+")
-tools = [clang, "rlc", "rlc-opt", "rlc-doc"]
+tools = [clang, "rlc", "rlc-opt", "rlc-doc", "rlc-lsp"]
 
 # The JavaScript wrapper tests compile programs to WebAssembly with emscripten
 # and run them with node. tsc checks the TypeScript declarations and compiles
@@ -124,7 +125,7 @@ if lit_config.params.get("interpret", "0") not in ("0", ""):
         write_launcher(launcher, [sys.executable, wrapper])
         wrapper = launcher
     config.environment["RLC_INTERPRET_COMPILER"] = real_rlc
-    tools = [clang, ToolSubst("rlc", command=wrapper), "rlc-opt", "rlc-doc"]
+    tools = [clang, ToolSubst("rlc", command=wrapper), "rlc-opt", "rlc-doc", "rlc-lsp"]
 
 llvm_config.add_tool_substitutions(tools, tool_dirs)
 

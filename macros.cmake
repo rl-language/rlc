@@ -77,7 +77,8 @@ macro(rlcAddLitTest target)
 
    set(${target}_lit_dependencies
      rlc
-     rlc-opt)
+     rlc-opt
+     rlc-lsp)
 
    add_test(
      NAME lit-${target}
