@@ -1,8 +1,8 @@
 # RUN: rm -rf %t && split-file %s %t
 # RUN: cd %t && rlc run.rl -i %stdlib --interpret | FileCheck run.rl
 # RUN: cd %t && rlc run.rl -o %t/exec%exeext -i %stdlib && %t/exec%exeext | FileCheck run.rl
-# RUN: cd %t && not rlc bounds.rl -i %stdlib --interpret=diagnose 2>&1 | FileCheck bounds.rl
-# RUN: cd %t && not rlc back.rl -i %stdlib --interpret=diagnose 2>&1 | FileCheck back.rl
+# RUN: cd %t && not rlc bounds.rl -i %stdlib --interpret 2>&1 | FileCheck bounds.rl
+# RUN: cd %t && not rlc back.rl -i %stdlib --interpret 2>&1 | FileCheck back.rl
 # RUN: cd %t && rlc own.rl -i %stdlib --interpret | FileCheck own.rl
 
 # The interpreter runs some functions of Vector and String by itself. They do
