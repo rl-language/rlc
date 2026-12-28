@@ -949,6 +949,8 @@ mlir::LogicalResult mlir::rlc::isTemplateType(
 		return isTemplateType(expansion.getPattern(), table);
 	if (auto pattern = mlir::dyn_cast<TypePatternType>(type))
 		return isTemplateType(pattern.getPattern(), table);
+	if (auto alias = mlir::dyn_cast<AliasType>(type))
+		return isTemplateType(alias.getUnderlying(), table);
 	if (auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type))
 	{
 		table[type] = true;

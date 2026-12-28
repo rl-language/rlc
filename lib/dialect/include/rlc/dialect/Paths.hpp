@@ -24,6 +24,24 @@ namespace mlir::rlc
 		return result;
 	}
 
+	// The type that has the fields, when a step is written with another name or
+	// as the call of a function.
+	inline mlir::Type ownerOfFields(mlir::Type type)
+	{
+		while (true)
+		{
+			if (auto frame = mlir::dyn_cast<FrameType>(type))
+				type = frame.getUnderlying();
+			else if (auto alias = mlir::dyn_cast<AliasType>(type))
+				type = alias.getUnderlying();
+			else if (auto call = mlir::dyn_cast<TypeCallType>(type);
+							 call and call.getResult())
+				type = call.getResult();
+			else
+				return type;
+		}
+	}
+
 	// Keep the owner at every step so suffix matches retain the original
 	// (absolute) index bindings, even when the owner occurs more than once.
 	inline LogicalResult walkPath(
@@ -36,9 +54,7 @@ namespace mlir::rlc
 		owners.push_back(args.front());
 		for (auto step : args.drop_front())
 		{
-			auto owner = owners.back();
-			if (auto frame = mlir::dyn_cast<FrameType>(owner))
-				owner = frame.getUnderlying();
+			auto owner = ownerOfFields(owners.back());
 			mlir::Type next;
 			if (auto literal = mlir::dyn_cast<ValueLiteralType>(step))
 			{
