@@ -1633,6 +1633,13 @@ static bool expressionIsReference(mlir::Value val)
 	if (val.getDefiningOp() == nullptr)
 		return true;
 
+	// `if x is T` names again the same x, with the type T
+	if (auto casted = val.getDefiningOp<mlir::rlc::ValueUpcastOp>())
+		return expressionIsReference(casted.getInput());
+
+	if (auto casted = val.getDefiningOp<mlir::rlc::StorageCast>())
+		return expressionIsReference(casted.getOperand());
+
 	if (auto casted = val.getDefiningOp<mlir::rlc::CallOp>())
 	{
 		auto resultsType =
