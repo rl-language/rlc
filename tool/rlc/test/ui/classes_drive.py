@@ -128,6 +128,8 @@ def described(state, effect, button):
 
 
 different = set()
+# the clicks of the list that --actions adds, which is not in the scene
+listed = []
 
 
 def compare_with_show(ctx, state):
@@ -135,7 +137,8 @@ def compare_with_show(ctx, state):
     global failed
     module = state.module
     window = sorted(described(state, prepare(state, node, button), button)
-                    for node, button in legal(ctx, state))
+                    for node, button in legal(ctx, state)
+                    if not any(node is item for item in listed))
     selections = module.no_selections()
     for name, value in selection(state).items():
         module.add_selection(selections, name, value)
@@ -149,7 +152,7 @@ def compare_with_show(ctx, state):
             failed = True
 
 
-def uncovered(ctx, state, moves, frame):
+def uncovered(ctx, state, moves, frame, step):
     """The legal moves that no click does, with any selection."""
     module = state.module
     wanted = {}
@@ -159,12 +162,15 @@ def uncovered(ctx, state, moves, frame):
     chosen = selection(state)
     saved = dict(chosen)
     try:
-        for choice in selections(ctx, state):
+        choices = selections(ctx, state)
+        for number, choice in enumerate(choices):
             chosen.clear()
             chosen.update(choice)
             # a selection can change which widgets are there
             frame()
-            compare_with_show(ctx, state)
+            # one of the selections in each step, since there can be many
+            if number == step % len(choices):
+                compare_with_show(ctx, state)
             for node in ctx.targets:
                 for button in node.buttons:
                     effect = prepare(state, node, button)
@@ -187,6 +193,7 @@ with load_program_from_args(args, optimize=True, extra_source_files=[probe]) as 
     state = program.start()
     if options.actions:
         root = WithActionList(root, state)
+        listed.extend(root.nodes[1][0].items)
     pygame.font.init()
     ctx = Context(Theme())
 
@@ -249,7 +256,7 @@ with load_program_from_args(args, optimize=True, extra_source_files=[probe]) as 
         played = 0
         while played < options.coverage and not state.is_done():
             frame()
-            for missing in uncovered(ctx, state, moves, frame):
+            for missing in uncovered(ctx, state, moves, frame, played):
                 if missing not in checked:
                     print(f"FAIL: no click does {missing}")
                     checked.add(missing)

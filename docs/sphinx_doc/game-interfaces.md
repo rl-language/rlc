@@ -645,8 +645,8 @@ all.
 
 ## Check it without a window
 
-`show_ui` prints the interface as text. It takes less than a second, since nothing
-is compiled and no window opens. `$STDLIB` is the folder `lib/rlc/stdlib` of your
+`show_ui` prints the interface as text. It is quick, since nothing is compiled and
+no window opens. `$STDLIB` is the folder `lib/rlc/stdlib` of your
 installation.
 
 ```bash
@@ -713,6 +713,22 @@ rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interpret=fuzz_ui
 
 The other lines are commands for `play_ui`. Give it those that come before the
 mistake to see that screen.
+
+With a large map each step takes seconds. Compile it then, with a file like this
+beside the game, which must not have a `main` of its own:
+
+```rl
+import ui.screen_entry
+
+fun main() -> Int:
+    return fuzz(1, 1000)
+```
+
+```bash
+rlc my_game_ui.rl fuzz_main.rl -O2 -o fuzz_game
+```
+
+`1` is the seed, and `1000` the number of steps. The same seed plays the same games.
 
 ## If something goes wrong
 
