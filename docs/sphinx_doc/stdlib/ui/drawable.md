@@ -32,7 +32,7 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
-**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`InputBlocking`](#inputblocking), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
+**Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`InputBlocking`](#inputblocking), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unnamed`](#unnamed), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
 
 ## Clickable
 
@@ -386,6 +386,26 @@ map to_scene:
 
 **Satisfies:** [`Drawable`](#drawable).
 
+### Unnamed
+
+```rlc
+cls Unnamed
+```
+
+Shows all the fields of a class without their names, one under the other. Each
+one looks as its rule says. A class with one field and no rule looks like this.
+To show only some of the fields, use `Field`.
+
+**Example:**
+
+```rl
+map to_scene:
+    # the board, and then the score
+    Game -> Unnamed
+```
+
+**Satisfies:** [`Drawable`](#drawable).
+
 ### Fields
 
 ```rlc
@@ -393,8 +413,8 @@ cls<Drawable... Kinds> Fields:
     Kinds children...
 ```
 
-Shows all the fields of a class, with their names. This is what a class
-without a rule looks like, so you rarely write it. When you do, give one
+Shows all the fields of a class, with their names. This is what a class with
+several fields and no rule looks like, so you rarely write it. When you do, give one
 widget for each field, in order.
 
 **Example:**
@@ -1712,8 +1732,16 @@ can show it.
 ### Functions
 
 ```rlc
+fun shown_field_count(type T) -> Int
+```
+
+Returns how many fields of a class are shown. The first field of a game says
+where its action waits, and is not one of them.
+
+```rlc
 fun default_scene(type T) -> type
 ```
 
-Returns the widget for a type without a rule: the name for an enum, and
-all of the fields for a class.
+Returns the widget for a type without a rule: the name for an enum, the field
+of a class that has only one, and all of the fields with their names for the
+other classes.

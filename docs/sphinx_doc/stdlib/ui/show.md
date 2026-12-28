@@ -580,6 +580,14 @@ fun<G, A, V, C, P, K...> show(
     C path,
     P pending
 ) -> Bool
+fun<G, A, V, C, P> show(
+    Screen<A> screen,
+    G game,
+    Unnamed widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
 fun<G, A, V, C, P, Paths...> show(
     Screen<A> screen,
     G game,

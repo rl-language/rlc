@@ -116,7 +116,8 @@ map to_scene:
 
 ![Only the turn and the board are left](imgs/ui/tic_turn.png)
 
-* `Field<Game.board>` shows one field and nothing else.
+* `Field<Game.board>` shows one field and nothing else. To show all of them without
+  their names, write `Unnamed`.
 * `Column` puts widgets one under the other.
 * `Field<Board.slots>` selects the field on this board and keeps the events attached to its squares.
 * `Computed` calls `Board::current_player` on the board. `Label` displays the result.
@@ -145,7 +146,8 @@ That is a complete interface, in about ten lines.
 ## How rules are chosen
 
 * A part of the game without a rule gets a widget that fits its type. A number
-  becomes a text, an array a grid, a class the list of its fields.
+  becomes a text, an array a grid, a class the list of its fields. A class with a
+  single field shows just that field.
 * The left side can be a **place**, as `Game.board.slots`, or a **type**, as
   `Board`. A rule for a type works wherever that type appears.
 * If more than one rule fits, the most precise one wins. A place beats a type.

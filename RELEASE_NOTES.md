@@ -69,6 +69,10 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 
 ## Interfaces
 
+* `Unnamed` shows the fields of a class without their names, as in
+  `Game.board -> Unnamed`.
+* A class with a single field and no rule shows that field without its name. A
+  `Game` that only has a `board` does not need `Game -> Field<Game.board>`.
 The library of interfaces was rewritten. The interfaces that it generates are
 the same, but some names in the rules changed:
 

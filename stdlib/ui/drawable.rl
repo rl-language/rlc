@@ -252,8 +252,21 @@ cls<Paths...> NamedFields:
 fun<Paths...> is_drawable(NamedFields<Paths...> kind):
     return
 
-# Shows all the fields of a class, with their names. This is what a class
-# without a rule looks like, so you rarely write it. When you do, give one
+# Shows all the fields of a class without their names, one under the other. Each
+# one looks as its rule says. A class with one field and no rule looks like this.
+# To show only some of the fields, use `Field`.
+#
+#     map to_scene:
+#         # the board, and then the score
+#         Game -> Unnamed
+cls Unnamed:
+    Bool unused
+
+fun is_drawable(Unnamed kind):
+    return
+
+# Shows all the fields of a class, with their names. This is what a class with
+# several fields and no rule looks like, so you rarely write it. When you do, give one
 # widget for each field, in order.
 #
 #     map to_scene:
@@ -1147,11 +1160,23 @@ fun<At, Circle C> is_drawable(Expands<At, C> kind):
 
 # ---- defaults
 
-# Returns the widget for a type without a rule: the name for an enum, and
-# all of the fields for a class.
+# Returns how many fields of a class are shown. The first field of a game says
+# where its action waits, and is not one of them.
+fun shown_field_count(type T) -> Int:
+    let count = field_count(T)
+    if count != 0:
+        if field_names(T)[0] == "resume_index":
+            return count - 1
+    return count
+
+# Returns the widget for a type without a rule: the name for an enum, the field
+# of a class that has only one, and all of the fields with their names for the
+# other classes.
 fun default_scene(type T) -> type:
     if is_enumeration(T):
         return EnumLabel
+    if shown_field_count(T) == 1:
+        return Unnamed
     return Fields<to_scene(field_types(T))...>
 
 # How each type, or each part, of the game is drawn. You add rules to it, and they

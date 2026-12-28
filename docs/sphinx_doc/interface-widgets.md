@@ -46,6 +46,7 @@ error: Circle is not a Drawable, so it cannot be an argument of Column
 | `Square<Style{text: "X", color: red}>` | ![A red square with X](imgs/ui/w_square.png) | a colored square with a text, always the same |
 | `Field<Game.mark, Mark>` | ![A red square with X](imgs/ui/w_switch.png) | one of the widgets of a `Switch`, chosen by a number. `Mark` is a `Switch` with three squares |
 | `Field<Game.player, Fields<>>` | ![Score and coins](imgs/ui/w_fields.png) | every field, after its name |
+| `Field<Game.player, Unnamed>` | ![The score and the coins, without names](imgs/ui/w_unnamed.png) | every field, without its name |
 | `Field<Game.player, NamedFields<Player.coins>>` | ![Coins only](imgs/ui/w_named.png) | only the fields in the list |
 | `Field<Game.story, Paragraph<220>>` | ![A text on three lines](imgs/ui/w_paragraph.png) | a text that goes to a new line after that many pixels |
 | `Caption<"Hello">` | ![Hello](imgs/ui/w_caption.png) | always the same text |

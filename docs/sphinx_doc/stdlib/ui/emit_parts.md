@@ -259,6 +259,18 @@ fun<G, Language L, V, C, P, Kinds...> emit(
 Each field but the frame's resume index after its name, in a column.
 
 ```rlc
+fun<G, Language L, V, C, P> emit(
+    Emitter<G, L> out,
+    Unnamed widget,
+    V value,
+    Cursor<C, P> cursor
+) -> Emitted
+```
+
+Each field in a column. A field that is alone needs no column: its parent
+passes the field to its widget, as for `Field`.
+
+```rlc
 fun<A, B> same_field(A relative, B selector) -> Bool
 ```
 

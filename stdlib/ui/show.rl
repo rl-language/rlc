@@ -684,6 +684,22 @@ fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Fields<K...> widget, V v
     screen.depth = screen.depth - 1
     return true
 
+fun<G, A, V, C, P> show(Screen<A> screen, G game, Unnamed widget, V value, C path, P pending) -> Bool:
+    let paths : paths_type(C)
+    let local : paths_type(Path<V>)
+    let alone = shown_field_count(type V) == 1
+    if !alone:
+        screen.line("Unnamed"s)
+        screen.depth = screen.depth + 1
+    let shown = !alone
+    for field, full, relative of value, paths, local:
+        if !(relative is V.resume_index):
+            if show_value(screen, game, field, full, pending):
+                shown = true
+    if !alone:
+        screen.depth = screen.depth - 1
+    return shown
+
 fun<G, A, V, C, P, Paths...> show(Screen<A> screen, G game, NamedFields<Paths...> widget, V value, C path, P pending) -> Bool:
     screen.line("NamedFields"s)
     screen.depth = screen.depth + 1

@@ -295,6 +295,24 @@ fun<G, Language L, V, C, P, Kinds...> emit(Emitter<G, L> out, Fields<Kinds...> w
     add_children(out, made, children_of(out, rows))
     return made
 
+# Each field in a column. A field that is alone needs no column: its parent
+# passes the field to its widget, as for `Field`.
+fun<G, Language L, V, C, P> emit(Emitter<G, L> out, Unnamed widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let paths : paths_type(C)
+    let rows : Vector<Emitted>
+    let local : paths_type(Path<V>)
+    for name, field, path, relative of value, paths, local:
+        if !(relative is V.resume_index):
+            let row = emit_value(out, field, at_field(out, cursor, path, name))
+            row.child.access = joined(out, member_name(out, name), row.child.access)
+            row.child.attribute = s(name)
+            rows.append(row)
+    if rows.size() == 1:
+        return rows.get(0)
+    let made = widget_class(out, "Column", "unnamed")
+    add_children(out, made, children_of(out, rows))
+    return made
+
 fun<A, B> same_field(A relative, B selector) -> Bool:
     return relative is B
 
