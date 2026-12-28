@@ -4,7 +4,7 @@
 # RUN: rlc %t/source.rl -o %t/wrapper.py -i %stdlib --python
 # RUN: python %t/to_run.py
 # RUN: rlc %t/source.rl -o %t/header.h -i %stdlib --header
-# RUN: clang++ %t/to_run.cpp %t/lib%libext -o %t/cpp%exeext
+# RUN: clang++ -std=c++17 %t/to_run.cpp %t/lib%libext -o %t/cpp%exeext
 # RUN: %t/cpp%exeext
 # RUN: rlc %t/source.rl -o %t/new_header.h -i %stdlib --new-header
 # RUN: clang %t/to_run.c %t/lib%libext -o %t/c%exeext
