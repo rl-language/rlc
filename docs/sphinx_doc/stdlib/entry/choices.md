@@ -17,7 +17,7 @@ fun check(Game game):
 import entry.choices
 ```
 
-It also imports [`action`](../action.md), [`collections.vector`](../collections/vector.md), [`rng`](../rng.md), [`serialization.print`](../serialization/print.md), [`string`](../string.md).
+It also imports [`action`](../action.md), [`collections.vector`](../collections/vector.md), [`serialization.print`](../serialization/print.md), [`string`](../string.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/entry/choices.rl)
 

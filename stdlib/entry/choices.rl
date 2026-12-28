@@ -9,7 +9,6 @@
 
 import action
 import collections.vector
-import rng
 import serialization.print
 import string
 
@@ -40,7 +39,7 @@ cls Choices:
     Int _steps
     Bool _has_input
     Int _printed
-    RNG _random
+    Int _random
 
     # Follows an input. The same input always makes the same choices.
     fun read(Vector<Byte> input):
@@ -51,7 +50,7 @@ cls Choices:
     # Chooses at random for some steps. The same seed always makes the same
     # choices.
     fun randomize(Int seed, Int steps):
-        self._random.set_seed(seed)
+        self._random = seed
         self._steps = steps
         self._has_input = false
 
@@ -84,10 +83,19 @@ cls Choices:
         self._steps = self._steps - 1
         return self._steps >= 0
 
+    # A random number that is not negative. This file does not import `rng`, since a
+    # game can have a file with that name.
+    fun _random_number() -> Int:
+        self._random = self._random + 0x9e3779b97f4a7c15
+        let z = self._random
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+        z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+        return (z ^ (z >> 31)) & 0x0fffffffffffffff
+
     # Returns the next byte, or 0 when the input is over.
     fun next_byte() -> Byte:
         if !self._has_input:
-            return byte(self._random.randint(0, 256))
+            return byte(self._random_number() & 255)
         if self._position >= self._input.size():
             return byte(0)
         self._position = self._position + 1
@@ -97,7 +105,7 @@ cls Choices:
     # needs, so that each byte of an input matters.
     fun choose(Int count) -> Int { count > 0 }:
         if !self._has_input:
-            return self._random.randint(0, count)
+            return self._random_number() % count
         let value = 0
         let limit = 1
         while limit < count:
