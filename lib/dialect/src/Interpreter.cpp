@@ -1909,7 +1909,8 @@ namespace
 }	 // namespace
 
 mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
-		mlir::ModuleOp module, llvm::raw_ostream& output, llvm::StringRef entry)
+		mlir::ModuleOp module, llvm::raw_ostream& output,
+		llvm::StringRef entry, bool interactive)
 {
 	CtSessionScope scope(CtSession::Mode::interpret);
 	FunctionNamesScope names(module);
@@ -1926,21 +1927,32 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 			});
 	session.maxCallDepth = 20000;
 
-	FunctionOp main = nullptr;
-	for (auto fun : module.getOps<FunctionOp>())
-		if (fun.getUnmangledName() == entry and not fun.getIsMemberFunction() and
-				fun.getFunctionType().getNumInputs() == 0 and not fun.isDeclaration())
-			main = fun;
+	mlir::Operation* main = nullptr;
+	if (interactive)
+	{
+		for (auto action : module.getOps<ActionFunction>())
+			if (action.getUnmangledName() == entry and
+					action.getMainActionType().getNumInputs() == 0)
+				main = action;
+	}
+	else
+	{
+		for (auto fun : module.getOps<FunctionOp>())
+			if (fun.getUnmangledName() == entry and not fun.getIsMemberFunction() and
+					fun.getFunctionType().getNumInputs() == 0 and not fun.isDeclaration())
+				main = fun;
+	}
 	if (main == nullptr)
 		return mlir::emitError(module.getLoc())
-					 << "the program has no function " << entry << " without arguments";
+					 << "the program has no " << (interactive ? "action " : "function ")
+					 << entry << " without arguments";
 
 	// as compiled programs do, globals initialized by a call are initialized
 	// before main, in dependency order
 	auto globals = orderGlobalInitializers(module);
 	if (mlir::failed(globals))
 		return mlir::failure();
-	CompileTimeEvaluator initializer(module, main.getLoc());
+	CompileTimeEvaluator initializer(module, main->getLoc());
 	for (auto global : *globals)
 		if (interpretModuleValue(global.getResult(), initializer) == nullptr)
 		{
@@ -1948,7 +1960,9 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 			return mlir::failure();
 		}
 
-	auto result = callFunction(module, main, {}, main.getLoc());
+	if (interactive)
+		return interactWithAction(module, mlir::cast<ActionFunction>(main), output);
+	auto result = callFunction(module, main, {}, main->getLoc());
 	if (mlir::failed(result))
 	{
 		output.flush();
@@ -1956,12 +1970,12 @@ mlir::FailureOr<int64_t> mlir::rlc::interpretMain(
 	}
 
 	// a returned string is the output, as written by a generator
-	auto results = main.getFunctionType().getResults();
+	auto results = mlir::cast<FunctionOp>(main).getFunctionType().getResults();
 	if (not results.empty())
 		if (auto type = mlir::dyn_cast<ClassType>(results[0]);
 				type and type.getName() == "String")
 		{
-			auto text = readString(*result, 0, main.getLoc());
+			auto text = readString(*result, 0, main->getLoc());
 			if (mlir::failed(text))
 				return mlir::failure();
 			output << *text;
@@ -2013,7 +2027,7 @@ namespace mlir::rlc
 			// runs on a thread with a large stack
 			llvm::thread runner(
 					std::optional<unsigned>(1024u * 1024u * 1024u),
-					[&]() { result = interpretMain(module, *stream, entry); });
+					[&]() { result = interpretMain(module, *stream, entry, interactive); });
 			runner.join();
 			if (mlir::failed(result))
 			{

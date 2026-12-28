@@ -64,7 +64,7 @@ namespace mlir::rlc
 		if (request == Request::interpret)
 		{
 			manager.addPass(mlir::rlc::createInterpretPass(
-					{ OS, interpretExitCode, interpretEntry, false }));
+					{ OS, interpretExitCode, interpretEntry, false, interactive }));
 			return;
 		}
 		if (interpretOutput != nullptr)

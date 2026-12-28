@@ -105,7 +105,9 @@ in a few categories: **introspection**, **output generation**, **compilation** a
 * `--interpret` – run the `main` function of the program with the interpreter
   instead of compiling it. `--interpret=name` runs the function `name`
   instead. See [Interpreting programs](#interpreting-programs).
-* `--safe` – with `--interpret`, do not let the program use files. See
+* `--interact=name` – start a parameterless action and choose its next
+  call from standard input. See [Driving an action](#driving-an-action).
+* `--safe` – with `--interpret` or `--interact`, do not let the program use files. See
   [Programs that are not trusted](#programs-that-are-not-trusted).
 
 * `--interpret-output <file>` – with `--interpret=name`, write the output of
@@ -188,6 +190,40 @@ the compiled program, while `--emit-bound-checks` and
 takes no arguments, instead of `main`. When it returns a `String` the string
 is written to the output after what the function printed, which is how a
 generator writes a file (see `docs/format_strings_design.md`).
+
+### Driving an action
+
+Use `rlc --interact=play game.rl` to run a parameterless action. For example,
+save the following as `game.rl`:
+
+```rl
+import serialization.print
+
+act play() -> Game:
+  act click(Int id) { id >= 0, id < 9 }
+  print(id)
+  act finish()
+```
+
+At each suspension the interpreter lists the choices and flushes the
+`> ` prompt. Enter `click 4` or `0 4`, then `finish` or `0`. Numbers refer
+to the current menu and start at zero. A test can replay the same session:
+
+```sh
+printf 'click 4\nfinish\n' | rlc --interact=play game.rl
+```
+
+For up to 256 combinations of booleans, enum members and bounded integers
+per action, the menu lists each call that passes its precondition. A menu
+number supplies all the arguments of such a call. For larger sets, or for
+`Int` and `Float`, the menu shows the signature. Supply the arguments in
+order, separated by spaces. Use `true` or `false` for booleans and the
+member name for an enum. Other argument types are unsupported.
+
+Invalid input and failed preconditions leave the action waiting for another
+line. The session ends on completion, `:quit` or end of input. An empty
+menu reports a dead end and exits with status 1. The host reads input only
+in this mode. The action needs no input functions or `@classes` annotation.
 
 ### Generating and compiling at once
 

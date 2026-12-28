@@ -409,6 +409,8 @@ def InterpretPass : Pass<"rlc-interpret", "mlir::ModuleOp"> {
            "the function to run">,
     Option<"keep_compiling", "keep compiling", "bool", /*default=*/"false",
            "the program is compiled afterwards, without the function that was run">,
+    Option<"interactive", "interactive", "bool", "false",
+           "read action calls from standard input">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }

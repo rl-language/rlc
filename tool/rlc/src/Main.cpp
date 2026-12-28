@@ -383,6 +383,12 @@ static cl::opt<bool> formatFile(
 			dropComments.setInitialValue(!value);
 		}));
 
+static cl::opt<std::string> interact(
+		"interact",
+		cl::desc("run a parameterless action and read one action call per line"),
+		cl::value_desc("action"),
+		cl::cat(astDumperCategory));
+
 static cl::opt<std::string> interpretProgram(
 		"interpret",
 		cl::desc(
@@ -517,7 +523,8 @@ static mlir::rlc::Driver::Request getRequest()
 		return Driver::Request::format;
 	if (printIncludedFiles)
 		return Driver::Request::printIncludedFiles;
-	if (interpretProgram.getNumOccurrences() != 0 and interpretOutput.empty())
+	if (not interact.empty() or
+			(interpretProgram.getNumOccurrences() != 0 and interpretOutput.empty()))
 		return Driver::Request::interpret;
 	return Driver::Request::executable;
 }
@@ -630,6 +637,11 @@ static mlir::rlc::Driver configureDriver(
 	driver.setMutationInstrumentation(instrumentMutation);
 	driver.setInterpretExitCode(&interpretExitCode);
 	driver.setWrapperLibrary(wrapperLibrary);
+	if (not interact.empty())
+	{
+		driver.setInteractive(true);
+		driver.setInterpretEntry(interact);
+	}
 	if (not interpretProgram.empty())
 		driver.setInterpretEntry(interpretProgram);
 	if (exportOnly.getNumOccurrences() != 0)
@@ -759,7 +771,15 @@ int main(int argc, char *argv[])
 	context.appendDialectRegistry(Registry);
 	context.loadAllAvailableDialects();
 
-	if (safeInterpreter and interpretProgram.getNumOccurrences() == 0)
+	if (interact.getNumOccurrences() and
+			(interact.empty() or interpretProgram.getNumOccurrences() or
+			 not interpretOutput.empty()))
+	{
+		errs() << "--interact needs an action name and cannot be combined with --interpret or --interpret-output\n";
+		return errorCode(-1);
+	}
+	if (safeInterpreter and interpretProgram.getNumOccurrences() == 0 and
+			interact.empty())
 	{
 		errs() << "--safe needs --interpret\n";
 		return errorCode(-1);

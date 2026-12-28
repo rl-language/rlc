@@ -91,6 +91,7 @@ namespace mlir::rlc
 		// where the value returned by main is stored when the program is
 		// interpreted
 		void setInterpretExitCode(int64_t *code) { interpretExitCode = code; }
+		void setInteractive(bool enabled) { interactive = enabled; }
 		void setInterpretEntry(std::string entry)
 		{
 			interpretEntry = std::move(entry);
@@ -141,6 +142,7 @@ namespace mlir::rlc
 		int jobsCount = 1;
 		int64_t *interpretExitCode = nullptr;
 		std::string interpretEntry = "main";
+		bool interactive = false;
 		llvm::raw_ostream *interpretOutput = nullptr;
 		std::string exportOnly = "";
 		bool hidesFunctions = false;

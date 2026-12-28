@@ -625,7 +625,12 @@ namespace mlir::rlc
 	mlir::FailureOr<int64_t> interpretMain(
 			mlir::ModuleOp module,
 			llvm::raw_ostream& output,
-			llvm::StringRef entry = "main");
+			llvm::StringRef entry = "main",
+			bool interactive = false);
+
+	class ActionFunction;
+	mlir::FailureOr<int64_t> interactWithAction(
+			mlir::ModuleOp module, ActionFunction action, llvm::raw_ostream& output);
 
 	// Prints a value as written in source code. Strings are quoted when quoted
 	// is true.

@@ -32,6 +32,9 @@ limitations under the License.
 // while loop tests its condition again. The body ending, or a return,
 // stores the done index.
 
+#include <iostream>
+#include <sstream>
+
 #include "ActionResumptions.hpp"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SetVector.h"
@@ -567,4 +570,281 @@ mlir::LogicalResult mlir::rlc::declareFrameVariable(
 					evaluator, field, type, temporary, type, declaration.getLoc())))
 		return mlir::failure();
 	return destroyValue(evaluator, temporary, type, declaration.getLoc());
+}
+
+namespace
+{
+	// A line names a suspended action and supplies its arguments positionally.
+	// Keep input on the host side: interpreted code only sees ordinary calls.
+	struct InputArgument
+	{
+		mlir::Type type;
+		int64_t low = 0;
+		int64_t high = 0;
+		llvm::SmallVector<llvm::StringRef, 4> names;
+
+		bool describe(mlir::ModuleOp module)
+		{
+			while (auto alias = mlir::dyn_cast<AliasType>(type))
+				type = alias.getUnderlying();
+			if (mlir::isa<BoolType>(type))
+			{
+				names = { "false", "true" };
+				high = 2;
+				return true;
+			}
+			if (auto integer = mlir::dyn_cast<IntegerType>(type))
+				return integer.getSize() == 64;
+			if (mlir::isa<FloatType>(type))
+				return true;
+			auto cls = mlir::dyn_cast<ClassType>(type);
+			if (not cls or cls.getMembers().size() != 1 or
+					not mlir::isa<IntegerType>(cls.getMembers().front().getType()))
+				return false;
+			auto params = cls.getExplicitTemplateParameters();
+			if (cls.getName() == "BInt" and params.size() == 2)
+			{
+				auto min = mlir::dyn_cast<IntegerLiteralType>(params[0]);
+				auto max = mlir::dyn_cast<IntegerLiteralType>(params[1]);
+				if (not min or not max)
+					return false;
+				low = min.getValue();
+				high = max.getValue();
+				return low < high;
+			}
+			for (auto decl : module.getOps<EnumDeclarationOp>())
+				if (decl.getName() == cls.getName())
+				{
+					for (auto field : decl.getRegion().front().getOps<EnumFieldDeclarationOp>())
+						names.push_back(field.getName());
+					high = names.size();
+					return high != 0;
+				}
+			return false;
+		}
+
+		bool parse(llvm::StringRef token, CtValue& result) const
+		{
+			if (mlir::isa<FloatType>(type))
+			{
+				double value;
+				if (token.getAsDouble(value))
+					return false;
+				result = CtValue::real(value);
+				return true;
+			}
+			int64_t value;
+			if (not names.empty())
+			{
+				auto found = llvm::find(names, token);
+				if (found == names.end())
+					return false;
+				value = found - names.begin();
+			}
+			else if (token.getAsInteger(10, value) or
+							 (low != high and (value < low or value >= high)))
+				return false;
+
+			if (mlir::isa<BoolType>(type))
+				result = CtValue::boolean(value != 0);
+			else if (mlir::isa<IntegerType>(type))
+				result = CtValue::integer(value, 64);
+			else
+			{
+				result = makeUninitialized(type);
+				result.getComposite()->fields.front() = CtValue::integer(value, 64);
+			}
+			return true;
+		}
+	};
+
+	struct InputChoice
+	{
+		size_t member;
+		ActionStatement statement;
+		llvm::SmallVector<InputArgument, 2> parameters;
+		llvm::SmallVector<std::string, 2> fixed;
+
+		// Check the same precondition as "can frame.action(args)" before
+		// resuming. Bad input never calls the action body.
+		mlir::FailureOr<bool> invoke(
+				mlir::ModuleOp module, ActionFunction action, CtValue& frame,
+				llvm::ArrayRef<std::string> tokens, bool execute)
+		{
+			if (tokens.size() != parameters.size())
+				return false;
+			llvm::SmallVector<CtValue, 4> values(tokens.size());
+			llvm::SmallVector<CtValue*, 4> args{ &frame };
+			for (size_t i = 0; i < tokens.size(); ++i)
+			{
+				if (not parameters[i].parse(tokens[i], values[i]))
+					return false;
+				args.push_back(&values[i]);
+			}
+			auto target = CtValue::actionMember(action, member);
+			auto allowed = callActionMember(
+					module, target.asPrecondition(), args, statement.getLoc());
+			if (mlir::failed(allowed))
+				return mlir::failure();
+			if (not allowed->getBool())
+				return false;
+			if (execute and mlir::failed(callActionMember(
+							module, target, args, statement.getLoc())))
+				return mlir::failure();
+			return true;
+		}
+
+		void print(llvm::raw_ostream& out)
+		{
+			out << statement.getName();
+			if (fixed.empty())
+			{
+				auto names = statement.getDeclaredNames();
+				for (auto [i, arg] : llvm::enumerate(parameters))
+					out << " <" << names[i] << ": " << prettyType(arg.type) << ">";
+			}
+			for (auto& token : fixed)
+				out << " " << token;
+			out << "\n";
+		}
+	};
+	using Menu = llvm::SmallVector<InputChoice, 4>;
+
+	// List concrete legal calls for small finite domains. Large or open
+	// domains (e.g. click(Int id)) are checked when the user supplies a value.
+	mlir::LogicalResult addChoices(
+			mlir::ModuleOp module, ActionFunction action, CtValue& frame,
+			InputChoice choice, Menu& menu)
+	{
+		size_t count = 1;
+		for (auto type : choice.statement.getResultTypes())
+		{
+			auto& arg = choice.parameters.emplace_back();
+			arg.type = decayCtxFrmType(type);
+			if (not arg.describe(module))
+				return mlir::emitError(choice.statement.getLoc())
+							 << "--interact cannot read " << prettyType(type);
+			uint64_t width = uint64_t(arg.high) - uint64_t(arg.low);
+			count = width == 0 or count == 0 or width > 256 / count
+									? 0 : count * width;
+		}
+		if (count == 0)
+		{
+			menu.push_back(std::move(choice));
+			return mlir::success();
+		}
+		choice.fixed.resize(choice.parameters.size());
+		for (size_t i = 0; i < count; ++i)
+		{
+			size_t ordinal = i;
+			for (size_t j = choice.parameters.size(); j-- > 0;)
+			{
+				auto& arg = choice.parameters[j];
+				auto width = arg.high - arg.low;
+				int64_t value = arg.low + int64_t(ordinal % width);
+				ordinal /= width;
+				choice.fixed[j] = arg.names.empty() ? std::to_string(value)
+																					 : arg.names[value].str();
+			}
+			auto allowed = choice.invoke(module, action, frame, choice.fixed, false);
+			if (mlir::failed(allowed))
+				return mlir::failure();
+			if (*allowed)
+				menu.push_back(choice);
+		}
+		return mlir::success();
+	}
+}
+
+mlir::FailureOr<int64_t> mlir::rlc::interactWithAction(
+		mlir::ModuleOp module, ActionFunction action, llvm::raw_ostream& output)
+{
+	auto loc = action.getLoc();
+	CompileTimeEvaluator evaluator(module, loc);
+	auto& session = evaluator.getSession();
+	auto& state = stateOf(session, module);
+	// Nested actions can grow the action cache and invalidate its references.
+	const auto groups = state.infoOf(action, session.getBuilder(module)).statements;
+	auto frame = callActionMember(
+			module, CtValue::actionMember(action, CtValue::actionStart), {}, loc);
+	if (mlir::failed(frame))
+		return mlir::failure();
+
+	int64_t status = 0;
+	for (;;)
+	{
+		auto index = resumeIndexOf(&*frame, loc);
+		if (mlir::failed(index))
+			return mlir::failure();
+		if (*index == ActionResumptions::doneIndex)
+			break;
+		Menu menu;
+		for (auto [member, statements] : llvm::enumerate(groups))
+			for (auto statement : statements)
+				if (state.resumptions.range(statement).contains(*index))
+				{
+					if (mlir::failed(addChoices(
+									module, action, *frame, { member, statement, {}, {} }, menu)))
+						return mlir::failure();
+					break;
+				}
+
+		if (menu.empty())
+		{
+			output << "No legal actions.\n";
+			status = 1;
+			break;
+		}
+		for (auto [id, choice] : llvm::enumerate(menu))
+		{
+			output << id << ". ";
+			choice.print(output);
+		}
+		bool advanced = false;
+		while (not advanced)
+		{
+			output << "> ";
+			output.flush();
+			std::string line;
+			if (not std::getline(std::cin, line) or llvm::StringRef(line).trim() == ":quit")
+				break;
+			std::istringstream input(line);
+			std::string name;
+			input >> name;
+			llvm::SmallVector<std::string, 4> tokens;
+			for (std::string token; input >> token;)
+				tokens.push_back(token);
+			size_t selected = 0;
+			bool numbered = not llvm::StringRef(name).getAsInteger(10, selected);
+			for (auto [id, choice] : llvm::enumerate(menu))
+			{
+				if (numbered ? id != selected : choice.statement.getName() != name)
+					continue;
+				if (not choice.fixed.empty())
+				{
+					if (numbered and tokens.empty())
+						tokens.append(choice.fixed.begin(), choice.fixed.end());
+					if (not std::equal(tokens.begin(), tokens.end(),
+									choice.fixed.begin(), choice.fixed.end()))
+						continue;
+				}
+				auto result = choice.invoke(module, action, *frame, tokens, true);
+				if (mlir::failed(result))
+					return mlir::failure();
+				if (*result)
+				{
+					advanced = true;
+					break;
+				}
+			}
+			if (not advanced)
+				output << "Invalid or unavailable action. Try again or type :quit.\n";
+		}
+		if (not advanced)
+			break;
+	}
+	if (mlir::failed(destroyValue(evaluator, &*frame, action.getClassType(), loc)))
+		return mlir::failure();
+	output.flush();
+	return status;
 }
