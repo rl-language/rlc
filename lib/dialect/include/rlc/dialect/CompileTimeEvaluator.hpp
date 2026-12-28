@@ -270,6 +270,15 @@ namespace mlir::rlc
 		// it runs, see InterpretActions.cpp
 		std::shared_ptr<void> actionState;
 
+		// which function of the standard library each function is, see
+		// InterpretLibrary.cpp
+		llvm::DenseMap<mlir::Operation*, int> libraryFunctions;
+
+		// How to evaluate the operations of each name, or nullptr for those
+		// that only the interpreter runs. Looking up an interface is slow, and
+		// happens for every operation.
+		llvm::DenseMap<mlir::OperationName, const void*> evaluables;
+
 		private:
 		Mode mode;
 		llvm::raw_ostream* output = nullptr;
@@ -510,6 +519,15 @@ namespace mlir::rlc
 	// emits it so that the calls that led to it are shown.
 	mlir::LogicalResult reportAbort(
 			mlir::Location location, llvm::StringRef message, CtSession& session);
+
+	// Runs fun if it is one of a few functions of Vector and String that are too
+	// slow to interpret (InterpretLibrary.cpp). Returns nothing, without
+	// changing anything, if fun must be interpreted.
+	std::optional<CtValue> callLibraryFunction(
+			CtSession& session,
+			mlir::Operation* fun,
+			llvm::ArrayRef<CtValue*> arguments,
+			CtValue** returnedSlot);
 
 	// Action functions, while a program is interpreted (InterpretActions.cpp).
 	// The frame of an action holds everything that lives from one action

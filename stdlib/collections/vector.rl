@@ -283,3 +283,6 @@ fun<T, Int N> to_vector(T[N] values) -> Vector<T>:
         result.append(values[index])
         index = index + 1
     return result
+
+# rlc --interpret has its own version of the smallest functions of Vector, in
+# lib/dialect/src/InterpretLibrary.cpp. A change to one must be made to both.

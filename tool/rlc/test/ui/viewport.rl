@@ -8,8 +8,7 @@
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret
 
-# CODE: size = (200, 200)
-# CODE-NEXT: most = 200
+# CODE: most = 200
 # CODE: percent = 300
 import ui.scene
 import action

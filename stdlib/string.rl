@@ -697,3 +697,6 @@ fun<T> from_string(T result, String buffer) -> Bool:
 # read.
 fun<T> from_string(T result, String buffer, Int index) -> Bool:
     return _parse_string_impl(result, buffer, index)
+
+# rlc --interpret has its own version of the smallest functions of String, in
+# lib/dialect/src/InterpretLibrary.cpp. A change to one must be made to both.

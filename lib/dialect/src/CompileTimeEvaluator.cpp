@@ -623,9 +623,14 @@ mlir::LogicalResult CompileTimeEvaluator::runBlockFrom(
 mlir::LogicalResult CompileTimeEvaluator::runOperation(mlir::Operation& op)
 {
 	current = &op;
-	if (auto evaluable = mlir::dyn_cast<CompileTimeEvaluable>(op))
+	auto [found, added] =
+			getSession().evaluables.try_emplace(op.getName(), nullptr);
+	if (added)
+		found->second = op.getName().getInterface<CompileTimeEvaluable>();
+	using Concept = detail::CompileTimeEvaluableInterfaceTraits::Concept;
+	if (auto* evaluable = static_cast<const Concept*>(found->second))
 	{
-		if (mlir::failed(evaluable.evaluate(*this)))
+		if (mlir::failed(evaluable->evaluate(evaluable, &op, *this)))
 			return mlir::failure();
 	}
 	else

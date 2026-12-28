@@ -647,6 +647,10 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 					 << "exceeded the maximum depth of " << session.maxCallDepth
 					 << " nested calls";
 
+	if (session.isInterpreting())
+		if (auto result = callLibraryFunction(session, fun, arguments, returnedSlot))
+			return std::move(*result);
+
 	// errors raised while the call runs show the calls that led to them
 	session.callStack.push_back({ fun, callLocation, instance });
 	auto popFrame =
