@@ -23,6 +23,11 @@ config.test_source_root = os.path.dirname(__file__)
 config.test_exec_root = os.path.join(config.rlc_obj_root, "test")
 lit.util.usePlatformSdkOnDarwin(config, lit_config)
 config.substitutions.append(("%PATH%", config.environment["PATH"]))
+
+# lit runs a test on each core. Torch would use all of them in each test that
+# trains, and its threads wait for each other in busy loops, so that training
+# for seconds takes minutes when other tests run.
+config.environment["OMP_NUM_THREADS"] = "1"
 config.substitutions.append(("%shlibext", config.llvm_shlib_ext))
 config.substitutions.append(("%stdlib", config.rlc_stdlib))
 config.substitutions.append(("%pyscript", config.python_scripts))
