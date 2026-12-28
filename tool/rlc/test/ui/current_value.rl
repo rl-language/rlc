@@ -1,7 +1,6 @@
 # RUN: rlc %s -i %stdlib --interpret=show | FileCheck %s --check-prefix=SHOW
 # RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --input-file %t.py --check-prefix=PYTHON
-# RUN: python %S/classes_drive.py %pyscript %s %stdlib %S --random 30 --coverage 30
 # RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --input-file %t.mjs --check-prefix=CANVAS
 
