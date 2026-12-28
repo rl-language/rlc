@@ -3477,6 +3477,13 @@ mlir::ValueRange mlir::rlc::ActionStatement::getSuccessorInputs(
 	return mlir::ValueRange();
 }
 
+// The fields that the body sees are not the values that the condition yields.
+mlir::ValueRange mlir::rlc::ForFieldStatement::getSuccessorInputs(
+		mlir::RegionSuccessor successor)
+{
+	return mlir::ValueRange();
+}
+
 // Leaving any region yields the results of the operation.
 mlir::ValueRange mlir::rlc::ActionsStatement::getSuccessorInputs(
 		mlir::RegionSuccessor successor)
@@ -3928,6 +3935,30 @@ void mlir::rlc::ForLoopStatement::getSuccessorRegions(
 		regions.push_back(mlir::RegionSuccessor(&getBody()));
 		regions.push_back(mlir::RegionSuccessor(getOperation()));
 	}
+}
+
+void mlir::rlc::ForFieldStatement::getRegionInvocationBounds(
+		llvm::ArrayRef<mlir::Attribute> operands,
+		llvm::SmallVectorImpl<mlir::InvocationBounds> &invocationBounds)
+{
+	invocationBounds.push_back(mlir::InvocationBounds(1, 1));
+	// once for each field
+	invocationBounds.push_back(mlir::InvocationBounds(0, std::nullopt));
+}
+
+void mlir::rlc::ForFieldStatement::getSuccessorRegions(
+		mlir::RegionBranchPoint succ,
+		llvm::SmallVectorImpl<::mlir::RegionSuccessor> &regions)
+{
+	if (succ.isParent())
+	{
+		regions.push_back(mlir::RegionSuccessor(&getCondition()));
+		return;
+	}
+
+	// after the condition and after each field comes a field, or the end
+	regions.push_back(mlir::RegionSuccessor(&getBody()));
+	regions.push_back(mlir::RegionSuccessor(getOperation()));
 }
 
 void mlir::rlc::WhileStatement::getRegionInvocationBounds(

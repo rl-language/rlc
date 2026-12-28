@@ -187,6 +187,14 @@ namespace mlir::rlc
 		}
 	}
 
+	void emitImplicitDestructors(
+			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder)
+	{
+		DestructorAnalysis requireDestructor;
+		declareImplicitDestructors(builder, requireDestructor, op);
+		emitImplicitDestructors(builder, requireDestructor, op);
+	}
+
 	void lowerDestructors(
 			DestructorAnalysis& requireDestructor,
 			mlir::rlc::ModuleBuilder& builder,
@@ -251,10 +259,8 @@ namespace mlir::rlc
 
 		void runOnOperation() override
 		{
-			DestructorAnalysis requireDestructor;
 			mlir::rlc::ModuleBuilder builder(getOperation());
-			declareImplicitDestructors(builder, requireDestructor, getOperation());
-			emitImplicitDestructors(builder, requireDestructor, getOperation());
+			emitImplicitDestructors(getOperation(), builder);
 		}
 	};
 

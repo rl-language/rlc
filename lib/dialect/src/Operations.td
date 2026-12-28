@@ -149,7 +149,7 @@ def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<CompileTimeEv
   }];
 }
 
-def RLC_ForFieldStatement : RLC_Dialect<"for_field", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_ForFieldStatement : RLC_Dialect<"for_field", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
   let summary = "while.";
 
   let arguments = (ins StrArrayAttr:$names);

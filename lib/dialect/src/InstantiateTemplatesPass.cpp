@@ -320,6 +320,9 @@ namespace mlir::rlc
 				if (emitImplicitAssign(getOperation(), builder).failed())
 					return signalPassFailure();
 				emitImplicitInits(getOperation(), builder);
+				// now, since they can call templates that nothing else uses, as the
+				// drop of a vector that is a member of a template class
+				emitImplicitDestructors(getOperation(), builder);
 				replacedAtLeastOne = false;
 				llvm::SmallVector<mlir::rlc::TemplateInstantiationOp, 4> ops;
 				// compile time functions are only evaluated, never instantiated
