@@ -7,6 +7,25 @@ same rules work in a window and in a browser.
 This page builds an interface one rule at a time. After that come
 [short recipes](#recipes) for common needs.
 
+## Render a text snapshot
+
+Import `ui.text` and call `render_text(game)` to get the public scene as a
+string. Pass a seat as the second argument for that player's view.
+The renderer follows `to_scene` rules, shows unsupported widgets in angle
+brackets and skips animations and input handling.
+
+Add this function to a game with a parameterless `play()`:
+
+```rl
+import ui.text
+
+fun snapshot() -> String:
+    let game = play()
+    return render_text(game)
+```
+
+Run `rlc game.rl --interpret=snapshot` to print the result.
+
 ## Start
 
 Install pygame, then give your game to `rlc-pygame`:

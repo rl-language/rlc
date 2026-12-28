@@ -37,6 +37,7 @@
 | [`ui.pygame_entry`](ui/pygame_entry.md) | The generator that rlc-pygame runs, which writes the interface of the game as Python classes for pygame (ui/interface.rl) |
 | [`ui.scene`](ui/scene.md) | Draws a game in a window or in a browser |
 | [`ui.signatures`](ui/signatures.md) | What the functions that a scene names take and return |
+| [`ui.text`](ui/text.md) | A text snapshot of a game, using the same to_scene rules as the windows |
 | [`ui.theme`](ui/theme.md) | Colors, sizes and fonts |
 | [`ui.ui_value`](ui/ui_value.md) | The numbers that a click passes to an action, such as the position of the square that was clicked |
 | [`ui.values`](ui/values.md) | The values that a type of the game can have, as an interface shows them and gives them to actions |

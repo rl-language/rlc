@@ -1,0 +1,333 @@
+# ui.text
+
+A text snapshot of a game, using the same to_scene rules as the windows.
+Pass the viewer's seat, -1 for public information or -2 for all players.
+
+```rlc
+import ui.text
+```
+
+It also imports [`ui.scene`](../ui/scene.md), [`ui.signatures`](../ui/signatures.md).
+
+[Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/text.rl)
+
+## TextWidget
+
+```rlc
+trait<V, K> TextWidget:
+    fun<G, C> write_widget(G game, Int viewer, K widget, V value, C path) -> String
+```
+
+A widget that can write its value at the simulation path C.
+
+## Functions
+
+```rlc
+fun<G, K, V, C> text_widget(G game, Int viewer, K widget, V value, C path) -> String
+fun<G, V, C> text_at(G game, Int viewer, V value, C path) -> String
+```
+
+```rlc
+fun<G> render_text(G game, Int viewer) -> String
+fun<G> render_text(G game) -> String
+```
+
+Render the current state without advancing the game.
+
+```rlc
+fun<G, V, C, Text T> write_widget(
+    G game,
+    Int viewer,
+    Label<T> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Style S> write_widget(
+    G game,
+    Int viewer,
+    Square<S> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, StringLiteral Title> write_widget(
+    G game,
+    Int viewer,
+    Caption<Title> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C> write_widget(G game, Int viewer, Unseen widget, V value, C path) -> String
+fun<G, V, C> write_widget(
+    G game,
+    Int viewer,
+    EnumLabel widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, StringLiteral Title, H...> write_widget(
+    G game,
+    Int viewer,
+    Button<Title, H...> widget,
+    V value,
+    C path
+) -> String
+fun append_part(String out, String part, StringLiteral separator)
+fun<G, V, C, K> text_children(
+    G game,
+    Int viewer,
+    K widget,
+    V value,
+    C path,
+    StringLiteral separator
+) -> String
+fun<G, V, C, K...> write_widget(
+    G game,
+    Int viewer,
+    Column<K...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K...> write_widget(
+    G game,
+    Int viewer,
+    Row<K...> widget,
+    V value,
+    C path
+) -> String
+```
+
+```rlc
+fun<G, V, C, K> text_element(G game, Int viewer, K widget, V value, C path) -> String
+```
+
+Use the child supplied by the widget, falling back to the rule at this path.
+
+```rlc
+fun<G, V, C, Q, K...> write_widget(
+    G game,
+    Int viewer,
+    Field<Q, K...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K...> write_widget(
+    G game,
+    Int viewer,
+    Fields<K...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Int N, Int Columns, K...> write_widget(
+    G game,
+    Int viewer,
+    Grid<Columns, K...> widget,
+    V[N] value,
+    C path
+) -> String
+fun<G, V, C, Int N, Int M> write_widget(
+    G game,
+    Int viewer,
+    Grid2D widget,
+    V[N][M] value,
+    C path
+) -> String
+fun<G, V, C, K...> write_widget(
+    G game,
+    Int viewer,
+    Switch<K...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Paths...> write_widget(
+    G game,
+    Int viewer,
+    NamedFields<Paths...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K...> write_widget(
+    G game,
+    Int viewer,
+    List<K...> widget,
+    Vector<V> value,
+    C path
+) -> String
+fun<G, V, Int N, C, K...> write_widget(
+    G game,
+    Int viewer,
+    List<K...> widget,
+    BoundedVector<V, N> value,
+    C path
+) -> String
+fun<G, V, C, StringLiteral Title, K> write_widget(
+    G game,
+    Int viewer,
+    Titled<Title, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K...> write_widget(
+    G game,
+    Int viewer,
+    Layers<K...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Int W, K...> write_widget(
+    G game,
+    Int viewer,
+    Wrap<W, K...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K> text_branch(
+    G game,
+    Int viewer,
+    K widget,
+    V value,
+    C path,
+    Bool first
+) -> String
+fun<G, V, C, K, Rest...> write_widget(
+    G game,
+    Int viewer,
+    OwnerOnly<K, Rest...> widget,
+    V value,
+    C path
+) -> String
+```
+
+```rlc
+fun<G, V, C, R, Function F> text_query(
+    G game,
+    Int viewer,
+    R out,
+    V value,
+    C path,
+    Call<F> query
+) -> Bool
+```
+
+A computed value has its own paths. A condition keeps the original path.
+
+```rlc
+fun<G, V, C, Function F, K> write_widget(
+    G game,
+    Int viewer,
+    Computed<F, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Function F, K, Rest...> write_widget(
+    G game,
+    Int viewer,
+    When<F, K, Rest...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K> write_widget(
+    G game,
+    Int viewer,
+    Framed<K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K> write_widget(
+    G game,
+    Int viewer,
+    Centered<K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Sizes S, K> write_widget(
+    G game,
+    Int viewer,
+    WithSizes<S, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Area A, K> write_widget(
+    G game,
+    Int viewer,
+    Boxed<A, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K> write_widget(
+    G game,
+    Int viewer,
+    Unmarked<K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K> write_widget(
+    G game,
+    Int viewer,
+    InputBlocking<K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K, Tip> write_widget(
+    G game,
+    Int viewer,
+    WithTooltip<K, Tip> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, K, H...> write_widget(
+    G game,
+    Int viewer,
+    WithEvents<K, H...> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Int P, K> write_widget(
+    G game,
+    Int viewer,
+    Scaled<P, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, View S, K> write_widget(
+    G game,
+    Int viewer,
+    Viewport<S, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Buttons B, K> write_widget(
+    G game,
+    Int viewer,
+    WithButtons<B, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Function F, K> write_widget(
+    G game,
+    Int viewer,
+    Tinted<F, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Int M, K> write_widget(
+    G game,
+    Int viewer,
+    Glides<M, K> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, Int N, C, K...> write_widget(
+    G game,
+    Int viewer,
+    List<K...> widget,
+    V[N] value,
+    C path
+) -> String
+fun<G, V, C, StringLiteral File, Int W, Int H> write_widget(
+    G game,
+    Int viewer,
+    Picture<File, W, H> widget,
+    V value,
+    C path
+) -> String
+```
