@@ -1,6 +1,6 @@
-# RUN: rlc %S/reserved_names.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
+# RUN: rlc %S/reserved_names.rl -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: node --check %t.mjs
-# RUN: %wasm_build %S/reserved_names.rl %t.out %stdlib/learn.rl
+# RUN: %wasm_build %S/reserved_names.rl %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --click ExceptInOrderSwitch:5,1 --print "ui.game.except.in_order.at(1).at(2).value" --click AddButton,1 --print "ui.game.except.then_" --print "ui.game.except.with()" --random 40 | FileCheck %s
 # REQUIRES: has_wasm, has_playwright
 # UNSUPPORTED: interpret

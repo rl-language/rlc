@@ -1,6 +1,6 @@
 # RUN: rm -rf %t && split-file %s %t
-# RUN: rlc %t/game.rl -i %stdlib --python -o %t/wrapper.py
-# RUN: rlc %t/game.rl -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -o %t/lib%sharedext
+# RUN: rlc %t/game.rl --entry=learn -i %stdlib --python -o %t/wrapper.py
+# RUN: rlc %t/game.rl --entry=learn -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -o %t/lib%sharedext
 # RUN: python %t/check.py %pyscript %t
 # RUN: python %pyscript/action.py %t/wrapper.py %t/first.log --output %t/first.bin
 # RUN: python %pyscript/action.py %t/wrapper.py %t/second.log --load %t/first.bin | FileCheck %s
@@ -14,7 +14,7 @@
 # SOLVE-NOT: add
 
 #--- game.rl
-import learn
+import action
 
 @classes
 act play() -> Game:

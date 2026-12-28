@@ -1,9 +1,9 @@
 # Glides and Tinted, for both backends.
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/glides_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # The clock of the page is set by hand, so that no frame depends on how fast it is.
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --print "ui.now = 0, ui.ctx.clock.now = () => ui.now" --pixel 28,28 --pixel 28,68 --pixel 28,98 --pixel 40,152 --click MoveButton,1 --pixel 28,28 --pixel 28,98 --print "ui.now = 100, ui.ctx.redraw()" --pixel 68,28 --pixel 28,28 --pixel 28,68 --pixel 110,152 --print "ui.ctx.animations.map(({ playing }) => playing.join())" --click MoveButton,1 --pixel 68,28 --print "ui.now = 200, ui.ctx.redraw()" --pixel 108,28 --click MoveButton,1 --print "ui.now = 250, ui.ctx.redraw()" --pixel 95,28 --pixel 108,28 --click MoveButton,1 --pixel 95,28 --print "ui.now = 500, ui.ctx.redraw()" --pixel 108,28 --click MoveButton,1 --print "ui.ctx.clock.moving = false" --click MoveButton,1 --pixel 28,28 | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright

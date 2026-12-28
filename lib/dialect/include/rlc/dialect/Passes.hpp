@@ -17,6 +17,7 @@ limitations under the License.
 
 #include "mlir/Pass/Pass.h"
 #include "rlc/dialect/Dialect.h"
+#include "rlc/dialect/EntryPoint.hpp"
 
 namespace mlir::rlc
 {

@@ -145,7 +145,7 @@ The `stdlibdoc_is_up_to_date` test fails when a page differs from its module. Th
 - Functions whose first parameter is a type of the module are shown with that type.
 - The first sentence about a module is its description in the list of the modules.
 
-The pages of a library, which `--library` writes, link the names of types and modules. The lists of the types that satisfy each trait come from the type checker. A module that uses declarations of the program it is compiled with, as `learn` does, cannot be type checked and must be given to `--entry-module` in `CMakeLists.txt`.
+The pages of a library, which `--library` writes, link the names of types and modules. The lists of the types that satisfy each trait come from the type checker. A module that uses declarations of the program it is compiled with cannot be type checked and must be given to `--entry-module` in `CMakeLists.txt`.
 
 The pages are plain Markdown. `_ext/stdlib_pages.py` and `_static/custom.css` choose how the site shows them.
 

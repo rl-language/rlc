@@ -427,6 +427,60 @@ static cl::opt<bool> safeInterpreter(
 		cl::init(false),
 		cl::cat(astDumperCategory));
 
+static cl::opt<std::string> entryAction(
+		"action",
+		cl::desc("the action of the program that --fuzzer, --entry and the "
+						 "functions of the standard library run by --interpret start"),
+		cl::init("play"),
+		cl::value_desc("name"),
+		cl::cat(astDumperCategory));
+
+static cl::list<std::string> entries(
+		"entry",
+		cl::desc("add a function of the standard library to the program, by the "
+						 "name of its file in the folder entry, such as learn"),
+		cl::CommaSeparated,
+		cl::value_desc("name"),
+		cl::cat(astDumperCategory));
+
+static cl::opt<std::string> fuzzMode(
+		"fuzz-mode",
+		cl::desc("how --fuzzer and --interpret=fuzz choose what to do: legal picks "
+						 "one of the legal actions, bytes reads any action, and ui clicks "
+						 "on the interface. A file entry/fuzz_NAME.rl adds the mode NAME"),
+		cl::init("legal"),
+		cl::value_desc("name"),
+		cl::cat(astDumperCategory));
+
+static cl::opt<mlir::rlc::FuzzPrint> fuzzPrint(
+		"fuzz-print",
+		cl::desc("what a fuzzer prints of each step. --interpret=fuzz prints the "
+						 "clicks with --fuzz-mode=ui and otherwise the actions, and "
+						 "--fuzzer prints nothing, unless this is given"),
+		cl::values(
+				clEnumValN(
+						mlir::rlc::FuzzPrint::actions, "actions", "the actions it plays"),
+				clEnumValN(
+						mlir::rlc::FuzzPrint::clicks,
+						"clicks",
+						"what it clicks, as commands of play_ui"),
+				clEnumValN(
+						mlir::rlc::FuzzPrint::nothing, "nothing", "only what is wrong")),
+		cl::init(mlir::rlc::FuzzPrint::nothing),
+		cl::cat(astDumperCategory));
+
+static cl::opt<int64_t> fuzzSeed(
+		"fuzz-seed",
+		cl::desc("the seed of --interpret=fuzz"),
+		cl::init(1),
+		cl::cat(astDumperCategory));
+
+static cl::opt<int64_t> fuzzSteps(
+		"fuzz-steps",
+		cl::desc("how many actions --interpret=fuzz plays"),
+		cl::init(100),
+		cl::cat(astDumperCategory));
+
 // the value returned by main when the program is interpreted
 static int64_t interpretExitCode = 0;
 
@@ -468,7 +522,9 @@ static cl::opt<std::string> customPythonLibPath(
 
 static cl::opt<bool> emitFuzzer(
 		"fuzzer",
-		cl::desc("emit a fuzzer."),	 // TODO consider passing the action name here.
+		cl::desc("emit a fuzzer of the action given by --action. It calls the "
+						 "function fuzz(Vector<Byte>) of the program, or the one of "
+						 "--fuzz-mode when there is none"),
 		cl::init(false),
 		cl::cat(astDumperCategory),
 		cl::callback([](const bool &value) {
@@ -527,6 +583,29 @@ static mlir::rlc::Driver::Request getRequest()
 			(interpretProgram.getNumOccurrences() != 0 and interpretOutput.empty()))
 		return Driver::Request::interpret;
 	return Driver::Request::executable;
+}
+
+// The functions of the standard library that the command line asks for.
+static std::vector<mlir::rlc::EntryPoint> getEntryPoints()
+{
+	std::vector<mlir::rlc::EntryPoint> result;
+	using mlir::rlc::FuzzPrint;
+	const bool modeGiven = fuzzMode.getNumOccurrences() != 0;
+	const bool printGiven = fuzzPrint.getNumOccurrences() != 0;
+	if (emitFuzzer)
+		result.push_back({ "fuzz", "fuzz_" + fuzzMode, true, modeGiven, fuzzPrint });
+	if (interpretProgram == "fuzz")
+	{
+		FuzzPrint print = fuzzPrint;
+		if (not printGiven)
+			print = fuzzMode == "ui" ? FuzzPrint::clicks : FuzzPrint::actions;
+		result.push_back({ "fuzz", "fuzz_" + fuzzMode, false, modeGiven, print });
+	}
+	else if (not interpretProgram.empty())
+		result.push_back({ interpretProgram, interpretProgram, false, false });
+	for (const auto &name : entries)
+		result.push_back({ name, name, false, true });
+	return result;
 }
 
 static std::string toNative(llvm::StringRef path)
@@ -644,6 +723,8 @@ static mlir::rlc::Driver configureDriver(
 	}
 	if (not interpretProgram.empty())
 		driver.setInterpretEntry(interpretProgram);
+	driver.setEntryPoints(getEntryPoints(), entryAction);
+	driver.setFuzzRun(fuzzSeed, fuzzSteps);
 	if (exportOnly.getNumOccurrences() != 0)
 		driver.setExportOnly(exportOnly);
 
@@ -782,6 +863,20 @@ int main(int argc, char *argv[])
 			interact.empty())
 	{
 		errs() << "--safe needs --interpret\n";
+		return errorCode(-1);
+	}
+	if ((fuzzMode.getNumOccurrences() != 0 or
+			 fuzzPrint.getNumOccurrences() != 0) and
+			not emitFuzzer and interpretProgram != "fuzz")
+	{
+		errs() << "--fuzz-mode and --fuzz-print need --fuzzer or "
+							"--interpret=fuzz\n";
+		return errorCode(-1);
+	}
+	if (fuzzPrint == mlir::rlc::FuzzPrint::clicks and
+			(fuzzMode == "legal" or fuzzMode == "bytes"))
+	{
+		errs() << "--fuzz-print=clicks needs --fuzz-mode=ui\n";
 		return errorCode(-1);
 	}
 	if (not interpretOutput.empty() and

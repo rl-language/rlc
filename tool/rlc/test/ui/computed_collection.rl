@@ -1,5 +1,5 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: grep 'call(state, "take", self.indices\[0\])' %t.py
 # RUN: grep 'resultOf(state, "take", this.indices\[0\])' %t.mjs
 # RUN: env SDL_VIDEODRIVER=dummy python %pyscript/play_ui.py %s --stdlib %stdlib --rlc rlc --frames 2

@@ -63,12 +63,11 @@ with compile(["./rockpaperscissor.rl"]) as program:
 
 ### Reuse a compiled game
 
-To build once on Linux, include `learn.rl` just as the Python helper does. Run these commands in the directory containing the game.
+To build once on Linux, pass `--entry=learn` just as the Python helper does. It adds the functions that the trainer calls. Run these commands in the directory containing the game.
 
 ```bash
-learn=$(python -c 'from rlc import stdlib_file; print(stdlib_file("learn.rl"))')
-rlc rockpaperscissor.rl "$learn" --python -o wrapper.py
-rlc rockpaperscissor.rl "$learn" --shared --pylib -o lib.so
+rlc rockpaperscissor.rl --entry=learn --python -o wrapper.py
+rlc rockpaperscissor.rl --entry=learn --shared --pylib -o lib.so
 ```
 
 Keep both outputs together and load the wrapper from Python on a compatible system.

@@ -1,23 +1,6 @@
-#
-#Copyright 2024 Massimo Fioravanti
-#
-#Licensed under the Apache License, Version 2.0 (the "License");
-#you may not use this file except in compliance with the License.
-#You may obtain a copy of the License at
-#
-#   http://www.apache.org/licenses/LICENSE-2.0
-#
-#Unless required by applicable law or agreed to in writing, software
-#distributed under the License is distributed on an "AS IS" BASIS,
-#WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-#See the License for the specific language governing permissions and
-#limitations under the License.
-#
-
 # What Python and JavaScript need of a game, to train on it and to show it.
-# `rlc-learn`, `rlc-play` and the other tools compile it with the game by
-# themselves. A program that is compiled by hand can import it, or name it
-# among the files to compile. The program must declare `Game`.
+# `rlc-learn`, `rlc-play` and the other tools ask for it by themselves. When a
+# program is compiled by hand, `--entry=learn` adds it.
 
 import action
 import algorithms.equal
@@ -27,11 +10,11 @@ import serialization.to_byte_vector
 
 # Uses every function that Python and JavaScript need, so that they are part
 # of the program and can be called. It is not meant to run.
-fun<FrameType, AllActionsVariant> gen_python_methods(FrameType state_var, AllActionsVariant variant):
-  let state : FrameType
+fun<G, A, Groups> learn(G game, A variant, Groups groups):
+  let state : G
   let serialized = as_byte_vector(state)
   from_byte_vector(state, serialized)
-  let x : AllActionsVariant
+  let x : A
   to_string(state)
   to_string(x)
   from_string(x, ""s)
@@ -54,7 +37,7 @@ fun<FrameType, AllActionsVariant> gen_python_methods(FrameType state_var, AllAct
   v.resize(10)
   v.size()
   observation_tensor_size(state)
-  let vector : Vector<AllActionsVariant>
+  let vector : Vector<A>
   load_action_vector_file("dc"s, vector)
   apply(vector, state)
 
@@ -64,17 +47,9 @@ fun<FrameType, AllActionsVariant> gen_python_methods(FrameType state_var, AllAct
   make_valid_actions_vector(vector, state)
   emit_observation_tensor_warnings(state)
   print_enumeration_errors(variant)
-
-# Uses the functions that Python needs of the game, so that they are part of
-# the program.
-fun gen_printer_parser():
-    let state : Game
-    let any_action :  AnyGameAction
-    gen_python_methods(state, any_action)
-    let groups : ResumptionGameAction
-    let tables = policy_action_tables(groups, any_action)
-    if tables.size() > 0:
-        tables.get(0)
+  let tables = policy_action_tables(groups, variant)
+  if tables.size() > 0:
+    tables.get(0)
 
 # Returns the candidate actions of each resumption group, which are the
 # choices that a network has when the game waits there. The actions are those

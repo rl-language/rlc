@@ -29,6 +29,8 @@ from subprocess import run
 from ctypes import Structure, Array
 from sys import stdout, stderr
 
+from .game_types import GameTypes, game_types
+
 loaded_libs = {}
 
 
@@ -52,7 +54,7 @@ class _ActionTable:
 class State:
     def __init__(self, program):
         self.program = program
-        self.state = self.module.play()
+        self.state = self.program.types.start()
         # Counts the changes of the game, for those who keep what they
         # computed from it. Whoever changes state directly adds to it.
         self.version = 0
@@ -72,7 +74,7 @@ class State:
 
     def update_valid_actions(self):
         # Only the active prefix is written. Fixed-width consumers clear padding.
-        self.module.rl_get_valid_actions__VectorTint8_tT_VectorTAnyGameActionT_Game(
+        self.program.get_valid_actions(
             self.valid_action_vector, self.raw_actions, self.state
         )
 
@@ -111,7 +113,7 @@ class State:
     def reset(self, seed=None, options=None, path_to_binary_state=None):
         self.version += 1
         if path_to_binary_state == None:
-            self.state = self.program.module.play()
+            self.state = self.program.types.start()
         else:
             if not self.load_byte_vector_from_file(path_to_binary_state):
                 raise ValueError(f"{path_to_binary_state} does not hold a state of this game")
@@ -140,7 +142,7 @@ class State:
     # they could, and otherwise leave the game as it was.
 
     def _load(self, load, source) -> bool:
-        loaded = self.program.module.play()
+        loaded = self.program.types.start()
         if not load(source, loaded):
             return False
         self.state = loaded
@@ -179,7 +181,7 @@ class State:
 
 
 class Program:
-    def __init__(self, module_path: str, tmp_dir=None):
+    def __init__(self, module_path: str, tmp_dir=None, action="play"):
         if not isinstance(module_path, ModuleType):
             self.module_path = module_path
             self.module = import_file(module_path, module_path)
@@ -187,24 +189,39 @@ class Program:
             self.module = module_path
             self.module_path = None
         self.tmp_dir = tmp_dir
+        self.action = action
+        if action != "play":
+            self.module._game_types = GameTypes(self.module, action)
+
+    @property
+    def types(self):
+        """The classes of the game, whatever their names are."""
+        return game_types(self.module)
+
+    @cached_property
+    def get_valid_actions(self):
+        # by its mangled name, which is faster than choosing the overload
+        name = self.types.name
+        return self.types.function(
+            f"rl_get_valid_actions__VectorTint8_tT_VectorTAny{name}ActionT_{name}")
 
     @cached_property
     def policy_tables(self):
         # Keep the owning vector alive for all environments sharing these views.
         self._policy_vectors = self.module.policy_action_tables(
-            self.module.ResumptionGameAction(), self.module.AnyGameAction()
+            self.types.ResumptionAction(), self.types.AnyAction()
         )
         # One table for each distinct group. Completed frames have no moves.
         tables = {
             i: _ActionTable(self._policy_vectors.get(i).contents)
             for i in range(self._policy_vectors.size())
         }
-        tables[-1] = _ActionTable(self.module.VectorTAnyGameActionT())
+        tables[-1] = _ActionTable(self.types.ActionVector())
         return tables
 
     @cached_property
     def _resumption_groups(self):
-        return self.module.ResumptionGameAction()
+        return self.types.ResumptionAction()
 
     def resumption_group(self, resume_index: int) -> int:
         return self.module.resumption_group(self._resumption_groups, resume_index)
@@ -217,7 +234,7 @@ class Program:
             return [field[1] for field in dict(kind._fields_)["_content"]._fields_]
 
         return [{action.__name__ for action in alternatives(group)}
-                for group in alternatives(self.module.ResumptionGameAction)]
+                for group in alternatives(self.types.ResumptionAction)]
 
     def waits_for(self, resume_index: int, name: str) -> bool:
         """Whether a game suspended at resume_index waits for the action
@@ -233,7 +250,7 @@ class Program:
         return State(self)
 
     def parse_action(self, action: str):
-        any_action = self.module.actionToAnyFunctionType["play"]()
+        any_action = self.types.AnyAction()
         rl_string = self.to_rl_string(action)
         if self.module.from_string(any_action, rl_string):
             return any_action
@@ -242,7 +259,7 @@ class Program:
 
     def parse_actions_from_binary_buffer(self, actions: bytes) -> [list]:
         vector = self._bytes_to_byte_vector(actions)
-        any_action = self.module.actionToAnyFunctionType["play"]()
+        any_action = self.types.AnyAction()
         vec = self.module.parse_actions(any_action, vector)
         to_return = []
         for i in range(getattr(vec, "_size")):
@@ -344,10 +361,11 @@ def _make_cl_args(
     gen_python_methods=True,
     stdlib=None,
     extra_rlc_args=[],
+    action="play",
 ):
     s = [source for source in sources]
     if gen_python_methods:
-        s.append(stdlib_file("learn.rl", rlc_compiler, stdlib=stdlib))
+        extra_rlc_args = [*extra_rlc_args, "--entry=learn", f"--action={action}"]
 
     include_args = _include_args(rlc_includes, stdlib)
 
@@ -391,9 +409,10 @@ def compile(
     stdlib=None,
     extra_rlc_args=[],
     parallel=False,
+    action="play",
 ) -> Program:
     tmp_dir = mkdtemp()
-    (command_line_python, compiler) = _make_cl_args(tmp_dir, sources=sources, rlc_compiler=rlc_compiler, rlc_includes=rlc_includes, rlc_runtime_lib=rlc_runtime_lib, optimized=optimized, gen_python_methods=gen_python_methods, stdlib=stdlib, extra_rlc_args=extra_rlc_args, pyrlc_runtime_lib=pyrlc_runtime_lib)
+    (command_line_python, compiler) = _make_cl_args(tmp_dir, sources=sources, rlc_compiler=rlc_compiler, rlc_includes=rlc_includes, rlc_runtime_lib=rlc_runtime_lib, optimized=optimized, gen_python_methods=gen_python_methods, stdlib=stdlib, extra_rlc_args=extra_rlc_args, pyrlc_runtime_lib=pyrlc_runtime_lib, action=action)
     if parallel:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -403,7 +422,7 @@ def compile(
     else:
         run(command_line_python, check=True)
         run(compiler, check=True)
-    return Program(str(Path(tmp_dir) / Path("wrapper.py")), tmp_dir)
+    return Program(str(Path(tmp_dir) / Path("wrapper.py")), tmp_dir, action)
 
 
 def generate(

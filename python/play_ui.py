@@ -14,7 +14,7 @@ import os
 import random
 
 from command_line import load_program_from_args, make_rlc_argparse
-from rlc import generate_module, load_generated_module, stdlib_file
+from rlc import generate_module, load_generated_module
 
 
 def build_module(args):
@@ -22,14 +22,14 @@ def build_module(args):
     --ui, or what the generators of the game write, run with the interpreter."""
     if getattr(args, "ui", None) is not None:
         return load_generated_module("ui_tree", args.ui)
-    entry = stdlib_file("ui/pygame_entry.rl", args.rlc, args.stdlib)
     return generate_module(
         "ui_tree",
-        [args.source_file, entry],
-        "emit_ui",
+        [args.source_file],
+        "pygame",
         rlc_compiler=args.rlc,
         rlc_includes=list(args.include),
         stdlib=args.stdlib,
+        extra_rlc_args=[f"--action={args.action}"],
     )
 
 
@@ -147,7 +147,7 @@ def main():
         "--ui",
         default=None,
         metavar="FILE.py",
-        help="the interface that rlc GAME.rl STDLIB/ui/pygame_entry.rl --interpret=emit_ui -o FILE.py wrote, "
+        help="the interface that rlc GAME.rl --interpret=pygame -o FILE.py wrote, "
         "instead of generating it. A source file that is a python wrapper needs it",
     )
     parser.add_argument("--hotseat", action="store_true", help="cover private turns until the next player confirms")

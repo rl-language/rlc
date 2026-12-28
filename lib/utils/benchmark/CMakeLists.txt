@@ -1,7 +1,7 @@
 rlcAddBenchmark(utils)
 rlcAddBenchmark(dict)
 
-# Data structure benchmark macro - no learn.rl needed
+# Data structure benchmark macro - without --entry=learn
 macro(makeDataStructureBenchmark name file)
     set(INS ${file})
     add_custom_command(
@@ -25,14 +25,14 @@ makeDataStructureBenchmark(DictIntBench ${CMAKE_SOURCE_DIR}/tool/rlc/test/dict_i
 
 # Game benchmarks
 macro(makeProgramBenchmark name file)
-    set(INS ${file} ${CMAKE_SOURCE_DIR}/stdlib/learn.rl)
+    set(INS ${file})
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX}
-        COMMAND rlc::rlc ${INS} -o ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} --compile -O2 -i ${CMAKE_SOURCE_DIR}/stdlib
+        COMMAND rlc::rlc ${INS} --entry=learn -o ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} --compile -O2 -i ${CMAKE_SOURCE_DIR}/stdlib
         DEPENDS rlc::rlc ${INS})
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${name}.h
-        COMMAND rlc::rlc ${INS} -o ${CMAKE_CURRENT_BINARY_DIR}/${name}.h --header -O2 -i ${CMAKE_SOURCE_DIR}/stdlib
+        COMMAND rlc::rlc ${INS} --entry=learn -o ${CMAKE_CURRENT_BINARY_DIR}/${name}.h --header -O2 -i ${CMAKE_SOURCE_DIR}/stdlib
         DEPENDS rlc::rlc ${INS})
     add_custom_target(${name}_lib ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${name}${CMAKE_STATIC_LIBRARY_SUFFIX} ${CMAKE_CURRENT_BINARY_DIR}/${name}.h)
 

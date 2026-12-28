@@ -13,7 +13,7 @@ and clicks one target where no click is legal, which must not. With
 With --coverage N, then plays N random actions and checks before each one
 that every legal action, as enumerate lists them, has a click that does
 what the action does, with some selection. The program must be built with
-stdlib/learn.rl, as rlc.program does.
+--entry=learn, as rlc.program does.
 
 Before each of these clicks and actions, it also compares the legal clicks of
 the window with those that `show` of stdlib/ui/show.rl writes for the same
@@ -31,7 +31,7 @@ sys.path.insert(0, sys.argv[1])
 
 import pygame
 from command_line import load_program_from_args, make_rlc_argparse
-from rlc import generate_module, stdlib_file
+from rlc import generate_module
 from rlc.pygame_ui.base import (
     Context, Theme, WithActionList, Players, as_text, dispatch, draw, prepare, selection,
     window_size,
@@ -51,9 +51,8 @@ options = parser.parse_args()
 args = make_rlc_argparse("drive", description="class drive").parse_args(
     [options.source, "-i", options.include, "--stdlib", options.stdlib, "--rlc", "rlc"]
 )
-entry = stdlib_file("ui/pygame_entry.rl", args.rlc, args.stdlib)
 module = generate_module(
-    "classes_ui", [args.source_file, entry], "emit_ui",
+    "classes_ui", [args.source_file], "pygame",
     rlc_compiler=args.rlc, rlc_includes=list(args.include), stdlib=args.stdlib,
 )
 root = module.build()

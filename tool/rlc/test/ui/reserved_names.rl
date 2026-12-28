@@ -1,7 +1,7 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --input-file %t.py
 # RUN: python %S/reserved_names_test.py %pyscript %s %stdlib
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # REQUIRES: has_pygame
 # UNSUPPORTED: interpret

@@ -8,6 +8,8 @@ import numpy as np
 import ctypes
 import random
 
+from rlc.game_types import game_types
+
 
 def exit_on_invalid_env(program, forced_one_player=False, needs_score=True):
     errors = validate_env(
@@ -22,11 +24,15 @@ def exit_on_invalid_env(program, forced_one_player=False, needs_score=True):
 
 
 def has_score_function(module):
-    return hasattr(module, "rl_score__Game_int64_t_r_double")
+    return score_function(module) is not None
+
+
+def score_function(module):
+    return game_types(module).function("rl_score__{game}_int64_t_r_double")
 
 
 def has_score(module):
-    return has_score_function(module) or hasattr(module.Game(), "score")
+    return has_score_function(module) or hasattr(game_types(module).Game(), "score")
 
 
 def has_max_lenght(module):
@@ -42,7 +48,11 @@ def has_get_num_players(module):
 
 
 def has_get_current_player(module):
-    return hasattr(module, "rl_get_current_player__Game_r_int64_t")
+    return current_player_function(module) is not None
+
+
+def current_player_function(module):
+    return game_types(module).function("rl_get_current_player__{game}_r_int64_t")
 
 
 def get_num_players(module):
@@ -52,13 +62,18 @@ def get_num_players(module):
 
 
 def validate_env(program, forced_one_player=False, needs_score=True):
-    program.module.emit_observation_tensor_warnings(program.module.play())
+    try:
+        types = program.types
+        types.AnyAction
+    except ValueError as error:
+        return [str(error)]
+    program.module.emit_observation_tensor_warnings(types.start())
     if not has_get_num_players(program.module) and not has_get_current_player(
         program.module
     ):
         forced_one_player = True
     errors = []
-    if not program.module.print_enumeration_errors(program.module.AnyGameAction()):
+    if not program.module.print_enumeration_errors(types.AnyAction()):
         errors.append("Invalid actions")
     if not forced_one_player:
         if not has_get_num_players(program.module):
@@ -68,11 +83,8 @@ def validate_env(program, forced_one_player=False, needs_score=True):
 
         if not has_get_current_player(program.module):
             errors.append(
-                '"fun get_current_player(Game game) -> Int" is missing, you need to defined it'
+                f'"fun get_current_player({types.name} game) -> Int" is missing, you need to defined it'
             )
-
-    if not hasattr(program.module, "rl_play__r_Game"):
-        errors.append('"fun play() -> Game" is missing, you need to defined it')
 
     if not has_score(program.module) and needs_score:
         errors.append(
@@ -95,13 +107,13 @@ class SingleRLCEnvironment:
         self.score_fn = (
             (lambda g, p: self.state.state.score)
             if not self.has_score_function
-            else self.module.rl_score__Game_int64_t_r_double
+            else score_function(self.module)
         )
         self.serialized = self.module.VectorTdoubleT()
         self.serialized.resize(self.get_state_size())
         self.serialized_player_id = self.serialized.get(self.get_state_size() - 1)
         self.to_observation_tensor = (
-            self.module.rl_to_observation_tensor__Game_int64_t_VectorTdoubleT
+            game_types(self.module).function("rl_to_observation_tensor__{game}_int64_t_VectorTdoubleT")
         )
         self.ptr_to_valid_actions = self.state.valid_action_vector.get(0)
         self.last_valid_action_mask = np.ctypeslib.as_array(
@@ -117,7 +129,7 @@ class SingleRLCEnvironment:
         self.current_player_fn = (
             (lambda state: 0)
             if not self.has_get_current_player_f
-            else self.module.rl_get_current_player__Game_r_int64_t
+            else current_player_function(self.module)
         )
 
         self.is_terminating_episode = False
@@ -144,7 +156,7 @@ class SingleRLCEnvironment:
                         module.signatures[overload][0] == float
                         or module.signatures[overload][0] == int
                     )
-                    and module.signatures[overload][1] == module.Game
+                    and module.signatures[overload][1] == game_types(module).Game
                 ):
                     to_return[name[4:]] = overload
 
@@ -255,7 +267,7 @@ class SingleRLCEnvironment:
         return self.num_actions
 
     def get_state_size(self):
-        return self.module.observation_tensor_size(self.module.Game()) + 1
+        return self.module.observation_tensor_size(game_types(self.module).Game()) + 1
 
     def get_state(self):
         self.to_observation_tensor(self.state.state, 0, self.serialized)

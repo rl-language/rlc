@@ -137,6 +137,13 @@ Reads the file at the path `file_name` into `out`, in place of what it had.
 Returns false, without changing `out`, if the file cannot be opened.
 
 ```rlc
+ext fun read_line(String out) -> Bool
+```
+
+Replaces `out` with the next line that the user writes, without its end.
+Returns false when there are no more, and leaves `out` empty.
+
+```rlc
 fun append_to_string(String x, String output)
 ```
 

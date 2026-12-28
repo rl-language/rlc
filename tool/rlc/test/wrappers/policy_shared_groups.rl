@@ -1,10 +1,10 @@
 # RUN: split-file %s %t
-# RUN: rlc %t/game.rl -i %stdlib --python -o %t/wrapper.py
-# RUN: rlc %t/game.rl -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -O2 -o %t/lib%sharedext
+# RUN: rlc %t/game.rl --entry=learn -i %stdlib --python -o %t/wrapper.py
+# RUN: rlc %t/game.rl --entry=learn -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -O2 -o %t/lib%sharedext
 # RUN: python %t/check.py %pyscript
 
 #--- game.rl
-import learn
+import action
 
 act child() -> Child:
     actions:

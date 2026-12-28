@@ -1,4 +1,4 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TREE
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=TREE
 # RUN: FileCheck %s --input-file %t.py
 # RUN: env SDL_VIDEODRIVER=dummy python %pyscript/play_ui.py %s --stdlib %stdlib --rlc rlc --frames 6 --move-every 1 --fps 1000 --seed 1
 # REQUIRES: has_pygame

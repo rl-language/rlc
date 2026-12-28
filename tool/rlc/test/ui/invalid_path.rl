@@ -1,5 +1,5 @@
-# RUN: not rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s
-# RUN: not rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s
+# RUN: not rlc %s -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s
+# RUN: not rlc %s -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s
 # UNSUPPORTED: interpret
 
 import ui.scene

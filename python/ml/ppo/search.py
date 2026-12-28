@@ -197,7 +197,7 @@ def metric_key(metric, num_players):
     return metric  # any key written to metrics.jsonl
 
 
-def _run_trial(wrapper, cfg_dict, threads):
+def _run_trial(wrapper, action, cfg_dict, threads):
     """Body of a worker process: train one configuration."""
     import torch
 
@@ -213,7 +213,7 @@ def _run_trial(wrapper, cfg_dict, threads):
         stdout = sys.stdout
         sys.stdout = log
         try:
-            Trainer(Program(wrapper), cfg).train()
+            Trainer(Program(wrapper, action=action), cfg).train()
         finally:
             sys.stdout = stdout
     with open(os.path.join(cfg.log_dir, "metrics.jsonl")) as f:
@@ -284,7 +284,7 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool, \
                 open(results_path, "a") as out:
             futures = {
-                pool.submit(_run_trial, program.module_path, asdict(cfg), threads): (name, params, seed, cfg)
+                pool.submit(_run_trial, program.module_path, program.action, asdict(cfg), threads): (name, params, seed, cfg)
                 for name, params, seed, cfg in jobs
             }
             for future in as_completed(futures):

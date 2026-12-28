@@ -239,6 +239,10 @@ fun append_to_string(StringLiteral x, String output):
 # Returns false, without changing `out`, if the file cannot be opened.
 ext fun load_file(String file_name, String out) -> Bool
 
+# Replaces `out` with the next line that the user writes, without its end.
+# Returns false when there are no more, and leaves `out` empty.
+ext fun read_line(String out) -> Bool
+
 # Appends a number. A Float has as many digits as it takes to read the same
 # number back.
 ext fun append_to_string(Int x, String output)

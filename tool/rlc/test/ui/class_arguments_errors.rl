@@ -1,9 +1,9 @@
 # RUN: split-file %s %t
-# RUN: not rlc %t/list.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=LIST
-# RUN: not rlc %t/float.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FLOAT
-# RUN: not rlc %t/arity.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ARITY
-# RUN: not rlc %t/rule.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RULE
-# RUN: not rlc %t/two.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TWO
+# RUN: not rlc %t/list.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=LIST
+# RUN: not rlc %t/float.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=FLOAT
+# RUN: not rlc %t/arity.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=ARITY
+# RUN: not rlc %t/rule.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=RULE
+# RUN: not rlc %t/two.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=TWO
 # RUN: not rlc %t/after.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out 2>&1 | FileCheck %s --check-prefix=AFTER
 # RUN: rlc %t/first.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out
 # UNSUPPORTED: interpret

@@ -1,10 +1,10 @@
 # REQUIRES: has_ruby
 # RUN: split-file %s %t
 
-# RUN: rlc %t/source.rl -o %t/lib%sharedext -i %stdlib --shared
-# RUN: rlc %t/source.rl -o %t/lib%libext -i %stdlib --compile
+# RUN: rlc %t/source.rl --entry=learn -o %t/lib%sharedext -i %stdlib --shared
+# RUN: rlc %t/source.rl --entry=learn -o %t/lib%libext -i %stdlib --compile
 
-# RUN: rlc %t/source.rl -o %t/library.rb -i %stdlib --ruby
+# RUN: rlc %t/source.rl --entry=learn -o %t/library.rb -i %stdlib --ruby
 # RUN: ruby %t/to_run.rb
 
 
@@ -12,7 +12,7 @@
 import serialization.to_byte_vector
 import string
 import action
-import learn
+import action
 
 cls Board:
   BInt<0, 3>[9] slots
@@ -97,13 +97,6 @@ fun score(Game g, Int player_id) -> Float:
 
 fun get_num_players() -> Int:
   return 2
-
-fun fuzz(Vector<Byte> input):
-  if input.size() == 0:
-    return
-  let state = play()
-  let action : AnyGameAction
-  parse_and_execute(state, action, input)
 
 fun main() -> Int:
   let game = play()

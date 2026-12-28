@@ -296,33 +296,5 @@ fun score(Game g, Int player_id) -> Float:
     else:
       return g.board.gsc_score()
 
-# Every possible action, enumerated once when the process starts instead of
-# once per fuzzer input.
-fun make_all_actions() -> Vector<AnyGameAction>:
-    let x : AnyGameAction
-    return enumerate(x)
-
-const ALL_ACTIONS = make_all_actions()
-
-fun fuzz(Vector<Byte> input):
-    let state = play()
-    ref enumeration = ALL_ACTIONS
-    let index = 0
-    while index + 8 < input.size():
-        let num_action : Int
-        from_byte_vector(num_action, input, index)
-        if num_action < 0:
-          num_action = num_action * -1 
-        if num_action < 0:
-          num_action = 0 
-
-        let executable : Vector<AnyGameAction>
-        let i = 0
-        while i < enumeration.size():
-          if can apply(enumeration.get(i), state):
-            executable.append(enumeration.get(i))
-          i = i + 1
-        apply(executable.get(num_action % executable.size()), state)
-
 fun pretty_print(Game g):
     g.board.pretty_print_board()

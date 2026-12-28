@@ -1,4 +1,4 @@
-# RUN: rlc %S/tic_tac_toe_ui.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S/.. --interpret=emit_ui -o %t.py
+# RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=pygame -o %t.py
 # RUN: FileCheck %s --input-file %t.py
 # RUN: python %S/click_test.py %pyscript %S/tic_tac_toe_ui.rl %stdlib %S/..
 # RUN: python %S/classes_drive.py %pyscript %S/tic_tac_toe_ui.rl %stdlib %S/.. --random 9 2>/dev/null | FileCheck %s --check-prefix=DRIVE

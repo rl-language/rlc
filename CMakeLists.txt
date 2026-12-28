@@ -164,13 +164,11 @@ foreach(RLFILE ${STDLIBFILES})
     list(APPEND MD_FILES "${CMAKE_BINARY_DIR}/${MD_FILE}")
 endforeach()
 
-# The pages link each other, so they are written together. The entry modules
-# are compiled with a game, which declares what they use.
+# The pages link each other, so they are written together.
 add_custom_command(
     OUTPUT ${MD_FILES}
     COMMAND rlc-doc --library ${CMAKE_SOURCE_DIR}/stdlib -o ${CMAKE_BINARY_DIR}/stdlib
         --source-url=https://github.com/rl-language/rlc/blob/master/stdlib
-        --entry-module=learn --entry-module=ui.pygame_entry --entry-module=ui.canvas_entry --entry-module=ui.screen_entry
     DEPENDS rlc-doc ${STDLIBFILES} ${STDLIB_LIST})
 
 add_custom_target(stdlibdoc ALL DEPENDS ${MD_FILES})

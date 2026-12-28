@@ -48,6 +48,25 @@ Other changes that can be noticed:
 * In `python`, calling an empty `PyObject`, or passing one to a call, returns
   false. Literals can be converted, and functions called without arguments.
 
+## Fuzzing, training and interfaces of a game
+
+`rlc game.rl --fuzzer` works without a function `fuzz` in the game. `--fuzz-mode`
+says how to play: `legal`, `bytes` or `ui`, and `--fuzz-print` what to print. A
+function `check` of the game says what must always be true. See
+[Automatic testing](docs/sphinx_doc/language_tour.md#automatic-testing).
+
+These files are gone, since the compiler starts the game by itself:
+
+| Before | Now |
+| --- | --- |
+| `import learn`, or `$STDLIB/learn.rl` | `--entry=learn` |
+| `$STDLIB/ui/pygame_entry.rl --interpret=emit_ui` | `--interpret=pygame` |
+| `$STDLIB/ui/canvas_entry.rl --interpret=emit_ui` | `--interpret=canvas` |
+
+The action no longer has to be called `play`: `--action=NAME` names another one, for
+`rlc`, `rlc-learn`, `rlc-play`, `rlc-pygame` and the others. In CMake,
+`rlc_add_fuzzer`, `rlc_add_pygame` and `rlc` have the same options.
+
 ## Interfaces
 
 The library of interfaces was rewritten. The interfaces that it generates are
@@ -94,9 +113,9 @@ two `widget_of`. See
 [Your own widget](docs/sphinx_doc/interface-details.md#your-own-widget).
 `ui.inspect` is gone.
 
-`show_ui` prints an interface as text, `play_ui` plays it from the keyboard, and
-`fuzz_ui` plays at random and says what cannot be clicked. They need neither a
-compiled game nor a window. See
+`--interpret=show` prints an interface as text, `--interpret=play_ui` plays it from
+the keyboard, and `--interpret=fuzz --fuzz-mode=ui` plays at random and says what
+cannot be clicked. They need neither a compiled game nor a window. See
 [Check it without a window](docs/sphinx_doc/game-interfaces.md#check-it-without-a-window).
 
 A path to a field that does not exist, as `Field<Game.scoer>`, is an error of the

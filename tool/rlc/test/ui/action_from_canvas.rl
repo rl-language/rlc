@@ -1,4 +1,4 @@
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib -i %S/.. --interpret=emit_ui -o %t.mjs
+# RUN: rlc %s -i %stdlib -i %S/.. --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # RUN: node --check %t.mjs
 # RUN: %wasm_build %s %t.out -i %S/..

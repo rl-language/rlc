@@ -78,6 +78,30 @@ namespace mlir::rlc
 				return;
 			}
 
+			for (const auto& entry : entryPoints)
+			{
+				// the function of the program is used instead
+				if (not entry.isRequired and findEntryFunction(getOperation(), entry))
+					continue;
+				auto file = "entry/" + entry.library + ".rl";
+				std::string found;
+				if (not srcManager->OpenIncludeFile(file, found))
+				{
+					if (not entry.isRequired)
+						continue;
+					mlir::emitError(getOperation().getLoc())
+							<< "there is no " << file << " in the folders given with -i";
+					signalPassFailure();
+					return;
+				}
+				auto added = parser.parse({ file });
+				if (not handleErrors(getContext(), added))
+				{
+					signalPassFailure();
+					return;
+				}
+			}
+
 			if (dependencyFile != "")
 			{
 				std::error_code EC;

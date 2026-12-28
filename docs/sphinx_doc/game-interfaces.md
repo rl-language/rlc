@@ -645,12 +645,11 @@ all.
 
 ## Check it without a window
 
-`show_ui` prints the interface as text. It is quick, since nothing is compiled and
-no window opens. `$STDLIB` is the folder `lib/rlc/stdlib` of your
-installation.
+`--interpret=show` prints the interface as text. It is quick, since nothing is
+compiled and no window opens.
 
 ```bash
-rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interpret=show_ui
+rlc tic_tac_toe_ui.rl --interpret=show
 ```
 
 This is the interface of the first section, after a click in the middle:
@@ -677,7 +676,7 @@ It doesn't say where things are in the window. Use `rlc-pygame` to see that.
 ### Play it from the keyboard
 
 ```bash
-rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interact=play_ui
+rlc tic_tac_toe_ui.rl --interpret=play_ui
 ```
 
 It prints the screen after each command:
@@ -687,6 +686,7 @@ It prints the screen after each command:
 | `click 4` | clicks target 4 |
 | `move 2` | plays an action that is listed below the screen |
 | `player 1` | shows what player 1 sees. `player -1` shows what everyone sees |
+| `quit` | stops |
 
 Below the screen are the legal actions that nothing on the screen plays:
 
@@ -701,10 +701,10 @@ chance makes them and not a player.
 ### Look for mistakes
 
 ```bash
-rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interpret=fuzz_ui
+rlc tic_tac_toe_ui.rl --interpret=fuzz --fuzz-mode=ui
 ```
 
-`fuzz_ui` plays 100 steps at random. It prints a line that starts with `#` when:
+It plays 100 steps at random. It prints a line that starts with `#` when:
 
 * a player has a legal action, but there is nothing to click for it
 * a player has nothing to click at all
@@ -714,21 +714,23 @@ rlc tic_tac_toe_ui.rl $STDLIB/ui/screen_entry.rl --interpret=fuzz_ui
 The other lines are commands for `play_ui`. Give it those that come before the
 mistake to see that screen.
 
-With a large map each step takes seconds. Compile it then, with a file like this
-beside the game, which must not have a `main` of its own:
+| Option | What it does |
+| --- | --- |
+| `--fuzz-print=actions` | prints the actions of the game instead of the clicks |
+| `--fuzz-print=nothing` | prints only the mistakes |
+| `--fuzz-steps=1000` | plays more steps |
+| `--fuzz-seed=2` | plays other games. The same seed plays the same games |
 
-```rl
-import ui.screen_entry
-
-fun main() -> Int:
-    return fuzz(1, 1000)
-```
+With a large map each step takes seconds. Compile it then. It plays until it finds a
+mistake, and saves the game that led to it:
 
 ```bash
-rlc my_game_ui.rl fuzz_main.rl -O2 -o fuzz_game
+rlc tic_tac_toe_ui.rl --fuzzer --fuzz-mode=ui -O2 --emit-precondition-checks -o fuzz_game
+./fuzz_game
 ```
 
-`1` is the seed, and `1000` the number of steps. The same seed plays the same games.
+[Automatic testing](language_tour.md#automatic-testing) explains the other ways to
+fuzz a game.
 
 ## If something goes wrong
 

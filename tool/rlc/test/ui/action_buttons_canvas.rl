@@ -1,7 +1,7 @@
-# RUN: rlc %S/action_buttons.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
+# RUN: rlc %S/action_buttons.rl -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # RUN: node --check %t.mjs
-# RUN: %wasm_build %S/action_buttons.rl %t.out %stdlib/learn.rl
+# RUN: %wasm_build %S/action_buttons.rl %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --click TurnToRightButton,1 --print "ui.game.side.value" --click TurnToRightButton,1 --click HealButton,1 --click PaintDeepBlueButton,1 --print "ui.game.total" --click SlotsSwitch:0,3 --print "ui.game.slots.at(2).value" --random 60 | FileCheck %s
 # REQUIRES: has_wasm, has_playwright
 # UNSUPPORTED: interpret

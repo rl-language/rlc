@@ -1,12 +1,12 @@
 # RUN: split-file %s %t
-# RUN: rlc %t/game.rl -i %stdlib --python -o %t/wrapper.py
-# RUN: rlc %t/game.rl -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -o %t/lib%sharedext
+# RUN: rlc %t/game.rl --entry=learn -i %stdlib --python -o %t/wrapper.py
+# RUN: rlc %t/game.rl --entry=learn -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -o %t/lib%sharedext
 # RUN: python %t/check.py
 
 # The actions python builds on their own can be printed, as those of the table.
 
 #--- game.rl
-import learn
+import action
 
 enum Pace:
     slow

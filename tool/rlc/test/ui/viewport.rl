@@ -1,9 +1,9 @@
 # Viewport, Scaled and WithTooltip, for both backends.
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/viewport_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 60,60 --pixel 100,100 --pixel 160,60 --wheel 108,108,2000 --pixel 100,100 --pixel 116,100 --drag 60,60,-150,0 --pixel 60,60 --pixel 60,180 --click 1,1 | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret

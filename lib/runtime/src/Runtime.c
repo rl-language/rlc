@@ -206,6 +206,27 @@ void rl_load_file__String_String_r_bool(
 	*result = 1;
 }
 
+void rl_read_line__String_r_bool(int8_t* result, String* out)
+{
+	// the size includes the terminator
+	out->str[0] = '\0';
+	out->size = 1;
+	*result = 0;
+
+	char read[1024];
+	char* c = read;
+	while (fgets(read, sizeof(read), stdin))
+	{
+		*result = 1;
+		size_t length = strcspn(read, "\r\n");
+		const bool ended = read[length] != '\0';
+		read[length] = '\0';
+		impl_rl_m_append__String_strlit(out, &c);
+		if (ended)
+			return;
+	}
+}
+
 int64_t rl_mutation_egine_current_id = -1;
 
 void rl_mutation_check__int64_t_r_int64_t(int64_t* res, int64_t* ID)

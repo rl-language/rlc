@@ -1,7 +1,7 @@
-# RUN: rlc %S/harbor_ui.rl %stdlib/ui/canvas_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.mjs
+# RUN: rlc %S/harbor_ui.rl -i %stdlib -i %S --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # RUN: node --check %t.mjs
-# RUN: %wasm_build %S/harbor_ui.rl %t.out %stdlib/learn.rl -i %S
+# RUN: %wasm_build %S/harbor_ui.rl %t.out --entry=learn -i %S
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --viewer 0 --assets %S --pixel 9,9 --click SailSpot:0,1 --print "ui.game.board.ships.at(0).place.value" --print "ui.game.board.current" --click PostSpot:0,1 --print "ui.game.board.guards.at(0).posted" --random 30 | FileCheck %s
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --program 1 --pixel 12,12 --click SailSpot:0,1 --print "ui.game.board.current" | FileCheck %s --check-prefix=PROGRAM
 # REQUIRES: has_wasm, has_playwright

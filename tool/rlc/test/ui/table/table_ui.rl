@@ -1,4 +1,4 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/table_test.py %pyscript %s %stdlib
 # RUN: python %S/../classes_drive.py %pyscript %s %stdlib %S --random 8 --coverage 20 | FileCheck %s

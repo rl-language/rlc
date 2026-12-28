@@ -87,7 +87,7 @@ window.ui = {
     legal: node.buttons.filter((button) => button !== 0 && prepare(state, node, button) !== null),
   })),
   // what a click can change: the game, the selection and the clicks legal
-  // next. to_string of the game, which a program built with stdlib/learn.rl
+  // next. to_string of the game, which a program built with --entry=learn
   // has, also writes what the game holds on the heap.
   snapshot: () => {
     let text = state.game.toString();

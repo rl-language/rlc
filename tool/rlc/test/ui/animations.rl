@@ -1,9 +1,9 @@
 # Animation, Lasts, Delayed, Travels, Rises, Follows and Expands, for both backends.
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/animations_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # The clock of the page is set by hand, so that no frame depends on how fast it is.
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --print "ui.now = 0, ui.ctx.clock.now = () => ui.now" --click ShootButton,1 --print "ui.game.hits" --pixel 18,58 --print "ui.now = 200, ui.ctx.redraw()" --pixel 58,58 --pixel 18,58 --pixel 58,18 --print "ui.now = 399, ui.ctx.redraw()" --pixel 98,58 --print "ui.now = 520, ui.ctx.redraw()" --pixel 98,58 --pixel 98,68 --print "ui.now = 900, ui.ctx.redraw()" --pixel 98,58 --pixel 98,68 --print "ui.ctx.animations.map(({ playing }) => playing.length)" --print "ui.ctx.targets.length" | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright

@@ -1,4 +1,4 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --input-file %t.py
 # RUN: rlc %s -i %stdlib --interpret=inspect_paths -o %t.out
 # UNSUPPORTED: interpret

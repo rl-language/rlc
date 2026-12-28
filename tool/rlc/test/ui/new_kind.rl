@@ -1,6 +1,6 @@
 # RUN: python %S/new_kind_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 40,12 --click HealthBar:0,1 --pixel 40,12 --pixel 80,12 | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret

@@ -1,23 +1,23 @@
 # RUN: split-file %s %t
-# RUN: not rlc %t/returns.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RETURNS
-# RUN: not rlc %t/takes.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TAKES
-# RUN: not rlc %t/three.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=THREE
-# RUN: not rlc %t/position.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=POSITION
-# RUN: not rlc %t/placed.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=PLACED
-# RUN: not rlc %t/values.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=VALUES
-# RUN: not rlc %t/owner.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
-# RUN: not rlc %t/field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
-# RUN: not rlc %t/radius.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=RADIUS
-# RUN: not rlc %t/two_radii.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TWO-RADII
-# RUN: not rlc %t/corners.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CORNERS
-# RUN: not rlc %t/played.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=PLAYED
-# RUN: not rlc %t/travels.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TRAVELS
-# RUN: not rlc %t/follows.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FOLLOWS
-# RUN: not rlc %t/tinted.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TINTED
-# RUN: not rlc %t/glides.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=GLIDES
-# RUN: not rlc %t/no_time.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=NO-TIME
-# RUN: not rlc %t/clear.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CLEAR
-# RUN: not rlc %t/centered.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=CENTERED
+# RUN: not rlc %t/returns.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=RETURNS
+# RUN: not rlc %t/takes.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=TAKES
+# RUN: not rlc %t/three.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=THREE
+# RUN: not rlc %t/position.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=POSITION
+# RUN: not rlc %t/placed.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=PLACED
+# RUN: not rlc %t/values.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=VALUES
+# RUN: not rlc %t/owner.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
+# RUN: not rlc %t/field.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
+# RUN: not rlc %t/radius.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=RADIUS
+# RUN: not rlc %t/two_radii.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TWO-RADII
+# RUN: not rlc %t/corners.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CORNERS
+# RUN: not rlc %t/played.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=PLAYED
+# RUN: not rlc %t/travels.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=TRAVELS
+# RUN: not rlc %t/follows.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=FOLLOWS
+# RUN: not rlc %t/tinted.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=TINTED
+# RUN: not rlc %t/glides.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=GLIDES
+# RUN: not rlc %t/no_time.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=NO-TIME
+# RUN: not rlc %t/clear.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=CLEAR
+# RUN: not rlc %t/centered.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=CENTERED
 # UNSUPPORTED: interpret
 
 # Functions that the kinds of a scene cannot use.

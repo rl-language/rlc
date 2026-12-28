@@ -1,9 +1,9 @@
 # Filled, Disc, Polygon, Framed, Unmarked and the color of a WithSizes, for both backends.
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/shapes_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 12,12 --pixel 50,34 --pixel 50,22 --pixel 150,34 --pixel 80,90 --pixel 95,80 --print "ui.game.piece.wounds" --click PieceDisc:0,1 --print "ui.game.piece.wounds" --pixel 50,34 --click StringWithEvents,1 --print "ui.game.words" | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret

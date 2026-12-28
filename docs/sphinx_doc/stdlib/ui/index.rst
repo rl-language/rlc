@@ -5,7 +5,8 @@ For a working example, start with the :doc:`game interface guide <../../game-int
 
 * Import ``ui.scene`` to write the interface of a game. It imports :doc:`drawable`, :doc:`event`, :doc:`ui_value` and :doc:`theme`.
 * To write a widget of your own, start with :doc:`emittable` and :doc:`emitter`.
-* The other modules generate the interface: :doc:`interface` calls them. :doc:`inspect` lists what can be clicked.
+* The other modules generate the interface: :doc:`interface` calls them.
+* Import ``ui.show`` to write how a widget of your own looks as text.
 
 .. toctree::
    :maxdepth: 1
@@ -25,6 +26,9 @@ For a working example, start with the :doc:`game interface guide <../../game-int
    clicks
    signatures
    values
-   inspect
-   pygame_entry
-   canvas_entry
+   call_now
+   pending_events
+   play
+   screen
+   show
+   targets

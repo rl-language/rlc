@@ -29,10 +29,7 @@ act play() -> Game:
         else:
             board[cy][cx].value = 1
 
-fun fuzz(Vector<Byte> input):
-    let game = play()
-    let move : AnyGameAction
-    parse_and_execute(game, move, input)
+fun check(Game game):
     assert(game.hits.value <= game.shots.value, "More hits than shots")
 
 fun get_num_players() -> Int:

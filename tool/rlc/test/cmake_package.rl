@@ -18,11 +18,18 @@
 # The fuzzer finds the failed precondition, and stops the build.
 # RUN: not ninja -C %t/build fuzz 2>&1 | FileCheck %s --check-prefix=FUZZ
 #
+# These need no function fuzz, and one plays another action than play.
+# RUN: not ninja -C %t/build legal 2>&1 | FileCheck %s --check-prefix=LEGAL
+# RUN: not ninja -C %t/build bytes 2>&1 | FileCheck %s --check-prefix=BYTES
+# RUN: ninja -C %t/build count_files
+# RUN: grep -q "class AnyCounterAction" %t/build/count.py
+#
 # Mistakes are errors when the project is configured.
 # RUN: not cmake -G Ninja -S %t -B %t/bad1 -Drlc_DIR=%t/prefix/share/rlc/cmake -DMISTAKE=misspelled 2>&1 | FileCheck %s --check-prefix=MISSPELLED
 # RUN: not cmake -G Ninja -S %t -B %t/bad2 -Drlc_DIR=%t/prefix/share/rlc/cmake -DMISTAKE=same_name 2>&1 | FileCheck %s --check-prefix=SAME-NAME
 # RUN: not cmake -G Ninja -S %t -B %t/bad3 -Drlc_DIR=%t/prefix/share/rlc/cmake -DMISTAKE=no_input 2>&1 | FileCheck %s --check-prefix=NO-INPUT
 # RUN: not cmake -G Ninja -S %t -B %t/bad4 -Drlc_DIR=%t/prefix/share/rlc/cmake -DMISTAKE=too_new 2>&1 | FileCheck %s --check-prefix=TOO-NEW
+# RUN: not cmake -G Ninja -S %t -B %t/bad5 -Drlc_DIR=%t/prefix/share/rlc/cmake -DMISTAKE=fuzz_mode 2>&1 | FileCheck %s --check-prefix=FUZZ-MODE
 # REQUIRES: has_cmake
 # UNSUPPORTED: interpret
 
@@ -38,6 +45,12 @@
 # FUZZ: -runs=100000 -seed=1 -max_len=4 -len_control=0
 # FUZZ: function small called without respecting precondition
 
+# LEGAL: pick {count:
+# LEGAL: the counter went over ten
+# BYTES-NOT: pick {
+# BYTES: the counter went over ten
+
+# FUZZ-MODE: rlc: FUZZ_MODE and FUZZ_PRINT need FUZZ
 # MISSPELLED: rlc: unknown arguments: OPTIMISE
 # SAME-NAME: the target x cannot have the name of its output
 # NO-INPUT: rlc_add_test: INPUT is missing
@@ -58,6 +71,9 @@ add_dependencies(both first second)
 # in another directory than the one that found the package
 add_subdirectory(tests)
 rlc_add_fuzzer(fuzz INPUT fuzz.rl INCLUDES src RUNS 100000 SEED 1 MAX_LEN 4)
+rlc_add_fuzzer(legal INPUT count.rl ACTION count MODE legal PRINT actions RUNS 100000 SEED 1)
+rlc_add_fuzzer(bytes INPUT count.rl ACTION count MODE bytes PRINT nothing RUNS 1000000 SEED 1)
+rlc(count_files INPUT count.rl PYTHON count.py ACTION count ENTRIES learn)
 
 if (MISTAKE STREQUAL misspelled)
     rlc(x OPTIMISE INPUT fuzz.rl OUTPUT x.bin)
@@ -67,6 +83,8 @@ elseif (MISTAKE STREQUAL no_input)
     rlc_add_test(x INCLUDES src)
 elseif (MISTAKE STREQUAL too_new)
     find_package(rlc 99.0 REQUIRED)
+elseif (MISTAKE STREQUAL fuzz_mode)
+    rlc(x INPUT fuzz.rl OUTPUT x.bin FUZZ_MODE legal)
 endif()
 
 #--- tests/CMakeLists.txt
@@ -113,6 +131,17 @@ fun small(Int x) { x != 4 }:
 
 fun fuzz(Vector<Byte> input):
     small(input.size())
+
+#--- count.rl
+import action
+
+@classes
+act count() -> Counter:
+    frm total = 0
+    while total < 100:
+        act pick(BInt<1, 6> count)
+        total = total + count.value
+        assert(total <= 10, "the counter went over ten")
 
 #--- load.py
 import importlib.util

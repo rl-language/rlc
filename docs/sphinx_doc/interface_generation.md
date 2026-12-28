@@ -344,15 +344,15 @@ For the tic-tac-toe of this page, this prints:
 ## See your own ui.py
 
 ```bash
-rlc tic_tac_toe_ui.rl $STDLIB/ui/pygame_entry.rl --interpret=emit_ui -o ui.py
+rlc tic_tac_toe_ui.rl --interpret=pygame -o ui.py
 ```
 
-`$STDLIB` is the folder `lib/rlc/stdlib` of your installation. Use `canvas_entry.rl`
-and `-o ui.mjs` to get JavaScript for the browser. The classes are the same.
+Use `--interpret=canvas` and `-o ui.mjs` to get JavaScript for the browser. The classes
+are the same.
 
 ## How RLC writes it
 
-The program that writes `ui.py` is a function in Rulebook, `emit_ui`. The compiler
+The program that writes `ui.py` is a function in Rulebook, `pygame`. The compiler
 runs it. In short, it does this, starting from `Game`:
 
 ```python
@@ -377,7 +377,7 @@ To change it, these are the files:
 | [`ui.emitter`](stdlib/ui/emitter.md) | the functions that write a class or a value in Python or in JavaScript |
 | [`ui.clicks`](stdlib/ui/clicks.md) | checks the clicks and writes them |
 | [`ui.interface`](stdlib/ui/interface.md) | puts the classes together in a file |
-| [`ui.pygame_entry`](stdlib/ui/pygame_entry.md), [`ui.canvas_entry`](stdlib/ui/canvas_entry.md) | `emit_ui` for each language |
+| [`entry.pygame`](stdlib/entry/pygame.md), [`entry.canvas`](stdlib/entry/canvas.md) | the function that the compiler runs, for each language |
 | `python/rlc/pygame_ui/base.py`, `stdlib/ui/canvas/base.mjs` | the base classes |
 
 To add a widget for one game, see [Your own widget](interface-details.md#your-own-widget).

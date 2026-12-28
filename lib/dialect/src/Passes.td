@@ -321,7 +321,24 @@ def ParseFilePass : Pass<"rlc-parse-file-pass", "mlir::ModuleOp"> {
     Option<"keepComments", "keep comments", "bool", /*default=*/"false",
            "keep comments">,
     Option<"dependencyFile", "dependency file", "std::string", /*default=*/"\"\"",
-           "dependency file">
+           "dependency file">,
+    Option<"entryPoints", "entry points", "llvm::ArrayRef<mlir::rlc::EntryPoint>", /*default=*/"llvm::ArrayRef<mlir::rlc::EntryPoint>{}",
+           "functions of the standard library that the program starts from">
+  ];
+  let dependentDialects = ["rlc::RLCDialect"];
+}
+
+def EmitEntryPointsPass : Pass<"rlc-emit-entry-points", "mlir::ModuleOp"> {
+  let summary = "emits the functions that call the entries of the standard library with an action of the program";
+  let options = [
+    Option<"entryPoints", "entry points", "llvm::ArrayRef<mlir::rlc::EntryPoint>", /*default=*/"llvm::ArrayRef<mlir::rlc::EntryPoint>{}",
+           "the functions to emit">,
+    Option<"action", "action", "std::string", /*default=*/"\"play\"",
+           "the action function to use">,
+    Option<"seed", "seed", "int64_t", /*default=*/"1",
+           "the seed of a fuzzer that is not given an input">,
+    Option<"steps", "steps", "int64_t", /*default=*/"100",
+           "the steps of a fuzzer that is not given an input">,
   ];
   let dependentDialects = ["rlc::RLCDialect"];
 }

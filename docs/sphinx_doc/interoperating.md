@@ -386,7 +386,7 @@ Functions with several overloads choose the one whose parameters accept
 the arguments. An integer selects an overload taking an `Int` before one
 taking a `Float`. Actions are methods of their frame class, together with
 their `can_` variants and `is_done`. Programs compiled with `@classes` and
-`import learn` also get the action classes and the machine learning helpers,
+`--entry=learn` also get the action classes and the machine learning helpers,
 such as `enumerate`, `apply` and `to_observation_tensor`.
 
 Values created from JavaScript own their memory. `dispose()` frees them, as
@@ -465,6 +465,9 @@ The environment does not have to be active: the compiler installed with the pack
 | Argument | Result |
 | --- | --- |
 | `OUTPUT <file>` | a program, a library with `SHARED`, an object file with `COMPILE`, a fuzzer with `FUZZ` |
+| `ACTION <name>` | the action that `ENTRIES` and `FUZZ` use, `play` when it is not given |
+| `ENTRIES <name>...` | functions of the standard library to add, such as `learn` for `rlc-learn` |
+| `FUZZ_MODE <mode>`, `FUZZ_PRINT <what>` | with `FUZZ`, the same as `MODE` and `PRINT` of `rlc_add_fuzzer` |
 | `HEADER <file>` | the C header |
 | `GODOT <file>` | the Godot wrapper |
 | `GRAPH <file>` | the graph of the actions |
@@ -474,9 +477,9 @@ The environment does not have to be active: the compiler installed with the pack
 
 `rlc_add_test(<name> INPUT <file> [INCLUDES <dir>...])` compiles a program with its checks and adds a test for `ctest`, which passes when the program returns 0.
 
-`rlc_add_fuzzer(<name> INPUT <file> [INCLUDES <dir>...] [RUNS <n>] [SEED <n>] [MAX_LEN <n>])` adds a target that builds and runs a fuzzer of the function `fuzz`. Without `RUNS` it runs until it finds a failure. It needs clang and its compiler-rt libraries. Set the CMake variable `RLC_CLANG` to use another clang than the one in `PATH`.
+`rlc_add_fuzzer(<name> INPUT <file> [INCLUDES <dir>...] [ACTION <name>] [MODE <mode>] [PRINT <what>] [RUNS <n>] [SEED <n>] [MAX_LEN <n>])` adds a target that builds and runs a fuzzer of the action `ACTION`, or `play`. `MODE` is `legal`, `bytes` or `ui`, and `PRINT` is `actions`, `clicks` or `nothing`, as in [Automatic testing](language_tour.md#automatic-testing). Without `MODE` it calls the function `fuzz` of the program, if there is one. Without `RUNS` it runs until it finds a failure. It needs clang and its compiler-rt libraries. Set the CMake variable `RLC_CLANG` to use another clang than the one in `PATH`.
 
-`rlc_add_pygame(<name> INPUT <file> [INCLUDES <dir>...])` adds the target `<name>`, which shows a [game interface](game-interfaces.md) in a window, and `<name>-preview`, which draws it into `<name>.png` without a display. The game and its interface are only built again after a change.
+`rlc_add_pygame(<name> INPUT <file> [INCLUDES <dir>...] [ACTION <name>])` adds the target `<name>`, which shows a [game interface](game-interfaces.md) in a window, and `<name>-preview`, which draws it into `<name>.png` without a display. The game and its interface are only built again after a change.
 
 The installed tools are also the executables `rlc::rlc`, `rlc::learn`, `rlc::play` and `rlc::pygame`, for targets of your own. The Python tools take the path of the compiler:
 

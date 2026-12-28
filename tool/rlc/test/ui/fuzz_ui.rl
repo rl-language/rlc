@@ -1,11 +1,11 @@
 # RUN: split-file %s %t
-# RUN: not rlc %t/no_button.rl %stdlib/ui/screen_entry.rl -i %stdlib --interpret=fuzz_ui 2>/dev/null | FileCheck %s --check-prefix=BUTTON
-# RUN: not rlc %t/changes.rl %stdlib/ui/screen_entry.rl -i %stdlib --interpret=fuzz_ui 2>/dev/null | FileCheck %s --check-prefix=CHANGES
-# RUN: rlc %t/never.rl %stdlib/ui/screen_entry.rl -i %stdlib --interpret=fuzz_ui 2>/dev/null | FileCheck %s --check-prefix=NEVER
-# RUN: rlc %t/no_button.rl %stdlib/ui/screen_entry.rl -i %stdlib --interpret=show_ui 2>/dev/null | FileCheck %s --check-prefix=SHOW
+# RUN: not rlc %t/no_button.rl -i %stdlib --interpret=fuzz --fuzz-mode=ui 2>/dev/null | FileCheck %s --check-prefix=BUTTON
+# RUN: not rlc %t/changes.rl -i %stdlib --interpret=fuzz --fuzz-mode=ui 2>/dev/null | FileCheck %s --check-prefix=CHANGES
+# RUN: rlc %t/never.rl -i %stdlib --interpret=fuzz --fuzz-mode=ui 2>/dev/null | FileCheck %s --check-prefix=NEVER
+# RUN: rlc %t/no_button.rl -i %stdlib --interpret=show 2>/dev/null | FileCheck %s --check-prefix=SHOW
 # UNSUPPORTED: interpret
 
-# Mistakes in interfaces that fuzz_ui finds.
+# Mistakes in interfaces that the fuzz mode ui finds.
 
 # BUTTON: # nothing to click for GameStop
 # BUTTON: 1 problems

@@ -1927,10 +1927,11 @@ export class Spots extends Centered {
 // Whether the action called name is one of those the game waits for, which can
 // still be illegal with every argument, or whether that is not known.
 function waitsFor(state, name) {
-  const { ResumptionGameAction, resumption_group } = state.rl;
-  const groups = ResumptionGameAction?._members;
+  const { resumption_group } = state.rl;
+  const Groups = state.rl[`Resumption${gameName(state)}Action`];
+  const groups = Groups?._members;
   if (groups === undefined || resumption_group === undefined) return true;
-  const group = as_number(resumption_group(new ResumptionGameAction(), state.game.resume_index));
+  const group = as_number(resumption_group(new Groups(), state.game.resume_index));
   if (group < 0) return false;
   const actions = state.rl[groups[group].kind]?._members;
   return actions === undefined || actions.some(({ kind }) => kind === name);
@@ -1968,7 +1969,7 @@ class ActionItem extends Node {
 
 // Every action that is legal now, in columns of at most rows actions, each
 // applied by a click. It needs enumerate and to_string of the actions of the
-// game, which a program built with stdlib/learn.rl has.
+// game, which a program built with --entry=learn has.
 export class ActionList extends Layout {
   static rows = 18;
   static style = { font_size: 20, padding: 4, gap: 3 };
@@ -1977,11 +1978,11 @@ export class ActionList extends Layout {
     super([]);
     this.state = state;
     const rl = state.rl;
-    if (!enumerates(rl)) {
-      throw new Error("the list of actions needs enumerate and to_string of the actions: build the game with stdlib/learn.rl");
+    if (!enumerates(state)) {
+      throw new Error("the list of actions needs enumerate and to_string of the actions: build the game with --entry=learn");
     }
     // the actions are views into the vector, which must stay alive
-    this.actions = rl.enumerate(new rl.AnyGameAction());
+    this.actions = rl.enumerate(new (anyAction(state))());
     this.items = this.actions.toArray().map((move) => new ActionItem(move, `${rl.to_string(move)}`));
     this.moment = null;
   }
@@ -2166,8 +2167,18 @@ export function currentPlayer(state) {
 }
 
 // Whether the actions of the game can be listed.
-function enumerates(rl) {
-  return typeof rl.enumerate === "function" && typeof rl.AnyGameAction === "function";
+function enumerates(state) {
+  return typeof state.rl.enumerate === "function" && typeof anyAction(state) === "function";
+}
+
+// The name of the class of the game, which those of its actions contain.
+function gameName(state) {
+  return state.game.constructor._rlName ?? "Game";
+}
+
+// The class that holds any action of the game.
+function anyAction(state) {
+  return state.rl[`Any${gameName(state)}Action`];
 }
 
 // The player that the function name of the game chooses for. It takes a copy
@@ -2195,7 +2206,7 @@ export function rulebookPlayer(rl, name, random = Math.random) {
 // Each move comes after delay milliseconds, while which nothing can be
 // clicked. random returns numbers as Math.random does, and moved is called
 // after each move. Without chance, or without enumerate of the actions,
-// which a program built with stdlib/learn.rl has, its turns are left to the
+// which a program built with --entry=learn has, its turns are left to the
 // mouse.
 export class Players {
   constructor(state, moved, { seats = {}, delay = 500, random = Math.random, chance = true } = {}) {
@@ -2214,7 +2225,7 @@ export class Players {
         this.alone.add(this.seats[seat]);
       } else throw new Error(`player ${seat} is a function, "random" or "rl:" and the name of a function, not ${who}`);
     }
-    if (chance && enumerates(state.rl)) this.seats[CHANCE] ??= anyLegal;
+    if (chance && enumerates(state)) this.seats[CHANCE] ??= anyLegal;
     this.timer = null;
     this.actions = null;
   }
@@ -2223,11 +2234,11 @@ export class Players {
   legal() {
     const { rl } = this.state;
     if (this.actions === null) {
-      if (!enumerates(rl)) {
-        throw new Error("programs need enumerate of the actions: build the game with stdlib/learn.rl");
+      if (!enumerates(this.state)) {
+        throw new Error("programs need enumerate of the actions: build the game with --entry=learn");
       }
       // the actions are views into the vector, which must stay alive
-      this.vector = rl.enumerate(new rl.AnyGameAction());
+      this.vector = rl.enumerate(new (anyAction(this.state))());
       this.actions = this.vector.toArray();
     }
     return this.actions.filter((action) => this.state.can_apply(action));

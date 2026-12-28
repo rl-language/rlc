@@ -1,14 +1,14 @@
 # ui.play
 
 Plays a game through its interface without a window: what is on the screen, what
-can be done, and a player that tries things at random. `ui/screen_entry.rl` uses
-it.
+can be done, and what a click does. The files `show`, `play_ui` and `fuzz_ui` of
+the folder `entry` use it.
 
 ```rlc
 import ui.play
 ```
 
-It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equal.md), [`algorithms.hash`](../algorithms/hash.md), [`enumeration`](../enumeration.md), [`rng`](../rng.md), [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`collections.vector`](../collections/vector.md), [`ui.show`](../ui/show.md).
+It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equal.md), [`algorithms.hash`](../algorithms/hash.md), [`enumeration`](../enumeration.md), [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`collections.vector`](../collections/vector.md), [`ui.show`](../ui/show.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/play.rl)
 
@@ -20,61 +20,6 @@ trait<G> HasPlayers:
 ```
 
 A game that says whose turn it is. Without it there is only the player 0.
-
-## SeenTarget
-
-```rlc
-cls SeenTarget:
-    String rule
-    String makes
-    Bool legal
-```
-
-What a target was during a game, to find those that were never legal.
-
-## Fuzzer
-
-```rlc
-cls<G, A> Fuzzer:
-    RNG random
-    Screen<A> screen
-    Vector<A> moves
-    Vector<SeenTarget> seen
-    Vector<String> problems
-```
-
-Plays at random for some steps, and prints each as a command of `play_ui` before
-doing it. Lines that start with # tell what is wrong. `start` is a new game.
-
-On the turn of a player it finds the legal actions that no click plays, and when
-there is nothing to click at all. It also finds functions of the interface that
-change the game.
-
-### Methods of Fuzzer
-
-```rlc
-fun report(String problem)
-```
-
-Prints a problem, once.
-
-```rlc
-fun remember_targets()
-```
-
-Remembers which targets were there, and which were legal.
-
-```rlc
-fun step(G game) -> Bool
-```
-
-Plays one step. Returns false when nothing can be done.
-
-```rlc
-fun finish(Int steps) -> Int
-```
-
-Prints what to look at after playing. Returns how many problems there were.
 
 ## Functions
 

@@ -1,14 +1,14 @@
-# RUN: rlc %S/ui.rl %stdlib/ui/canvas_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.mjs 2>/dev/null
+# RUN: rlc %S/ui.rl -i %stdlib -i %S --interpret=canvas -o %t.mjs 2>/dev/null
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # RUN: node --check %t.mjs
-# RUN: %wasm_build %S/ui.rl %t.out %stdlib/learn.rl -i %S 2>/dev/null
+# RUN: %wasm_build %S/ui.rl %t.out --entry=learn -i %S 2>/dev/null
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --actions --no-chance --click ActionItem:0,1 --click ActionItem:0,1 --click TurnUpButton,1 --click BoardUnitsKindSwitch:0,1 --print "JSON.stringify(ui.state.selection)" --click TurnUpButton,1 --click BoardUnitsKindSwitch:0,1 --print "JSON.stringify(ui.state.selection)" --refused --random 150 | FileCheck %s
 # REQUIRES: has_wasm, has_playwright
 # UNSUPPORTED: interpret
 
 # The interface of ui.rl as JavaScript classes, drawn on a canvas in
 # headless Chromium with the list of legal actions beside it, which needs
-# the game built with stdlib/learn.rl. Two blips are placed from the list,
+# the game built with --entry=learn. Two blips are placed from the list,
 # then a turn is refused until a unit is selected, after which it turns
 # the selected unit. Clicking the unit again clears the selection.
 

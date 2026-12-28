@@ -136,7 +136,9 @@ namespace rlc
 		llvm::Expected<mlir::ModuleOp> parse(llvm::ArrayRef<std::string> fileNames)
 		{
 			mlir::IRRewriter rewriter(context);
-			std::set<std::string> alreadyLoaded;
+			// files can be added to those that an earlier call has read
+			std::set<std::string> alreadyLoaded(
+					includedFiles.begin(), includedFiles.end());
 			llvm::SmallVector<std::string> fileToLoad(
 					fileNames.begin(), fileNames.end());
 			std::reverse(fileToLoad.begin(), fileToLoad.end());

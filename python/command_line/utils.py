@@ -67,6 +67,12 @@ def make_rlc_argparse(name, description):
         nargs="?",
         help="extra args to send to rlc",
     )
+    parser.add_argument(
+        "--action",
+        type=str,
+        default="play",
+        help="the action of the program to use (default play)",
+    )
     return parser
 
 
@@ -74,7 +80,7 @@ def load_program_from_args(
     args, optimize=False, extra_source_files=[], gen_python_methods=True, parallel=False
 ):
     if args.source_file.endswith(".py"):
-        return Program(args.source_file)
+        return Program(args.source_file, action=args.action)
     else:
         assert (
             which(args.rlc) is not None
@@ -93,4 +99,5 @@ def load_program_from_args(
             pyrlc_runtime_lib=args.pyrlc,
             gen_python_methods=gen_python_methods,
             extra_rlc_args=args.extra_rlc_args.split(" "),
+            action=args.action,
         )

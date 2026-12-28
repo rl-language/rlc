@@ -213,13 +213,5 @@ fun score(Game g, Int player_id) -> Float:
 fun get_num_players() -> Int:
   return 1
 
-fun fuzz(Vector<Byte> input):
-  if input.size() == 0:
-    return
-  let state = play()
-  let action : AnyGameAction
-  parse_and_execute(state, action, input)
-
 fun pretty_print_board(Game g):
   g.graph.dump_dot()
-

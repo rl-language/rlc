@@ -1,9 +1,9 @@
 # REQUIRES: has_wasm
 # RUN: split-file %s %t
-# RUN: %wasm_build %t/source.rl %t/out
+# RUN: %wasm_build %t/source.rl %t/out --entry=learn
 # RUN: cp %t/test.mjs %t/out/test.mjs
 # RUN: node %t/out/test.mjs > %t/javascript.txt
-# RUN: rlc %t/source.rl -i %stdlib -o %t/native%exeext
+# RUN: rlc %t/source.rl --entry=learn -i %stdlib -o %t/native%exeext
 # RUN: %t/native%exeext > %t/native.txt
 # RUN: diff %t/native.txt %t/javascript.txt
 # RUN: FileCheck %s < %t/javascript.txt
@@ -21,7 +21,7 @@
 #--- source.rl
 import action
 import observation
-import learn
+import action
 import string
 import serialization.print
 

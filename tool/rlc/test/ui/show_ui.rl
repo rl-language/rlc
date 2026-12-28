@@ -1,13 +1,14 @@
-# RUN: rlc %S/tic_tac_toe_ui.rl %stdlib/ui/screen_entry.rl -i %stdlib -i %S/.. --interpret=show_ui -o - 2>/dev/null | FileCheck %s --check-prefix=FIRST
-# RUN: printf 'click 4\nclick 4\nplayer 1\n' | rlc %S/tic_tac_toe_ui.rl %stdlib/ui/screen_entry.rl -i %stdlib -i %S/.. --interact=play_ui 2>/dev/null | FileCheck %s --check-prefix=PLAY
-# RUN: rlc %S/harbor/harbor_ui.rl %stdlib/ui/screen_entry.rl -i %stdlib -i %S/harbor --interpret=show_ui 2>/dev/null | FileCheck %s --check-prefix=HARBOR
-# RUN: rlc %S/harbor/harbor_ui.rl %stdlib/ui/screen_entry.rl -i %stdlib -i %S/harbor --interpret=fuzz_ui 2>/dev/null | FileCheck %s --check-prefix=FUZZ
-# RUN: rlc %S/tic_tac_toe_ui.rl %stdlib/ui/screen_entry.rl -i %stdlib -i %S/.. --interpret=fuzz_ui 2>/dev/null | sed '/^#/,$d' > %t.txt
-# RUN: rlc %S/tic_tac_toe_ui.rl %stdlib/ui/screen_entry.rl -i %stdlib -i %S/.. --interact=play_ui 2>/dev/null < %t.txt | FileCheck %s --check-prefix=REPLAY
+# RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=show 2>/dev/null | FileCheck %s --check-prefix=FIRST
+# RUN: printf 'click 4\nclick 4\nplayer 1\nquit\n' > %t.in
+# RUN: not rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=play_ui < %t.in 2>/dev/null | FileCheck %s --check-prefix=PLAY
+# RUN: rlc %S/harbor/harbor_ui.rl -i %stdlib -i %S/harbor --interpret=show 2>/dev/null | FileCheck %s --check-prefix=HARBOR
+# RUN: rlc %S/harbor/harbor_ui.rl -i %stdlib -i %S/harbor --interpret=fuzz --fuzz-mode=ui 2>/dev/null | FileCheck %s --check-prefix=FUZZ
+# RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=fuzz --fuzz-mode=ui 2>/dev/null | sed '/^#/,$d' > %t.txt
+# RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=play_ui 2>/dev/null < %t.txt | FileCheck %s --check-prefix=REPLAY
 # RUN: python %S/show_check.py %stdlib
 # UNSUPPORTED: interpret
 
-# The interface of a game as text, see stdlib/ui/screen_entry.rl.
+# The interface of a game as text, see show.rl, play_ui.rl and fuzz_ui.rl in stdlib/entry.
 
 # FIRST: board: Titled "board: " > Column (tic_tac_toe_ui.rl:18:19)
 # FIRST: Computed<Board::current_player> > Label "player 1"
@@ -18,7 +19,7 @@
 # FIRST-NOT: not legal
 
 # PLAY: Square "X" red target 4: GameMark {x: 1, y: 1} (not legal)
-# PLAY: Invalid or unavailable action
+# PLAY: cannot do this now: click 4
 # PLAY: Square "X" red target 4: GameMark {x: 1, y: 1} (not legal)
 
 # HARBOR: Picture<"map.png", 520, 320>
@@ -31,5 +32,5 @@
 # FUZZ: # 100 steps, 0 problems
 
 # what fuzz_ui prints before the end of the first game plays that game
-# REPLAY-NOT: Invalid
+# REPLAY-NOT: cannot do this now
 # REPLAY: the game is over

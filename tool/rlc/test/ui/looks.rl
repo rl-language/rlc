@@ -1,10 +1,10 @@
 # Colors that let what is behind through, backgrounds of two colors, shadows,
 # WithButtons and Centered, for both backends.
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/looks_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 28,28 --pixel 108,28 --pixel 188,28 --pixel 268,28 --pixel 350,9 --pixel 350,46 --pixel 350,50 --pixel 350,72 --pixel 28,110 --pixel 28,82 --pixel 74,110 --pixel 74,101 --pixel 106,110 --pixel 101,81 | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret

@@ -174,13 +174,6 @@ fun get_num_players() -> Int:
 fun max_game_lenght() -> Int:
     return 1000
 
-fun fuzz(Vector<Byte> input):
-    if input.size() == 0:
-        return
-    let state = play()
-    let action : AnyGameAction 
-    parse_and_execute(state, action, input) 
-
 fun pretty_print(Game g):
     print(g.player_hands)
     print(g.highest_card_played)

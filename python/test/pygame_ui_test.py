@@ -211,6 +211,8 @@ class Listed(Game):
     def __init__(self, legal):
         super().__init__(legal)
         self.module = SimpleNamespace(
+            wrappers={"play": ["play"]},
+            signatures={"play": [Game]},
             AnyGameAction=lambda: None,
             enumerate=lambda _: ["a", "b", "c"],
             to_string=lambda move: f"move {move}",

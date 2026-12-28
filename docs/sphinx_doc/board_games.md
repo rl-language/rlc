@@ -84,7 +84,7 @@ Keep `first.rl` as a working prototype. Create `battleship.rl` beside it with th
 
 ```{literalinclude} examples/battleship/battleship.rl
 :language: rlc
-:end-before: fun fuzz
+:end-before: fun check
 ```
 
 - `using Coord` gives the coordinate type a shorter name. `.value` reads or changes the number inside a bounded integer.
@@ -136,18 +136,18 @@ Append this function to **battleship.rl**, below `play` and starting at the left
 
 ```{literalinclude} examples/battleship/battleship.rl
 :language: rlc
-:start-at: fun fuzz
+:start-at: fun check
 :end-before: fun get_num_players
 ```
 
-`AnyGameAction` can hold either a placement or a shot. `parse_and_execute` reads moves from the input and applies legal ones. `assert` stops the test if the resulting game has more hits than shots.
+The fuzzer plays legal moves and calls `check` after each one. `assert` stops it if the game has more hits than shots.
 
 ```bash
 rlc battleship.rl --fuzzer -o check-game
 ./check-game -runs=100000 -seed=42
 ```
 
-Look for `Done 100000 runs`. Each run tries an input, which may contain only part of a game. A clean run means the fuzzer found no failure in those inputs.
+Look for `Done 100000 runs`. Each run plays one game, or the start of one. A clean run means the fuzzer found no failure in those inputs.
 
 ### Catch a bug on purpose
 
@@ -159,6 +159,8 @@ Restore `+ 1` and rebuild. Replay the exact input by replacing `crash-FILENAME` 
 rlc battleship.rl --fuzzer -o check-game
 ./check-game crash-FILENAME
 ```
+
+To see the moves of that game, build it with `--fuzzer --fuzz-print=actions`.
 
 The saved input should now finish without a crash. Keep it around to check future changes. If your run didn’t find the bug, restore `+ 1` before continuing and rerun the original test.
 
@@ -210,7 +212,7 @@ Change the shot limit from five to four in `play` and update the label in `board
 
 ## Finished files
 
-Save the two game files in the same directory. The complete rules include the fuzzer and training functions.
+Save the two game files in the same directory. The complete rules include the `check` and training functions.
 
 - {download}`first.rl <examples/battleship/first.rl>` — the scripted prototype
 - {download}`battleship.rl <examples/battleship/battleship.rl>` — the complete game

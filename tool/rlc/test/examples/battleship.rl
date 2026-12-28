@@ -165,13 +165,6 @@ fun score(Game g, Int player_id) -> Float:
 fun get_num_players() -> Int:
     return 2
 
-fun fuzz(Vector<Byte> input):
-    if input.size() == 0:
-        return
-    let state = play()
-    let action : AnyGameAction 
-    parse_and_execute(state, action, input) 
-
 fun main() -> Int:
     let o : Orientation 
     print(max(o))

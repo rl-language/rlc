@@ -1,8 +1,8 @@
 # What one player sees of a game, as text, and what they can click.
 #
-# `ui.show` fills a `Screen` from the rules of `to_scene`, without a window. In a
-# program that adds `ui/screen_entry.rl`, `show_ui` prints the first screen and
-# `play_ui` plays the game from the keyboard.
+# `ui.show` fills a `Screen` from the rules of `to_scene`, without a window. `rlc
+# --interpret=show` prints the first screen of a game, and `--interpret=play_ui` plays
+# it from the keyboard.
 
 import string
 import serialization.print

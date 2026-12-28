@@ -1,27 +1,27 @@
 # RUN: split-file %s %t
-# RUN: not rlc %t/arity.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ARITY
-# RUN: not rlc %t/wrong.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=WRONG
-# RUN: not rlc %t/owner.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
-# RUN: not rlc %t/signature.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=SIGNATURE
-# RUN: not rlc %t/field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
-# RUN: not rlc %t/call.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=CALL
-# RUN: not rlc %t/added.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ADDED
-# RUN: not rlc %t/values.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=VALUES
-# RUN: not rlc %t/no_input.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=NO-INPUT
-# RUN: not rlc %t/two.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TWO
-# RUN: not rlc %t/names.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=NAMES
-# RUN: not rlc %t/no_field.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=NO-FIELD
-# RUN: not rlc %t/kind.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=KIND
-# RUN: not rlc %t/shown.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=SHOWN
-# RUN: not rlc %t/handler.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=HANDLER
-# RUN: not rlc %t/given.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=GIVEN
-# RUN: not rlc %t/argument.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ARGUMENT
-# RUN: not rlc %t/element.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=ELEMENT
-# RUN: not rlc %t/hover.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=HOVER
-# RUN: not rlc %t/index.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=INDEX
-# RUN: not rlc %t/switch.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=SWITCH
-# RUN: not rlc %t/switch_int.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=SWITCH-INT
-# RUN: not rlc %t/stacked.rl %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=STACKED
+# RUN: not rlc %t/arity.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=ARITY
+# RUN: not rlc %t/wrong.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=WRONG
+# RUN: not rlc %t/owner.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=OWNER
+# RUN: not rlc %t/signature.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=SIGNATURE
+# RUN: not rlc %t/field.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=FIELD
+# RUN: not rlc %t/call.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=CALL
+# RUN: not rlc %t/added.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=ADDED
+# RUN: not rlc %t/values.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=VALUES
+# RUN: not rlc %t/no_input.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=NO-INPUT
+# RUN: not rlc %t/two.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=TWO
+# RUN: not rlc %t/names.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=NAMES
+# RUN: not rlc %t/no_field.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=NO-FIELD
+# RUN: not rlc %t/kind.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=KIND
+# RUN: not rlc %t/shown.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=SHOWN
+# RUN: not rlc %t/handler.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=HANDLER
+# RUN: not rlc %t/given.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=GIVEN
+# RUN: not rlc %t/argument.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=ARGUMENT
+# RUN: not rlc %t/element.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=ELEMENT
+# RUN: not rlc %t/hover.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=HOVER
+# RUN: not rlc %t/index.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=INDEX
+# RUN: not rlc %t/switch.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=SWITCH
+# RUN: not rlc %t/switch_int.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=SWITCH-INT
+# RUN: not rlc %t/stacked.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=STACKED
 # UNSUPPORTED: interpret
 
 # Mistakes in the events of a scene.

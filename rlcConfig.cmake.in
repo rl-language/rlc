@@ -92,25 +92,49 @@ function(_rlc_add_command TARGET INPUT OUTPUT)
     )
 endfunction()
 
+# Sets RESULT to the arguments that follow a flag of rlc, as in
+# --action=play, for the values that are given.
+function(_rlc_flags RESULT)
+    set(ARGUMENTS "")
+    while (ARGN)
+        list(POP_FRONT ARGN FLAG VARIABLE)
+        if (NOT "${${VARIABLE}}" STREQUAL "")
+            list(APPEND ARGUMENTS "${FLAG}=${${VARIABLE}}")
+        endif()
+    endwhile()
+    set(${RESULT} "${ARGUMENTS}" PARENT_SCOPE)
+endfunction()
+
 # rlc(<target> INPUT <file.rl> [INCLUDES <dir>...] [EXTRA_ARGS <arg>...]
-#     [OUTPUT <file>] [COMPILE] [SHARED] [FUZZ] [OPTIMIZE] [DEBUG_INFO]
+#     [OUTPUT <file>] [COMPILE] [SHARED] [OPTIMIZE] [DEBUG_INFO]
+#     [ACTION <name>] [ENTRIES <name>...]
+#     [FUZZ] [FUZZ_MODE <mode>] [FUZZ_PRINT actions|clicks|nothing]
 #     [HEADER <file>] [GODOT <file>] [GRAPH <file>] [PYTHON <file>])
 #
 # Adds a target that compiles INPUT into the files given. OUTPUT is a
 # program, or an object file with COMPILE, or a library with SHARED.
 # OPTIMIZE passes -O2, which also removes the checks of preconditions and
 # bounds. PYTHON also builds the library that the wrapper loads, next to it.
+# ENTRIES adds functions of the standard library made for the action ACTION,
+# play when it is not given: a wrapper for rlc-learn needs ENTRIES learn. FUZZ
+# makes OUTPUT a fuzzer, see rlc_add_fuzzer for its MODE and PRINT.
 function(rlc TARGET_NAME)
     # OPTIONAL and DESTINATION do nothing, and are accepted for the projects
     # that pass them
     set(options OPTIONAL SHARED COMPILE FUZZ OPTIMIZE DEBUG_INFO)
-    set(oneValueArgs DESTINATION INPUT OUTPUT HEADER PYTHON GODOT GRAPH)
-    set(multiValueArgs INCLUDES EXTRA_ARGS)
+    set(oneValueArgs DESTINATION INPUT OUTPUT HEADER PYTHON GODOT GRAPH
+        ACTION FUZZ_MODE FUZZ_PRINT)
+    set(multiValueArgs INCLUDES EXTRA_ARGS ENTRIES)
     cmake_parse_arguments(PARSE_ARGV 1 RLC
         "${options}" "${oneValueArgs}" "${multiValueArgs}")
     _rlc_check_arguments(rlc)
     _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
-    set(COMMON ${INCLUDE_ARGUMENTS} ${RLC_EXTRA_ARGS})
+    if (NOT RLC_FUZZ AND (DEFINED RLC_FUZZ_MODE OR DEFINED RLC_FUZZ_PRINT))
+        message(FATAL_ERROR "rlc: FUZZ_MODE and FUZZ_PRINT need FUZZ")
+    endif()
+    list(JOIN RLC_ENTRIES "," ENTRIES)
+    _rlc_flags(ENTRY_ARGUMENTS --action RLC_ACTION --entry ENTRIES)
+    set(COMMON ${INCLUDE_ARGUMENTS} ${ENTRY_ARGUMENTS} ${RLC_EXTRA_ARGS})
 
     # what applies to all the native code
     set(CODE "")
@@ -133,7 +157,8 @@ function(rlc TARGET_NAME)
             list(APPEND KIND --shared)
         endif()
         if (RLC_FUZZ)
-            list(APPEND KIND --fuzzer)
+            _rlc_flags(FUZZ_ARGUMENTS --fuzz-mode RLC_FUZZ_MODE --fuzz-print RLC_FUZZ_PRINT)
+            list(APPEND KIND --fuzzer ${FUZZ_ARGUMENTS})
         endif()
         get_filename_component(OUTPUT "${RLC_OUTPUT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
         _rlc_add_command(${TARGET_NAME} "${RLC_INPUT}" "${OUTPUT}" ${CODE} ${KIND} ${COMMON})
@@ -202,20 +227,29 @@ function(rlc_add_test NAME)
 endfunction()
 
 # rlc_add_fuzzer(<name> INPUT <file.rl> [INCLUDES <dir>...]
+#     [ACTION <name>] [MODE <mode>] [PRINT actions|clicks|nothing]
 #     [RUNS <n>] [SEED <n>] [MAX_LEN <n>])
 #
-# Adds the target <name>, which builds and runs a fuzzer of the function fuzz
-# of INPUT. It runs until it finds a failure, or for RUNS inputs of up to
+# Adds the target <name>, which builds and runs a fuzzer of INPUT. It plays the
+# action ACTION, play when it is not given. MODE says how: legal plays legal
+# actions, bytes reads the actions from the bytes, and ui clicks on the
+# interface. Without MODE it calls the function fuzz of INPUT, and plays legal
+# actions when there is none. PRINT says what it prints of each step, which is
+# nothing when it is not given. It runs until it finds a failure, or for RUNS inputs of up to
 # MAX_LEN bytes. It needs clang and its compiler-rt libraries.
 function(rlc_add_fuzzer NAME)
-    cmake_parse_arguments(PARSE_ARGV 1 RLC "" "INPUT;RUNS;SEED;MAX_LEN" INCLUDES)
+    cmake_parse_arguments(PARSE_ARGV 1 RLC "" "INPUT;ACTION;MODE;PRINT;RUNS;SEED;MAX_LEN" INCLUDES)
     _rlc_check_arguments(rlc_add_fuzzer)
     _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
+
+    _rlc_flags(ENTRY_ARGUMENTS
+        --action RLC_ACTION --fuzz-mode RLC_MODE --fuzz-print RLC_PRINT)
 
     # -O2 for speed, but with the checks, whose failures are what it looks for
     set(PROGRAM "${CMAKE_CURRENT_BINARY_DIR}/${NAME}-fuzzer${CMAKE_EXECUTABLE_SUFFIX}")
     _rlc_add_command(${NAME} "${RLC_INPUT}" "${PROGRAM}"
-        --fuzzer -O2 --emit-precondition-checks --emit-bound-checks ${INCLUDE_ARGUMENTS})
+        --fuzzer -O2 --emit-precondition-checks --emit-bound-checks
+        ${ENTRY_ARGUMENTS} ${INCLUDE_ARGUMENTS})
 
     set(ARGUMENTS "")
     if (DEFINED RLC_RUNS)
@@ -237,14 +271,15 @@ function(rlc_add_fuzzer NAME)
         USES_TERMINAL VERBATIM)
 endfunction()
 
-# rlc_add_pygame(<name> INPUT <ui.rl> [INCLUDES <dir>...])
+# rlc_add_pygame(<name> INPUT <ui.rl> [INCLUDES <dir>...] [ACTION <name>])
 #
-# Adds the target <name>, which shows the interface of a game in a window,
+# Adds the target <name>, which shows in a window the interface of the game
+# that the action ACTION plays, which is play when it is not given,
 # and <name>-preview, which draws it into <name>.png without a display. Both
 # show the wrapper, the library and the interface that <name>-files builds in
 # the directory <name>-pygame, which are only built again after a change.
 function(rlc_add_pygame NAME)
-    cmake_parse_arguments(PARSE_ARGV 1 RLC "" INPUT INCLUDES)
+    cmake_parse_arguments(PARSE_ARGV 1 RLC "" "INPUT;ACTION" INCLUDES)
     _rlc_check_arguments(rlc_add_pygame)
     _rlc_include_arguments(INCLUDE_ARGUMENTS ${RLC_INCLUDES})
     if (NOT TARGET rlc::pygame)
@@ -252,21 +287,21 @@ function(rlc_add_pygame NAME)
     endif()
 
     set(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${NAME}-pygame")
-    set(STDLIB "${RLC_PREFIX}/lib/rlc/stdlib")
+    _rlc_flags(ACTION --action RLC_ACTION)
     # named after the target, as python loads two libraries of one name once
     set(LIBRARY lib${NAME}_pygame${CMAKE_SHARED_LIBRARY_SUFFIX})
-    set(GAME "${STDLIB}/learn.rl" -O2 ${INCLUDE_ARGUMENTS})
+    set(GAME --entry=learn ${ACTION} -O2 ${INCLUDE_ARGUMENTS})
     _rlc_add_command(${NAME} "${RLC_INPUT}" "${DIRECTORY}/${LIBRARY}" ${GAME} --shared)
     _rlc_add_command(${NAME} "${RLC_INPUT}" "${DIRECTORY}/wrapper.py"
         ${GAME} --python --wrapper-library=${LIBRARY})
     _rlc_add_command(${NAME} "${RLC_INPUT}" "${DIRECTORY}/ui.py"
-        "${STDLIB}/ui/pygame_entry.rl" --interpret=emit_ui ${INCLUDE_ARGUMENTS})
+        --interpret=pygame ${ACTION} ${INCLUDE_ARGUMENTS})
     add_custom_target(${NAME}-files DEPENDS
         "${DIRECTORY}/${LIBRARY}" "${DIRECTORY}/wrapper.py" "${DIRECTORY}/ui.py")
 
     get_filename_component(ASSETS "${RLC_INPUT}" DIRECTORY)
     set(SHOW $<TARGET_FILE:rlc::pygame> "${DIRECTORY}/wrapper.py" --ui "${DIRECTORY}/ui.py"
-        --assets "${ASSETS}" --move-every 0)
+        --assets "${ASSETS}" --move-every 0 ${ACTION})
     add_custom_target(${NAME} COMMAND ${SHOW} USES_TERMINAL VERBATIM)
     add_custom_target(${NAME}-preview
         COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=dummy ${SHOW}

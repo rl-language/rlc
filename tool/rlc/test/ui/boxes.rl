@@ -1,9 +1,9 @@
 # Boxed, Paragraph, ComputedFor, OnHover, Tooltip and to_theme, for both backends.
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/boxes_test.py %pyscript %s %stdlib %S
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
-# RUN: %wasm_build %s %t.out %stdlib/learn.rl
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
+# RUN: %wasm_build %s %t.out --entry=learn
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --pixel 2,2 --pixel 9,9 --pixel 100,8 --pixel 100,60 --pixel 150,60 --pixel 20,205 --hover 1 --pixel 20,205 --print "ui.state.selection.looked" --rest --pixel 100,60 --click 1,1 --click 0,1 --hover 0 --pixel 20,205 --print "ui.state.selection.looked" | FileCheck %s
 # REQUIRES: has_pygame, has_wasm, has_playwright
 # UNSUPPORTED: interpret

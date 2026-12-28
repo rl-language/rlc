@@ -1,4 +1,4 @@
-# RUN: rlc %s %stdlib/ui/pygame_entry.rl -i %stdlib --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=TREE
+# RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=TREE
 # RUN: FileCheck %s --input-file %t.py
 
 # the interface of a small game, with some types shown by the kinds the

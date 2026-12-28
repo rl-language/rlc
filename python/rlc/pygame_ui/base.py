@@ -24,6 +24,8 @@ from operator import attrgetter
 
 import pygame
 
+from ..game_types import game_types
+
 
 @dataclass
 class Theme:
@@ -2052,7 +2054,7 @@ class ActionList(Layout):
         self.state = state
         module = state.module
         # the actions are views into the vector, which must stay alive
-        self.actions = module.enumerate(module.AnyGameAction())
+        self.actions = module.enumerate(game_types(module).AnyAction())
         self.items = [ActionItem(move, as_text(module.to_string(move)))
                       for move in items(self.actions)]
         self.moment = None
@@ -2271,9 +2273,10 @@ def rulebook_player(module, name, seed=None):
     returns an AnyGameAction."""
     takes = [[getattr(kind, "__name__", str(kind)) for kind in module.signatures[overload]]
              for overload in getattr(module, "wrappers", {}).get(name, ())]
-    if ["AnyGameAction", "Game", "int", "int"] not in takes:
+    game = game_types(module).name
+    if [f"Any{game}Action", game, "int", "int"] not in takes:
         raise ValueError(f"rl:{name} needs a function "
-                         f"{name}(Game game, Int player, Int random) -> AnyGameAction in the game")
+                         f"{name}({game} game, Int player, Int random) -> Any{game}Action in the game")
     choose = getattr(module, exported(name))
     generator = random.Random(seed)
     return lambda state: choose(state.state.clone(), current_player(state), generator.randrange(2**31))

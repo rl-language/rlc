@@ -1,7 +1,7 @@
-# RUN: rlc %S/table_ui.rl %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
+# RUN: rlc %S/table_ui.rl -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.mjs
 # RUN: node --check %t.mjs
-# RUN: %wasm_build %S/table_ui.rl %t.out %stdlib/learn.rl
+# RUN: %wasm_build %S/table_ui.rl %t.out --entry=learn
 # RUN: rm -rf %t.assets && mkdir %t.assets
 # RUN: python -c "import os, pygame, shutil; shutil.copy(os.path.join(os.path.dirname(pygame.__file__), pygame.font.get_default_font()), os.path.join(r'%t.assets', 'font.ttf'))"
 # RUN: %canvas_drive %t.out %t.mjs %stdlib/ui/canvas/base.mjs --viewer 1 --assets %t.assets --print "ui.targets()[0].rect.x" --print "ui.ctx.pictures.loaded.get('font.ttf').status" --click TakeSpot:0,1 --print "ui.game.tokens" --print "ui.targets()[0].rect.x" --random 6 | FileCheck %s

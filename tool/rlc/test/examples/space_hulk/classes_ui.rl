@@ -1,4 +1,4 @@
-# RUN: rlc %S/ui.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>/dev/null
+# RUN: rlc %S/ui.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>/dev/null
 # RUN: FileCheck %s --check-prefix=CODE --input-file %t.py
 # RUN: python %S/../../ui/classes_drive.py %pyscript %S/ui.rl %stdlib %S --random 200 --actions --coverage 150 2>/dev/null | FileCheck %s
 # REQUIRES: has_pygame

@@ -1,4 +1,4 @@
-# RUN: rlc %s %stdlib/ui/canvas_entry.rl -i %stdlib --interpret=emit_ui -o %t.mjs
+# RUN: rlc %s -i %stdlib --interpret=canvas -o %t.mjs
 # RUN: FileCheck %s --input-file %t.mjs
 # RUN: python %S/classes_drive.py %pyscript %s %stdlib . --random 30 | FileCheck %s --check-prefix=PLAY
 # REQUIRES: has_pygame

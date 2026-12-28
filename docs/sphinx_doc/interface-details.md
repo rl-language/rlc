@@ -20,9 +20,9 @@ to read it from top to bottom.
 do it yourself:
 
 ```bash
-rlc game_ui.rl $STDLIB/learn.rl --shared -O2 -o lib.so
-rlc game_ui.rl $STDLIB/learn.rl --python -o wrapper.py
-rlc game_ui.rl $STDLIB/ui/pygame_entry.rl --interpret=emit_ui -o ui.py
+rlc game_ui.rl --entry=learn --shared -O2 -o lib.so
+rlc game_ui.rl --entry=learn --python -o wrapper.py
+rlc game_ui.rl --interpret=pygame -o ui.py
 ```
 
 Then start it with:
@@ -32,12 +32,13 @@ rlc-pygame wrapper.py --ui ui.py
 ```
 
 The three commands make the compiled game, its Python module and its interface.
-`$STDLIB` is the folder `lib/rlc/stdlib` of your installation.
-
-**What is `learn.rl`?** Despite its name, you need it here even if you train
+**What is `--entry=learn`?** Despite its name, you need it here even if you train
 nothing. It adds the function that lists the legal moves. The window uses that list
 for random moves, for other players and for the A key. `rlc-pygame game_ui.rl` adds
-the file by itself.
+it by itself.
+
+If the action of the game is not called `play`, add `--action=NAME` to all four
+commands.
 
 Run the three commands again after each change. In a CMake project,
 `rlc_add_pygame` does it for you.
@@ -108,7 +109,7 @@ The rules you wrote also work in a web page. The game runs there as WebAssembly.
 This writes the interface as a JavaScript module:
 
 ```bash
-rlc game_ui.rl $STDLIB/ui/canvas_entry.rl --interpret=emit_ui -o ui.mjs
+rlc game_ui.rl --interpret=canvas -o ui.mjs
 ```
 
 The page also needs the game itself and its wrapper. `module.mjs` is the program
@@ -122,7 +123,7 @@ same run, and leave out all functions that neither the interface nor you call. T
 makes large games compile faster and load faster:
 
 ```bash
-rlc game_ui.rl $STDLIB/ui/canvas_entry.rl --interpret=emit_ui --interpret-output=ui.mjs --export-only=play --target=wasm32-unknown-emscripten --compile -O2 -o game.o
+rlc game_ui.rl --interpret=canvas --interpret-output=ui.mjs --export-only=play --target=wasm32-unknown-emscripten --compile -O2 -o game.o
 ```
 
 If a player is `"rl:choose"`, add `choose` to the names.
@@ -154,7 +155,7 @@ The last argument of `run` has the options:
 | `theme` | other colors and sizes |
 | `random` | replaces `Math.random` |
 
-Compile the game with `learn.rl` if you want chance, other players or the list of
+Compile the game with `--entry=learn` if you want chance, other players or the list of
 actions. [Start faster](#start-faster) says why.
 
 In a browser, the whole game is in the memory of the page. `viewer` hides secrets
@@ -436,7 +437,7 @@ map to_scene:
 
 ### Show it as text
 
-`show_ui` writes `(no show function)` beside a widget that it doesn't know. Write a
+`--interpret=show` writes `(no show function)` beside a widget that it doesn't know. Write a
 `show` to say what one sees:
 
 ```rl

@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "rlc/dialect/EntryPoint.hpp"
 #include "rlc/dialect/TypeRequirements.hpp"
 #include "FunctionReferences.hpp"
 #include "rlc/dialect/Operations.hpp"
@@ -932,6 +933,8 @@ static mlir::LogicalResult declareActionTypes(
 	}
 	auto resumption = declareActionAlternative(
 			function, builder, ("Resumption" + name + "Action").str(), alternatives);
+	function->setAttr(mlir::rlc::anyActionTypeAttr, mlir::TypeAttr::get(alternative));
+	function->setAttr(mlir::rlc::resumptionTypeAttr, mlir::TypeAttr::get(resumption));
 	builder.getRewriter().setInsertionPoint(function);
 	defineResumptionGroupFunctions(function, builder, groups, resumption);
 	builder.getRewriter().setInsertionPoint(function);

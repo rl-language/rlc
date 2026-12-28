@@ -248,11 +248,28 @@ interface is one file for both backends. With 155 spots plus 3100 candidate
 two-argument actions, a pygame frame takes about 1.3 ms, and 7 ms after a
 move.
 
+## Entry points
+
+`--fuzzer`, `--interpret=fuzz|show|play_ui|pygame|canvas` and `--entry=learn` start
+the action that `--action` names, `play` by default. `getEntryPoints` in `Main.cpp`
+decides which ones, `MultiFileParser` loads `entry/NAME.rl` when the program has no
+function with that name, and `EmitEntryPointsPass`, right after type checking,
+writes the function that starts the action and calls the template. It passes as many
+of the game, the `Any` action and the resumption groups as the template takes. A
+parameter of class `Choices` (`stdlib/entry/choices.rl`) gets the input of libFuzzer or a
+seed, and what `--fuzz-print` says. A new fuzz mode is a file `entry/fuzz_NAME.rl`.
+
+`--interact` runs in the interpreter only and calls actions. `play_ui` reads with
+`read_line` instead, so it is a function like the others.
+
+In Python, `game_types(module)` (`rlc/game_types.py`) has the classes of the game,
+whatever they are called. Do not write `module.Game` or `AnyGameAction` there. The
+JavaScript runtime has `anyAction(state)`. The tests are in `tool/rlc/test/entry`.
+
 ## Interfaces as text
 
 `ui.show` writes what a player sees as text, with what each click does, and
-`ui/screen_entry.rl` has `show_ui`, `play_ui` and `fuzz_ui`, which run in the
-interpreter. It is for finding mistakes in an interface without compiling the
+`show.rl`, `play_ui.rl` and `fuzz_ui.rl` in `stdlib/entry` use it. It is for finding mistakes in an interface without compiling the
 game or looking at pictures, so it says nothing about positions, except for the
 pixels that functions of the game give. It is not a backend: it runs on the
 state of the game, not on the generator.

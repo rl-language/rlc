@@ -20,7 +20,8 @@ namespace mlir::rlc
 								inputFile,
 								srcManager,
 								keepComments,
-								emitDependencyFile ? outputFile : "" }));
+								emitDependencyFile ? outputFile : "",
+								entryPoints }));
 		}
 		if (request == Request::printIncludedFiles)
 		{
@@ -39,6 +40,9 @@ namespace mlir::rlc
 		manager.addPass(mlir::rlc::createMemberFunctionsToRegularFunctionsPass());
 		manager.addPass(mlir::rlc::createTypeCheckEntitiesPass());
 		manager.addPass(mlir::rlc::createTypeCheckPass());
+		if (not entryPoints.empty() and request != Request::format)
+			manager.addPass(mlir::rlc::createEmitEntryPointsPass(
+					{ entryPoints, entryAction, fuzzSeed, fuzzSteps }));
 		if (warnUnused)
 			manager.addPass(mlir::rlc::createWarnUnusedPass({ interpretEntry }));
 		if (request == Request::dumpDot or request == Request::dumpParsableGraph)

@@ -211,11 +211,3 @@ fun score(Game g, Int player_id) -> Float:
 # Return number of players
 fun get_num_players() -> Int:
     return 2
-
-# Function for fuzzing
-fun fuzz(Vector<Byte> input):
-    if input.size() == 0:
-        return
-    let state = play()
-    let action : AnyGameAction 
-    parse_and_execute(state, action, input)

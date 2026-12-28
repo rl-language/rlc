@@ -1,8 +1,8 @@
 # RUN: split-file %s %t
-# RUN: not rlc %t/ambiguous.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=AMB
+# RUN: not rlc %t/ambiguous.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=AMB
 # RUN: not rlc %t/ambiguous.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out 2>&1 | FileCheck %s --check-prefix=AMB
 # RUN: not rlc %t/missing.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out 2>&1 | FileCheck %s --check-prefix=NONE
-# RUN: not rlc %t/conflict.rl %stdlib/ui/pygame_entry.rl -i %stdlib -i %S --interpret=emit_ui -o %t.py 2>&1 | FileCheck %s --check-prefix=DUP
+# RUN: not rlc %t/conflict.rl -i %stdlib -i %S --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=DUP
 # RUN: not rlc %t/inline.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out 2>&1 | FileCheck %s --check-prefix=DUP
 # RUN: rlc %t/first.rl -i %stdlib -i %S --interpret=inspect_ui -o %t.out
 # UNSUPPORTED: interpret

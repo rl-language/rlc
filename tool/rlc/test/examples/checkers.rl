@@ -247,31 +247,3 @@ fun pretty_print(Game g):
             y = y + 1
         print(s)
         x = x + 1
-
-fun fuzz(Vector<Byte> input):
-    let state = play()
-    let x : AnyGameAction
-    let enumeration = enumerate(x)
-    let index = 0
-    while index + 8 < input.size():
-        if state.is_done():
-            return
-        let num_action : Int
-        from_byte_vector(num_action, input, index)
-        if num_action < 0:
-          num_action = num_action * -1 
-        if num_action < 0:
-          num_action = 0 
-
-        let executable : Vector<AnyGameAction>
-        let i = 0
-        while i < enumeration.size():
-          if can apply(enumeration.get(i), state):
-            executable.append(enumeration.get(i))
-          i = i + 1
-        if executable.empty():
-            pretty_print(state)
-            assert(false, "found non terminal state with no valid moves")
-            return
-        print(executable.get(num_action % executable.size()))
-        apply(executable.get(num_action % executable.size()), state)

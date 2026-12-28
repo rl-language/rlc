@@ -107,6 +107,17 @@ in a few categories: **introspection**, **output generation**, **compilation** a
   instead. See [Interpreting programs](#interpreting-programs).
 * `--interact=name` – start a parameterless action and choose its next
   call from standard input. See [Driving an action](#driving-an-action).
+* `--action=NAME` – the action that the options below start, `play` by default. It
+  must have no arguments and `@classes`.
+* `--interpret=show`, `play_ui`, `pygame` or `canvas` – print the interface of the
+  game as text, play it from the keyboard, or write it for pygame or for a web page.
+  See [Game interfaces](game-interfaces.md). A program that has a function with that
+  name runs its own.
+* `--interpret=fuzz` – play the action at random. See
+  [Automatic testing](language_tour.md#automatic-testing).
+* `--entry=NAME,...` – add these functions of the standard library, which are in the
+  folder `entry`, for the action. `--entry=learn` adds what `rlc-learn` and
+  `rlc-pygame` need from a compiled game.
 * `--safe` – with `--interpret` or `--interact`, do not let the program use files. See
   [Programs that are not trusted](#programs-that-are-not-trusted).
 
@@ -127,6 +138,15 @@ in a few categories: **introspection**, **output generation**, **compilation** a
   disabled by `-O2`).
 * `--sanitize` – enable runtime sanitizer instrumentation.
 * `--fuzzer` – build the program as a fuzzer; implies `--sanitize`.
+* `--fuzz-mode=MODE` – what `--fuzzer` and `--interpret=fuzz` do: `legal` plays legal
+  actions, `bytes` reads the actions from bytes and `ui` clicks on the interface.
+  Without it they call the function `fuzz` of the program, or do `legal` if it has
+  none. Any other name uses `entry/fuzz_MODE.rl` from the folders given with `-i`.
+* `--fuzz-print=actions|clicks|nothing` – what is printed of each step. Without it
+  `--fuzzer` prints nothing, and `--interpret=fuzz` prints the clicks with
+  `--fuzz-mode=ui` and otherwise the actions.
+* `--fuzz-seed=N`, `--fuzz-steps=N` – with `--interpret=fuzz`, which games are played,
+  and how long. The default is 100 steps.
 * `--fuzzer-lib <path>` – path to the library implementing the fuzzer runtime.
 * `--pylib` – link against the Python interpreter.  When enabled assertions use
   the symbol `rl_py_abort`.

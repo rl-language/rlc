@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ml.env import get_num_players, has_get_current_player, has_score_function
+from ml.env import current_player_function, get_num_players, score_function
 
 CHANCE_PLAYER = -1
 MIN_HIDDEN = 256
@@ -70,7 +70,7 @@ class GameSpec:
         tables = program.policy_tables
         sizes = tuple(len(tables[i].actions) for i in range(len(tables) - 1))
         return GameSpec(
-            obs_size=module.observation_tensor_size(module.Game()),
+            obs_size=module.observation_tensor_size(program.types.Game()),
             num_players=get_num_players(module),
             group_sizes=sizes,
         )
@@ -86,17 +86,11 @@ class GameEnv:
         self.state = program.start()
 
         module = self.module
-        self._current_player_fn = (
-            module.rl_get_current_player__Game_r_int64_t
-            if has_get_current_player(module)
-            else None
+        self._current_player_fn = current_player_function(module)
+        self._score_fn = score_function(module)
+        self._to_obs = program.types.function(
+            "rl_to_observation_tensor__{game}_int64_t_VectorTdoubleT"
         )
-        self._score_fn = (
-            module.rl_score__Game_int64_t_r_double
-            if has_score_function(module)
-            else None
-        )
-        self._to_obs = module.rl_to_observation_tensor__Game_int64_t_VectorTdoubleT
         self._obs_vector = module.VectorTdoubleT()
         self._obs_vector.resize(self.spec.obs_size)
         self._mask_view = np.ctypeslib.as_array(

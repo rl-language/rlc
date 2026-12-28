@@ -1,6 +1,16 @@
-# RUN: rlc %s -o %t -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib
-# RUN: %t%exeext -runs=100000
-# XFAIL: *
+# The program finds the mistake without a function fuzz, since the actions are read from
+# the bytes of the input. A Byte cannot be listed, so --fuzz-mode=legal says so.
+#
+# RUN: rlc %s -o %t%exeext -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=bytes --fuzz-print=actions
+# RUN: not %t%exeext -runs=1000000 -seed=1 -artifact_prefix=%t. > %t.txt 2>&1
+# RUN: FileCheck %s < %t.txt
+# RUN: rlc %s -o %t.legal%exeext -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib
+# RUN: not %t.legal%exeext -runs=10 -artifact_prefix=%t. 2>&1 | FileCheck %s --check-prefix=LEGAL
+# UNSUPPORTED: interpret
+
+# CHECK: that {a: 5}
+# CHECK-NEXT: function crash_on_five called without respecting precondition
+# LEGAL: these actions cannot be listed, use --fuzz-mode=bytes
 
 import action
 
@@ -13,9 +23,3 @@ act play() -> Play:
   while current != 7:
     act that(Byte a) { a >= byte(0), a < byte(100) }
     crash_on_five(a)
-
-fun fuzz(Vector<Byte> input):
-  let frame = play()
-  let action : AnyPlayAction
-  parse_and_execute(frame, action, input)
-

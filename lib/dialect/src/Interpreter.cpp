@@ -32,6 +32,7 @@ limitations under the License.
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <optional>
 #include <sstream>
 
@@ -456,7 +457,7 @@ namespace
 			"print_string_lit lv",	"append_to_string isv", "append_to_string bsv",
 			"append_to_string fsv", "parse_string isiB",		"parse_string bsiB",
 			"parse_string fsiB",		"is_alphanumeric bB",		"sqrt ff",
-			"load_file ssB"
+			"load_file ssB",				"read_line sB"
 		};
 		return llvm::is_contained(signatures, signature);
 	}
@@ -610,6 +611,21 @@ namespace
 			if (mlir::failed(appendToString(*arguments[1], content.str(), location)))
 				return mlir::failure();
 			return CtValue::boolean(true);
+		}
+		if (name == "read_line" and arguments.size() == 1)
+		{
+			std::string line;
+			const bool found = static_cast<bool>(std::getline(std::cin, line));
+			if (not line.empty() and line.back() == '\r')
+				line.pop_back();
+			auto parts = stringParts(*arguments[0], location);
+			if (mlir::failed(parts))
+				return mlir::failure();
+			parts->data->elements[0] = CtValue::integer(0, 8);
+			*parts->size = CtValue::integer(1, 64);
+			if (mlir::failed(appendToString(*arguments[0], line, location)))
+				return mlir::failure();
+			return CtValue::boolean(found);
 		}
 		return mlir::emitError(location)
 					 << "function " << name
@@ -1126,6 +1142,13 @@ namespace
 				mlir::cast<mlir::StringAttr>(name).getValue(),
 				signature.getInputs());
 		auto* fun = overload ? overload.getDefiningOp() : nullptr;
+		// is_done, or one of the actions of a game
+		if (fun != nullptr and mlir::isa<ActionFunction>(fun))
+			if (auto* slot = interpretModuleValue(overload, evaluator))
+			{
+				evaluator.setValue(op.getResult(), CtValue(*slot));
+				return mlir::success();
+			}
 		if (fun == nullptr or not mlir::isa<FunctionOp>(fun))
 			return mlir::emitError(op.getLoc())
 						 << "could not find the function " << name << " for "

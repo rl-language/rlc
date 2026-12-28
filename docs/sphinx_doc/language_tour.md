@@ -369,28 +369,45 @@ act ask_user_data() -> AskUserData:
     act insert_parent_nationality(frm Int parent_nation_id)
     if age < 0:
         assert(false, "age cannot be negative")
-
-fun fuzz(Vector<Byte> input):
-    if input.size() == 0:
-        return
-    let state = ask_user_data()
-    let action : AnyAskUserDataAction
-    let trace = parse_actions(action, input)
-    for action in trace:
-        if can apply(action, state):
-            apply(action, state)
-            print(action)
 ```
 
 You can compile and run this test like so:
 
 ```bash
 # On Linux
-rlc file.rl -o executable --fuzzer
-./executable                # Automatically crashes if invalid input is found
-./executable crashing_trace.txt
+rlc file.rl -o executable --fuzzer --action=ask_user_data --fuzz-mode=bytes --fuzz-print=actions
+./executable                # stops when it finds a mistake, and saves the input
+./executable crash-FILENAME # does the same again
 # Output:
+# insert_nationality {nationality_id: 0}
+# insert_age {age: -1}
+# insert_parent_nationality {parent_nation_id: 0}
 # ./file.rl:12:9 error: age cannot be negative
+```
+
+`--action` names the action to run. It can be left out when the action is called
+`play`. `--fuzz-mode` says how the actions are chosen:
+
+| Mode | What it does |
+| --- | --- |
+| `legal` | lists all the actions and plays a legal one each time. This is the default |
+| `bytes` | reads the actions from random bytes, and skips the illegal ones. Use it when the actions cannot be listed, as here, where an argument is any `Int` |
+| `ui` | clicks on the [interface](game-interfaces.md#look-for-mistakes) of the game |
+
+`--fuzz-print` says what is printed of each step: `actions`, `clicks` or `nothing`.
+
+To say what must always be true, write a function `check`. Each mode calls it after
+every action:
+
+```rlc
+fun check(AskUserData state):
+    assert(state.nationality_id != 7, "there is no country 7")
+```
+
+You can also try it without compiling. This plays 1000 steps at random:
+
+```bash
+rlc file.rl --interpret=fuzz --action=ask_user_data --fuzz-mode=bytes --fuzz-steps=1000
 ```
 
 With minimal effort, you've created a **property-based test** that finds bugs by driving your interactive sequence with random—but valid—input.
@@ -407,13 +424,19 @@ act insert_age(frm Int age) { age >= 0 }
 
 Fuzzing is useful not only for **ensuring robustness**, but also for **rapid prototyping**. If you're iterating quickly on an interactive flow you might throw away tomorrow, don’t spend time writing manual tests—just run the fuzzer and confirm it doesn’t crash.
 
-That said, most of a fuzzer’s time is spent generating and discarding invalid inputs. In production, you’ll often filter actions using `can apply`, so testing those rejections isn’t always necessary.
+If no mode does what you need, write the function yourself. A program that has a
+function `fuzz` uses it when no `--fuzz-mode` is given:
 
-If your system allows for fully **enumerating all valid actions**—see [Finite Interactive Programs](#finite-interactive-programs)—you can write fuzzers that are far more efficient and targeted.
+```rlc
+fun fuzz(Vector<Byte> input):
+    let state = ask_user_data()
+    let action : AnyAskUserDataAction
+    parse_and_execute(state, action, input)
+```
 
-And depending on the design of your application, additional optimizations may be possible.
-
-
+To use it in many programs, put a file `entry/fuzz_NAME.rl` in a folder given with
+`-i` and pass `--fuzz-mode=NAME`. [`entry/fuzz_legal.rl`](stdlib/entry/fuzz_legal.md)
+is a short one to start from.
 
 ## Finite Interactive Programs
 
