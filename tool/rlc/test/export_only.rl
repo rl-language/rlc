@@ -13,7 +13,7 @@
 # RUN: not rlc %s -i %stdlib --compile --export-only=scores -o %t.no.o 2>&1 | FileCheck %s --check-prefix=MISSING
 # RUN: not rlc %s -i %stdlib --compile --interpret=fails --interpret-output=%t.txt -o %t.no.o 2>&1 | FileCheck %s --check-prefix=FAILS
 # RUN: not rlc %s -i %stdlib --compile --interpret-output=%t.txt -o %t.no.o 2>&1 | FileCheck %s --check-prefix=NEEDS
-# UNSUPPORTED: system-windows
+# UNSUPPORTED: interpret, system-windows
 
 # On a Mac the names of symbols start with one more underscore.
 
