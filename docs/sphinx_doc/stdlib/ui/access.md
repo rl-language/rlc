@@ -1,12 +1,12 @@
 # ui.access
 
-Interaction state for the text backend. IDs belong to one traversal.
+Interaction state for interpreted scenes. IDs belong to one traversal.
 
 ```rlc
 import ui.access
 ```
 
-It also imports [`ui.signatures`](../ui/signatures.md), [`ui.scene`](../ui/scene.md).
+It also imports [`ui.signatures`](../ui/signatures.md), [`ui.scene`](../ui/scene.md), [`ui.svg_layout`](../ui/svg_layout.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/access.rl)
 
@@ -22,6 +22,7 @@ cls TextSelection:
 
 ```rlc
 cls TextView:
+    SvgLayout layout
     Int seat
     Bool describe
     Vector<TextSelection> selections
@@ -37,7 +38,7 @@ cls TextView:
 fun init()
 fun selected(StringLiteral name) -> Int
 fun choose(StringLiteral name, Int index)
-fun offer(String label) -> String
+fun offer(Bool secondary, String description)
 ```
 
 ## TextArgument
@@ -51,7 +52,7 @@ trait<G, T> TextArgument:
 
 ```rlc
 trait<G, T> TextTarget:
-    fun activate(G game, TextView view, T target, Vector<Int> args, String verb) -> String
+    fun activate(G game, TextView view, T target, Vector<Int> args, Bool secondary) -> Bool
 ```
 
 ## TextNumber
@@ -67,7 +68,7 @@ trait<T> TextNumber:
 
 ```rlc
 trait<G, E> TextEvent:
-    fun text_event(G game, TextView view, E event) -> String
+    fun text_event(G game, TextView view, E event) -> Bool
 ```
 
 ## Functions
@@ -97,37 +98,39 @@ fun<G, Function F, A, B> read_argument(
     Call<F, A, B> source,
     Int result
 ) -> Bool
-fun<G, A> offer_move(G game, TextView view, A move, String verb) -> String
+fun<G, A> offer_move(G game, TextView view, A move, Bool secondary) -> Bool
 fun<G, StringLiteral Name> activate(
     G game,
     TextView view,
     Select<Name> target,
     Vector<Int> args,
-    String verb
-) -> String
+    Bool secondary
+) -> Bool
 fun<G, Function F> activate(
     G game,
     TextView view,
     ActionFrom<F> target,
     Vector<Int> args,
-    String verb
-) -> String
+    Bool secondary
+) -> Bool
 fun<Int Low, Int High> fill_number(BInt<Low, High> value, Int n) -> Bool
 fun fill_number(Int value, Int n) -> Bool
-fun<G, A, E> text_binding(G game, TextView view, A move, E event, String verb) -> String
-fun<G, A, Args...> text_event(
+fun<G, A, E> text_binding(
     G game,
     TextView view,
-    OnClick<A, Args...> event
-) -> String
+    A move,
+    E event,
+    Bool secondary
+) -> Bool
+fun<G, A, Args...> text_event(G game, TextView view, OnClick<A, Args...> event) -> Bool
 fun<G, A, Args...> text_event(
     G game,
     TextView view,
     OnRightClick<A, Args...> event
-) -> String
-fun<G, E> text_handlers(G game, TextView view, E events) -> String
-fun<G, E...> text_event(G game, TextView view, Events<E...> events) -> String
-fun<G, C> path_events(G game, TextView view, C path) -> String
+) -> Bool
+fun<G, E> text_handlers(G game, TextView view, E events) -> Bool
+fun<G, E...> text_event(G game, TextView view, Events<E...> events) -> Bool
+fun<G, C> path_events(G game, TextView view, C path)
 fun<G, A> matches_arguments(G game, TextView view, A action) -> Bool
 fun<G, K> text_buttons(G game, TextView view, K widget) -> String
 ```

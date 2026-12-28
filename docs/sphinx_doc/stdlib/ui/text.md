@@ -106,9 +106,6 @@ fun<G, V, C, K...> write_widget(
     V value,
     C path
 ) -> String
-```
-
-```rlc
 fun<G, V, C, K> text_element(
     G game,
     TextView viewer,
@@ -116,11 +113,6 @@ fun<G, V, C, K> text_element(
     V value,
     C path
 ) -> String
-```
-
-Use the child supplied by the widget, falling back to the rule at this path.
-
-```rlc
 fun<G, V, C, Q, K...> write_widget(
     G game,
     TextView viewer,
@@ -271,6 +263,20 @@ fun<G, V, C, Area A, K> write_widget(
     V value,
     C path
 ) -> String
+fun<G, V, C, Rectangle R> write_widget(
+    G game,
+    TextView viewer,
+    Filled<R> widget,
+    V value,
+    C path
+) -> String
+fun<G, V, C, Circle R> write_widget(
+    G game,
+    TextView viewer,
+    Ring<R> widget,
+    V value,
+    C path
+) -> String
 fun<G, V, C, K> write_widget(
     G game,
     TextView viewer,
@@ -348,15 +354,8 @@ fun<G, V, C, StringLiteral File, Int W, Int H> write_widget(
     V value,
     C path
 ) -> String
-fun position(Int x, Int y) -> String
 fun<G> walk_ui(G game, TextView view, Int target) -> String
 ```
-
-```rlc
-fun<G> describe_ui(G game, TextView view) -> String
-```
-
-Describe visible widgets and their enabled interactions in traversal order.
 
 ```rlc
 fun<G> click_ui(G game, TextView view, Int id) -> Bool
@@ -408,7 +407,6 @@ fun<G, V, K, C> text_item(
     K widget,
     V value,
     C path,
-    Int index,
-    Int columns
+    Int index
 ) -> String
 ```

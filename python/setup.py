@@ -130,6 +130,7 @@ setup(
                 "solve.py",
                 "probs.py",
                 "play_ui.py",
+                "play_svg.py",
             ],
         )
     ],
@@ -143,6 +144,7 @@ setup(
             "rlc-random=impl.solve:main",
             "rlc-probs=impl.probs:main",
             "rlc-pygame=impl.play_ui:main",
+            "rlc-svg=impl.play_svg:main",
         ],
     },
     classifiers=[
@@ -163,6 +165,7 @@ setup(
         "Topic :: Utilities",
     ],
     python_requires=">=3.8",
+    extras_require={"svg": ["pygame>=2.5", "resvg-py>=0.6"]},
     commit_hash=get_commit_hash(),
 )
 

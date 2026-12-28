@@ -17,6 +17,7 @@ fun<G, K, V, C> text_widget(G game, TextView viewer, K widget, V value, C path) 
     while i < name.size() and !name.substring_matches("<", i):
         i = i + 1
     name.drop_back(name.size() - i)
+    viewer.layout.text("<"s + name + ">"s, false)
     return "<"s + name + ">"s
 
 fun<G, V, C> text_at(G game, TextView viewer, V value, C path) -> String:
@@ -44,18 +45,24 @@ fun<G, V, C, Text T> write_widget(G game, TextView viewer, Label<T> widget, V va
     else:
         text.append(type_name(V))
     text.append(T.suffix)
+    viewer.layout.text(text, false)
     return text
 
 fun<G, V, C, Style S> write_widget(G game, TextView viewer, Square<S> widget, V value, C path) -> String:
+    if viewer.layout.active:
+        viewer.layout.begin("square")
+        ref node = viewer.layout.nodes.back()
+        node.w = viewer.layout.style.square
+        node.h = node.w
+        node.label = s(S.text)
+        node.fill = svg_color(S.color, "#dcdcdc"s)
+        viewer.layout.finish()
     if s(S.text) == "":
-        if viewer.describe:
-            let color = S.color
-            if color is Rgb:
-                return "X"s
         return "."s
     return s(S.text)
 
 fun<G, V, C, StringLiteral Title> write_widget(G game, TextView viewer, Caption<Title> widget, V value, C path) -> String:
+    viewer.layout.text(s(Title), false)
     return s(Title)
 
 fun<G, V, C> write_widget(G game, TextView viewer, Unseen widget, V value, C path) -> String:
@@ -63,15 +70,16 @@ fun<G, V, C> write_widget(G game, TextView viewer, Unseen widget, V value, C pat
 
 fun<G, V, C> write_widget(G game, TextView viewer, EnumLabel widget, V value, C path) -> String:
     if value is Enum:
+        viewer.layout.text(s(as_string_literal(value)), false)
         return s(as_string_literal(value))
     return ""s
 
 fun<G, V, C, StringLiteral Title, H...> write_widget(G game, TextView viewer, Button<Title, H...> widget, V value, C path) -> String:
+    viewer.layout.text(s(Title), true)
     if viewer.describe:
-        let label = text_handlers(game, viewer, widget)
-        if label.size() == 0:
-            return s(Title) + " (disabled)"s
-        return s(Title) + " "s + label
+        if !text_handlers(game, viewer, widget) and viewer.layout.active:
+            viewer.layout.nodes.back().ink = "#888888"s
+        return s(Title)
     return "["s + s(Title) + "]"s
 
 fun append_part(String out, String part, StringLiteral separator):
@@ -88,14 +96,17 @@ fun<G, V, C, K> text_children(G game, TextView viewer, K widget, V value, C path
     return out
 
 fun<G, V, C, K...> write_widget(G game, TextView viewer, Column<K...> widget, V value, C path) -> String:
-    return text_children(game, viewer, widget, value, path, "\n")
+    viewer.layout.begin("column")
+    let out = text_children(game, viewer, widget, value, path, "\n")
+    viewer.layout.finish()
+    return out
 
 fun<G, V, C, K...> write_widget(G game, TextView viewer, Row<K...> widget, V value, C path) -> String:
-    if viewer.describe:
-        return text_children(game, viewer, widget, value, path, "\n")
-    return text_children(game, viewer, widget, value, path, "  ")
+    viewer.layout.begin("row")
+    let out = text_children(game, viewer, widget, value, path, "  ")
+    viewer.layout.finish()
+    return out
 
-# Use the child supplied by the widget, falling back to the rule at this path.
 fun<G, V, C, K> text_element(G game, TextView viewer, K widget, V value, C path) -> String:
     for child of widget:
         if child is Drawable:
@@ -114,12 +125,17 @@ fun<G, V, C, Q, K...> write_widget(G game, TextView viewer, Field<Q, K...> widge
 fun<G, V, C, K...> write_widget(G game, TextView viewer, Fields<K...> widget, V value, C path) -> String:
     let paths : paths_type(C)
     let local : paths_type(Path<V>)
+    viewer.layout.begin("column")
     let out : String
     for name, field, full, relative of value, paths, local:
         if !(relative is V.resume_index):
+            viewer.layout.begin("row")
+            viewer.layout.text(s(name) + ": "s, false)
             let content = text_at(game, viewer, field, full)
+            viewer.layout.finish()
             if content.size() != 0:
                 append_part(out, s(name) + ": "s + content, "\n")
+    viewer.layout.finish()
     return out
 
 fun<G, V, C, Int N, Int Columns, K...> write_widget(G game, TextView viewer, Grid<Columns, K...> widget, V[N] value, C path) -> String:
@@ -129,48 +145,42 @@ fun<G, V, C, Int N, Int Columns, K...> write_widget(G game, TextView viewer, Gri
     if Columns <= 0:
         error_at(source_location(to_scene(C)), "Grid needs a positive column count"s)
         return ""s
+    if viewer.layout.active:
+        viewer.layout.begin("grid")
+        viewer.layout.nodes.back().columns = Columns
     while i < N and !viewer.handled:
         if i > 0:
             if i % Columns == 0:
                 out.append("\n")
             else:
                 out.append(" ")
-        out.append(text_item(game, viewer, widget, value[i], item, i, Columns))
+        out.append(text_item(game, viewer, widget, value[i], item, i))
         i = i + 1
+    viewer.layout.finish()
     return out
 
 fun<G, V, C, Int N, Int M> write_widget(G game, TextView viewer, Grid2D widget, V[N][M] value, C path) -> String:
     if !viewer.describe:
         return write_widget(game, viewer, matrix_layout(value), value, path)
     let item : indexed_path(indexed_path(C))
-    let out = "Grid "s + to_string(N) + "x"s + to_string(M)
-    let controls : String
-    out.append("\n     ")
-    let column = 0
-    while column < N:
-        out.append(to_string(column % 10))
-        column = column + 1
+    if viewer.layout.active:
+        viewer.layout.begin("grid")
+        viewer.layout.nodes.back().columns = N
     let y = 0
     while y < M and !viewer.handled:
         viewer.indices.append(y)
         let x = 0
-        out.append("\n")
-        if y < 10:
-            out.append(" ")
-        out.append(to_string(y) + " | "s)
         while x < N and !viewer.handled:
             viewer.indices.append(x)
             let label = text_at(game, viewer, value[y][x], item)
-            out.append(label)
             if label.size() != 0 and !viewer.handled:
-                let events = path_events(game, viewer, item)
-                if events.size() != 0:
-                    controls.append("\n"s + position(x, y) + " "s + events)
+                path_events(game, viewer, item)
             viewer.indices.pop()
             x = x + 1
         viewer.indices.pop()
         y = y + 1
-    return out + controls
+    viewer.layout.finish()
+    return "grid"s
 
 fun<G, V, C, K...> write_widget(G game, TextView viewer, Switch<K...> widget, V value, C path) -> String:
     let chosen = 0
@@ -187,43 +197,60 @@ fun<G, V, C, K...> write_widget(G game, TextView viewer, Switch<K...> widget, V 
     return "?"s
 
 fun<G, V, C, Paths...> write_widget(G game, TextView viewer, NamedFields<Paths...> widget, V value, C path) -> String:
+    viewer.layout.begin("column")
     let out : String
     for selector of widget:
         using Q = type(selector)
         let field : Field<Q>
+        viewer.layout.begin("row")
+        viewer.layout.text(s(field_step(selector, source_location(to_scene(C)))) + ": "s, false)
         let content = text_widget(game, viewer, field, value, path)
+        viewer.layout.finish()
         if content.size() != 0:
             append_part(out, s(field_step(selector, source_location(to_scene(C)))) + ": "s + content, "\n")
+    viewer.layout.finish()
     return out
 
 fun<G, V, C, K...> write_widget(G game, TextView viewer, List<K...> widget, Vector<V> value, C path) -> String:
+    viewer.layout.begin("list")
     let item : indexed_path(C)
     let out : String
     let i = 0
     while i < value.size() and !viewer.handled:
-        append_part(out, text_item(game, viewer, widget, value.get(i), item, i, 0), ", ")
+        append_part(out, text_item(game, viewer, widget, value.get(i), item, i), ", ")
         i = i + 1
+    viewer.layout.finish()
     return "["s + out + "]"s
 
 fun<G, V, Int N, C, K...> write_widget(G game, TextView viewer, List<K...> widget, BoundedVector<V, N> value, C path) -> String:
+    viewer.layout.begin("list")
     let item : indexed_path(C)
     let out : String
     let i = 0
     while i < value.size() and !viewer.handled:
-        append_part(out, text_item(game, viewer, widget, value.get(i), item, i, 0), ", ")
+        append_part(out, text_item(game, viewer, widget, value.get(i), item, i), ", ")
         i = i + 1
+    viewer.layout.finish()
     return "["s + out + "]"s
 
 fun<G, V, C, StringLiteral Title, K> write_widget(G game, TextView viewer, Titled<Title, K> widget, V value, C path) -> String:
-    return s(Title) + text_widget(game, viewer, widget.child, value, path)
+    viewer.layout.begin("row")
+    viewer.layout.text(s(Title), false)
+    let content = text_widget(game, viewer, widget.child, value, path)
+    viewer.layout.finish()
+    return s(Title) + content
 
 fun<G, V, C, K...> write_widget(G game, TextView viewer, Layers<K...> widget, V value, C path) -> String:
-    return text_children(game, viewer, widget, value, path, "\n")
+    viewer.layout.begin("layers")
+    let out = text_children(game, viewer, widget, value, path, "\n")
+    viewer.layout.finish()
+    return out
 
 fun<G, V, C, Int W, K...> write_widget(G game, TextView viewer, Wrap<W, K...> widget, V value, C path) -> String:
-    if viewer.describe:
-        return text_children(game, viewer, widget, value, path, "\n")
-    return text_children(game, viewer, widget, value, path, "  ")
+    viewer.layout.begin("row")
+    let out = text_children(game, viewer, widget, value, path, "  ")
+    viewer.layout.finish()
+    return out
 
 fun<G, V, C, K> text_branch(G game, TextView viewer, K widget, V value, C path, Bool first) -> String:
     let show = first
@@ -287,10 +314,62 @@ fun<G, V, C, K> write_widget(G game, TextView viewer, Centered<K> widget, V valu
     return text_widget(game, viewer, widget.child, value, path)
 
 fun<G, V, C, Sizes S, K> write_widget(G game, TextView viewer, WithSizes<S, K> widget, V value, C path) -> String:
-    return text_widget(game, viewer, widget.child, value, path)
+    if !viewer.layout.active:
+        return text_widget(game, viewer, widget.child, value, path)
+    let old = viewer.layout.style
+    viewer.layout.style.gap = svg_size(S.gap, old.gap)
+    viewer.layout.style.square = svg_size(S.square, old.square)
+    viewer.layout.style.font = (svg_size(S.font, old.font * 10 / 7) * 7 + 5) / 10
+    viewer.layout.style.ink = svg_color(S.color, old.ink)
+    let result = text_widget(game, viewer, widget.child, value, path)
+    viewer.layout.style = old
+    return result
 
 fun<G, V, C, Area A, K> write_widget(G game, TextView viewer, Boxed<A, K> widget, V value, C path) -> String:
-    return text_widget(game, viewer, widget.child, value, path)
+    viewer.layout.begin("box")
+    let content = text_widget(game, viewer, widget.child, value, path)
+    if viewer.layout.active:
+        ref box = viewer.layout.nodes.get(viewer.layout.current)
+        box.fill = svg_color(A.color, ""s)
+        box.stroke = svg_color(A.border, ""s)
+        box.radius = A.radius
+        box.w = max(A.width, box.w + 2 * A.padding)
+        box.h = max(A.height, box.h + 2 * A.padding)
+        if viewer.layout.current + 1 < viewer.layout.nodes.size():
+            ref child = viewer.layout.nodes.get(viewer.layout.current + 1)
+            child.x = A.padding
+            child.y = A.padding
+            if A.centered:
+                child.x = (box.w - child.w) / 2
+                child.y = (box.h - child.h) / 2
+    viewer.layout.finish()
+    return content
+
+fun<G, V, C, Rectangle R> write_widget(G game, TextView viewer, Filled<R> widget, V value, C path) -> String:
+    if viewer.layout.active:
+        viewer.layout.begin("rectangle")
+        ref node = viewer.layout.nodes.back()
+        node.w = R.width
+        node.h = R.height
+        node.radius = R.radius
+        node.fill = svg_color(R.color, "#141414"s)
+        viewer.layout.finish()
+    return "<Filled>"s
+
+fun<G, V, C, Circle R> write_widget(G game, TextView viewer, Ring<R> widget, V value, C path) -> String:
+    if viewer.layout.active:
+        viewer.layout.begin("circle")
+        ref node = viewer.layout.nodes.back()
+        node.w = R.radius * 2
+        node.h = R.radius * 2
+        node.radius = R.radius
+        if R.width > 0:
+            node.stroke = svg_color(R.color, "#141414"s)
+            node.line_width = R.width
+        else:
+            node.fill = svg_color(R.color, "#141414"s)
+        viewer.layout.finish()
+    return "<Ring>"s
 
 fun<G, V, C, K> write_widget(G game, TextView viewer, Unmarked<K> widget, V value, C path) -> String:
     return text_widget(game, viewer, widget.child, value, path)
@@ -304,7 +383,7 @@ fun<G, V, C, K, Tip> write_widget(G game, TextView viewer, WithTooltip<K, Tip> w
 fun<G, V, C, K, H...> write_widget(G game, TextView viewer, WithEvents<K, H...> widget, V value, C path) -> String:
     let label = text_widget(game, viewer, widget.child, value, path)
     if viewer.describe and !viewer.handled and label.size() != 0:
-        append_part(label, text_handlers(game, viewer, widget), " ")
+        text_handlers(game, viewer, widget)
     return label
 
 fun<G, V, C, Int P, K> write_widget(G game, TextView viewer, Scaled<P, K> widget, V value, C path) -> String:
@@ -323,19 +402,19 @@ fun<G, V, C, Int M, K> write_widget(G game, TextView viewer, Glides<M, K> widget
     return text_widget(game, viewer, widget.child, value, path)
 
 fun<G, V, Int N, C, K...> write_widget(G game, TextView viewer, List<K...> widget, V[N] value, C path) -> String:
+    viewer.layout.begin("list")
     let item : indexed_path(C)
     let out : String
     let i = 0
     while i < N and !viewer.handled:
-        append_part(out, text_item(game, viewer, widget, value[i], item, i, 0), ", ")
+        append_part(out, text_item(game, viewer, widget, value[i], item, i), ", ")
         i = i + 1
+    viewer.layout.finish()
     return "["s + out + "]"s
 
 fun<G, V, C, StringLiteral File, Int W, Int H> write_widget(G game, TextView viewer, Picture<File, W, H> widget, V value, C path) -> String:
+    viewer.layout.text(s(File), false)
     return "<"s + s(File) + ">"s
-
-fun position(Int x, Int y) -> String:
-    return "("s + to_string(x) + ","s + to_string(y) + ")"s
 
 fun<G> walk_ui(G game, TextView view, Int target) -> String:
     view.describe = true
@@ -344,10 +423,6 @@ fun<G> walk_ui(G game, TextView view, Int target) -> String:
     view.handled = false
     let root : Path<G>
     return text_at(game, view, game, root)
-
-# Describe visible widgets and their enabled interactions in traversal order.
-fun<G> describe_ui(G game, TextView view) -> String:
-    return walk_ui(game, view, -1)
 
 # Repeat the traversal and invoke the interaction with this snapshot-local ID.
 fun<G> click_ui(G game, TextView view, Int id) -> Bool:
@@ -359,12 +434,18 @@ fun<G> click_ui(G game, TextView view, Int id) -> Bool:
 fun<G, V, C, A...> write_widget(G game, TextView view, ActionButtons<A...> widget, V value, C path) -> String:
     if !view.describe:
         return "<ActionButtons>"s
-    return text_buttons(game, view, widget)
+    view.layout.begin("row")
+    let result = text_buttons(game, view, widget)
+    view.layout.finish()
+    return result
 
 fun<G, V, C, A...> write_widget(G game, TextView view, LegalButtons<A...> widget, V value, C path) -> String:
     if !view.describe:
         return "<LegalButtons>"s
-    return text_buttons(game, view, widget)
+    view.layout.begin("row")
+    let result = text_buttons(game, view, widget)
+    view.layout.finish()
+    return result
 
 fun<V, Q> text_coordinate(V value, Q selector) -> Int:
     let paths : paths_type(Path<V>)
@@ -380,49 +461,52 @@ fun<G, V, C, X, Y, K...> text_point(G game, TextView view, Scatter<X, Y, K...> w
     let x : X
     let y : Y
     view.indices.append(index)
+    if view.layout.active:
+        view.layout.begin("piece")
+        ref piece = view.layout.nodes.back()
+        let stride = view.layout.style.square + view.layout.style.gap
+        piece.x = text_coordinate(value, x) * stride
+        piece.y = text_coordinate(value, y) * stride
     let label = text_element(game, view, widget, value, path)
-    let out : String
+    view.layout.finish()
     if label.size() != 0 and !view.handled:
-        out = s(type_name(V)) + " "s + to_string(index) + " "s + label + " "s + position(text_coordinate(value, x), text_coordinate(value, y))
-        let events = path_events(game, view, path)
-        if events.size() != 0:
-            out.append(" "s + events)
+        path_events(game, view, path)
     view.indices.pop()
-    return out
+    return label
 
 fun<G, V, Int N, C, X, Y, K...> write_widget(G game, TextView view, Scatter<X, Y, K...> widget, BoundedVector<V, N> value, C path) -> String:
     if !view.describe:
         return "<Scatter>"s
+    view.layout.begin("layers")
     let item : indexed_path(C)
     let out : String
     let i = 0
     while i < value.size() and !view.handled:
         append_part(out, text_point(game, view, widget, value.get(i), item, i), "\n")
         i = i + 1
+    view.layout.finish()
     return out
 
 fun<G, V, C, X, Y, K...> write_widget(G game, TextView view, Scatter<X, Y, K...> widget, Vector<V> value, C path) -> String:
     if !view.describe:
         return "<Scatter>"s
+    view.layout.begin("layers")
     let item : indexed_path(C)
     let out : String
     let i = 0
     while i < value.size() and !view.handled:
         append_part(out, text_point(game, view, widget, value.get(i), item, i), "\n")
         i = i + 1
+    view.layout.finish()
     return out
 
 
-fun<G, V, K, C> text_item(G game, TextView view, K widget, V value, C path, Int index, Int columns) -> String:
+fun<G, V, K, C> text_item(G game, TextView view, K widget, V value, C path, Int index) -> String:
     if !view.describe:
         return text_element(game, view, widget, value, path)
     view.indices.append(index)
     let label = text_element(game, view, widget, value, path)
     if label.size() != 0 and !view.handled:
-        if columns > 0:
-            label = position(index % columns, index / columns) + " "s + label
-        else:
-            label = "item "s + to_string(index) + " "s + label
-        append_part(label, path_events(game, view, path), " ")
+        path_events(game, view, path)
     view.indices.pop()
     return label

@@ -26,45 +26,44 @@ fun snapshot() -> String:
 
 Run `rlc game.rl --interpret=snapshot` to print the result.
 
-## Inspect and click a scene in the interpreter
+## Inspect and click an SVG scene
 
-Run a game with a parameterless `play()` from the repository root:
+For a game with a parameterless `play()`, run the interpreter from the source
+tree to save the opening frame or step through the game.
 
-```bash
-rlc tool/rlc/test/examples/space_hulk/ui.rl stdlib/ui/access_entry.rl -i stdlib -i tool/rlc/test/examples/space_hulk --interact=interact_ui
+```sh
+game=tool/rlc/test/ui/tic_tac_toe_ui.rl
+rlc "$game" stdlib/ui/svg_entry.rl -i stdlib -i tool/rlc/test --interpret=preview_svg -o board.svg
+rlc "$game" stdlib/ui/svg_entry.rl -i stdlib -i tool/rlc/test --interact=interact_svg
 ```
 
-Read the numbers in square brackets. For example, the following lines
-describe a spawn point and a selectable marine on the initial board:
+Each frame is a complete SVG. Nested groups describe the layout. Add the
+`translate(x y)` offsets of a group and its ancestors to get its position.
+Interactive groups carry `data-width` and `data-height` in scene pixels.
+Look for `data-click="1"` and type `click 1` at the prompt to mark the top
+middle square. A `data-right-click` ID uses the same command. Read IDs from
+the newest frame after every move. Type `:quit` to stop.
 
-```text
-(27,8) [0] click GamePlaceBlip {index: 1}
-Unit 0 M (3,13) [6] click select unit 0
+To see one frame at a time in a resizable window, install the Python package
+with the `rl_language_core[svg]` extra or install `pygame` and `resvg-py`.
+The viewer sends left and right clicks to the same interpreter process.
+
+```sh
+rlc-svg "$game" -i tool/rlc/test
+rlc-svg tool/rlc/test/examples/space_hulk/ui.rl -i tool/rlc/test/examples/space_hulk
 ```
 
-Enter `click 0` to place a blip at column 27, row 8. Locations are
-zero-based game coordinates. Scattered pieces are listed separately from
-the grid, so their positions remain readable when they overlap. The grid
-ruler assumes one character per cell. An unlabeled RGB square uses `X`.
-The final `0. click <id: Int>` line is the interpreter's command menu.
-Use the bracketed ID as the argument, including for a right-click entry.
-Type `:quit` to stop.
+Use `--stdlib stdlib` to select the source tree's library. Add `-o board.svg`
+to export the first frame without opening a window. From a source checkout
+you can run `PYTHONPATH=python python python/play_svg.py` in place of `rlc-svg`.
 
-In an RLC test, import `ui.text`, create a `let view : TextView` and keep
-it across calls. Set `view.seat` for a player-specific view (public by
-default). `describe_ui(game, view)` returns a string and updates `view.count`.
-`click_ui(game, view, id)` walks the same scene again, performs the selected
-interaction and returns whether it succeeded. IDs depend on traversal order.
-Read a fresh description after every change, including selection changes.
-Scene queries must be deterministic and side-effect free.
-
-This interpreter backend handles grid and list entries, vector scatter
-positions, explicit buttons and enumerable action buttons. It supports
-integer and bounded integer click arguments from indices, constants,
-selections and two-argument queries, and single-argument `ActionFrom`
-bindings. Unsupported bindings can be omitted. Button enumeration can
-be expensive for large action spaces. The view reports logical locations
-and does not simulate pixel hit testing, occlusion, hover or animation.
+In RLC, import `ui.svg` and call `render_svg(game)` for a public snapshot.
+For repeated interactions keep a `TextView`, optionally set its `seat`, call
+`render_svg(game, view)`, then `click_ui(game, view, id)` and render again.
+The SVG backend follows the scene rules and estimates text widths. It shows
+static states, uses labels for pictures and unsupported widgets, and approximates
+some layout and theme settings. Check animations and final styling in the
+graphical backend.
 
 ## Start
 
