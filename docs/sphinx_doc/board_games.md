@@ -102,7 +102,7 @@ Create `board.rl` in the same folder. `import battleship` brings in your rules. 
 :language: rlc
 ```
 
-`Field` selects a field from the game. For example, `Field<"shots", Shots>` passes the bounded integer to `Shots`, which displays its number after the prefix.
+`Field` selects a field from the game. For example, `Field<Game.shots, Shots>` passes the bounded integer to `Shots`, which displays its number after the prefix.
 
 The first map, `to_scene`, stacks two counters and a grid in a column. Each square of the board is drawn with `Tile`, a `Switch`, which chooses one of its three widgets by the number in that square. A question mark means unexplored, a blue dot means water and a red X means a hit.
 

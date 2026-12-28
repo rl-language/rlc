@@ -60,9 +60,9 @@ fun word(Game game) -> String:
 using Table = Filled<Rectangle{width: 100, height: 100, color: Rgb{r: 10, g: 90, b: 20}}>
 
 map to_scene:
-    Piece -> Disc<piece_radius, Circle{color: blue}, Field<"wounds">>
+    Piece -> Disc<piece_radius, Circle{color: blue}, Field<Piece.wounds>>
     Game -> Row<
-        Layers<Table, Polygon<hill, Stroke{color: Rgb{r: 120, g: 80, b: 40}}>, Unmarked<Field<"piece">>>,
+        Layers<Table, Polygon<hill, Stroke{color: Rgb{r: 120, g: 80, b: 40}}>, Unmarked<Field<Game.piece>>>,
         WithSizes<Sizes{color: Rgb{r: 200, g: 0, b: 0}}, Computed<word, WithEvents<Framed<Label<Text{}>>, OnClick<GameSpeak>>>>,
         Filled<Rectangle{width: 5, height: 5}>
     >

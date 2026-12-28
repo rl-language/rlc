@@ -78,10 +78,10 @@ map to_scene:
         Button<"Shoot", OnClick<GameShoot, Constant<2>>>
     >
     Shot -> Layers<
-        Lasts<400, Layers<Travels<"start", "end", Bullet>, Follows<arc, Shell>>>,
-        Delayed<400, Lasts<200, Expands<"end", Circle{radius: 20, color: Rgb{r: 240, g: 80, b: 0}}>>>
+        Lasts<400, Layers<Travels<Shot.start, Shot.end, Bullet>, Follows<arc, Shell>>>,
+        Delayed<400, Lasts<200, Expands<Shot.end, Circle{radius: 20, color: Rgb{r: 240, g: 80, b: 0}}>>>
     >
-    Points -> Lasts<800, Rises<"at", 30, Field<"text">>>
+    Points -> Lasts<800, Rises<Points.at, 30, Field<Points.text>>>
 
 # CHECK: click ShootButton 0 1: changed
 # CHECK-NEXT: ui.game.hits = 1

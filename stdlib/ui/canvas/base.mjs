@@ -266,14 +266,19 @@ function exported(rl, name) {
 // What the function name of the game returns for args, or null when its
 // precondition does not hold.
 export function ask(state, name, ...args) {
+  if (Array.isArray(name)) {
+    const [method, guard] = name;
+    const [receiver, ...rest] = args;
+    if (receiver[guard] !== undefined && !receiver[guard](...rest)) return null;
+    return receiver[method](...rest);
+  }
   return allowed(state.rl, name, args) ? exported(state.rl, name)(...args) : null;
 }
 
 // What the function name of the game returns, or null when one of args is
 // null or the precondition of the function does not hold.
 export function resultOf(state, name, ...args) {
-  if (args.includes(null) || !allowed(state.rl, name, [state.game, ...args])) return null;
-  return exported(state.rl, name)(state.game, ...args);
+  return args.includes(null) ? null : ask(state, name, state.game, ...args);
 }
 
 // The same for a function that returns a number.

@@ -22,13 +22,13 @@ cls Face:
 
 cls Text:
     StringLiteral prefix
-    StringLiteral method
+    StringLiteral font
     StringLiteral suffix
 
 cls<Text T> Label:
     Bool unused
 
-cls<StringLiteral Name> Field:
+cls<StringLiteral Name> Title:
     Bool unused
 
 cls<Float F> Scale:
@@ -54,13 +54,13 @@ using Mark = Cell<[
     Face{text: "X", color: red},
     Face{"O", Rgb{120, 150, 230}}
 ]>
-using Turn = Label<Text{prefix: "player ", method: "current_player"}>
+using Turn = Label<Text{prefix: "player ", font: "bold monospace"}>
 # FORMAT: using LongTurn = Label<Text{
 # FORMAT-NEXT: prefix: "the player who moves now is ",
-# FORMAT-NEXT: method: "current_player",
+# FORMAT-NEXT: font: "bold monospace",
 # FORMAT-NEXT: suffix: "!"
 # FORMAT-NEXT: }>
-using LongTurn = Label<Text{prefix: "the player who moves now is ", method: "current_player", suffix: "!"}>
+using LongTurn = Label<Text{prefix: "the player who moves now is ", font: "bold monospace", suffix: "!"}>
 
 map to_ui:
     Int -> Mark
@@ -71,7 +71,7 @@ map to_ui:
 fun<Text T> prefix(Label<T> label) -> StringLiteral:
     return T.prefix
 
-fun<StringLiteral Name> name(Field<Name> field) -> StringLiteral:
+fun<StringLiteral Name> name(Title<Name> title) -> StringLiteral:
     return Name
 
 fun<Face[3] Faces> second(Cell<Faces> cell) -> StringLiteral:
@@ -100,10 +100,10 @@ fun main() -> Int:
     static_print(to_ui(Float))
     # CHECK: Tint<blue>
     static_print(to_ui(Bool))
-    # CHECK: Label<Text{prefix: "player ", method: "current_player"}>
+    # CHECK: Label<Text{prefix: "player ", font: "bold monospace"}>
     static_print(type Turn)
     let turn : Turn
-    let field : Field<"slots">
+    let title : Title<"Slots">
     let mark : Mark
     let sc : Scale<0.5>
     let t : Tint<blue>
@@ -112,7 +112,7 @@ fun main() -> Int:
     t = same
     if !(s(prefix(turn)) == "player "):
         return 1
-    if !(s(name(field)) == "slots"):
+    if !(s(name(title)) == "Slots"):
         return 2
     if !(s(second(mark)) == "X"):
         return 3

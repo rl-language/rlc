@@ -16,8 +16,8 @@ using Column1 = PathIndex<Int, 1>
 # The rule of the board gives its click to the cells, which add their own. The
 # grids and the cell are written here instead of in rules for their types.
 map to_scene:
-    Game -> Field<"board">
-    Board -> Column<Label<Text{}>, Field<"slots", Grid<1, Grid<3, Mark>>>>
+    Game -> Field<Game.board>
+    Board -> Column<Label<Text{}>, Field<Board.slots, Grid<1, Grid<3, Mark>>>>
 
 map simulation_events:
     Board -> OnClick<GameMark, Column1, Row0>

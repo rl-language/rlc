@@ -64,25 +64,25 @@ fun guards_left(Harbor board) -> Int:
 
 using Map = Layers<
     Picture<"map.png", 520, 320>,
-    Field<"guards", Placed<guard_x, guard_y>>,
-    Field<"ships", Placed<ship_x, ship_y>>,
+    Field<Harbor.guards, Placed<guard_x, guard_y>>,
+    Field<Harbor.ships, Placed<ship_x, ship_y>>,
     ActionSpots<GameSail, place_x, place_y, Ring<Circle{radius: 16, width: 4, color: orange}>>,
-    ActionSpots<GamePost, post_x, post_y, Field<"guard", PictureOf<"guard_{}.png", 18, 18>>>
+    ActionSpots<GamePost, post_x, post_y, Field<GamePost.guard, PictureOf<"guard_{}.png", 18, 18>>>
 >
 
 map button_content:
     GameWait -> Caption<"Stay in the harbor">
 
 map to_scene:
-    Game -> Field<"board">
+    Game -> Field<Game.board>
     Harbor -> Row<Map, Column<
-        Titled<"captain ", Field<"current">>,
-        When<is_sailing, Titled<"the die shows ", Field<"die">>, Caption<"rolling the die">>,
+        Titled<"captain ", Field<Harbor.current>>,
+        When<is_sailing, Titled<"the die shows ", Field<Harbor.die>>, Caption<"rolling the die">>,
         Titled<"guards left ", Computed<guards_left, Label<Text{}>>>,
-        Field<"ships", List<NamedFields<["goal"]>>>,
-        Field<"wind">,
-        When<is_over, Titled<"won by captain ", Field<"winner">>>,
+        Field<Harbor.ships, List<NamedFields<Ship.goal>>>,
+        Field<Harbor.wind>,
+        When<is_over, Titled<"won by captain ", Field<Harbor.winner>>>,
         LegalButtons<GameWait>
     >>
-    Harbor.ships[Int] -> Field<"captain", PictureOf<"ship_{}.png", 30, 30>>
+    Harbor.ships[Int] -> Field<Ship.captain, PictureOf<"ship_{}.png", 30, 30>>
     Guard -> Ring<Circle{radius: 12, color: red}>

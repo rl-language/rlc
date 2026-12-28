@@ -77,10 +77,10 @@ map to_scene:
     Game -> Column<
         Layers<
             Filled<Rectangle{width: 140, height: 80, color: Rgb{r: 10, g: 90, b: 20}}>,
-            Field<"pieces", Glides<200, Stacked<PlacedAt<piece_at>>>>
+            Field<Game.pieces, Glides<200, Stacked<PlacedAt<piece_at>>>>
         >,
-        Field<"banner">,
-        Layers<Filled<Rectangle{width: 210, height: 64, color: tint}>, Field<"spots", Glides<100, Scatter<"x", "y", Ring<Circle{radius: 32, color: red}>>>>>,
+        Field<Game.banner>,
+        Layers<Filled<Rectangle{width: 210, height: 64, color: tint}>, Field<Game.spots, Glides<100, Scatter<Spot.x, Spot.y, Ring<Circle{radius: 32, color: red}>>>>>,
         Button<"Move", OnClick<GameMovePiece>>
     >
 

@@ -37,11 +37,11 @@ fun show() -> Int:
     # TREE: remark: Fields<
     # TREE-NEXT: {{^}}    Label<Text{}>,
     # TREE-NEXT: {{^}}    EnumLabel,
-    # TREE-NEXT: {{^}}    Field<"value">,
+    # TREE-NEXT: {{^}}    Field<Path<BInt<1, 7>, "value">>,
     # TREE-NEXT: {{^}}    List,
     # TREE-NEXT: {{^}}    List,
     # TREE-NEXT: {{^}}    Unseen,
-    # TREE-NEXT: {{^}}    OwnerOnly<Field<"value">>
+    # TREE-NEXT: {{^}}    OwnerOnly<Field<Path<HiddenInformation<Int>, "value">>>
     # TREE-NEXT: {{^}}>
     static_print(to_scene(Game))
     # TREE: remark: Fields<Label<Text{}>, Label<Text{}>>

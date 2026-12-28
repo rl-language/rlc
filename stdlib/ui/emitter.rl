@@ -57,6 +57,7 @@ cls ResolvedClick:
     Int button
     # the action, or the function that returns it, or the selection
     StringLiteral name
+    Bool member
     Bool returned
     Bool select
     Vector<ValueCode> arguments
@@ -144,11 +145,6 @@ fun<G, Language L> quoted(Emitter<G, L> out, String text) -> String:
 
 fun<G, Language L> quoted(Emitter<G, L> out, StringLiteral text) -> String:
     return quoted(out, s(text))
-
-# The name of a function of the game that the interface calls, between quotes.
-fun<G, Language L> called(Emitter<G, L> out, StringLiteral function) -> String:
-    export_always(function)
-    return quoted(out, function)
 
 # Joins texts with commas.
 fun<G, Language L> comma_separated(Emitter<G, L> out, Vector<String> parts) -> String:
@@ -330,10 +326,17 @@ fun<G, Language L> array_element(Emitter<G, L> out, String array, String index) 
 fun<G, Language L> vector_element(Emitter<G, L> out, String vector, String index) -> String:
     return "items("s + vector + ")["s + index + "]"s
 
-# A call of `helper`, a function of the runtimes, with the function `name` of
-# the game.
-fun<G, Language L> helper_call(Emitter<G, L> out, StringLiteral helper, StringLiteral name, Vector<String> arguments) -> String:
-    let code = s(helper) + "(state, "s + called(out, name)
+# Free functions are looked up on the module. Methods carry the wrapper
+# spelling and the original precondition name, and take their receiver first.
+fun<G, Language L> called(Emitter<G, L> out, StringLiteral name, Bool member) -> String:
+    export_always(name)
+    if member:
+        return "["s + quoted(out, member_name(out, name)) + ", "s + quoted(out, "can_"s + s(name)) + "]"s
+    return quoted(out, name)
+
+# A runtime helper takes a generated function reference or a selection key.
+fun<G, Language L> helper_call(Emitter<G, L> out, StringLiteral helper, String target, Vector<String> arguments) -> String:
+    let code = s(helper) + "(state, "s + target
     for given in arguments:
         code.append(", "s + given)
     code.append(")")
@@ -341,14 +344,14 @@ fun<G, Language L> helper_call(Emitter<G, L> out, StringLiteral helper, StringLi
 
 # The number that a function of the game returns, which is missing when the
 # function cannot be called or an argument is missing.
-fun<G, Language L> call_code(Emitter<G, L> out, StringLiteral name, Vector<String> arguments) -> String:
-    return helper_call(out, "call", name, arguments)
+fun<G, Language L> call_code(Emitter<G, L> out, StringLiteral name, Bool member, Vector<String> arguments) -> String:
+    return helper_call(out, "call", called(out, name, member), arguments)
 
 # What a function of the game returns, when it is not a number.
-fun<G, Language L> result_code(Emitter<G, L> out, StringLiteral name, Vector<String> arguments) -> String:
+fun<G, Language L> result_code(Emitter<G, L> out, StringLiteral name, Bool member, Vector<String> arguments) -> String:
     if is_python(out):
-        return helper_call(out, "call", name, arguments)
-    return helper_call(out, "resultOf", name, arguments)
+        return helper_call(out, "call", called(out, name, member), arguments)
+    return helper_call(out, "resultOf", called(out, name, member), arguments)
 
 # ---- the class of a widget
 
@@ -569,3 +572,42 @@ fun<G, Language L> trimmed(Emitter<G, L> out, String text) -> String:
     while text.size() != 0 and text.get(text.size() - 1) == '\n':
         text.drop_back(1)
     return text
+
+cls<Steps...> PathSteps:
+    Steps steps...
+
+fun steps_type(type P) -> type:
+    return PathSteps<path_steps(P)...>
+
+# A field step of a path, as path_steps gives it.
+cls<StringLiteral Name> PathField:
+    Bool unused
+
+# A step of a path that is a field.
+trait<T> FieldStep:
+    fun step_name(T step) -> StringLiteral
+
+fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral:
+    return Name
+
+# A selector names one field relative to the shown value. The original
+# simulation cursor still supplies all enclosing fields and indices.
+fun<Q> field_step(Q selector, StringLiteral location) -> StringLiteral:
+    let steps : steps_type(Q)
+    let count = 0
+    let field_name = ""
+    for step of steps:
+        if step is FieldStep:
+            field_name = step_name(step)
+        count = count + 1
+    if count != 1 or s(field_name) == "":
+        error_at(location, "expected a path to one field of the shown type")
+    return field_name
+
+fun<V, Q> field_of(V value, Q selector, StringLiteral location) -> StringLiteral:
+    if !(value is path_root(Q)):
+        error_at(location, "field path must start at the shown type "s + s(type_name(V)))
+    let name = field_step(selector, location)
+    if !has_field(value, selector):
+        error_at(location, s(type_name(V)) + " has no field named "s + s(name))
+    return name

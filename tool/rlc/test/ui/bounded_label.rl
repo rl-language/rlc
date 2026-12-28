@@ -18,13 +18,13 @@ fun remaining(BInt<0, 6> shots) -> Int:
 
 map to_scene:
     Game -> Column<
-        Field<"shots", Label<Text{prefix: "Shots: ", suffix: "/5"}>>,
-        Field<"shots", Label<Text{}>>,
-        Field<"shots", Label<Text{method: "remaining"}>>,
-        Field<"score", Label<Text{prefix: "Score: "}>>
+        Field<Game.shots, Label<Text{prefix: "Shots: ", suffix: "/5"}>>,
+        Field<Game.shots, Label<Text{}>>,
+        Field<Game.shots, Computed<remaining, Label<Text{}>>>,
+        Field<Game.score, Label<Text{prefix: "Score: "}>>
     >
 
 # CHECK: return "Shots: " + as_text(value.value) + "/5"
 # CHECK: return "" + as_text(value.value) + ""
-# CHECK: return "" + as_text(value.remaining())
+# CHECK: function = "remaining"
 # CHECK: return "Score: " + as_text(value) + ""

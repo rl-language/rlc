@@ -221,7 +221,7 @@ can be:
 | `X` | a position taken from the left side of the rule |
 | `Constant<1>` | always the same number. For a `Bool` use 0 or 1, for an enum the position of its value |
 | `Selected<"name">` | what the player selected |
-| `Get<I, "id">` | the field `id` of the element at position `I` |
+| `Get<I, Unit.id>` | the field `id` of the element at position `I` |
 | `Add<I, Constant<1>>` | a sum |
 | `Call<function, X, Y>` | the `Int` that a function returns for the game and these arguments |
 
@@ -230,7 +230,7 @@ For example, in a list whose second unit has the id 7, a click on it passes
 
 ```rl
 map simulation_events:
-    for<I> Game.units[I] -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
+    for<I> Game.units[I] -> OnClick<GamePick, Get<I, Unit.id>, Add<I, Constant<1>>, Constant<90>>
 ```
 
 * An action can take a number, a `BInt`, a `Bool`, an enum or a class made of
@@ -267,7 +267,7 @@ can have one choice. An `Int` always needs a rule, since it has too many values.
   ```rl
   map button_content:
       GameWait -> Caption<"Stay in the harbor">
-      GamePlay -> Field<"card", PictureOf<"cards/{}.png", 120, 190>>
+      GamePlay -> Field<GamePlay.card, PictureOf<"cards/{}.png", 120, 190>>
   ```
 
 * Two `using` names for the same type count as one type. Name the argument instead,
@@ -277,6 +277,12 @@ can have one choice. An `Int` always needs a rule, since it has too many values.
 
 The functions of `Computed`, `When` and the others take the value that is shown, or
 the whole game. If one has a precondition, nothing is shown while it is false.
+
+Pass a free function by name or a method by its qualified name. For example,
+replace the old `Text.method` option with
+`Computed<Board::current_player, Label<Text{prefix: "Player "}>>`.
+The board supplies the receiver. The method must be unique on its class
+and both the class and method must be non-generic.
 
 **Know who looks.** Add an `Int` at the end to get the viewer. In a `ComputedFor` it
 comes after the other arguments:
@@ -309,7 +315,7 @@ fun orders(Game game) -> Orders:
     ...
 
 map to_scene:
-    Game -> Computed<orders, Field<"list", List<Framed<Field<"text">>>>>
+    Game -> Computed<orders, Field<Orders.list, List<Framed<Field<Order.text>>>>>
 
 map simulation_events:
     for<I> Orders.list[I] -> OnClick<ActionFrom<order_of>, I>
@@ -346,9 +352,13 @@ map to_scene:
 * `[Int]` matches any position. `for<I> Game.units[I]` also gives it a name.
 * Each `[]` gives one position. An array of nine elements shown with `Grid<3>` gives
   a number from 0 to 8, not a row and a column.
-* `Path<Game, "units", Int>` is the long form of `Game.units[Int]`. You need it for a
-  place that starts with a position, because `T[N]` means an array.
-* RLC checks the names, so a wrong field is an error.
+* Use a path starting at the value the widget receives. For example, on a
+  `Board`, use `Field<Board.slots>`. For a list of units use
+  `Scatter<Unit.x, Unit.y>`. Each selector names one field.
+* To select multiple fields in order, use `NamedFields<Unit.health, Unit.ammo>`.
+  To follow a nested field, use `Field<Game.board, Field<Board.slots>>`.
+* The generator checks both the owning type and the field. Selection keys such
+  as `Selected<"unit">` belong to the UI and can be named independently.
 
 ## Your own widget
 
@@ -402,7 +412,7 @@ fun<G, Language L, V, C, P, Int Max, Int Width> emit(Emitter<G, L> out, Bar<Max,
     return made
 
 map to_scene:
-    Game -> Field<"health", Bar<10, 100>>
+    Game -> Field<Game.health, Bar<10, 100>>
 ```
 
 * `is_drawable` lets you put the bar inside `Column`, `Field` and the other widgets.

@@ -108,13 +108,13 @@ fun turn(Game game, Int viewer) -> String:
 
 using Table = Layers<
     Ring<Circle{radius: 100, width: 3, color: gray}>,
-    Field<"seats", PlacedAt<seat_at, When<is_you, Caption<"you">, Caption<"other">>>>,
+    Field<Game.seats, PlacedAt<seat_at, When<is_you, Caption<"you">, Caption<"other">>>>,
     ActionSpotsAt<GameTake, token_at, Ring<Circle{radius: 14, width: 3}>>
 >
 
 map to_scene:
     Game -> Row<Table, Column<
         WithSizes<Sizes{font: 30, font_name: "font.ttf", weight: bold}, Computed<turn, Label<Text{}>>>,
-        Wrap<100, Caption<"taken">, Field<"taken", List<Label<Text{}>>>>,
+        Wrap<100, Caption<"taken">, Field<Game.taken, List<Label<Text{}>>>>,
         Wrap<150, LegalButtons<GameTake, GameSkip>>
     >>

@@ -23,6 +23,6 @@ fun get_current_player(Game g) -> Int:
         return -4
     return g.player
 
-using Card = OwnerOnly<Field<"value", Label<Text{prefix: "Your card: "}>>, Caption<"Face down">>
+using Card = OwnerOnly<Field<HiddenInformation<Int>.value, Label<Text{prefix: "Your card: "}>>, Caption<"Face down">>
 map to_scene:
-    Game -> Column<Field<"cards", Grid<2, Card>>, ActionButtons<GamePassTurn>>
+    Game -> Column<Field<Game.cards, Grid<2, Card>>, ActionButtons<GamePassTurn>>

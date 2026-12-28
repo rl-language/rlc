@@ -71,7 +71,7 @@ enum Weight:
 # change.
 #
 #     map to_scene:
-#         Game -> WithSizes<Sizes{font: 32, font_name: "fonts/map.ttf"}, Field<"score">>
+#         Game -> WithSizes<Sizes{font: 32, font_name: "fonts/map.ttf"}, Field<Game.score>>
 cls Sizes:
     # the side of a `Square`
     Size square

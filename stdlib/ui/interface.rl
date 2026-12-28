@@ -1,6 +1,7 @@
 # The source of the interface of a game, in Python for pygame or in JavaScript
 # for a browser.
 
+import enum_utils
 import ui.emit_shown
 import ui.emit_parts
 import ui.emit_actions
@@ -20,19 +21,24 @@ fun<T> javascript_classes(T game) -> String:
     let out : Emitter<T, Language::javascript>
     return write_interface(out, game)
 
-# Keeps the functions that stdlib/ui/canvas/base.mjs and the wrapper call in
-# every game, if the game has them. A call that is added there needs its name
-# here.
+# The Canvas wrapper ABI includes optional hooks and entire overload families.
+# They cannot be bound to a single Function in every game.
+enum CanvasExport:
+    apply
+    enumerate
+    get
+    get_current_player
+    is_done
+    resumption_group
+    s
+    size
+    to_string
+
+# Keep every overload of the runtime hooks present in this game.
 fun export_runtime_functions():
-    export_always("apply")
-    export_always("enumerate")
-    export_always("get")
-    export_always("get_current_player")
-    export_always("is_done")
-    export_always("resumption_group")
-    export_always("s")
-    export_always("size")
-    export_always("to_string")
+    let hook : CanvasExport
+    for entry in range(hook):
+        export_always(as_string_literal(entry))
 
 fun<G, Language L> write_interface(Emitter<G, L> out, G game) -> String:
     let scene = emit_game(out, game)

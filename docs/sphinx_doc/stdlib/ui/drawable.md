@@ -62,7 +62,7 @@ fun is_clickable(Score kind):
 ## Showing one variable
 
 Each of these draws one variable of the game. The rule says which one: in
-`Game.turn -> Label<Text{}>`, it is `turn`. In `Field<"turn", Label<Text{}>>`,
+`Game.turn -> Label<Text{}>`, it is `turn`. In `Field<Game.turn, Label<Text{}>>`,
 it is `turn` too.
 
 ### Text
@@ -70,16 +70,14 @@ it is `turn` too.
 ```rlc
 cls Text:
     StringLiteral prefix
-    StringLiteral method
     StringLiteral suffix
 ```
 
 The text of a `Label`. `prefix` is written before the variable, and `suffix`
 after it. In the example, when `turn` is 3 you see "Turn 3 of 10".
 
-With `method`, the label calls that method of the variable and writes what
-it returns. `Text{method: "size"}` on a list writes how many elements it
-has.
+To show the result of a method, use
+`Computed<Board::current_player, Label<Text{prefix: "Player "}>>`.
 
 **Example:**
 
@@ -102,8 +100,8 @@ under it "2 units".
 ```rl
 map to_scene:
     Game -> Column<
-        Field<"turn", Label<Text{prefix: "Turn "}>>,
-        Field<"units", Label<Text{method: "size", suffix: " units"}>>
+        Field<Game.turn, Label<Text{prefix: "Turn "}>>,
+        Computed<unit_count, Label<Text{suffix: " units"}>>
     >
 ```
 
@@ -121,7 +119,7 @@ Writes a text on several lines. A new line starts after `Width` pixels.
 
 ```rl
 map to_scene:
-    Game -> Field<"story", Paragraph<220>>
+    Game -> Field<Game.story, Paragraph<220>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -139,7 +137,7 @@ Writes a variable whose type is an enum, by its name. In the example, when
 
 ```rl
 map to_scene:
-    Game -> Field<"color", EnumLabel>
+    Game -> Field<Game.color, EnumLabel>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -159,7 +157,7 @@ need: `Style{}` is an empty square with the usual color.
 
 ```rl
 map to_scene:
-    Game -> Row<Square<Style{text: "X", color: red}>, Field<"turn">>
+    Game -> Row<Square<Style{text: "X", color: red}>, Field<Game.turn>>
 ```
 
 ### Square
@@ -176,7 +174,7 @@ you see.
 
 ```rl
 map to_scene:
-    Game -> Row<Square<Style{text: "X", color: red}>, Field<"turn">>
+    Game -> Row<Square<Style{text: "X", color: red}>, Field<Game.turn>>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
@@ -193,7 +191,7 @@ Writes a text that is always the same.
 
 ```rl
 map to_scene:
-    Game -> Column<Caption<"My game">, Field<"board">>
+    Game -> Column<Caption<"My game">, Field<Game.board>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -252,7 +250,7 @@ Draws a circle. It is always the same, and shows no variable of the game.
 
 ```rl
 map to_scene:
-    Game -> Row<Ring<Circle{radius: 20, width: 4, color: orange}>, Field<"turn">>
+    Game -> Row<Ring<Circle{radius: 20, width: 4, color: orange}>, Field<Game.turn>>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
@@ -298,7 +296,7 @@ under the board.
 map to_scene:
     Game -> Layers<
         Filled<Rectangle{width: 880, height: 600, color: green}>,
-        Field<"board">
+        Field<Game.board>
     >
 ```
 
@@ -317,7 +315,7 @@ missing, you see a box with its name.
 
 ```rl
 map to_scene:
-    Game -> Layers<Picture<"map.png", 880, 600>, Field<"board">>
+    Game -> Layers<Picture<"map.png", 880, 600>, Field<Game.board>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -339,7 +337,7 @@ used.
 
 ```rl
 map to_scene:
-    Game -> Field<"card", PictureOf<"cards/{}.png", 120, 190>>
+    Game -> Field<Game.card, PictureOf<"cards/{}.png", 120, 190>>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
@@ -349,20 +347,21 @@ map to_scene:
 ### Field
 
 ```rlc
-cls<StringLiteral Name, Drawable... Kinds> Field:
+cls<Q, Drawable... Kinds> Field:
     Kinds children...
 ```
 
 Shows one field of a class. It looks as the rule for that field says. To
-choose another look only here, write a widget after the name.
+choose another look only here, write a widget after the path. The path starts at the shown type and
+selects one field.
 
 **Example:**
 
 ```rl
 map to_scene:
     Game -> Column<
-        Field<"board">,
-        Field<"turn", Label<Text{prefix: "Turn "}>>
+        Field<Game.board>,
+        Field<Game.turn, Label<Text{prefix: "Turn "}>>
     >
 ```
 
@@ -371,7 +370,8 @@ map to_scene:
 ### NamedFields
 
 ```rlc
-cls<Int Count, StringLiteral[Count] Names> NamedFields
+cls<Paths...> NamedFields:
+    Paths paths...
 ```
 
 Shows some fields of a class, in the order of the list. The name of each
@@ -381,7 +381,7 @@ field is written before it.
 
 ```rl
 map to_scene:
-    Game -> NamedFields<["turn", "score"]>
+    Game -> NamedFields<Game.turn, Game.score>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -410,7 +410,9 @@ map to_scene:
 ## Showing part of the time, and to one player
 
 These widgets call a function that you write. It takes the game, or the part of
-the game that the rule is about: for `Unit -> ...`, it takes a `Unit`.
+the game that the rule is about. For `Unit -> ...`, pass a free function
+that takes a `Unit` or a method such as `Unit::health`. The shown unit
+supplies the receiver.
 
 If players must see different things, add an `Int` as the last argument. It
 is the number of the player who is looking. It is -1 for somebody who sees
@@ -435,7 +437,7 @@ fun is_last(Game game) -> Bool:
     return game.turn == 10
 
 map to_scene:
-    Game -> When<is_last, Caption<"Last turn">, Field<"turn">>
+    Game -> When<is_last, Caption<"Last turn">, Field<Game.turn>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -544,7 +546,7 @@ fun size_of(Unit unit) -> Int:
     return 10 + unit.health
 
 map to_scene:
-    Unit -> Disc<size_of, Circle{color: blue}, Field<"health">>
+    Unit -> Disc<size_of, Circle{color: blue}, Field<Unit.health>>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
@@ -575,7 +577,7 @@ fun owner_color(Unit unit) -> Rgb:
 map to_scene:
     Unit -> Tinted<owner_color, Row<
         Ring<Circle{radius: 20, color: tint}>,
-        WithSizes<Sizes{color: tint}, Field<"health">>
+        WithSizes<Sizes{color: tint}, Field<Unit.health>>
     >>
 ```
 
@@ -616,7 +618,7 @@ fun shore(Game game) -> Vector<Pixel>:
     return corners
 
 map to_scene:
-    Game -> Layers<Field<"board">, Polygon<shore, Stroke{color: blue}>>
+    Game -> Layers<Field<Game.board>, Polygon<shore, Stroke{color: blue}>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -640,7 +642,7 @@ What is drawn must have a field `owner`, with the number of the player, or
 
 ```rl
 map to_scene:
-    HiddenInformation<Card> -> OwnerOnly<Field<"value">, Caption<"a card">>
+    HiddenInformation<Card> -> OwnerOnly<Field<HiddenInformation<Card>.value>, Caption<"a card">>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -660,7 +662,7 @@ Puts widgets one under the other.
 
 ```rl
 map to_scene:
-    Game -> Column<Caption<"My game">, Field<"board">, Field<"score">>
+    Game -> Column<Caption<"My game">, Field<Game.board>, Field<Game.score>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
@@ -678,7 +680,7 @@ Puts widgets side by side.
 
 ```rl
 map to_scene:
-    Game -> Row<Field<"board">, Field<"score">>
+    Game -> Row<Field<Game.board>, Field<Game.score>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
@@ -715,7 +717,7 @@ Draws widgets on top of each other. The first is at the bottom.
 
 ```rl
 map to_scene:
-    Game -> Layers<Picture<"map.png", 880, 600>, Field<"score">>
+    Game -> Layers<Picture<"map.png", 880, 600>, Field<Game.score>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -773,7 +775,7 @@ says, or as the widget that you write here.
 
 ```rl
 map to_scene:
-    Game -> Field<"units", List<Field<"health">>>
+    Game -> Field<Game.units, List<Field<Unit.health>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
@@ -781,12 +783,12 @@ map to_scene:
 ### Scatter
 
 ```rlc
-cls<StringLiteral X, StringLiteral Y, Drawable... Kinds> Scatter:
+cls<X, Y, Drawable... Kinds> Scatter:
     Kinds children...
 ```
 
 Puts each element of a list on a square of a board. `X` and `Y` are the
-names of the fields of the element that hold its column and its row. Write
+paths to the fields of the element that hold its column and its row. Write
 it after the board in `Layers`, to draw the pieces over it.
 
 The elements look as their rule says, or as the widget after `Y`.
@@ -796,8 +798,8 @@ The elements look as their rule says, or as the widget after `Y`.
 ```rl
 map to_scene:
     Game -> Layers<
-        Field<"board", Grid2D>,
-        Field<"units", Scatter<"x", "y", Field<"health">>>
+        Field<Game.board, Grid2D>,
+        Field<Game.units, Scatter<Unit.x, Unit.y, Field<Unit.health>>>
     >
 ```
 
@@ -830,7 +832,7 @@ fun unit_y(Game game, Int unit) -> Int:
 map to_scene:
     Game -> Layers<
         Picture<"map.png", 880, 600>,
-        Field<"units", Placed<unit_x, unit_y, Field<"health">>>
+        Field<Game.units, Placed<unit_x, unit_y, Field<Unit.health>>>
     >
 ```
 
@@ -862,7 +864,7 @@ fun unit_at(Game game, Int unit) -> Pixel:
 map to_scene:
     Game -> Layers<
         Picture<"map.png", 880, 600>,
-        Field<"units", PlacedAt<unit_at, Field<"health">>>
+        Field<Game.units, PlacedAt<unit_at, Field<Unit.health>>>
     >
 ```
 
@@ -905,7 +907,7 @@ and those of a `Column` at the middle of its width, instead of at the left.
 
 ```rl
 map to_scene:
-    Game -> Centered<Row<Picture<"coin.png", 40, 40>, Field<"coins">>>
+    Game -> Centered<Row<Picture<"coin.png", 40, 40>, Field<Game.coins>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -925,7 +927,7 @@ function in the example of `PlacedAt`.
 
 ```rl
 map to_scene:
-    Game.units -> Stacked<PlacedAt<unit_at, Field<"health">>>
+    Game.units -> Stacked<PlacedAt<unit_at, Field<Unit.health>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
@@ -990,7 +992,7 @@ that was not shown before appears at its place.
 
 ```rl
 map to_scene:
-    Game.units -> Glides<300, PlacedAt<unit_at, Field<"health">>>
+    Game.units -> Glides<300, PlacedAt<unit_at, Field<Unit.health>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1021,7 +1023,7 @@ Writes a text before a widget.
 
 ```rl
 map to_scene:
-    Game -> Titled<"Turn ", Field<"turn">>
+    Game -> Titled<"Turn ", Field<Game.turn>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
@@ -1066,7 +1068,7 @@ Draws a box around a widget.
 
 ```rl
 map to_scene:
-    Game -> Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<"score">>
+    Game -> Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<Game.score>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1084,7 +1086,7 @@ Changes the sizes, the font or the text color of the widgets inside.
 
 ```rl
 map to_scene:
-    Game -> WithSizes<Sizes{font: 44, weight: bold}, Field<"score">>
+    Game -> WithSizes<Sizes{font: 44, weight: bold}, Field<Game.score>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1122,7 +1124,7 @@ you get a button that shows anything, not only a text.
 
 ```rl
 map to_scene:
-    Game -> WithEvents<Framed<Field<"score">>, OnClick<GameWait>>
+    Game -> WithEvents<Framed<Field<Game.score>>, OnClick<GameWait>>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
@@ -1142,7 +1144,7 @@ mouse stay.
 
 ```rl
 map to_scene:
-    Game -> Unmarked<Field<"board">>
+    Game -> Unmarked<Field<Game.board>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1166,10 +1168,10 @@ only while it shows.
 **Example:**
 
 ```rl
-using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<"offers">>
+using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<Game.offers>>
 
 map to_scene:
-    Game -> Layers<Field<"board">, When<is_trading, InputBlocking<Menu>>>
+    Game -> Layers<Field<Game.board>, When<is_trading, InputBlocking<Menu>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1193,10 +1195,10 @@ fun health_of(Game game, Int unit) -> Int:
 
 map to_scene:
     Game -> Layers<
-        Field<"units">,
+        Field<Game.units>,
         Tooltip<"looked", ComputedFor<health_of, Label<Text{}>, Selected<"looked">>>
     >
-    Unit -> Field<"color", Switch<Square<Style{text: "R"}>, Square<Style{text: "B"}>>>
+    Unit -> Field<Unit.color, Switch<Square<Style{text: "R"}>, Square<Style{text: "B"}>>>
 
 map simulation_events:
     for<I> Game.units[I] -> OnHover<Select<"looked">, I>
@@ -1223,10 +1225,10 @@ this value.
 **Example:**
 
 ```rl
-using Look = Field<"kind", PictureOf<"cards/{}.png", 90, 126>>
+using Look = Field<Card.kind, PictureOf<"cards/{}.png", 90, 126>>
 
 map to_scene:
-    Card -> WithTooltip<Look, Column<Scaled<300, Look>, Titled<"Price ", Field<"price">>>>
+    Card -> WithTooltip<Look, Column<Scaled<300, Look>, Titled<"Price ", Field<Card.price>>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1245,7 +1247,7 @@ percent, so 200 is twice as large. Texts and pictures stay sharp.
 
 ```rl
 map to_scene:
-    Game -> Row<Field<"map">, Scaled<50, Field<"discarded">>>
+    Game -> Row<Field<Game.map>, Scaled<50, Field<Game.discarded>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1283,7 +1285,7 @@ part of the game: it is no action, and other players do not see it.
 
 ```rl
 map to_scene:
-    Game -> Row<Viewport<View{width: 600, height: 400}, Field<"map">>, Field<"hand">>
+    Game -> Row<Viewport<View{width: 600, height: 400}, Field<Game.map>>, Field<Game.hand>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1303,7 +1305,7 @@ A button with a text. The events after the text say what it does.
 
 ```rl
 map to_scene:
-    Game -> Column<Field<"board">, Button<"I am done", OnClick<GameWait>>>
+    Game -> Column<Field<Game.board>, Button<"I am done", OnClick<GameWait>>>
 ```
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents).
@@ -1348,7 +1350,7 @@ button that is not legal now is pale.
 
 ```rl
 map to_scene:
-    Game -> Column<Field<"board">, ActionButtons<GameEndMove, GamePaint>>
+    Game -> Column<Field<Game.board>, ActionButtons<GameEndMove, GamePaint>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1367,7 +1369,7 @@ legal now.
 
 ```rl
 map to_scene:
-    Game -> Column<Field<"board">, LegalButtons<GameEndMove, GamePaint>>
+    Game -> Column<Field<Game.board>, LegalButtons<GameEndMove, GamePaint>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1400,7 +1402,7 @@ fun square_y(Game game, Int x, Int y) -> Int:
 
 map to_scene:
     Game -> Layers<
-        Field<"board">,
+        Field<Game.board>,
         ActionSpots<GameMark, square_x, square_y, Ring<Circle{radius: 16, width: 4}>>
     >
 ```
@@ -1430,7 +1432,7 @@ fun square_at(Game game, Int x, Int y) -> Pixel:
 
 map to_scene:
     Game -> Layers<
-        Field<"board">,
+        Field<Game.board>,
         ActionSpotsAt<GameMark, square_at, Ring<Circle{radius: 16, width: 4}>>
     >
 ```
@@ -1471,7 +1473,7 @@ the example, each button of `GamePaint` shows its color.
 ```rl
 map button_content:
     GameWait -> Caption<"Stay in the harbor">
-    GamePaint -> Row<Caption<"Use">, Field<"color">>
+    GamePaint -> Row<Caption<"Use">, Field<GamePaint.color>>
 ```
 
 ## Animations
@@ -1518,10 +1520,10 @@ fun shot(Game game, GameShoot action) -> Shot:
     return result
 
 map to_scene:
-    Game -> Layers<Field<"board">, Animation<GameShoot, shot>>
+    Game -> Layers<Field<Game.board>, Animation<GameShoot, shot>>
     Shot -> Layers<
-        Lasts<400, Travels<"start", "end", Ring<Circle{radius: 4, color: yellow}>>>,
-        Delayed<400, Lasts<250, Expands<"end", Circle{radius: 20, color: orange}>>>
+        Lasts<400, Travels<Shot.start, Shot.end, Ring<Circle{radius: 4, color: yellow}>>>,
+        Delayed<400, Lasts<250, Expands<Shot.end, Circle{radius: 20, color: orange}>>>
     >
 ```
 
@@ -1555,7 +1557,7 @@ the example of `Animation`.
 
 ```rl
 map to_scene:
-    Shot -> Lasts<400, Travels<"start", "end", Ring<Circle{radius: 4, color: yellow}>>>
+    Shot -> Lasts<400, Travels<Shot.start, Shot.end, Ring<Circle{radius: 4, color: yellow}>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1575,8 +1577,8 @@ explosion starts when the shot arrives.
 ```rl
 map to_scene:
     Shot -> Layers<
-        Lasts<400, Travels<"start", "end", Ring<Circle{radius: 4}>>>,
-        Delayed<400, Lasts<250, Expands<"end", Circle{radius: 20, color: orange}>>>
+        Lasts<400, Travels<Shot.start, Shot.end, Ring<Circle{radius: 4}>>>,
+        Delayed<400, Lasts<250, Expands<Shot.end, Circle{radius: 20, color: orange}>>>
     >
 ```
 
@@ -1585,11 +1587,11 @@ map to_scene:
 ### Travels
 
 ```rlc
-cls<StringLiteral Start, StringLiteral End, Drawable K> Travels:
+cls<Start, End, Drawable K> Travels:
     K child
 ```
 
-Moves a widget in a straight line. `Start` and `End` are the names of two
+Moves a widget in a straight line. `Start` and `End` are paths to two
 fields that hold pixels. In the example, a `Shot` has the fields `start` and
 `end`, and the arrow goes from one to the other.
 
@@ -1597,7 +1599,7 @@ fields that hold pixels. In the example, a `Shot` has the fields `start` and
 
 ```rl
 map to_scene:
-    Shot -> Lasts<400, Travels<"start", "end", Picture<"arrow.png", 30, 30>>>
+    Shot -> Lasts<400, Travels<Shot.start, Shot.end, Picture<"arrow.png", 30, 30>>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1605,19 +1607,19 @@ map to_scene:
 ### Rises
 
 ```rlc
-cls<StringLiteral At, Int Pixels, Drawable K> Rises:
+cls<At, Int Pixels, Drawable K> Rises:
     K child
 ```
 
 Shows a widget that moves up by some pixels, like the points you win. `At`
-is the name of the field that holds the first pixel. In the example it is
+is the path to the field that holds the first pixel. In the example it is
 the field `end` of a `Shot`.
 
 **Example:**
 
 ```rl
 map to_scene:
-    Shot -> Lasts<800, Rises<"end", 30, Caption<"Hit!">>>
+    Shot -> Lasts<800, Rises<Shot.end, 30, Caption<"Hit!">>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1651,18 +1653,18 @@ map to_scene:
 ### Expands
 
 ```rlc
-cls<StringLiteral At, Circle C> Expands
+cls<At, Circle C> Expands
 ```
 
 Draws a circle that grows from nothing to the radius of `C`. `At` is the
-name of the field that holds the center. In the example it is the field
+path to the field that holds the center. In the example it is the field
 `end` of a `Shot`.
 
 **Example:**
 
 ```rl
 map to_scene:
-    Shot -> Lasts<250, Expands<"end", Circle{radius: 20, width: 3, color: orange}>>
+    Shot -> Lasts<250, Expands<Shot.end, Circle{radius: 20, width: 3, color: orange}>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).
@@ -1677,9 +1679,9 @@ map to_scene -> Drawable:
     for<T, Int N> T[N] -> Grid<N>
     for<T> Vector<T> -> List<>
     for<T, Int M> BoundedVector<T, M> -> List<>
-    for<Int A, Int B> BInt<A, B> -> Field<"value">
+    for<Int A, Int B> BInt<A, B> -> Field<BInt<A, B>.value>
     for<T> Hidden<T> -> Unseen
-    for<T> HiddenInformation<T> -> OwnerOnly<Field<"value">>
+    for<T> HiddenInformation<T> -> OwnerOnly<Field<HiddenInformation<T>.value>>
     Int, Float, Bool, String -> Label<Text{}>
 ```
 
@@ -1690,7 +1692,7 @@ win over the ones here. Rules for a part of the game win over rules for a type.
 
 ```rl
 map to_scene:
-    Game -> Column<Field<"turn">, Field<"board">>
+    Game -> Column<Field<Game.turn>, Field<Game.board>>
     Game.turn -> Label<Text{prefix: "Turn "}>
 ```
 

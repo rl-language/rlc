@@ -86,6 +86,7 @@ cls ResolvedClick:
     Int button
     # the action, or the function that returns it, or the selection
     StringLiteral name
+    Bool member
     Bool returned
     Bool select
     Vector<ValueCode> arguments
@@ -187,12 +188,6 @@ fun<G, Language L> quoted(Emitter<G, L> out, StringLiteral text) -> String
 ```
 
 A text between double quotes, as both languages read it.
-
-```rlc
-fun<G, Language L> called(Emitter<G, L> out, StringLiteral function) -> String
-```
-
-The name of a function of the game that the interface calls, between quotes.
 
 ```rlc
 fun<G, Language L> comma_separated(Emitter<G, L> out, Vector<String> parts) -> String
@@ -325,21 +320,28 @@ fun<G, Language L> vector_element(
 ```
 
 ```rlc
+fun<G, Language L> called(Emitter<G, L> out, StringLiteral name, Bool member) -> String
+```
+
+Free functions are looked up on the module. Methods carry the wrapper
+spelling and the original precondition name, and take their receiver first.
+
+```rlc
 fun<G, Language L> helper_call(
     Emitter<G, L> out,
     StringLiteral helper,
-    StringLiteral name,
+    String target,
     Vector<String> arguments
 ) -> String
 ```
 
-A call of `helper`, a function of the runtimes, with the function `name` of
-the game.
+A runtime helper takes a generated function reference or a selection key.
 
 ```rlc
 fun<G, Language L> call_code(
     Emitter<G, L> out,
     StringLiteral name,
+    Bool member,
     Vector<String> arguments
 ) -> String
 ```
@@ -351,6 +353,7 @@ function cannot be called or an argument is missing.
 fun<G, Language L> result_code(
     Emitter<G, L> out,
     StringLiteral name,
+    Bool member,
     Vector<String> arguments
 ) -> String
 ```
@@ -535,3 +538,56 @@ fun runtime_class_names() -> StringLiteral
 ```
 
 The classes of the runtimes, which a generated class cannot be named as.
+
+## Names
+
+### PathSteps
+
+```rlc
+cls<Steps...> PathSteps:
+    Steps steps...
+```
+
+### PathField
+
+```rlc
+cls<StringLiteral Name> PathField
+```
+
+A field step of a path, as path_steps gives it.
+
+**Satisfies:** [`FieldStep`](#fieldstep).
+
+#### Functions on PathField
+
+```rlc
+fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral
+```
+
+### FieldStep
+
+```rlc
+trait<T> FieldStep:
+    fun step_name(T step) -> StringLiteral
+```
+
+A step of a path that is a field.
+
+**Satisfied by:** [`PathField`](#pathfield).
+
+### Functions
+
+```rlc
+fun steps_type(type P) -> type
+```
+
+```rlc
+fun<Q> field_step(Q selector, StringLiteral location) -> StringLiteral
+```
+
+A selector names one field relative to the shown value. The original
+simulation cursor still supplies all enclosing fields and indices.
+
+```rlc
+fun<V, Q> field_of(V value, Q selector, StringLiteral location) -> StringLiteral
+```

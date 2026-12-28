@@ -236,9 +236,9 @@ fun<G, Language L, V, C, P, Function F, Stroke S> emit(
 ## Fields
 
 ```rlc
-fun<G, Language L, V, C, P, StringLiteral Name, Kinds...> emit(
+fun<G, Language L, V, C, P, Q, Kinds...> emit(
     Emitter<G, L> out,
-    Field<Name, Kinds...> widget,
+    Field<Q, Kinds...> widget,
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
@@ -259,15 +259,19 @@ fun<G, Language L, V, C, P, Kinds...> emit(
 Each field but the frame's resume index after its name, in a column.
 
 ```rlc
-fun<G, Language L, V, C, P, Int Count, StringLiteral[Count] Names> emit(
+fun<A, B> same_field(A relative, B selector) -> Bool
+```
+
+```rlc
+fun<G, Language L, V, C, P, Paths...> emit(
     Emitter<G, L> out,
-    NamedFields<Count, Names> widget,
+    NamedFields<Paths...> widget,
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
 ```
 
-The fields Names, as Fields shows them.
+The selected fields, in the order of the paths.
 
 ```rlc
 fun<G, Language L, F, C, P> titled_field(
@@ -335,7 +339,7 @@ fun<G, Language L, V, C, P, Kinds...> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
-fun<G, Language L, V, C, P, StringLiteral X, StringLiteral Y, Kinds...> emit(
+fun<G, Language L, V, C, P, X, Y, Kinds...> emit(
     Emitter<G, L> out,
     Scatter<X, Y, Kinds...> widget,
     V value,

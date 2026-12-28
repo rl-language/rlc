@@ -92,14 +92,14 @@ map to_scene:
     # the units are placed at the right of the squares, above the buttons
     Game -> Layers<
         Column<
-            Field<"squares", Grid2D>,
-            Row<Button<"Unit 0", OnClick<Select<"unit">, Constant<0>>>, Button<"Unit 1", OnClick<Select<"unit">, Constant<1>>>, ActionButtons<GameCommand, GameRally>, Field<"tally", Field<"score", Label<Text{prefix: "score "}>>>>
+            Field<Game.squares, Grid2D>,
+            Row<Button<"Unit 0", OnClick<Select<"unit">, Constant<0>>>, Button<"Unit 1", OnClick<Select<"unit">, Constant<1>>>, ActionButtons<GameCommand, GameRally>, Field<Game.tally, Field<Tally.score, Label<Text{prefix: "score "}>>>>
         >,
         ActionSpotsAt<GameDeployAt, spot_at, Ring<Circle{radius: 8}>>,
-        Field<"units">
+        Field<Game.units>
     >
     Game.squares[Int][Int] -> Marks
-    Game.units -> Layers<PlacedAt<unit_at, Field<"models">>, PlacedAt<unit_at, Labelled>>
+    Game.units -> Layers<PlacedAt<unit_at, Field<Unit.models>>, PlacedAt<unit_at, Labelled>>
     Unit.models -> EveryIndex<PlacedAt<model_at, Marks>>
 
 fun unit_at(Game game, Int unit) -> Pixel:
@@ -107,7 +107,7 @@ fun unit_at(Game game, Int unit) -> Pixel:
     return pixel
 
 using Wounds = Label<Text{prefix: "w "}>
-using Labelled = Field<"models", EveryIndex<PlacedAt<wound_at, Wounds>>>
+using Labelled = Field<Unit.models, EveryIndex<PlacedAt<wound_at, Wounds>>>
 
 fun is_clickable(Wounds kind):
     return

@@ -67,7 +67,7 @@ fun<Int Max, Int Width> is_clickable(Bar<Max, Width> kind):
     return
 
 map to_scene:
-    Game -> Field<"health", Bar<10, 100>>
+    Game -> Field<Game.health, Bar<10, 100>>
 
 map simulation_events:
     Game.health -> OnClick<GameHit>

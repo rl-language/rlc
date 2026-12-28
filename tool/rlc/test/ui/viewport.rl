@@ -46,11 +46,11 @@ using Front = Filled<Rectangle{width: 20, height: 20, color: Rgb{r: 0, g: 100, b
 
 map to_scene:
     Game -> Boxed<Area{width: 420, height: 260}, Unmarked<Row<
-        WithSizes<Sizes{gap: 0}, Viewport<View{width: 200, height: 200, max_zoom: 200}, Field<"tiles">>>,
-        Field<"cards">
+        WithSizes<Sizes{gap: 0}, Viewport<View{width: 200, height: 200, max_zoom: 200}, Field<Game.tiles>>>,
+        Field<Game.cards>
     >>>
     Tile[2][2] -> Grid2D
-    Tile -> Field<"kind", Switch<Red, Blue, Green, Black>>
+    Tile -> Field<Tile.kind, Switch<Red, Blue, Green, Black>>
     Card -> WithTooltip<Front, OwnerOnly<Scaled<300, Front>>>
 
 map simulation_events:

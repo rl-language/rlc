@@ -48,8 +48,8 @@ fun half(Game game) -> Int { game.turns % 2 == 0 }:
     return game.turns / 2
 
 map button_content:
-    GameDraw -> Field<"suit", PictureOf<"cards/{}.png", 40, 60>>
-    GameShout -> Row<Caption<"voice">, Field<"value">>
+    GameDraw -> Field<GameDraw.suit, PictureOf<"cards/{}.png", 40, 60>>
+    GameShout -> Row<Caption<"voice">, Field<GameShout.value>>
     GameRest -> Caption<"Sit down">
 
 map argument:
@@ -79,9 +79,9 @@ map simulation_events:
 # CHECK: coverage 60
 map to_scene:
     Game -> Column<
-        Field<"last", PictureOf<"cards/{}.png", 40, 60>>,
+        Field<Game.last, PictureOf<"cards/{}.png", 40, 60>>,
         Layers<
-            Field<"slots", Grid<3, Switch<
+            Field<Game.slots, Grid<3, Switch<
                 Square<Style{text: "a"}>,
                 Square<Style{text: "b"}>,
                 Square<Style{text: "c"}>

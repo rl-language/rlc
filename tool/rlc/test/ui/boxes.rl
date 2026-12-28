@@ -48,11 +48,11 @@ map to_theme:
 
 map to_scene:
     Game -> Column<
-        Boxed<Area{width: 200, height: 80, padding: 10, radius: 12, color: Rgb{r: 40, g: 50, b: 60}, border: Rgb{r: 250, g: 0, b: 0}}, Field<"pieces">>,
+        Boxed<Area{width: 200, height: 80, padding: 10, radius: 12, color: Rgb{r: 40, g: 50, b: 60}, border: Rgb{r: 250, g: 0, b: 0}}, Field<Game.pieces>>,
         Boxed<Area{width: 200, height: 90}, Computed<rules, Paragraph<150>>>,
-        ComputedFor<piece_card, Boxed<Area{width: 60, height: 40, color: Rgb{r: 0, g: 0, b: 200}, centered: true}, Field<"text">>, Selected<"looked">>,
+        ComputedFor<piece_card, Boxed<Area{width: 60, height: 40, color: Rgb{r: 0, g: 0, b: 200}, centered: true}, Field<Card.text>>, Selected<"looked">>,
         Tooltip<"looked", Boxed<Area{width: 100, height: 60, color: Rgb{r: 0, g: 120, b: 0}}, Caption<"">>>,
-        Tooltip<"looked", ComputedFor<secret_card, Boxed<Area{width: 140, height: 20, color: Rgb{r: 200, g: 0, b: 200}}, Field<"text">>, Selected<"looked">>>,
+        Tooltip<"looked", ComputedFor<secret_card, Boxed<Area{width: 140, height: 20, color: Rgb{r: 200, g: 0, b: 200}}, Field<Card.text>>, Selected<"looked">>>,
         Tooltip<"another", Boxed<Area{width: 200, height: 200, color: Rgb{r: 120, g: 0, b: 0}}, Caption<"">>>
     >
     Game.pieces[Int] -> Framed<Label<Text{}>>

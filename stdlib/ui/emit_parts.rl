@@ -155,7 +155,7 @@ fun<G, Language L, V, Function F> asks_game(Emitter<G, L> out, V value, Call<F> 
 
 # Adds the function that a widget calls, F, and what it takes.
 fun<G, Language L, V, Function F> add_function(Emitter<G, L> out, Emitted made, V value, Call<F> asked):
-    add_field(out, made, "function", called(out, function_name(F)))
+    add_field(out, made, "function", called(out, function_name(F), function_is_member(F)))
     if asks_game(out, value, asked):
         add_field(out, made, "whole_game", bool_code(out, true))
     if asks_viewer(F):
@@ -194,7 +194,8 @@ fun<G, Language L, V, C, P, Kinds...> emit(Emitter<G, L> out, Switch<Kinds...> w
     return made
 
 fun<G, Language L, V, C, P, K, Otherwise...> emit(Emitter<G, L> out, OwnerOnly<K, Otherwise...> widget, V value, Cursor<C, P> cursor) -> Emitted:
-    if !has_field(value, "owner"):
+    let owner : V.owner
+    if !has_field(value, owner):
         error_at(out.scene_location, s(type_name(V)) + " has no field named owner"s)
     let made = widget_class(out, "OwnerOnly", "owned")
     add_one_or_other(out, made, widget, value, cursor)
@@ -225,7 +226,7 @@ fun<G, Language L, V, C, P, Function F, K, Args...> emit(Emitter<G, L> out, Comp
     arguments = with_viewer(out, asked, arguments, "what is shown", true)
     let made = widget_class(out, "ComputedFor", "computed")
     add_result(out, made, widget.child, asked, cursor)
-    add_method(out, made, "result", "state", result_code(out, function_name(F), arguments))
+    add_method(out, made, "result", "state", result_code(out, function_name(F), function_is_member(F), arguments))
     return made
 
 fun<G, Language L, V, C, P, Function F, Circle Drawn, K> emit(Emitter<G, L> out, Disc<F, Drawn, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
@@ -269,40 +270,44 @@ fun<G, Language L, V, C, P, Function F, Stroke S> emit(Emitter<G, L> out, Polygo
 
 # A field is not a widget: its parent passes the field to the widget of
 # the field.
-fun<G, Language L, V, C, P, StringLiteral Name, Kinds...> emit(Emitter<G, L> out, Field<Name, Kinds...> widget, V value, Cursor<C, P> cursor) -> Emitted:
-    assert(has_field(value, Name), "Field names a field the shown type does not have")
+fun<G, Language L, V, C, P, Q, Kinds...> emit(Emitter<G, L> out, Field<Q, Kinds...> widget, V value, Cursor<C, P> cursor) -> Emitted:
+    let selector : Q
+    let wanted = field_of(value, selector, out.scene_location)
     let made : Emitted
     let paths : paths_type(C)
-    for name, field, path of value, paths:
-        if s(name) == s(Name):
+    let local : paths_type(Path<V>)
+    for name, field, path, relative of value, paths, local:
+        if relative is Q:
             made = emit_element(out, widget, field, at_field(out, cursor, path, name))
-    made.child.access = joined(out, member_name(out, Name), made.child.access)
-    made.child.attribute = s(Name)
+    made.child.access = joined(out, member_name(out, wanted), made.child.access)
+    made.child.attribute = s(wanted)
     return made
 
 # Each field but the frame's resume index after its name, in a column.
 fun<G, Language L, V, C, P, Kinds...> emit(Emitter<G, L> out, Fields<Kinds...> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let paths : paths_type(C)
     let rows : Vector<Emitted>
-    for name, field, path of value, paths:
-        if !is_internal(name):
+    let local : paths_type(Path<V>)
+    for name, field, path, relative of value, paths, local:
+        if !(relative is V.resume_index):
             rows.append(titled_field(out, field, s(name), at_field(out, cursor, path, name)))
     let made = widget_class(out, "Column", "fields")
     add_children(out, made, children_of(out, rows))
     return made
 
-# The fields Names, as Fields shows them.
-fun<G, Language L, V, C, P, Int Count, StringLiteral[Count] Names> emit(Emitter<G, L> out, NamedFields<Count, Names> widget, V value, Cursor<C, P> cursor) -> Emitted:
+fun<A, B> same_field(A relative, B selector) -> Bool:
+    return relative is B
+
+# The selected fields, in the order of the paths.
+fun<G, Language L, V, C, P, Paths...> emit(Emitter<G, L> out, NamedFields<Paths...> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let paths : paths_type(C)
     let rows : Vector<Emitted>
-    let i = 0
-    while i < Count:
-        if !has_field(value, Names[i]):
-            error_at(out.scene_location, s(type_name(V)) + " has no field named "s + s(Names[i]))
-        for name, field, path of value, paths:
-            if s(name) == s(Names[i]):
+    let local : paths_type(Path<V>)
+    for selector of widget:
+        field_of(value, selector, out.scene_location)
+        for name, field, path, relative of value, paths, local:
+            if same_field(relative, selector):
                 rows.append(titled_field(out, field, s(name), at_field(out, cursor, path, name)))
-        i = i + 1
     let made = widget_class(out, "Column", "fields")
     add_children(out, made, children_of(out, rows))
     return made
@@ -369,13 +374,14 @@ fun<G, Language L, V, C, P, Kinds...> emit(Emitter<G, L> out, List<Kinds...> wid
     add_field(out, made, "item", child_code(out, item))
     return made
 
-fun<G, Language L, V, C, P, StringLiteral X, StringLiteral Y, Kinds...> emit(Emitter<G, L> out, Scatter<X, Y, Kinds...> widget, V value, Cursor<C, P> cursor) -> Emitted:
+fun<G, Language L, V, C, P, X, Y, Kinds...> emit(Emitter<G, L> out, Scatter<X, Y, Kinds...> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let element : scene_element(V)
-    assert(has_field(element, X) and has_field(element, Y), "Scatter names a field the elements do not have")
+    let x : X
+    let y : Y
     let item = list_item(out, widget, element, cursor)
     let made = widget_class(out, "Scatter", "scatter")
-    add_field(out, made, "x", quoted(out, member_name(out, X)))
-    add_field(out, made, "y", quoted(out, member_name(out, Y)))
+    add_field(out, made, "x", quoted(out, member_name(out, field_of(element, x, out.scene_location))))
+    add_field(out, made, "y", quoted(out, member_name(out, field_of(element, y, out.scene_location))))
     add_field(out, made, "item", child_code(out, item))
     return made
 
@@ -396,8 +402,8 @@ fun<G, Language L, Function F> with_viewer(Emitter<G, L> out, Call<F> asked, Vec
 
 # The pixel that X and Y give from the game and the arguments.
 fun<G, Language L, Function X, Function Y> pixel_code(Emitter<G, L> out, Call<X> x, Call<Y> y, Vector<String> arguments) -> String:
-    let across = call_code(out, function_name(X), with_viewer(out, x, arguments, "Int", returns_int(X)))
-    let down = call_code(out, function_name(Y), with_viewer(out, y, arguments, "Int", returns_int(Y)))
+    let across = call_code(out, function_name(X), function_is_member(X), with_viewer(out, x, arguments, "Int", returns_int(X)))
+    let down = call_code(out, function_name(Y), function_is_member(Y), with_viewer(out, y, arguments, "Int", returns_int(Y)))
     if is_python(out):
         return across + ", "s + down
     return "["s + across + ", "s + down + "]"s
@@ -405,7 +411,7 @@ fun<G, Language L, Function X, Function Y> pixel_code(Emitter<G, L> out, Call<X>
 # The pixel that F gives from the game and the arguments.
 fun<G, Language L, Function F> pixel_code(Emitter<G, L> out, Call<F> position, Vector<String> arguments) -> String:
     let pixel : function_result(F)
-    return helper_call(out, "pixel", function_name(F), with_viewer(out, position, arguments, "a class with Int fields x and y", is_pixel(pixel)))
+    return helper_call(out, "pixel", called(out, function_name(F), function_is_member(F)), with_viewer(out, position, arguments, "a class with Int fields x and y", is_pixel(pixel)))
 
 # What the functions of a Placed take after the game: the index of the
 # element, after those of the enclosing collections in an EveryIndex.

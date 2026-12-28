@@ -13,14 +13,10 @@ It also imports [`ui.emittable`](../ui/emittable.md), [`ui.emit_shown`](../ui/em
 ## Functions
 
 ```rlc
-fun<G, Language L, V> check_pixel_field(
-    Emitter<G, L> out,
-    V value,
-    StringLiteral wanted
-)
+fun<G, Language L, V, Q> pixel_field(Emitter<G, L> out, V value, Q selector) -> String
 ```
 
-Reports a field named wanted that is missing from value or is not a pixel.
+Returns the wrapper field name after checking the path and its pixel type.
 
 ```rlc
 fun<G, Language L, V, C, P, A, Function F> emit(
@@ -41,13 +37,13 @@ fun<G, Language L, V, C, P, Int Milliseconds, K> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
-fun<G, Language L, V, C, P, StringLiteral Start, StringLiteral End, K> emit(
+fun<G, Language L, V, C, P, Start, End, K> emit(
     Emitter<G, L> out,
     Travels<Start, End, K> widget,
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
-fun<G, Language L, V, C, P, StringLiteral At, Int Pixels, K> emit(
+fun<G, Language L, V, C, P, At, Int Pixels, K> emit(
     Emitter<G, L> out,
     Rises<At, Pixels, K> widget,
     V value,
@@ -59,7 +55,7 @@ fun<G, Language L, V, C, P, Function F, K> emit(
     V value,
     Cursor<C, P> cursor
 ) -> Emitted
-fun<G, Language L, V, C, P, StringLiteral At, Circle Drawn> emit(
+fun<G, Language L, V, C, P, At, Circle Drawn> emit(
     Emitter<G, L> out,
     Expands<At, Drawn> widget,
     V value,

@@ -20,7 +20,7 @@
 # CHECK: action.from_.value = from_
 # CHECK-NEXT: action.state.value = state_
 # CHECK-NEXT: action.new = new
-# CHECK: return "with " + as_text(value.with_())
+# CHECK: function = ["with_", "can_with"]
 # CHECK: x = "del_"
 # CHECK: ("global", {{.*}}, "global_")
 # CODE: const from = this.indices[1];
@@ -29,6 +29,7 @@
 # CODE: action.from.value = from;
 # CODE-NEXT: action.state.value = state_;
 # CODE-NEXT: action.new = new_;
+# CODE: function = ["with", "can_with"]
 # CODE: ["then", {{.*}}, "then_"]
 
 import ui.scene
@@ -45,7 +46,7 @@ cls Tally:
     BInt<0, 3>[3][2] in_order
     BoundedVector<Lambda, 2> yield
 
-    fun with() -> Int:
+    fun with() -> Int {self.global > 0}:
         return self.global + self.then
 
 # the number that a click on a square passes as `amount`
@@ -69,14 +70,14 @@ act play() -> Game:
         lambda = lambda + 1
 
 map to_scene:
-    Game -> Column<Field<"except">, Field<"lambda">>
+    Game -> Column<Field<Game.except>, Field<Game.lambda>>
     Tally -> Column<
-        Field<"in_order", Grid2D>,
-        Field<"global">,
-        Field<"then">,
-        Field<"delete">,
-        Label<Text{prefix: "with ", method: "with"}>,
-        Field<"yield", Scatter<"del", "y", Square<Style{"p"}>>>,
+        Field<Tally.in_order, Grid2D>,
+        Field<Tally.global>,
+        Field<Tally.then>,
+        Field<Tally.delete>,
+        Computed<Tally::with, Label<Text{prefix: "with "}>>,
+        Field<Tally.yield, Scatter<Lambda.del, Lambda.y, Square<Style{"p"}>>>,
         Button<"Add", OnClick<GameNonlocal, Call<typeof, Constant<1>>>>,
         Button<"Illegal", OnClick<GameNonlocal, Call<typeof, Constant<2>>>>
     >

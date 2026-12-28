@@ -64,7 +64,7 @@ act play() -> Game:
 #--- arity.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<GamePick, X, X>
@@ -72,7 +72,7 @@ map simulation_events:
 #--- wrong.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<GameConfirm, X>
@@ -80,7 +80,7 @@ map simulation_events:
 #--- owner.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<Item, X>
@@ -90,7 +90,7 @@ import base
 fun select_item(Game game, Bool flag):
     return
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<ActionFrom<select_item>, X>
@@ -98,17 +98,17 @@ map simulation_events:
 #--- field.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
-    for<X> Game.values[X] -> OnClick<GamePick, Get<X, "id">>
+    for<X> Game.values[X] -> OnClick<GamePick, Get<X, Int.id>>
 
 #--- call.rl
 import base
 fun slot_of(Game game, Int slot) -> Bool:
     return true
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<GamePick, Call<slot_of, X>>
@@ -118,7 +118,7 @@ import base
 fun slot_of(Game game, Int slot) -> Int:
     return slot
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<GamePick, Add<Call<slot_of, X>, Constant<1>>>
@@ -126,7 +126,7 @@ map simulation_events:
 #--- values.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> OnClick<GamePick, OwnValue>
@@ -152,7 +152,7 @@ map to_scene:
 #--- no_field.rl
 import base
 map to_scene:
-    Game -> NamedFields<["valuez"]>
+    Game -> NamedFields<Game.valuez>
 
 #--- kind.rl
 import base
@@ -172,7 +172,7 @@ map to_scene:
 #--- given.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3>>
+    Game -> Field<Game.values, Grid<3>>
     Game.values[Int] -> Button<"value">
 map simulation_events:
     for<X> Game.values[X] -> Unseen
@@ -185,7 +185,7 @@ map to_scene:
 #--- element.rl
 import base
 map to_scene:
-    Game -> Field<"values", Grid<3, OnClick<GamePick>>>
+    Game -> Field<Game.values, Grid<3, OnClick<GamePick>>>
 
 #--- hover.rl
 import base
@@ -197,7 +197,7 @@ import base
 cls Position:
     Bool unused
 map to_scene:
-    Game -> Button<"a", OnClick<GamePick, Get<Position, "id">>>
+    Game -> Button<"a", OnClick<GamePick, Get<Position, Int.id>>>
 
 #--- stacked.rl
 import base
@@ -211,9 +211,9 @@ act play() -> Game:
     frm few : BInt<0, 2>
     act pick(Int position)
 map to_scene:
-    Game -> Field<"few", Switch<Caption<"zero">>>
+    Game -> Field<Game.few, Switch<Caption<"zero">>>
 
 #--- switch_int.rl
 import base
 map to_scene:
-    Game -> Field<"values", List<Switch<Caption<"zero">>>>
+    Game -> Field<Game.values, List<Switch<Caption<"zero">>>>

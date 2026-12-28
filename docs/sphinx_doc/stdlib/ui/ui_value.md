@@ -87,7 +87,7 @@ map simulation_events:
 ## Get
 
 ```rlc
-cls<Exactly<PathIndex> I, StringLiteral Name> Get:
+cls<Exactly<PathIndex> I, Q> Get:
     I index
 ```
 
@@ -98,7 +98,7 @@ than the position. In the example, `pick` gets the `id` of the unit.
 
 ```rl
 map simulation_events:
-    for<I> Game.units[I] -> OnClick<GamePick, Get<I, "id">>
+    for<I> Game.units[I] -> OnClick<GamePick, Get<I, Unit.id>>
 ```
 
 ## Add
@@ -199,9 +199,9 @@ fun<G, Language L, Int N> value_code(
     Emitter<G, L> out,
     PathIndex<Int, N> value
 ) -> ValueCode
-fun<G, Language L, Int N, StringLiteral Name> value_code(
+fun<G, Language L, Int N, Q> value_code(
     Emitter<G, L> out,
-    Get<PathIndex<Int, N>, Name> value
+    Get<PathIndex<Int, N>, Q> value
 ) -> ValueCode
 fun<G, Language L, A, B> value_code(Emitter<G, L> out, Add<A, B> value) -> ValueCode
 fun<G, Language L, StringLiteral Name> value_code(

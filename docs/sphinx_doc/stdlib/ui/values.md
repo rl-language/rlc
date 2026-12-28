@@ -11,6 +11,13 @@ It also imports [`string`](../string.md), [`bounded_arg`](../bounded_arg.md), [`
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/values.rl)
 
+## FieldPaths
+
+```rlc
+cls<Paths...> FieldPaths:
+    Paths paths...
+```
+
 ## ValueRange
 
 ```rlc
@@ -27,6 +34,10 @@ positions of the members of an enum, 0 and 1 for a `Bool`. They go from
 A type that is not `bounded` has too many values, and no names.
 
 ## Functions
+
+```rlc
+fun paths_type(type C) -> type
+```
 
 ```rlc
 fun<V> enum_names(V value) -> Vector<String>
@@ -56,11 +67,15 @@ Returns the values that a type can have. Without `Enumerable` it has no
 range.
 
 ```rlc
+fun<P> field_key(P path) -> String
+```
+
+```rlc
 fun<T> number_fields(T element) -> Vector<String>
 ```
 
-Returns the names of the fields of `element` that are numbers, as `Int` and
-`BInt`.
+Store the complete reflected path of each numeric field for Get. The
+collection stack may hold elements of different types at every depth.
 
 ```rlc
 fun<T> is_pixel(T value) -> Bool
@@ -69,14 +84,7 @@ fun<T> is_pixel(T value) -> Bool
 Whether `value` has the fields `x` and `y`, which are numbers.
 
 ```rlc
-fun<R> has_field(R value, StringLiteral wanted) -> Bool
+fun<R, Q> has_field(R value, Q selector) -> Bool
 ```
 
-Whether a value has a field with a name.
-
-```rlc
-fun is_internal(StringLiteral name) -> Bool
-```
-
-Whether a field is the one where the frame of an action keeps where it
-resumes, which is not shown.
+Whether a selector is one of the fields of the given value.

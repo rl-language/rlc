@@ -85,16 +85,18 @@ fun<G, Language L, Int N> value_code(Emitter<G, L> out, PathIndex<Int, N> value)
 # than the position. In the example, `pick` gets the `id` of the unit.
 #
 #     map simulation_events:
-#         for<I> Game.units[I] -> OnClick<GamePick, Get<I, "id">>
-cls<Exactly<PathIndex> I, StringLiteral Name> Get:
+#         for<I> Game.units[I] -> OnClick<GamePick, Get<I, Unit.id>>
+cls<Exactly<PathIndex> I, Q> Get:
     I index
 
-fun<G, Language L, Int N, StringLiteral Name> value_code(Emitter<G, L> out, Get<PathIndex<Int, N>, Name> value) -> ValueCode:
+fun<G, Language L, Int N, Q> value_code(Emitter<G, L> out, Get<PathIndex<Int, N>, Q> value) -> ValueCode:
     if N >= out.elements.size():
         error_at(out.event_location, "Get reads an element of a collection that is not around the widget"s)
-    if !contains(out, out.element_fields.get(N), s(Name)):
-        error_at(out.event_location, "expected an Int or BInt field named "s + s(Name) + " on the element of the path"s)
-    return known_code(out, "as_number("s + out.elements.get(N) + "."s + member_name(out, Name) + ")"s)
+    let selector : Q
+    let name = field_step(selector, out.event_location)
+    if !contains(out, out.element_fields.get(N), field_key(selector)):
+        error_at(out.event_location, "expected an Int or BInt field named "s + s(name) + " on the element of the path"s)
+    return known_code(out, "as_number("s + out.elements.get(N) + "."s + member_name(out, name) + ")"s)
 
 # The sum of two numbers. In the example, the units are counted from 1.
 #
@@ -146,7 +148,7 @@ fun<G, Language L, Function F, Args...> value_code(Emitter<G, L> out, Call<F, Ar
         arguments.append(given_code(out, given).code)
     if call_arity(F, G) != arguments.size():
         signature_error(out, out.event_location, function_name(F), type_name(G), "Int", arguments.size())
-    return optional_code(out, call_code(out, function_name(F), arguments))
+    return optional_code(out, call_code(out, function_name(F), function_is_member(F), arguments))
 
 # ---- the arguments of buttons
 

@@ -25,7 +25,7 @@ using Slot = Switch<
 map to_scene:
     BInt<0, 3> -> Slot
     BInt<0, 3>[4] -> WithSizes<Sizes{square: 40, gap: 0}, Grid<2>>
-    Board -> Column<Label<Text{prefix: "player ", method: "player"}>, Row<Field<"slots">, Field<"turn">>>
+    Board -> Column<Computed<Board::player, Label<Text{prefix: "player "}>>, Row<Field<Board.slots>, Field<Board.turn>>>
     Side -> Switch<Square<Style{text: "<"}>, Square<Style{text: ">", color: gray}>>
     BInt<1, 3> -> Switch<Square<Style{text: "1"}>, Square<Style{text: "2"}>>
 
@@ -44,8 +44,8 @@ fun show() -> Int:
     # TREE: remark: Fields<
     # TREE-NEXT: {{^}}    Label<Text{}>,
     # TREE-NEXT: {{^}}    Column<
-    # TREE-NEXT: {{^}}        Label<Text{prefix: "player ", method: "player"}>,
-    # TREE-NEXT: {{^}}        Row<Field<"slots">, Field<"turn">>
+    # TREE-NEXT: {{^}}        Computed<Board::player, Label<Text{prefix: "player "}>>,
+    # TREE-NEXT: {{^}}        Row<Field<Path<Board, "slots">>, Field<Path<Board, "turn">>>
     # TREE-NEXT: {{^}}    >,
     # TREE-NEXT: {{^}}    Switch<Square<Style{text: "<"}>, Square<Style{text: ">", color: gray}>>,
     # TREE-NEXT: {{^}}    Switch<Square<Style{text: "1"}>, Square<Style{text: "2"}>>,
@@ -56,9 +56,10 @@ fun show() -> Int:
     return 0
 
 # CHECK: from rlc.pygame_ui.base import *
-# CHECK-LABEL: class BoardLabel(Label):
+# CHECK-LABEL: class IntLabel(Label):
 # CHECK-NEXT: def text(self, value):
-# CHECK-NEXT: return "player " + as_text(value.player())
+# CHECK-NEXT: return "player " + as_text(value) + ""
+# CHECK: function = ["player", "can_player"]
 # CHECK-LABEL: class BoardSlotsSquare(Square):
 # CHECK-NEXT: text = "X"
 # CHECK-NEXT: color = "red"
@@ -82,7 +83,7 @@ fun show() -> Int:
 # CHECK-NEXT: ("turn", Label, "turn"),
 # CHECK-LABEL: class BoardColumn(Column):
 # CHECK-NEXT: children = [
-# CHECK-NEXT: ("label", BoardLabel, ""),
+# CHECK-NEXT: ("computed", BoardComputed, ""),
 # CHECK-NEXT: ("row", BoardRow, ""),
 # CHECK-LABEL: class SideSwitch(Switch):
 # CHECK-NEXT: children = [

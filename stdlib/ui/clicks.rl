@@ -14,6 +14,7 @@ trait<T> SelectsValue:
 
 # What `ActionFrom` has, to tell it from the actions.
 trait<T> FunctionAction:
+    fun action_is_member(T action) -> Bool
     fun action_function(T action) -> StringLiteral
     fun<G, Language L> check_action_function(Emitter<G, L> out, T action, Int count)
 
@@ -98,6 +99,7 @@ fun<G, Language L, A> click_with(Emitter<G, L> out, A action, Vector<ValueCode> 
         check_action_function(out, action, count)
         click.returned = true
         click.name = action_function(action)
+        click.member = action_is_member(action)
     else if action is ApplicableTo<G>:
         for name, member of action:
             append_numbers(out, member, s(name), click)
@@ -188,11 +190,11 @@ fun<G, Language L> click_text(Emitter<G, L> out, ResolvedClick click) -> String:
         arguments.append(value.code)
     let made = ""s
     if click.select and click.button == 0:
-        made = helper_call(out, "look", click.name, arguments)
+        made = helper_call(out, "look", quoted(out, click.name), arguments)
     if click.select and click.button != 0:
-        made = helper_call(out, "select", click.name, arguments)
+        made = helper_call(out, "select", quoted(out, click.name), arguments)
     if click.returned:
-        made = result_code(out, click.name, arguments)
+        made = result_code(out, click.name, click.member, arguments)
     if is_python(out):
         return trimmed(out, python_click(out, click, made))
     return trimmed(out, javascript_click(out, click, made))

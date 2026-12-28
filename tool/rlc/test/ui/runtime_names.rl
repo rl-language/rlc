@@ -34,4 +34,4 @@ fun three(Game game) -> Three:
     return three
 
 map to_scene:
-    Game -> Column<Field<"legal", Row<Field<"first">, Field<"second">>>, Computed<three, Field<"all", Grid<3, Boxed<Area{width: 20}, Caption<"a">>>>>>
+    Game -> Column<Field<Game.legal, Row<Field<Pair.first>, Field<Pair.second>>>, Computed<three, Field<Three.all, Grid<3, Boxed<Area{width: 20}, Caption<"a">>>>>>

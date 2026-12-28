@@ -33,7 +33,7 @@ fun take(Game game, Int mark) -> GameTakeOne { mark < game.count }:
     return action
 
 map to_scene:
-    Game -> Computed<marks, Field<"list", List<Framed<Field<"number", Label<Text{}>>>>>>
+    Game -> Computed<marks, Field<Marks.list, List<Framed<Field<Mark.number, Label<Text{}>>>>>>
 
 # the path of what marks returns starts at its type
 map simulation_events:

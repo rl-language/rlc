@@ -5,16 +5,12 @@ import ui.emittable
 fun<G, Language L, V, C, P, Text T> emit(Emitter<G, L> out, Label<T> widget, V value, Cursor<C, P> cursor) -> Emitted:
     let made = widget_class(out, "Label", "label")
     let shown = "value"s
-    if s(T.method) != "":
-        export_always(T.method)
-        shown = "value."s + member_name(out, T.method) + "()"s
-    else if is_bounded_number(value):
+    if is_bounded_number(value):
         shown = "value.value"s
     if shown == "value" and s(T.prefix) == "" and s(T.suffix) == "":
         return made
     let code = quoted(out, T.prefix) + " + as_text("s + shown + ")"s
-    if s(T.method) == "" or s(T.suffix) != "":
-        code.append(" + "s + quoted(out, T.suffix))
+    code.append(" + "s + quoted(out, T.suffix))
     add_method(out, made, "text", "value", code)
     return made
 

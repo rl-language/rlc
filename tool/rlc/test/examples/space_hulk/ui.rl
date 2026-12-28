@@ -53,12 +53,12 @@ using Piece = Switch<
 # 28 rows of 29 squares
 using Map = WithSizes<
     Sizes{square: 22, font: 20, gap: 1},
-    Layers<Field<"map">, Field<"units">>
+    Layers<Field<Board.map>, Field<Board.units>>
 >
 
 # the state of the game and the orders for the selected unit
 using Controls = Column<
-    NamedFields<["turn_count", "current_player", "marine_killed", "gsc_killed"]>,
+    NamedFields<Board.turn_count, Board.current_player, Board.marine_killed, Board.gsc_killed>,
     ActionButtons<GameBeginMove, GameAssault, GameOverwatch, GameGuard>,
     ActionButtons<GameToggleDoor, GameClearJamming>,
     ActionButtons<GameTurn>,
@@ -72,12 +72,12 @@ map argument:
     UnitArgType -> Selected<"unit">
 
 map to_scene:
-    Game -> Field<"board">
+    Game -> Field<Game.board>
     Board -> Row<Map, Controls>
     Board.map -> Grid2D
     Board.map[Int][Int] -> Tile
-    Board.units -> Scatter<"x", "y">
-    Unit -> Field<"kind">
+    Board.units -> Scatter<Unit.x, Unit.y>
+    Unit -> Field<Unit.kind>
     UnitKind -> Piece
 
 map simulation_events:

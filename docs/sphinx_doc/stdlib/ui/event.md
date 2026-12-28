@@ -146,6 +146,7 @@ map simulation_events:
 ### Functions on ActionFrom
 
 ```rlc
+fun<Function F> action_is_member(ActionFrom<F> action) -> Bool
 fun<Function F> action_function(ActionFrom<F> action) -> StringLiteral
 ```
 

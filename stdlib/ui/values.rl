@@ -7,6 +7,12 @@ import enumeration
 import enum_utils
 import collections.vector
 
+cls<Paths...> FieldPaths:
+    Paths paths...
+
+fun paths_type(type C) -> type:
+    return FieldPaths<field_paths(C)...>
+
 # The numbers that stand for the values of a type: those of a `BInt`, the
 # positions of the members of an enum, 0 and 1 for a `Bool`. They go from
 # `low` to `high` excluded, and `names` has the names of the values, in order.
@@ -39,10 +45,11 @@ fun<T> is_bounded_number(T value) -> Bool:
         if value is Enumerable:
             let fields = 0
             let found = false
-            for name, field of value:
+            let paths : paths_type(Path<T>)
+            for name, field, path of value, paths:
                 fields = fields + 1
                 if field is Int:
-                    found = s(name) == "value"
+                    found = path is T.value
             return found and fields == 1
     return false
 
@@ -79,34 +86,37 @@ fun<T> value_range(T value) -> ValueRange:
     range.bounded = range.high > range.low
     return range
 
-# Returns the names of the fields of `element` that are numbers, as `Int` and
-# `BInt`.
+fun<P> field_key(P path) -> String:
+    return s(type_name(P))
+
+# Store the complete reflected path of each numeric field for Get. The
+# collection stack may hold elements of different types at every depth.
 fun<T> number_fields(T element) -> Vector<String>:
     let fields : Vector<String>
     if is_class(T):
-        for name, field of element:
-            if field is Int:
-                fields.append(s(name))
-            else if is_bounded_number(field):
-                fields.append(s(name))
+        let paths : paths_type(Path<T>)
+        for name, field, path of element, paths:
+            if field is Int or is_bounded_number(field):
+                fields.append(field_key(path))
     return fields
 
 # Whether `value` has the fields `x` and `y`, which are numbers.
 fun<T> is_pixel(T value) -> Bool:
+    if !is_class(T):
+        return false
+    let paths : paths_type(Path<T>)
     let coordinates = 0
-    for field in number_fields(value):
-        if field == "x"s or field == "y"s:
-            coordinates = coordinates + 1
+    for name, field, path of value, paths:
+        if path is T.x or path is T.y:
+            if field is Int or is_bounded_number(field):
+                coordinates = coordinates + 1
     return coordinates == 2
 
-# Whether a value has a field with a name.
-fun<R> has_field(R value, StringLiteral wanted) -> Bool:
-    for name, f of value:
-        if s(name) == s(wanted):
-            return true
+# Whether a selector is one of the fields of the given value.
+fun<R, Q> has_field(R value, Q selector) -> Bool:
+    if is_class(R):
+        let paths : paths_type(Path<R>)
+        for path of paths:
+            if path is Q:
+                return true
     return false
-
-# Whether a field is the one where the frame of an action keeps where it
-# resumes, which is not shown.
-fun is_internal(StringLiteral name) -> Bool:
-    return s(name) == "resume_index"

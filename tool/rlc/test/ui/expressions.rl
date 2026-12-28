@@ -21,11 +21,11 @@ act play() -> Game:
 using Pick = Button<"Pick">
 
 map to_scene:
-    Game -> Field<"units", Grid<2>>
+    Game -> Field<Game.units, Grid<2>>
     Unit -> Pick
 
 map simulation_events:
-    for<I> Game.units[I] -> OnClick<GamePick, Get<I, "id">, Add<I, Constant<1>>, Constant<90>>
+    for<I> Game.units[I] -> OnClick<GamePick, Get<I, Unit.id>, Add<I, Constant<1>>, Constant<90>>
 
 # The arguments are read from the game when the button is clicked, so the
 # Python test sees the id it changes.

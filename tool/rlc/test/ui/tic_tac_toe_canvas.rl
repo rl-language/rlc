@@ -11,10 +11,11 @@
 
 # CODE: import {
 # CODE: } from "./base.mjs";
-# CODE: // Game.board: Label
-# CODE-NEXT: class BoardLabel extends Label {
+# CODE: // Int: Label
+# CODE-NEXT: class IntLabel extends Label {
 # CODE-NEXT:   text(value) {
-# CODE-NEXT:     return "player " + as_text(value.current_player());
+# CODE-NEXT:     return "player " + as_text(value) + "";
+# CODE: function = ["current_player", "can_current_player"]
 # CODE: class BoardSlotsSquare extends Square {
 # CODE-NEXT:   static text = "X";
 # CODE-NEXT:   static color = "red";
@@ -45,7 +46,7 @@
 # CODE-NEXT:   static item = [BoardSlotsGrid, ""];
 # CODE: class BoardColumn extends Column {
 # CODE-NEXT:   static children = [
-# CODE-NEXT:     ["label", BoardLabel, ""],
+# CODE-NEXT:     ["computed", BoardComputed, ""],
 # CODE-NEXT:     ["slots", BoardSlotsGrid2D, "slots"],
 # CODE-NEXT:   ];
 # CODE: static child = [Label, "score"];

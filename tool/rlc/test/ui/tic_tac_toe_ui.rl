@@ -12,10 +12,10 @@ using Mark = Switch<
     Square<Style{text: "X", color: red}>,
     Square<Style{text: "O", color: blue}>
 >
-using Turn = Label<Text{prefix: "player ", method: "current_player"}>
+using Turn = Computed<Board::current_player, Label<Text{prefix: "player "}>>
 
 map to_scene:
-    Game.board -> Column<Turn, Field<"slots">>
+    Game.board -> Column<Turn, Field<Board.slots>>
     Game.board.slots -> Grid2D
     Game.board.slots[Int][Int] -> Mark
 

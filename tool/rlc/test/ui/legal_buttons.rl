@@ -21,7 +21,7 @@ act play() -> Game:
         spot = to
 
 map to_scene:
-    Game -> Column<NamedFields<["spot"]>, LegalButtons<GameMove>>
+    Game -> Column<NamedFields<Game.spot>, LegalButtons<GameMove>>
 
 # CHECK: title = "Move 99"
 # CHECK: (LegalRow):

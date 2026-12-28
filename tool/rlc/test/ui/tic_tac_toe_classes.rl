@@ -9,10 +9,11 @@
 # and clicked by click_test.py.
 
 # CHECK: from rlc.pygame_ui.base import *
-# CHECK: # Game.board: Label
-# CHECK-NEXT: class BoardLabel(Label):
+# CHECK: # Int: Label
+# CHECK-NEXT: class IntLabel(Label):
 # CHECK-NEXT:     def text(self, value):
-# CHECK-NEXT:         return "player " + as_text(value.current_player())
+# CHECK-NEXT:         return "player " + as_text(value) + ""
+# CHECK: function = ["current_player", "can_current_player"]
 # CHECK: # Game.board.slots[i0][i1]: Square
 # CHECK-NEXT: class BoardSlotsSquare(Square):
 # CHECK-NEXT:     text = "X"
@@ -46,7 +47,7 @@
 # CHECK-NEXT:     item = (BoardSlotsGrid, "")
 # CHECK: class BoardColumn(Column):
 # CHECK-NEXT:     children = [
-# CHECK-NEXT:         ("label", BoardLabel, ""),
+# CHECK-NEXT:         ("computed", BoardComputed, ""),
 # CHECK-NEXT:         ("slots", BoardSlotsGrid2D, "slots"),
 # CHECK-NEXT:     ]
 # CHECK: child = (Label, "score")

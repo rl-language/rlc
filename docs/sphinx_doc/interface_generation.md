@@ -48,8 +48,8 @@ while True:
 
 | Your rule | The piece |
 | --- | --- |
-| `Game -> Field<"board">` | `draw_board(game.board)` |
-| `Game.board -> Column<Turn, Field<"slots">>` | `draw_board`: first the text, then the slots |
+| `Game -> Field<Game.board>` | `draw_board(game.board)` |
+| `Game.board -> Column<Turn, Field<Board.slots>>` | `draw_board`: first the text, then the slots |
 | `Turn`, a `Label` | `draw_text("Player " + ...)` |
 | `Game.board.slots -> Grid2D` | the two `for` loops |
 | `Game.board.slots[Int][Int] -> Mark` | `draw_square`, with its texts and colors |
@@ -92,7 +92,7 @@ And this is `draw_board`:
 ```python
 class BoardColumn(Column):
     children = [
-        ("label", BoardLabel, ""),            # give it the board
+        ("computed", BoardComputed, ""),            # give it the board
         ("slots", BoardSlotsGrid2D, "slots"), # give it board.slots
     ]
 ```
@@ -105,7 +105,7 @@ These are all the classes, and what each one draws:
 | --- | --- |
 | the last loop | `Scene` |
 | `draw_board` | `BoardColumn` |
-| `draw_text(...)` | `BoardLabel` |
+| `draw_text(...)` | `BoardComputed` and `IntLabel` |
 | `for row` | `BoardSlotsGrid2D` |
 | `for column` | `BoardSlotsGrid` |
 | `draw_square` | `BoardSlotsSwitch` |
@@ -297,7 +297,7 @@ With these rules, where `Mark` and `Turn` are those of [the guide](game-interfac
 map to_scene:
     BInt<0, 3> -> Mark
     BInt<0, 3>[3][3] -> Grid2D
-    Board -> Column<Turn, Field<"slots">>
+    Board -> Column<Turn, Field<Board.slots>>
 ```
 
 it prints:
@@ -306,8 +306,8 @@ it prints:
 Fields<
     Label<Text{}>,
     Column<
-        Label<Text{prefix: "player ", method: "current_player"}>,
-        Field<"slots">
+        Computed<Board::current_player, Label<Text{prefix: "player "}>>,
+        Field<Path<Board, "slots">>
     >,
     Label<Text{}>
 >
@@ -318,7 +318,7 @@ second is `board`, and the third is `score`.
 
 Two things are missing from this tree:
 
-* **What is inside a field or a grid.** `Field<"slots">` does not say how `slots` is
+* **What is inside a field or a grid.** `Field<Board.slots>` does not say how `slots` is
   drawn.
 * **Rules for one place in the game**, such as `Game.board -> ...`. The tree shows the
   rule for the type instead. `ui.py` uses the right one.
@@ -337,7 +337,7 @@ For the tic-tac-toe of this page, this prints:
 
 | Place | Tree |
 | --- | --- |
-| `Game.board` | `Column<Label<Text{prefix: "player ", method: "current_player"}>, Field<"slots">>` |
+| `Game.board` | `Column<Computed<Board::current_player, Label<Text{prefix: "player "}>>, Field<Path<Board, "slots">>>` |
 | `Game.board.slots` | `Grid2D` |
 | `Game.board.slots[Int][Int]` | `Switch<Square<Style{}>, Square<Style{text: "X", color: red}>, Square<Style{text: "O", color: orange}>>` |
 
@@ -357,7 +357,7 @@ runs it. In short, it does this, starting from `Game`:
 
 ```python
 def write_class(part):
-    rule = find_rule(part)          # Game.board -> Column<Turn, Field<"slots">>
+    rule = find_rule(part)          # Game.board -> Column<Turn, Field<Board.slots>>
     for inner in rule.inner_parts:  # Turn, then Game.board.slots
         write_class(inner)
     print("class", name(part, rule), ...)

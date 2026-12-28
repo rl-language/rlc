@@ -21,7 +21,7 @@ map to_scene:
     Stats.health -> Button<"health">
     Stats.ammo -> Button<"ammo">
     Game.stats.health -> Button<"player">
-    Path<Game, "squads", Int, Int> -> Field<"health", Button<"unit">>
+    Game.squads[Int][Int] -> Field<Stats.health, Button<"unit">>
 
 map simulation_events:
     for<Y, X> Game.squads[Y][X].health -> OnClick<GameSelect, X, Y>

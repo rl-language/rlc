@@ -50,7 +50,7 @@ fun increased(Game game, Int slot) -> Int:
     return slot + 1
 
 using Controls = Column<
-    NamedFields<["total", "side"]>,
+    NamedFields<Game.total, Game.side>,
     ActionButtons<GameTurnTo, GameAnswer, GameGive>,
     ActionButtons<GameHeal, GamePaint, GameClear>
 >
@@ -63,7 +63,7 @@ map value_titles:
     GamePaint.color -> Titles<["red", "deep blue"]>
 
 map to_scene:
-    Game -> Row<Controls, Field<"slots">>
+    Game -> Row<Controls, Field<Game.slots>>
     Game.slots[Int] -> Switch<Square<Style{}>, Square<Style{text: "X"}>>
 
 map simulation_events:

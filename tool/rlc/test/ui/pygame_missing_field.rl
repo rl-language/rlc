@@ -8,12 +8,11 @@ cls Board:
     Int slots
 
 map to_scene:
-    Board -> Field<"slot">
+    Board -> Field<Board.slot>
 
 @classes
 act play() -> Game:
     frm board : Board
     act skip()
 
-# CHECK: error: Field names a field the shown type does not have
-# CHECK: note: in emit(Emitter<Game, python>, Field<"slot">, Board, Cursor<Path<Game, "board">, Events>)
+# CHECK: error: Board has no field named slot

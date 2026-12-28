@@ -18,4 +18,4 @@ fun center(Game g, Int index) -> Int:
 
 map to_scene:
     Game.tokens -> Stacked<Placed<center, center, Label<Text{}>>>
-    Game -> Field<"tokens">
+    Game -> Field<Game.tokens>

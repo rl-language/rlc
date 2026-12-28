@@ -22,8 +22,8 @@ fun mark_tile(Game game, Int row, Int col) -> AnyGameAction { row < 3 }:
 using Tile = Switch<Square<Style{}>, Square<Style{"X"}>, Square<Style{"O"}>>
 
 map to_scene:
-    Game -> Field<"board">
-    Board -> Field<"slots">
+    Game -> Field<Game.board>
+    Board -> Field<Board.slots>
     Board.slots -> Grid2D
     for<X, Y> Board.slots[Y][X] -> WithEvents<Tile, OnClick<ActionFrom<mark_tile>, Y, X>>
 

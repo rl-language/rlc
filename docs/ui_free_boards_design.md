@@ -53,7 +53,7 @@ interpreter and works.
 | `Image<"map.png">` | a picture at its own size, from the top left corner |
 | `Links<M, Stroke{color, width}>` | a line for each link of the map `M` |
 | `Spots<M, kind>` | the element `i` of an array centred at the place `i` of `M` |
-| `Pieces<"field", M, kind>` | each element of a vector or an array, or the value itself, centred at the place of `M` its field holds |
+| `Pieces<Piece.field, M, kind>` | each element of a vector or an array, or the value itself, centred at the place of `M` its field holds |
 | `Disc<radius, faces>` | a `Cell` that is round |
 
 `Pieces` is to `Spots` what `Scatter` is to `Grid`: the place of an element
@@ -77,8 +77,8 @@ fun links(Streets self, Vector<Link> out):
 using Map = Board<1200, 800,
     Image<"map.png">,
     Links<Streets, Stroke{color: gray, width: 3}>,
-    Field<"dots", Spots<Streets, Disc<10, [Face{}, Face{color: red}]>>>,
-    Field<"pieces", Pieces<"dot", Streets, Disc<14, [Face{color: blue}]>>>
+    Field<Game.dots, Spots<Streets, Disc<10, [Face{}, Face{color: red}]>>>,
+    Field<Game.pieces, Pieces<Piece.dot, Streets, Disc<14, [Face{color: blue}]>>>
 >
 
 map to_scene:

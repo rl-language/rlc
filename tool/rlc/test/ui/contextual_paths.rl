@@ -11,8 +11,8 @@ import ui.inspect
 using Mark = Switch<Square<Style{}>, Square<Style{"X"}>, Square<Style{"O"}>>
 
 map to_scene:
-    Game -> Field<"board">
-    Board -> Field<"slots">
+    Game -> Field<Game.board>
+    Board -> Field<Board.slots>
     Board.slots -> Grid<9>
     Game.board.slots -> Grid2D
     for<I> Board.slots[I][Int] -> Mark

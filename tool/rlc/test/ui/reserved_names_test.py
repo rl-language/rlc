@@ -8,6 +8,7 @@ sys.path.insert(0, sys.argv[1])
 import pygame
 from command_line import load_program_from_args, make_rlc_argparse
 from play_ui import build_ui
+from rlc.pygame_ui.base import ask
 from rlc.pygame_ui import Context, Theme, dispatch, draw
 
 source, stdlib = sys.argv[2:]
@@ -29,6 +30,7 @@ with load_program_from_args(args, optimize=True) as program:
         return bool(changed)
 
     tally = state.state.except_
+    assert ask(state, ["with_", "can_with"], tally) is None
     square = next(node for node in ctx.targets if node.indices == (1, 2))
     assert click(square)
     assert tally.in_order[1][2].value == 1
@@ -38,7 +40,7 @@ with load_program_from_args(args, optimize=True) as program:
                     for title in ("Add", "Illegal"))
     assert click(add)
     assert tally.then == 20 and tally.delete == 1
-    assert tally.with_() == 21
+    assert ask(state, ["with_", "can_with"], tally) == tally.with_() == 21
     # the precondition of typeof does not hold
     assert not click(illegal)
     assert state.state.lambda_ == 2

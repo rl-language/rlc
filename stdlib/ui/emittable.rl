@@ -47,29 +47,6 @@ cls<C, P> Cursor:
 
 # ---- the path of a value
 
-cls<Steps...> PathSteps:
-    Steps steps...
-
-fun steps_type(type P) -> type:
-    return PathSteps<path_steps(P)...>
-
-cls<Paths...> FieldPaths:
-    Paths paths...
-
-fun paths_type(type C) -> type:
-    return FieldPaths<field_paths(C)...>
-
-# A field step of a path, as path_steps gives it.
-cls<StringLiteral Name> PathField:
-    Bool unused
-
-# A step of a path that is a field.
-trait<T> FieldStep:
-    fun step_name(T step) -> StringLiteral
-
-fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral:
-    return Name
-
 # BoardSlots for Game.board.slots[i0][i1], the root type without fields
 fun<G, Language L, P> path_name(Emitter<G, L> out, P path) -> String:
     let steps : steps_type(P)

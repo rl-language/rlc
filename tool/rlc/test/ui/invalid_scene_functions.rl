@@ -81,7 +81,7 @@ map to_scene:
 #--- field.rl
 import game
 map to_scene:
-    Game -> Field<"slots", When<is_even, List<>>>
+    Game -> Field<Game.slots, When<is_even, List<>>>
 
 #--- three.rl
 import game
@@ -96,7 +96,7 @@ map to_scene:
 #--- placed.rl
 import game
 map to_scene:
-    Game -> Field<"slots", Placed<points, points>>
+    Game -> Field<Game.slots, Placed<points, points>>
 
 #--- values.rl
 import game
@@ -155,7 +155,7 @@ map to_scene:
 import bids
 map to_scene:
     Game -> Animation<GameBid, bid_made>
-    GameBid -> Lasts<100, Travels<"amount", "amount", Caption<"a">>>
+    GameBid -> Lasts<100, Travels<GameBid.amount, GameBid.amount, Caption<"a">>>
 
 #--- follows.rl
 import bids

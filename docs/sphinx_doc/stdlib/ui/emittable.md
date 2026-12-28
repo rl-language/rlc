@@ -74,54 +74,6 @@ fun<G, Language L, K, H...> add_own_clicks(
 
 ## The path of a value
 
-### PathSteps
-
-```rlc
-cls<Steps...> PathSteps:
-    Steps steps...
-```
-
-### FieldPaths
-
-```rlc
-cls<Paths...> FieldPaths:
-    Paths paths...
-```
-
-### PathField
-
-```rlc
-cls<StringLiteral Name> PathField
-```
-
-A field step of a path, as path_steps gives it.
-
-**Satisfies:** [`FieldStep`](#fieldstep).
-
-#### Functions on PathField
-
-```rlc
-fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral
-```
-
-### FieldStep
-
-```rlc
-trait<T> FieldStep:
-    fun step_name(T step) -> StringLiteral
-```
-
-A step of a path that is a field.
-
-**Satisfied by:** [`PathField`](#pathfield).
-
-### Functions
-
-```rlc
-fun steps_type(type P) -> type
-fun paths_type(type C) -> type
-```
-
 ```rlc
 fun<G, Language L, P> path_name(Emitter<G, L> out, P path) -> String
 ```

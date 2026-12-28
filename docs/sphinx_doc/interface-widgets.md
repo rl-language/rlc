@@ -40,14 +40,14 @@ error: Circle is not a Drawable, so it cannot be an argument of Column
 
 | Widget | Picture | What it does |
 | --- | --- | --- |
-| `Field<"number">` | ![7](imgs/ui/w_field.png) | one field |
-| `Field<"number", Label<Text{prefix: "Turn "}>>` | ![Turn 7](imgs/ui/w_label.png) | a text, with something before or after it (`prefix`, `suffix`). `method` shows what a method returns |
-| `Field<"color", EnumLabel>` | ![green](imgs/ui/w_enum.png) | the name of an enum value |
+| `Field<Game.number>` | ![7](imgs/ui/w_field.png) | one field |
+| `Field<Game.number, Label<Text{prefix: "Turn "}>>` | ![Turn 7](imgs/ui/w_label.png) | a text, with something before or after it (`prefix`, `suffix`). use `Computed<Board::current_player, Label<Text{}>>` to show a method result |
+| `Field<Game.color, EnumLabel>` | ![green](imgs/ui/w_enum.png) | the name of an enum value |
 | `Square<Style{text: "X", color: red}>` | ![A red square with X](imgs/ui/w_square.png) | a colored square with a text, always the same |
-| `Field<"mark", Mark>` | ![A red square with X](imgs/ui/w_switch.png) | one of the widgets of a `Switch`, chosen by a number. `Mark` is a `Switch` with three squares |
-| `Field<"player", Fields<>>` | ![Score and coins](imgs/ui/w_fields.png) | every field, after its name |
-| `Field<"player", NamedFields<["coins"]>>` | ![Coins only](imgs/ui/w_named.png) | only the fields in the list |
-| `Field<"story", Paragraph<220>>` | ![A text on three lines](imgs/ui/w_paragraph.png) | a text that goes to a new line after that many pixels |
+| `Field<Game.mark, Mark>` | ![A red square with X](imgs/ui/w_switch.png) | one of the widgets of a `Switch`, chosen by a number. `Mark` is a `Switch` with three squares |
+| `Field<Game.player, Fields<>>` | ![Score and coins](imgs/ui/w_fields.png) | every field, after its name |
+| `Field<Game.player, NamedFields<Player.coins>>` | ![Coins only](imgs/ui/w_named.png) | only the fields in the list |
+| `Field<Game.story, Paragraph<220>>` | ![A text on three lines](imgs/ui/w_paragraph.png) | a text that goes to a new line after that many pixels |
 | `Caption<"Hello">` | ![Hello](imgs/ui/w_caption.png) | always the same text |
 | `Computed<double, Label<Text{}>>` | ![14](imgs/ui/w_computed.png) | what a function returns |
 
@@ -58,10 +58,10 @@ error: Circle is not a Drawable, so it cannot be an argument of Column
 | `Row<Caption<"left">, Caption<"right">>` | ![left right](imgs/ui/w_row.png) | side by side |
 | `Column<Caption<"over">, Caption<"under">>` | ![over, under](imgs/ui/w_column.png) | one under the other |
 | `Layers<Filled<Rectangle{width: 90, height: 40, color: yellow}>, Caption<"above">>` | ![A text on yellow](imgs/ui/w_layers.png) | one on top of the other, the first at the bottom |
-| `Field<"hand", Grid<3, Mark>>` | ![Two rows of three](imgs/ui/w_grid.png) | a list in rows of 3 |
-| `Field<"board", Grid2D>` | ![Two rows of four numbers](imgs/ui/w_grid2d.png) | an array of rows. Its cells follow their own rule |
-| `WithSizes<Sizes{square: 32, font: 20}, Field<"hand", List<Mark>>>` | ![Six squares, one under the other](imgs/ui/w_list.png) | a list, one under the other |
-| `WithSizes<Sizes{square: 32, font: 20}, Wrap<130, Field<"hand", List<Mark>>>>` | ![Six squares on two lines](imgs/ui/w_wrap.png) | side by side, with a new line after that many pixels |
+| `Field<Game.hand, Grid<3, Mark>>` | ![Two rows of three](imgs/ui/w_grid.png) | a list in rows of 3 |
+| `Field<Game.board, Grid2D>` | ![Two rows of four numbers](imgs/ui/w_grid2d.png) | an array of rows. Its cells follow their own rule |
+| `WithSizes<Sizes{square: 32, font: 20}, Field<Game.hand, List<Mark>>>` | ![Six squares, one under the other](imgs/ui/w_list.png) | a list, one under the other |
+| `WithSizes<Sizes{square: 32, font: 20}, Wrap<130, Field<Game.hand, List<Mark>>>>` | ![Six squares on two lines](imgs/ui/w_wrap.png) | side by side, with a new line after that many pixels |
 
 ## Things at a position
 
@@ -70,8 +70,8 @@ picture.
 
 | Widget | Picture | What it does |
 | --- | --- | --- |
-| `Layers<Filled<Rectangle{width: 274, height: 134, color: yellow}>, Field<"tokens", Scatter<"x", "y", Field<"owner", Mark>>>>` | ![Two pieces on squares](imgs/ui/w_scatter.png) | each element on the square given by two of its fields |
-| `Layers<Filled<Rectangle{width: 130, height: 50, color: yellow}>, Field<"tokens", PlacedAt<token_at, Ring<Circle{radius: 12, color: red}>>>>` | ![Two red discs](imgs/ui/w_placed.png) | each element at the pixel that a function returns. `Placed` takes two functions, for x and y |
+| `Layers<Filled<Rectangle{width: 274, height: 134, color: yellow}>, Field<Game.tokens, Scatter<Token.x, Token.y, Field<Token.owner, Mark>>>>` | ![Two pieces on squares](imgs/ui/w_scatter.png) | each element on the square given by two of its fields |
+| `Layers<Filled<Rectangle{width: 130, height: 50, color: yellow}>, Field<Game.tokens, PlacedAt<token_at, Ring<Circle{radius: 12, color: red}>>>>` | ![Two red discs](imgs/ui/w_placed.png) | each element at the pixel that a function returns. `Placed` takes two functions, for x and y |
 | `Layers<Filled<Rectangle{width: 200, height: 50, color: yellow}>, ActionSpotsAt<GameSail, place_at, Ring<Circle{radius: 12, width: 4, color: orange}>>>` | ![Four orange circles, with a gap](imgs/ui/w_spots.png) | a target for each legal value of an action. `ActionSpots` takes two functions |
 
 ## Shapes and pictures
@@ -79,9 +79,9 @@ picture.
 | Widget | Picture | What it does |
 | --- | --- | --- |
 | `Picture<"ship_0.png", 40, 40>` | ![A ship](imgs/ui/w_picture.png) | a file, at that width and height |
-| `Field<"mark", PictureOf<"ship_{}.png", 40, 40>>` | ![Another ship](imgs/ui/w_picture_of.png) | the file whose name has the value in place of `{}` |
+| `Field<Game.mark, PictureOf<"ship_{}.png", 40, 40>>` | ![Another ship](imgs/ui/w_picture_of.png) | the file whose name has the value in place of `{}` |
 | `Ring<Circle{radius: 20, width: 4, color: orange}>` | ![An orange circle](imgs/ui/w_ring.png) | a circle. Without `width` it is filled |
-| `Disc<radius, Circle{color: yellow}, Field<"number">>` | ![7 on a yellow disc](imgs/ui/w_disc.png) | a circle around something. A function gives its radius |
+| `Disc<radius, Circle{color: yellow}, Field<Game.number>>` | ![7 on a yellow disc](imgs/ui/w_disc.png) | a circle around something. A function gives its radius |
 | `Filled<Rectangle{width: 90, height: 40, color: green}>` | ![A green rectangle](imgs/ui/w_filled.png) | a rectangle |
 | `Layers<Filled<Rectangle{width: 60, height: 54, color: yellow}>, Polygon<corners, Stroke{color: blue}>>` | ![A blue triangle](imgs/ui/w_polygon.png) | a shape whose corners a function returns |
 
@@ -89,14 +89,14 @@ picture.
 
 | Widget | Picture | What it does |
 | --- | --- | --- |
-| `Titled<"Coins: ", Field<"number">>` | ![Coins: 7](imgs/ui/w_titled.png) | a text before something |
-| `Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<"number">>` | ![7 in a yellow box](imgs/ui/w_boxed.png) | a box around something. `Area` also has `width`, `height`, `border` and `centered` |
-| `Boxed<Area{padding: 14, radius: 14, color: orange, fade: red, shadow: 4}, Field<"number">>` | ![7 in a box that goes from orange to red, with a shadow](imgs/ui/w_depth.png) | a second color at the bottom, and a shadow. `Rectangle` has them too |
-| `Centered<Row<Ring<Circle{radius: 24, color: orange}>, Field<"number">>>` | ![A large disc, and a 7 at the middle of its height](imgs/ui/w_centered.png) | the widgets of a `Row` at the middle of its height, or those of a `Column` at the middle of its width |
-| `WithSizes<Sizes{font: 44, weight: bold}, Field<"number">>` | ![A large 7](imgs/ui/w_style.png) | other sizes, font or color |
-| `Tinted<warm, Row<Ring<Circle{radius: 12, color: tint}>, WithSizes<Sizes{color: tint}, Field<"number">>>>` | ![A 7 beside a disc, both red](imgs/ui/w_tinted.png) | gives the color `tint` inside. A function returns it, as an `Rgb` or a `Palette` |
-| `Framed<Field<"number">>` | ![7 on a button](imgs/ui/w_framed.png) | the background of a button |
-| `WithButtons<Buttons{color: orange, fade: yellow, radius: 14, shadow: 4, padding: 12}, Framed<Field<"number">>>` | ![7 on a round button with a shadow](imgs/ui/w_buttons.png) | changes how the buttons inside look |
+| `Titled<"Coins: ", Field<Game.number>>` | ![Coins: 7](imgs/ui/w_titled.png) | a text before something |
+| `Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<Game.number>>` | ![7 in a yellow box](imgs/ui/w_boxed.png) | a box around something. `Area` also has `width`, `height`, `border` and `centered` |
+| `Boxed<Area{padding: 14, radius: 14, color: orange, fade: red, shadow: 4}, Field<Game.number>>` | ![7 in a box that goes from orange to red, with a shadow](imgs/ui/w_depth.png) | a second color at the bottom, and a shadow. `Rectangle` has them too |
+| `Centered<Row<Ring<Circle{radius: 24, color: orange}>, Field<Game.number>>>` | ![A large disc, and a 7 at the middle of its height](imgs/ui/w_centered.png) | the widgets of a `Row` at the middle of its height, or those of a `Column` at the middle of its width |
+| `WithSizes<Sizes{font: 44, weight: bold}, Field<Game.number>>` | ![A large 7](imgs/ui/w_style.png) | other sizes, font or color |
+| `Tinted<warm, Row<Ring<Circle{radius: 12, color: tint}>, WithSizes<Sizes{color: tint}, Field<Game.number>>>>` | ![A 7 beside a disc, both red](imgs/ui/w_tinted.png) | gives the color `tint` inside. A function returns it, as an `Rgb` or a `Palette` |
+| `Framed<Field<Game.number>>` | ![7 on a button](imgs/ui/w_framed.png) | the background of a button |
+| `WithButtons<Buttons{color: orange, fade: yellow, radius: 14, shadow: 4, padding: 12}, Framed<Field<Game.number>>>` | ![7 on a round button with a shadow](imgs/ui/w_buttons.png) | changes how the buttons inside look |
 
 ## Buttons
 
@@ -136,9 +136,9 @@ These go in what an [`Animation`](game-interfaces.md#animate-a-move) shows.
 | --- | --- |
 | `Lasts<400, widget>` | shows it for 400 milliseconds. Everything in an animation must be in a `Lasts` |
 | `Delayed<400, widget>` | starts 400 milliseconds later |
-| `Travels<"start", "end", widget>` | goes in a straight line |
-| `Rises<"at", 30, widget>` | goes up by 30 pixels, like a number of points |
-| `Expands<"at", Circle{radius: 20, color: red}>` | a circle that grows |
+| `Travels<Shot.start, Shot.end, widget>` | goes in a straight line |
+| `Rises<Points.at, 30, widget>` | goes up by 30 pixels, like a number of points |
+| `Expands<Points.at, Circle{radius: 20, color: red}>` | a circle that grows |
 | `Follows<function, widget>` | goes where a function says, for the value and a progress from 0 to 1000 |
 
 ## Without a rule

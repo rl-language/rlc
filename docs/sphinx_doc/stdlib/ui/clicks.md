@@ -25,6 +25,7 @@ What `Select` has, to tell it from the actions.
 
 ```rlc
 trait<T> FunctionAction:
+    fun action_is_member(T action) -> Bool
     fun action_function(T action) -> StringLiteral
     fun<G, Language L> check_action_function(Emitter<G, L> out, T action, Int count)
 ```

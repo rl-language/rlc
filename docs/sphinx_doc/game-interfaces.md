@@ -105,20 +105,21 @@ using Mark = Switch<
     Square<Style{text: "X", color: red}>,
     Square<Style{text: "O", color: orange}>
 >
-using Turn = Label<Text{prefix: "Player ", method: "current_player"}>
+using Turn = Computed<Board::current_player, Label<Text{prefix: "Player "}>>
 
 map to_scene:
-    Game -> Field<"board">
-    Game.board -> Column<Turn, Field<"slots">>
+    Game -> Field<Game.board>
+    Game.board -> Column<Turn, Field<Board.slots>>
     Game.board.slots -> Grid2D
     Game.board.slots[Int][Int] -> Mark
 ```
 
 ![Only the turn and the board are left](imgs/ui/tic_turn.png)
 
-* `Field<"board">` shows one field and nothing else.
+* `Field<Game.board>` shows one field and nothing else.
 * `Column` puts widgets one under the other.
-* `Label` shows a text. This one calls the method `current_player` of the board.
+* `Field<Board.slots>` selects the field on this board and keeps the events attached to its squares.
+* `Computed` calls `Board::current_player` on the board. `Label` displays the result.
 
 ### 4. Make it clickable
 
@@ -203,13 +204,13 @@ using Tile = Switch<
     Square<Style{color: Rgb{r: 130, g: 180, b: 220}}>
 >
 using Piece = Switch<Square<Style{text: "A", color: red}>, Square<Style{text: "B", color: yellow}>>
-using Battlefield = Layers<Field<"map">, Field<"soldiers">>
+using Battlefield = Layers<Field<Game.map>, Field<Game.soldiers>>
 
 map to_scene:
     Ground[6][4] -> Grid2D
     Ground -> Tile
-    Game.soldiers -> Scatter<"x", "y">
-    Soldier -> Field<"player", Piece>
+    Game.soldiers -> Scatter<Soldier.x, Soldier.y>
+    Soldier -> Field<Soldier.player, Piece>
 ```
 
 <!-- draw battle_pieces with battle_board -->
@@ -220,7 +221,7 @@ map to_scene:
 
 ![Four soldiers on a map with some water](imgs/ui/battle_pieces.png)
 
-`Field<"player", Piece>` shows the field `player` with the widget `Piece`. The
+`Field<Soldier.player, Piece>` shows the field `player` with the widget `Piece`. The
 recipes that follow use the same `Battlefield`.
 
 ### Arrange things
@@ -234,8 +235,8 @@ map to_scene:
     Game -> Row<
         Battlefield,
         Column<
-            Titled<"Round ", Field<"round">>,
-            Titled<"Player ", Field<"player">>
+            Titled<"Round ", Field<Game.round>>,
+            Titled<"Player ", Field<Game.player>>
         >
     >
 ```
@@ -337,7 +338,7 @@ fun is_hurt(Soldier soldier) -> Bool:
 map to_scene:
     Game -> Battlefield
     Game.soldiers[Int] -> Layers<
-        Field<"player", Piece>,
+        Field<Soldier.player, Piece>,
         When<is_hurt, Ring<Circle{radius: 8, color: black}>>
     >
 ```
@@ -352,8 +353,8 @@ rule. `OwnerOnly` also shows something to everyone else:
 <!-- draw battle_secret -->
 ```rl
 map to_scene:
-    Game -> Field<"secrets", List<
-        OwnerOnly<Titled<"Your number is ", Field<"value">>, Caption<"This one is secret">>
+    Game -> Field<Game.secrets, List<
+        OwnerOnly<Titled<"Your number is ", Field<HiddenInformation<BInt<1, 7>>.value>>, Caption<"This one is secret">>
     >>
 ```
 
@@ -382,7 +383,7 @@ fun soldier_at(Game game, Int soldier) -> Pixel:
 
 using Sea = Layers<
     Picture<"map.png", 520, 320>,
-    Field<"soldiers", PlacedAt<soldier_at>>
+    Field<Game.soldiers, PlacedAt<soldier_at>>
 >
 ```
 
@@ -390,7 +391,7 @@ using Sea = Layers<
 ```rl
 map to_scene:
     Game -> Sea
-    Soldier -> Field<"player", PictureOf<"ship_{}.png", 40, 40>>
+    Soldier -> Field<Soldier.player, PictureOf<"ship_{}.png", 40, 40>>
 ```
 
 ![Ships on a painted sea](imgs/ui/battle_pictures.png)
@@ -407,7 +408,7 @@ card with two fields:
 ```rl
 using Card = Boxed<
     Area{padding: 8, color: white, border: black},
-    NamedFields<["player", "health"]>
+    NamedFields<Soldier.player, Soldier.health>
 >
 
 fun soldier_card(Game game, Int soldier) -> Soldier:
@@ -443,12 +444,12 @@ times as large, and its health:
 
 <!-- draw battle_beside with battle_sea -->
 ```rl
-using Ship = Field<"player", PictureOf<"ship_{}.png", 40, 40>>
+using Ship = Field<Soldier.player, PictureOf<"ship_{}.png", 40, 40>>
 
 map to_scene:
     Game -> Sea
     Soldier -> WithTooltip<Ship, Boxed<Area{padding: 8, radius: 8, color: white},
-        Column<Scaled<400, Ship>, Titled<"Health ", Field<"health">>>
+        Column<Scaled<400, Ship>, Titled<"Health ", Field<Soldier.health>>>
     >>
 ```
 
@@ -466,8 +467,8 @@ The player zooms smoothly with the wheel of the mouse or two fingers, and drags 
 <!-- draw battle_viewport with battle_sea -->
 ```rl
 map to_scene:
-    Game -> Row<Viewport<View{width: 520, height: 320, max_zoom: 500}, Sea>, Titled<"Round ", Field<"round">>>
-    Soldier -> Field<"player", PictureOf<"ship_{}.png", 40, 40>>
+    Game -> Row<Viewport<View{width: 520, height: 320, max_zoom: 500}, Sea>, Titled<"Round ", Field<Game.round>>>
+    Soldier -> Field<Soldier.player, PictureOf<"ship_{}.png", 40, 40>>
 ```
 
 ![A part of the map, two and a half times as large](imgs/ui/battle_viewport.png)
@@ -485,10 +486,10 @@ over it, so that a unit does not hide the square it stands on. Put a panel in an
 `InputBlocking` to keep the mouse from what is behind it:
 
 ```rl
-using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<"offers">>
+using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<Game.offers>>
 
 map to_scene:
-    Game -> Layers<Field<"board">, When<is_trading, InputBlocking<Menu>>>
+    Game -> Layers<Field<Game.board>, When<is_trading, InputBlocking<Menu>>>
 ```
 
 * What is behind gets no clicks and no tooltips, and a `Viewport` there does not move.
@@ -512,7 +513,7 @@ map to_theme:
 map to_scene:
     Game -> Column<
         WithSizes<Sizes{square: 40, gap: 2}, Battlefield>,
-        Titled<"Round ", Field<"round">>,
+        Titled<"Round ", Field<Game.round>>,
         Button<"End turn", OnClick<GameEndTurn>>
     >
 ```
@@ -534,7 +535,7 @@ using Panel = Boxed<
         fade: Rgb{r: 14, g: 20, b: 36, transparency: 15}
     },
     WithSizes<Sizes{color: white}, Centered<Row<
-        Titled<"Round ", Field<"round">>,
+        Titled<"Round ", Field<Game.round>>,
         WithButtons<
             Buttons{color: Rgb{r: 224, g: 150, b: 50}, fade: Rgb{r: 176, g: 84, b: 30}, radius: 12, shadow: 6, padding: 12},
             Button<"End turn", OnClick<GameEndTurn>>
@@ -566,7 +567,7 @@ using Token = Tinted<side_color, Layers<
 >>
 
 map to_scene:
-    Game -> Layers<Field<"map">, Field<"soldiers", Scatter<"x", "y", Token>>>
+    Game -> Layers<Field<Game.map>, Field<Game.soldiers, Scatter<Soldier.x, Soldier.y, Token>>>
 ```
 
 ![Two blue and two red soldiers](imgs/ui/battle_tinted.png)
@@ -582,7 +583,7 @@ there. This takes 300 milliseconds:
 <!-- draw battle_glides with battle_board -->
 ```rl
 map to_scene:
-    Game -> Layers<Field<"map">, Field<"soldiers", Glides<300, Scatter<"x", "y", Field<"player", Piece>>>>>
+    Game -> Layers<Field<Game.map>, Field<Game.soldiers, Glides<300, Scatter<Soldier.x, Soldier.y, Field<Soldier.player, Piece>>>>>
 ```
 
 ![A soldier between two squares](imgs/ui/battle_glides.png)
@@ -621,7 +622,7 @@ fun shot(Game game, GameShoot action) -> Shot:
 
 map to_scene:
     Game -> Layers<Battlefield, Animation<GameShoot, shot>>
-    Shot -> Lasts<400, Travels<"start", "end", Ring<Circle{radius: 10, color: black}>>>
+    Shot -> Lasts<400, Travels<Shot.start, Shot.end, Ring<Circle{radius: 10, color: black}>>>
 ```
 
 ![A black ball flies from one soldier to another](imgs/ui/battle_animation.png)
