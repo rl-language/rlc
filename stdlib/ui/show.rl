@@ -812,6 +812,7 @@ fun<G, A, V, C, P, Q, K...> show(Screen<A> screen, G game, Field<Q, K...> widget
     for field, full, relative of value, paths, local:
         if relative is Q:
             shown = show_element(screen, game, widget, field, full, pending)
+    screen.boxes.now().is_field = true
     screen.boxes.lay_over()
     return shown
 

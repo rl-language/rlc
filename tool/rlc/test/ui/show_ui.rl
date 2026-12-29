@@ -9,6 +9,7 @@
 # RUN: %t.fuzz%exeext %t.bytes 2>/dev/null > %t.txt
 # RUN: rlc %S/tic_tac_toe_ui.rl -i %stdlib -i %S/.. --interpret=play_ui 2>/dev/null < %t.txt | FileCheck %s --check-prefix=REPLAY
 # RUN: python %S/show_check.py %stdlib
+# RUN: rlc %S/../examples/space_hulk/ui.rl -i %stdlib -i %S/../examples/space_hulk --interpret=show 2>/dev/null | FileCheck %s --check-prefix=LINES
 # UNSUPPORTED: interpret
 
 # The interface of a game as text, see show.rl, play_ui.rl and fuzz_ui.rl in stdlib/entry.
@@ -31,6 +32,11 @@
 # HARBOR: When<is_sailing> no > Caption "rolling the die"
 # HARBOR: chance plays one of these:
 # HARBOR-NEXT: move 0: GameRoll {face: 1}
+
+# the elements of a list inside of a Wrap are side by side
+# LINES: Wrap<500> > List [[LEFT:[0-9]+]],[[TOP:[0-9]+]] 114x22
+# LINES-NEXT: [0].kind: {{.*}} [[LEFT]],[[TOP]] 22x22
+# LINES-NEXT: [1].kind: {{.*}} {{[0-9]+}},[[TOP]] 22x22
 
 # what fuzz_ui prints plays the same game
 # REPLAY-NOT: cannot do this now

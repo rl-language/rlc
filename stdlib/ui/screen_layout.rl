@@ -30,6 +30,8 @@ cls ScreenBox:
     Int axis
     # whether a `Wrap` around it can continue its boxes on the next line
     Bool flows
+    # whether it only holds the box inside of it, as for a `Field`
+    Bool is_field
     # how large the boxes inside are drawn, in percent. It is 0 when they are as large
     # as they say, and -1 in a `Viewport`, where the player chooses
     Int percent
@@ -249,9 +251,10 @@ cls ScreenLayout:
         line.limit = limit
         let i = self.next_inside(self.current + 1)
         while i < self.list.size():
-            if self.at(i).flows:
-                let j = i + 1
-                while j < self.at(i).end:
+            let inside = self.inside_fields(i)
+            if self.at(inside).flows:
+                let j = inside + 1
+                while j < self.at(inside).end:
                     line.add(self.at(j))
                     j = self.at(j).end
             else:
@@ -260,11 +263,21 @@ cls ScreenLayout:
         self.size(line.widest, line.y + line.height)
         i = self.next_inside(self.current + 1)
         while i < self.list.size():
-            ref box = self.at(i)
-            if box.flows:
-                box.width = line.widest
-                box.height = line.y + line.height
-            i = self.next_inside(box.end)
+            let end = self.at(i).end
+            let inside = self.inside_fields(i)
+            if self.at(inside).flows:
+                while i <= inside:
+                    self.at(i).width = line.widest
+                    self.at(i).height = line.y + line.height
+                    i = i + 1
+            i = self.next_inside(end)
+
+    # The box that a `Field` holds, or the one at `position` when that is not a `Field`.
+    fun inside_fields(Int position) -> Int:
+        let i = position
+        while self.at(i).is_field and i + 1 < self.at(i).end:
+            i = i + 1
+        return i
 
     # Puts them on squares of a board: the x and y of each one are its column and its
     # row, and `pitch` is how far the squares are from each other.

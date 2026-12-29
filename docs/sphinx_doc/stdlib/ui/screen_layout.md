@@ -37,6 +37,8 @@ cls ScreenBox:
     Int axis
     # whether a `Wrap` around it can continue its boxes on the next line
     Bool flows
+    # whether it only holds the box inside of it, as for a `Field`
+    Bool is_field
     # how large the boxes inside are drawn, in percent. It is 0 when they are as large
     # as they say, and -1 in a `Viewport`, where the player chooses
     Int percent
@@ -204,6 +206,12 @@ fun lay_in_lines(Int limit)
 
 Puts them side by side in lines that are at most `limit` pixels wide. What is in
 a list, or in a row of buttons, continues on the next line too.
+
+```rlc
+fun inside_fields(Int position) -> Int
+```
+
+The box that a `Field` holds, or the one at `position` when that is not a `Field`.
 
 ```rlc
 fun lay_on_squares(Int side, Int pitch)

@@ -56,9 +56,17 @@ using Map = WithSizes<
     Layers<Field<Board.map>, Field<Board.units>>
 >
 
+# All the units, in rows. Blips can be placed on the same spawn point, and then the map
+# only shows the last one.
+using AllUnits = WithSizes<
+    Sizes{square: 22, font: 20, gap: 1},
+    Wrap<500, Field<Board.units, List>>
+>
+
 # the state of the game and the orders for the selected unit
 using Controls = Column<
     NamedFields<Board.turn_count, Board.current_player, Board.marine_killed, Board.gsc_killed>,
+    AllUnits,
     ActionButtons<GameBeginMove, GameAssault, GameOverwatch, GameGuard>,
     ActionButtons<GameToggleDoor, GameClearJamming>,
     ActionButtons<GameTurn>,

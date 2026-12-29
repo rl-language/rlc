@@ -57,7 +57,7 @@
 
 # CHECK: targets
 # CHECK: ActionItem 6
-# CHECK: BoardUnitsKindSwitch 5
+# CHECK: BoardUnitsKindSwitch 10
 # CHECK: QuitButton 1
 # CHECK: click ActionItem {{[0-9]+}} 1: changed
 # CHECK-NEXT: click ActionItem {{[0-9]+}} 1: changed

@@ -79,7 +79,7 @@
 
 # CHECK: targets
 # CHECK: ActionItem 6
-# CHECK: BoardUnitsKindSwitch 5
+# CHECK: BoardUnitsKindSwitch 10
 # CHECK: QuitButton 1
 # CHECK: RollDice6Button 1
 # CHECK: TurnUpButton 1

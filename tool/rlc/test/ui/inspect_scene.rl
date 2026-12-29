@@ -10,7 +10,7 @@ import scene_targets
 fun inspect_board() -> Int:
     let game : Game
     let targets = resolve_scene(game)
-    assert(targets.size() == 30, "expected tiles, pieces and twenty-eight buttons")
+    assert(targets.size() == 31, "expected tiles, the units on the map and in the row, and twenty-eight buttons")
     let tile = targets.get(0).clicks.get(0)
     assert(tile.arguments.get(0).code == "call(state, \"spawn_index\", self.indices[1], self.indices[0])", "wrong spawn_index")
     let units = targets.get(1).clicks
@@ -20,7 +20,8 @@ fun inspect_board() -> Int:
     let shooter = units.get(1).arguments.get(0)
     assert(shooter.optional and shooter.code == "selected(state, \"unit\")", "the shooter should be the selected unit")
     assert(units.get(1).arguments.get(1).code == "self.indices[0]", "the target should be the clicked unit")
-    assert(targets.get(2).clicks.get(0).arguments.get(0).optional, "the orders should act on the selected unit")
+    assert(targets.get(2).clicks.size() == 2, "the units in the row have the same clicks")
+    assert(targets.get(3).clicks.get(0).arguments.get(0).optional, "the orders should act on the selected unit")
     return 0
 
 fun inspect_inline() -> Int:
