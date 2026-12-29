@@ -93,7 +93,8 @@ cls<G, Language L> Emitter:
     # what each name was made from, to number the next one
     Vector<String> suggestions
     # the element of each enclosing collection, as the language reads it, and
-    # its fields that are numbers, which Get reads
+    # its fields that are numbers, which Get reads. The first is empty when a click
+    # cannot read the element again
     Vector<String> elements
     Vector<Vector<String>> element_fields
     # whether the functions of the next Placed take the indices of those too
@@ -319,11 +320,15 @@ fun<G, Language L> choice_code(Emitter<G, L> out, Int position) -> String:
     return either(out, "self.choices[", "this.choices[") + to_string(position) + "]"s
 
 fun<G, Language L> array_element(Emitter<G, L> out, String array, String index) -> String:
+    if array.size() == 0:
+        return ""s
     if is_python(out):
         return array + "["s + index + "]"s
     return array + ".at("s + index + ")"s
 
 fun<G, Language L> vector_element(Emitter<G, L> out, String vector, String index) -> String:
+    if vector.size() == 0:
+        return ""s
     return "items("s + vector + ")["s + index + "]"s
 
 # Free functions are looked up on the module. Methods carry the wrapper

@@ -214,11 +214,12 @@ fun<G, Language L, Function F, K, C, P> add_result(
     Emitted made,
     K widget,
     Call<F> asked,
+    String code,
     Cursor<C, P> cursor
 )
 ```
 
-Adds the widget of what F returns.
+Adds the widget of what F returns, which the language reads with `code`.
 
 ```rlc
 fun<G, Language L, V, C, P, Function F, K> emit(

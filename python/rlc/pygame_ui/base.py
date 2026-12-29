@@ -438,7 +438,13 @@ def items(collection):
     and get methods."""
     if hasattr(collection, "size") and hasattr(collection, "get"):
         found = (collection.get(i) for i in range(collection.size()))
-        return [getattr(item, "contents", item) for item in found]
+        elements = [getattr(item, "contents", item) for item in found]
+        for element in elements:
+            # it is in the memory of the collection, which may be what a
+            # function has just returned, so it must not outlive it
+            if isinstance(element, ctypes.Structure):
+                element.kept_alive = collection
+        return elements
     # BoundedVector wraps a Vector. Its forwarding methods may be unused.
     if hasattr(getattr(collection, "_data", None), "get"):
         return items(collection._data)

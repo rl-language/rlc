@@ -208,7 +208,8 @@ fun<G, Language L, V, C, P> emit(Emitter<G, L> out, CurrentValue widget, V value
 
 fun<G, Language L, T, C, P> emit_held(Emitter<G, L> out, T option, Cursor<C, P> cursor) -> Emitted:
     let held : Cursor<Path<T>, P>
-    held.code = "current_value("s + cursor.code + ")"s
+    if cursor.code.size() != 0:
+        held.code = "current_value("s + cursor.code + ")"s
     return emit_value(out, option, held)
 
 fun<G, Language L, V, C, P, K, Otherwise...> emit(Emitter<G, L> out, OwnerOnly<K, Otherwise...> widget, V value, Cursor<C, P> cursor) -> Emitted:
@@ -219,10 +220,11 @@ fun<G, Language L, V, C, P, K, Otherwise...> emit(Emitter<G, L> out, OwnerOnly<K
     add_one_or_other(out, made, widget, value, cursor)
     return made
 
-# Adds the widget of what F returns.
-fun<G, Language L, Function F, K, C, P> add_result(Emitter<G, L> out, Emitted made, K widget, Call<F> asked, Cursor<C, P> cursor):
+# Adds the widget of what F returns, which the language reads with `code`.
+fun<G, Language L, Function F, K, C, P> add_result(Emitter<G, L> out, Emitted made, K widget, Call<F> asked, String code, Cursor<C, P> cursor):
     let result : function_result(F)
     let detached : Cursor<Path<function_result(F)>, P>
+    detached.code = code
     let widgets : Vector<Emitted>
     widgets.append(emit_widget(out, widget, result, detached))
     add_children(out, made, children_of(out, widgets))
@@ -231,7 +233,17 @@ fun<G, Language L, V, C, P, Function F, K> emit(Emitter<G, L> out, Computed<F, K
     let made = widget_class(out, "Computed", "computed")
     let asked : Call<F>
     add_function(out, made, value, asked)
-    add_result(out, made, widget.child, asked, cursor)
+    let arguments : Vector<String>
+    if asks_game(out, value, asked):
+        arguments.append(root_code(out))
+    else:
+        arguments.append(cursor.code)
+    if asks_viewer(F):
+        arguments.append("state.viewer"s)
+    let code = ""s
+    if arguments.get(0).size() != 0:
+        code = helper_call(out, "ask", called(out, function_name(F), function_is_member(F)), arguments)
+    add_result(out, made, widget.child, asked, code, cursor)
     return made
 
 fun<G, Language L, V, C, P, Function F, K, Args...> emit(Emitter<G, L> out, ComputedFor<F, K, Args...> widget, V value, Cursor<C, P> cursor) -> Emitted:
@@ -243,8 +255,9 @@ fun<G, Language L, V, C, P, Function F, K, Args...> emit(Emitter<G, L> out, Comp
     let asked : Call<F>
     arguments = with_viewer(out, asked, arguments, "what is shown", true)
     let made = widget_class(out, "ComputedFor", "computed")
-    add_result(out, made, widget.child, asked, cursor)
-    add_method(out, made, "result", "state", result_code(out, function_name(F), function_is_member(F), arguments))
+    let code = result_code(out, function_name(F), function_is_member(F), arguments)
+    add_result(out, made, widget.child, asked, code, cursor)
+    add_method(out, made, "result", "state", code)
     return made
 
 fun<G, Language L, V, C, P, Function F, Circle Drawn, K> emit(Emitter<G, L> out, Disc<F, Drawn, K> widget, V value, Cursor<C, P> cursor) -> Emitted:

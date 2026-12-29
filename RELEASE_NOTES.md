@@ -69,6 +69,8 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 
 ## Interfaces
 
+* `Get` reads the elements of a list inside of a `Computed` or a
+  `ComputedFor`. Before, the interface that was written did not load.
 * The text of an interface says where each widget is and how large, and equal ones
   share a line. `--fuzz-print=tree` prints it for each step of the mode `ui`.
 * The fuzz mode `ui` is hundreds of times faster. It also finds buttons that are

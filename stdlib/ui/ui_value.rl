@@ -122,6 +122,8 @@ fun<G, Language L, Int N, Q> value_code(Emitter<G, L> out, Get<PathIndex<Int, N>
     let name = field_step(selector, out.event_location)
     if !contains(out, out.element_fields.get(N), field_key(selector)):
         error_at(out.event_location, "expected an Int or BInt field named "s + s(name) + " on the element of the path"s)
+    if out.elements.get(N).size() == 0:
+        error_at(out.event_location, "Get cannot read an element of a list in an action or in an animation"s)
     return known_code(out, "as_number("s + out.elements.get(N) + "."s + member_name(out, name) + ")"s)
 
 fun<G, S, Int N, Q> value_now(Screen<S> screen, G game, Get<PathIndex<Int, N>, Q> value) -> GivenNumber:

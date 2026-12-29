@@ -55,7 +55,8 @@ cls<C, P> Cursor:
 
 Where a widget is: the path C of its value, how the language reads the value,
 and the events P of simulation_events that no widget around it took. Layout
-widgets pass it on unchanged.
+widgets pass it on unchanged. `code` is empty for a value that a click cannot read
+again, as that of an animation.
 
 ## Functions
 

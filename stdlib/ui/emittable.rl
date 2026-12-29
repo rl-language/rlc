@@ -40,7 +40,8 @@ fun<G, Language L, K, H...> add_own_clicks(Emitter<G, L> out, WithEvents<K, H...
 
 # Where a widget is: the path C of its value, how the language reads the value,
 # and the events P of simulation_events that no widget around it took. Layout
-# widgets pass it on unchanged.
+# widgets pass it on unchanged. `code` is empty for a value that a click cannot read
+# again, as that of an animation.
 cls<C, P> Cursor:
     C path
     P handlers
@@ -74,7 +75,8 @@ fun<P> path_text(P path) -> String:
 
 fun<G, Language L, C, P, F> at_field(Emitter<G, L> out, Cursor<C, P> cursor, F path, StringLiteral name) -> Cursor<F, P>:
     let child : Cursor<F, P>
-    child.code = cursor.code + "."s + member_name(out, name)
+    if cursor.code.size() != 0:
+        child.code = cursor.code + "."s + member_name(out, name)
     return child
 
 # ---- the events of the values
