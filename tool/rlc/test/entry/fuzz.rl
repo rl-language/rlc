@@ -2,7 +2,8 @@
 #
 # The modes, with an input that is always the same.
 # RUN: rlc %t/game.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-print=actions -o %t/game%exeext
-# RUN: %t/game%exeext %t/input.txt 2>/dev/null | FileCheck %s --check-prefix=LEGAL
+# With -detect_leaks=1 libFuzzer can run the input twice.
+# RUN: %t/game%exeext -detect_leaks=0 %t/input.txt 2>/dev/null | FileCheck %s --check-prefix=LEGAL
 # RUN: rlc %t/game.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib -o %t/silent%exeext
 # RUN: %t/silent%exeext %t/input.txt 2>/dev/null | count 0
 #
@@ -35,8 +36,7 @@
 
 # LEGAL: add {n: 0}
 # LEGAL-NEXT: add {n: 1}
-# libFuzzer runs the input twice
-# LEGAL-NEXT: add {n: 0}
+# LEGAL-NOT: add
 # CHECK-FUNCTION: add {n: 2}
 # CHECK-FUNCTION: the count is too large
 # STUCK: no action is legal, but the game is not over
