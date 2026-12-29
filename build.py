@@ -8,6 +8,18 @@ import os
 
 dry_run = False
 
+# the emscripten that is downloaded when there is none in PATH
+EMSCRIPTEN_VERSION = "7.0.5"
+
+# The libraries of MLIR that rlc-lsp links directly. Ninja also builds those
+# that they need, which is about a seventh of LLVM and MLIR. There are no code
+# generators, clang or lld among them.
+WASM_LLVM_TARGETS = [
+    "MLIRLspServerLib",
+    "MLIRLLVMIRTransforms",
+    "MLIRControlFlowDialect",
+]
+
 
 def is_empty(dir_name: str) -> bool:
     """
@@ -139,6 +151,109 @@ def build_llvm(
     )
 
 
+def get_emcmake(rlc_infrastructure: str, git: str, python: str):
+    """
+    Returns the emcmake in PATH, or that of the emsdk directory of the
+    workspace, where emscripten is installed if it is missing.
+    """
+    if program_in_path("emcmake"):
+        return which("emcmake")
+    emsdk_dir = path.join(rlc_infrastructure, "emsdk")
+    emscripten_dir = path.join(emsdk_dir, "upstream", "emscripten")
+    # which adds the extension that programs have on windows
+    if which("emcmake", path=emscripten_dir):
+        return which("emcmake", path=emscripten_dir)
+    if not exists(emsdk_dir):
+        assert_run_program(
+            rlc_infrastructure,
+            git,
+            "clone",
+            "https://github.com/emscripten-core/emsdk.git",
+            "--depth",
+            "1",
+            "-b",
+            EMSCRIPTEN_VERSION,
+        )
+    for action in ["install", "activate"]:
+        assert_run_program(emsdk_dir, python, "emsdk.py", action, EMSCRIPTEN_VERSION)
+    emcmake = which("emcmake", path=emscripten_dir)
+    assert dry_run or emcmake, "could not find emcmake in {}".format(emscripten_dir)
+    return emcmake or path.join(emscripten_dir, "emcmake")
+
+
+def build_wasm_llvm(
+    execution_dir: str,
+    emcmake: str,
+    cmake_path,
+    ninja_path,
+    llvm_source_dir,
+    native_llvm_dir,
+    is_windows: bool,
+):
+    """
+    Builds the parts of LLVM used by rlc-lsp for WebAssembly. They are used from
+    the build directory, since installing requires building all of LLVM.
+    """
+    exe = ".exe" if is_windows else ""
+    # a build that was interrupted continues from where it was
+    if not exists(path.join(execution_dir, "build.ninja")):
+        assert_run_program(
+            execution_dir,
+            emcmake,
+            cmake_path,
+            "{}/llvm".format(llvm_source_dir),
+            "-G",
+            "Ninja",
+            "-DCMAKE_BUILD_TYPE=MinSizeRel",
+            "-DLLVM_ENABLE_PROJECTS=mlir",
+            "-DLLVM_TARGETS_TO_BUILD=",
+            "-DLLVM_HOST_TRIPLE=wasm32-unknown-emscripten",
+            "-DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-unknown-emscripten",
+            # the programs that generate sources must run on this machine
+            "-DLLVM_NATIVE_TOOL_DIR={}/bin".format(native_llvm_dir),
+            "-DLLVM_TABLEGEN={}/bin/llvm-tblgen{}".format(native_llvm_dir, exe),
+            "-DMLIR_TABLEGEN={}/bin/mlir-tblgen{}".format(native_llvm_dir, exe),
+            "-DLLVM_ENABLE_THREADS=OFF",
+            "-DLLVM_ENABLE_PIC=OFF",
+            "-DLLVM_ENABLE_BACKTRACES=OFF",
+            "-DLLVM_ENABLE_ZLIB=OFF",
+            "-DLLVM_ENABLE_ZSTD=OFF",
+            "-DLLVM_ENABLE_LIBXML2=OFF",
+            "-DLLVM_ENABLE_LIBEDIT=OFF",
+            "-DLLVM_BUILD_TOOLS=OFF",
+            "-DLLVM_INCLUDE_TESTS=OFF",
+            "-DLLVM_INCLUDE_BENCHMARKS=OFF",
+            "-DLLVM_INCLUDE_EXAMPLES=OFF",
+            "-DMLIR_INCLUDE_TESTS=OFF",
+        )
+    assert_run_program(execution_dir, ninja_path, *WASM_LLVM_TARGETS)
+
+
+def build_wasm_lsp(
+    execution_dir: str,
+    emcmake: str,
+    cmake_path,
+    rlc_source_dir,
+    install_dir,
+    wasm_llvm_dir,
+    rlc_tblgen,
+):
+    assert_run_program(
+        execution_dir,
+        emcmake,
+        cmake_path,
+        "{}".format(rlc_source_dir),
+        "-G",
+        "Ninja",
+        "-DRLC_WASM_LSP=ON",
+        "-DCMAKE_BUILD_TYPE=MinSizeRel",
+        "-DCMAKE_INSTALL_PREFIX={}".format(install_dir),
+        "-DLLVM_DIR={}/lib/cmake/llvm".format(wasm_llvm_dir),
+        "-DMLIR_DIR={}/lib/cmake/mlir".format(wasm_llvm_dir),
+        "-DRLC_TBLGEN_EXE={}".format(rlc_tblgen),
+    )
+
+
 def install(execution_dir: str, ninja_path, run_tests=False):
     assert_run_program(execution_dir, ninja_path, "all")
     assert_run_program(execution_dir, ninja_path, "install")
@@ -205,6 +320,11 @@ def main():
         help="if LLVM is provided by command line, this option allow to decide if rlc should be built as a shared or static libray. This is needed if LLVM is itself shared or static.  Defaults to false. ",
         action="store_true",
     )
+    parser.add_argument(
+        "--no-wasm-lsp",
+        help="does not build rlc-lsp for WebAssembly, nor the parts of LLVM and the emscripten it needs",
+        action="store_true",
+    )
     args = parser.parse_args()
     global dry_run
     dry_run = args.dry_run
@@ -243,7 +363,7 @@ def main():
     llvm_install_release_dir = path.abspath("llvm-install-release")
 
     # clone llvm
-    if not exists(llvm_source_dir) and args.llvm_dir == "":
+    if not exists(llvm_source_dir) and (args.llvm_dir == "" or not args.no_wasm_lsp):
         assert_run_program(
             rlc_infrastructure,
             git,
@@ -287,6 +407,20 @@ def main():
             is_windows=is_windows,
         )
         install(execution_dir=llvm_build_release_dir, ninja_path=ninja)
+
+    # build the parts of llvm that rlc-lsp uses in web pages
+    if not args.no_wasm_lsp:
+        emcmake = get_emcmake(rlc_infrastructure, git, python)
+        llvm_build_wasm_dir = try_make_dir(rlc_infrastructure + "/llvm-wasm")
+        build_wasm_llvm(
+            execution_dir=llvm_build_wasm_dir,
+            emcmake=emcmake,
+            cmake_path=cmake,
+            ninja_path=ninja,
+            llvm_source_dir=llvm_source_dir,
+            native_llvm_dir=args.llvm_dir or llvm_install_release_dir,
+            is_windows=is_windows,
+        )
 
     if args.llvm_only:
         return
@@ -336,6 +470,21 @@ def main():
         use_lld=not args.no_use_lld,
     )
     install(execution_dir=rlc_release_dir, ninja_path=ninja, run_tests=True)
+
+    # build rlc-lsp for web pages, and install it next to the release build
+    if not args.no_wasm_lsp:
+        rlc_wasm_dir = try_make_dir(rlc_infrastructure + "/rlc-wasm")
+        build_wasm_lsp(
+            execution_dir=rlc_wasm_dir,
+            emcmake=emcmake,
+            cmake_path=cmake,
+            rlc_source_dir=rlc_dir,
+            install_dir=f"{rlc_release_dir}/install",
+            wasm_llvm_dir=llvm_build_wasm_dir,
+            rlc_tblgen=f"{rlc_release_dir}/install/bin/rlc-tblgen"
+            + (".exe" if is_windows else ""),
+        )
+        install(execution_dir=rlc_wasm_dir, ninja_path=ninja, run_tests=True)
 
     assert_run_program(
         rlc_release_dir,

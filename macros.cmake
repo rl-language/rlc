@@ -4,6 +4,8 @@
 macro(rlcInstall target)
 
 include(GNUInstallDirs)
+# the libraries of a WebAssembly build are only used by rlc-lsp-wasm
+if (NOT RLC_WASM_LSP)
 INSTALL(TARGETS ${target} EXPORT ${target}Targets
 	LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 	ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -23,6 +25,7 @@ INSTALL(FILES ${target}Config.cmake ${CMAKE_CURRENT_BINARY_DIR}/${target}ConfigV
 	DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${CMAKE_PROJECT_NAME})
 
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+endif()
 
 endmacro(rlcInstall)
 
@@ -43,6 +46,7 @@ target_include_directories(${target}
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 	$<INSTALL_INTERFACE:include>
 	${LLVM_INCLUDE_DIRS}
+	${MLIR_INCLUDE_DIRS}
 		)
 
 target_compile_features(${target} PUBLIC cxx_std_20)
@@ -50,12 +54,12 @@ target_compile_definitions(${target} PUBLIC ${LLVM_DEFINITIONS})
 
 rlcInstall(${target})
 
-if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test)
+if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test AND NOT RLC_WASM_LSP)
 	add_subdirectory(test)
 endif()
 
 
-if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/benchmark)
+if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/benchmark AND NOT RLC_WASM_LSP)
 	add_subdirectory(benchmark)
 endif()
 	

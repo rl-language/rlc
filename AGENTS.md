@@ -460,5 +460,13 @@ the comments of a program through the same `MessageHandler` as editors. Do not
 add a list of requests there: answers are printed by the fields they have. The
 tests are in `tool/rlc/test/lsp`, and `building.md` explains the syntax.
 
+`LSPServer` (`lib/lsp`) registers the methods of the protocol, for `rlc-lsp`
+and for `tool/rlc-lsp-wasm`, its version for web pages. Add new methods there.
+The second is only built with `RLC_WASM_LSP`, which skips everything else in
+`CMakeLists.txt`, and `build.py` passes the LLVM compiled with emscripten.
+`WASM_LLVM_TARGETS` in `build.py` lists what `utils`, `parser`, `dialect` and
+`lsp` link: extend it if they need another library of LLVM. The workflows do
+not build it.
+
 `prettyType` writes paths in their long form, and `rlc_serialize` in the short
 one. Only types that were checked can be serialized.

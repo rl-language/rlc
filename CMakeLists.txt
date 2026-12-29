@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.18)
 
+# Builds rlc-lsp for WebAssembly, to run it in web pages, and nothing else.
+# Configure with emcmake, an LLVM built with emscripten and RLC_TBLGEN_EXE.
+# build.py does all of it.
+option(RLC_WASM_LSP "build only the language server, for WebAssembly" OFF)
+set(RLC_TBLGEN_EXE "" CACHE FILEPATH "the rlc-tblgen of this machine, needed by RLC_WASM_LSP")
+
 ##############################
 ###        googletest      ###
 ##############################
@@ -19,7 +25,9 @@ SET(GTEST_INTERNAL_HAS_ANY OFF CACHE INTERNAL "")
 SET(GTEST_LINKED_AS_SHARED_LIBRARY OFF CACHE INTERNAL "")
 SET(gtest_force_shared_crt ON CACHE INTERNAL "")
 
-add_subdirectory(googletest)
+if (NOT RLC_WASM_LSP)
+	add_subdirectory(googletest)
+endif()
 #set (CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fno-omit-frame-pointer -fsanitize=undefined -fsanitize=memory -fsanitize-ignorelist=/home/massimo/Documents/example_rlc/rlc-infrastructure/rlc-debug/ignorelist.txt -fsanitize-recover=all")
 #set (CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fno-omit-frame-pointer -fsanitize=undefined")
 #set (CMAKE_CXX_FLAGS "-fsanitize=fuzzer-no-link -O0 -g")
@@ -60,6 +68,7 @@ include(CTest)
 set(CMAKE_DEBUG_POSTFIX "-d")
 set(CXX_STANDARD 20)
 
+if (NOT RLC_WASM_LSP)
 add_subdirectory(benchmark)
 # clang 23 reports __COUNTER__ in benchmark.h as a C2y extension, which the
 # benchmark library turns into an error through -pedantic-errors.
@@ -73,6 +82,7 @@ endif()
 if (WIN32)
 	# warnings of the code of the benchmark library that is only compiled there
 	target_compile_options(benchmark PRIVATE -Wno-switch -Wno-invalid-offsetof)
+endif()
 endif()
 
 ##############################
@@ -94,11 +104,15 @@ set_tests_properties(${noArgsTests} PROPERTIES TIMEOUT 10)
 include(macros.cmake)
 
 find_package(LLVM REQUIRED CONFIG)
-find_package(LLD REQUIRED CONFIG)
+if (NOT RLC_WASM_LSP)
+	find_package(LLD REQUIRED CONFIG)
+endif()
 list(APPEND CMAKE_MODULE_PATH "${LLVM_CMAKE_DIR}")
 include(AddLLVM)
 
-find_package(Clang REQUIRED CONFIG)
+if (NOT RLC_WASM_LSP)
+	find_package(Clang REQUIRED CONFIG)
+endif()
 
 find_package(MLIR REQUIRED CONFIG)
 
@@ -131,6 +145,23 @@ set(EXEEXT ${CMAKE_EXECUTABLE_SUFFIX})
 ##############################
 ###       Subfolders       ###
 ##############################
+if (RLC_WASM_LSP)
+	if (NOT EMSCRIPTEN)
+		message(FATAL_ERROR "RLC_WASM_LSP needs emscripten, configure with emcmake")
+	endif()
+	if (NOT EXISTS "${RLC_TBLGEN_EXE}")
+		message(FATAL_ERROR "RLC_WASM_LSP needs RLC_TBLGEN_EXE, the path of an rlc-tblgen that runs on this machine")
+	endif()
+	add_executable(rlc-tblgen IMPORTED GLOBAL)
+	set_target_properties(rlc-tblgen PROPERTIES IMPORTED_LOCATION "${RLC_TBLGEN_EXE}")
+	add_subdirectory(lib/utils)
+	add_subdirectory(lib/parser)
+	add_subdirectory(lib/dialect)
+	add_subdirectory(lib/lsp)
+	add_subdirectory(tool/rlc-lsp-wasm)
+	return()
+endif()
+
 add_subdirectory(lib)
 add_subdirectory(tool)
 

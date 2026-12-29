@@ -2,27 +2,36 @@ rlcAddLibrary(dialect src/Dialect.cpp  src/Types.cpp src/Operations.cpp src/Conv
 target_link_libraries(dialect PUBLIC rlc::utils MLIRSupport MLIRDialect MLIRLLVMDialect MLIRLLVMIRTransforms MLIRControlFlowDialect)
 
 set(tblgen ${LLVM_BINARY_DIR}/bin/mlir-tblgen)
+if (RLC_WASM_LSP)
+	# the one of LLVM_BINARY_DIR would be a WebAssembly program
+	set(tblgen ${MLIR_TABLEGEN_EXE})
+endif()
+
+# an LLVM that is not installed has more than one include directory
+set(tblgen_includes ${LLVM_INCLUDE_DIRS} ${MLIR_INCLUDE_DIRS})
+list(REMOVE_DUPLICATES tblgen_includes)
+list(TRANSFORM tblgen_includes PREPEND "-I")
 
 macro(add_rlc_dialect dialectName)
 # Custom Builder
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Builder.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td
-    COMMAND rlc-tblgen --print-builder-decls -I ${LLVM_INCLUDE_DIRS} -I ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Builder.inc)
+    COMMAND rlc-tblgen --print-builder-decls ${tblgen_includes} -I ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Builder.inc)
 add_custom_target(${dialectName}BuilderInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Builder.inc rlc-tblgen)
 
 #Dialect
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/Dialect.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Dialect.td
-	COMMAND ${tblgen} --gen-dialect-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Dialect.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Dialect.inc)
+	COMMAND ${tblgen} --gen-dialect-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Dialect.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Dialect.inc)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Dialect.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Dialect.td
-	COMMAND ${tblgen} --gen-dialect-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Dialect.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Dialect.inc)
+	COMMAND ${tblgen} --gen-dialect-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Dialect.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Dialect.inc)
 
 add_custom_target(${dialectName}DialectInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/Dialect.inc)
 add_custom_target(${dialectName}DialectIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Dialect.inc)
 
 #attrs
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/Attrs.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Attrs.td
-    COMMAND ${tblgen} --gen-attrdef-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Attrs.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Attrs.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    COMMAND ${tblgen} --gen-attrdef-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Attrs.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Attrs.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Attrs.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Attrs.td
-    COMMAND ${tblgen} --gen-attrdef-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Attrs.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Attrs.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    COMMAND ${tblgen} --gen-attrdef-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Attrs.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Attrs.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_custom_target(${dialectName}AttrsInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/Attrs.inc)
 add_custom_target(${dialectName}AttrsIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Attrs.inc)
@@ -30,50 +39,50 @@ add_custom_target(${dialectName}AttrsIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_D
 
 #types
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/Types.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Types.td
-	COMMAND ${tblgen} --gen-typedef-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Types.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Types.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-typedef-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Types.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Types.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Types.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Types.td
-	COMMAND ${tblgen} --gen-typedef-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Types.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Types.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-typedef-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Types.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Types.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_custom_target(${dialectName}TypesInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/Types.inc)
 add_custom_target(${dialectName}TypesIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Types.inc)
 
 #operations
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/Operations.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td
-	COMMAND ${tblgen} --gen-op-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Operations.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-op-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Operations.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Operations.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td
-	COMMAND ${tblgen} --gen-op-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Operations.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-op-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Operations.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Operations.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_custom_target(${dialectName}OperationsInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/Operations.inc)
 add_custom_target(${dialectName}OperationsIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Operations.inc)
 
 #interfaces
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/Interfaces.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td
-	COMMAND ${tblgen} --gen-op-interface-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Interfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-op-interface-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Interfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Interfaces.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td
-	COMMAND ${tblgen} --gen-op-interface-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Interfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-op-interface-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Interfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_custom_target(${dialectName}InterfacesInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/Interfaces.inc)
 add_custom_target(${dialectName}InterfacesIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Interfaces.inc)
 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/TypeInterfaces.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td
-	COMMAND ${tblgen} --gen-type-interface-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/TypeInterfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-type-interface-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/TypeInterfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/TypeInterfaces.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td
-	COMMAND ${tblgen} --gen-type-interface-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/TypeInterfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+	COMMAND ${tblgen} --gen-type-interface-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Interfaces.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/TypeInterfaces.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_custom_target(${dialectName}TypeInterfacesInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/TypeInterfaces.inc)
 add_custom_target(${dialectName}TypeInterfacesIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/TypeInterfaces.inc)
 
 #interfaces
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Passes.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Passes.td
-	COMMAND ${tblgen} --gen-pass-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Passes.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Passes.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src -name ${dialectName})
+	COMMAND ${tblgen} --gen-pass-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Passes.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Passes.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src -name ${dialectName})
 
 add_custom_target(${dialectName}PassesIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Passes.inc)
 
 # enums
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Enums.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Enums.td
-    COMMAND ${tblgen} --gen-enum-decls -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Enums.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Enums.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src -name ${dialectName})
+    COMMAND ${tblgen} --gen-enum-decls ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Enums.td -o ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Enums.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src -name ${dialectName})
 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/src/Enums.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/Enums.td
-    COMMAND ${tblgen} --gen-enum-defs -I ${LLVM_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/src/Enums.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Enums.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    COMMAND ${tblgen} --gen-enum-defs ${tblgen_includes} ${CMAKE_CURRENT_SOURCE_DIR}/src/Enums.td -o ${CMAKE_CURRENT_BINARY_DIR}/src/Enums.inc -I ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_custom_target(${dialectName}EnumIncludeInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/include/rlc/${dialectName}/Enums.inc)
 add_custom_target(${dialectName}EnumInc DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/src/Enums.inc)

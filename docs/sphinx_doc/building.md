@@ -32,6 +32,7 @@ On macOS, add `--no-use-lld`. The script configures, builds, tests and installs 
 - Omit `--no-debug-rlc` to also build `rlc-debug`. Keep `--no-debug-llvm` to use release LLVM for both compilers.
 - Omit both flags to build debug and release versions of LLVM and RLC.
 - Pass `--llvm-dir /path/to/llvm-install` to reuse a compatible LLVM installation containing Clang and MLIR. See `python rlc/build.py --help` for linkage and compiler options.
+- Pass `--no-wasm-lsp` to skip the [language server for web pages](#build-the-language-server-for-web-pages), with the emscripten and the parts of LLVM that only it needs.
 
 ## Rebuild and run tests
 
@@ -83,6 +84,33 @@ diagnostics
 Write `name=value` after a request for the parameters it needs besides the
 position, as in `^ rename newName=Disk`. The comments that follow a request are
 not part of the program. The tests are in `tool/rlc/test/lsp`.
+
+## Build the language server for web pages
+
+`build.py` also compiles `rlc-lsp` to WebAssembly, so that an editor in a web page can use it without a server. The result is `rlc-lsp.js` and `rlc-lsp.wasm` in `rlc-release/install/lib/rlc/wasm`, which are included in the Python package. The standard library is embedded in them.
+
+It uses the `emcmake` in `PATH`, or else installs emscripten in `emsdk`. LLVM must be compiled to WebAssembly too, but only about 500 files of it, since the language server has no code generators. They are built in `llvm-wasm` and the language server in `rlc-wasm`. With `--llvm-dir`, the sources of LLVM are downloaded for this.
+
+After editing sources, rebuild and test it with
+
+```bash
+ninja -C rlc-release install
+ninja -C rlc-wasm install test
+```
+
+To configure it by hand, run `emcmake cmake` with `-DRLC_WASM_LSP=ON`, `LLVM_DIR` and `MLIR_DIR` in `llvm-wasm`, and `-DRLC_TBLGEN_EXE` set to the `rlc-tblgen` of a normal build.
+
+`rlcLsp` creates a server. Each message of the protocol is a string with a JSON object, without the header that precedes it on standard input.
+
+```js
+const lsp = await rlcLsp({ onMessage: (text) => console.log(JSON.parse(text)) });
+lsp.FS.mkdirTree('/project');
+lsp.FS.writeFile('/project/pieces.rl', source);
+lsp.addInclude('/project');
+lsp.send(JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { capabilities: {} } }));
+```
+
+`send` returns after the answers have been given to `onMessage`, so run it in a worker to keep the page responsive. Documents opened with `textDocument/didOpen` need no file. Files that they import do, and are written with `FS`. `tool/rlc-lsp-wasm/test/protocol.cjs` is a complete example.
 
 ## Run the compiler
 
