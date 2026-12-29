@@ -28,10 +28,12 @@ trait<T> FunctionAction:
     fun action_is_member(T action) -> Bool
     fun action_function(T action) -> StringLiteral
     fun<G, Language L> check_action_function(Emitter<G, L> out, T action, Int count)
-    fun<G, A> returned_action(Screen<A> screen, G game, T action, Vector<Int> numbers, ClickTarget<A> target)
+    fun<G, A> returned_action(Screen<A> screen, G game, T action, ActionNumbers numbers, ClickTarget<A> target, String effect) -> String
 ```
 
 What `ActionFrom` has, to tell it from the actions.
+`returned_action` fills a target with what the function returns, and returns what the
+click does as text.
 
 **Satisfied by:** [`ActionFrom`](../ui/event.md#actionfrom).
 

@@ -53,11 +53,11 @@ act play() -> Game:
                     target.locks[lock.value].value = (target.locks[lock.value].value + 1) % 3
 
 # SHOW: Game: Fields
-# SHOW-NEXT: target.Unit: Titled "target: " > CurrentValue > Row
+# SHOW-NEXT: target.Unit: Titled "target: " {{.*}} > CurrentValue > Row
 # SHOW: Square "U"
 # SHOW-NEXT: health.value: Label "4"
-# SHOW-NEXT: ruled: Titled "ruled: " > Square "R" {{.*}}GameNext {}
-# SHOW-NEXT: Titled "missing: "{{$}}
+# SHOW-NEXT: ruled: Titled "ruled: " {{.*}} > Square "R" {{.*}}GameNext {}
+# SHOW-NEXT: Titled "missing: " {{[0-9,x ]+$}}
 
 # PYTHON: class TargetCurrentValue(CurrentValue):
 # PYTHON-NEXT: children = [

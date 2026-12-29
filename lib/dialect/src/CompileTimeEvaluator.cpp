@@ -2724,6 +2724,21 @@ void mlir::rlc::replaceWithConstant(CompileTimeCallOp call)
 	call.erase();
 }
 
+bool mlir::rlc::dependsOnFieldLoop(mlir::Operation* op)
+{
+	if (op == nullptr or op->getParentOfType<ForFieldStatement>() == nullptr)
+		return false;
+	bool depends = false;
+	mlir::AttrTypeWalker walker;
+	walker.addWalk([&](TemplateParameterType) { depends = true; });
+	walker.walk(op->getAttrDictionary());
+	if (auto expression = mlir::dyn_cast<TypeExpressionOp>(op))
+		walker.walk(expression.getType());
+	for (auto operand : op->getOperands())
+		depends = depends or dependsOnFieldLoop(operand.getDefiningOp());
+	return depends;
+}
+
 mlir::LogicalResult mlir::rlc::evaluateCompileTimeConstructs(
 		mlir::Operation* root)
 {
@@ -2758,7 +2773,10 @@ mlir::LogicalResult mlir::rlc::evaluateCompileTimeConstructs(
 	}
 
 	llvm::SmallVector<CompileTimeCallOp, 2> calls;
-	root->walk([&](CompileTimeCallOp call) { calls.push_back(call); });
+	root->walk([&](CompileTimeCallOp call) {
+		if (not dependsOnFieldLoop(call))
+			calls.push_back(call);
+	});
 	for (auto call : calls)
 	{
 		if (call.getValueAttr() or mlir::isa<TypeType>(call.getResult().getType()))
@@ -2775,7 +2793,8 @@ mlir::LogicalResult mlir::rlc::evaluateCompileTimeConstructs(
 
 	llvm::SmallVector<TypeExpressionOp, 2> typeExpressions;
 	root->walk([&](TypeExpressionOp expression) {
-		typeExpressions.push_back(expression);
+		if (expression.getResult().use_empty())
+			typeExpressions.push_back(expression);
 	});
 	for (auto expression : typeExpressions)
 		expression.erase();

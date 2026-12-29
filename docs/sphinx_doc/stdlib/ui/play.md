@@ -43,27 +43,80 @@ fun<G, A> play_action(A action, G game)
 Plays an action.
 
 ```rlc
-fun<A> is_offered(Screen<A> screen, A action) -> Bool
+fun<A> clickable_targets(Screen<A> screen) -> Vector<Int>
 ```
 
-Whether one of the targets of a screen plays an action.
+The positions of the targets that a player can click.
 
 ```rlc
-fun<A> remove_offered(Screen<A> screen, Vector<A> moves, Vector<Int> positions)
+fun<A> is_offered(Screen<A> screen, Vector<Int> clickable, A action) -> Bool
 ```
 
-Removes the actions that a click on the screen plays.
+Whether one of some targets plays an action.
+
+```rlc
+fun<A> can_select(
+    Screen<A> screen,
+    Vector<Int> clickable,
+    StringLiteral name,
+    Int value
+) -> Bool
+```
+
+Whether a click on some target selects a value.
+
+```rlc
+fun<A> is_offered_after_selecting(
+    Screen<A> screen,
+    Vector<Int> clickable,
+    A action
+) -> Bool
+```
+
+Whether an action is played by a click after another one that selects something, as
+when a player selects a unit and then the square where it goes.
+
+```rlc
+fun<A> matches(
+    Screen<A> screen,
+    Vector<Int> clickable,
+    ClickAfterSelecting click,
+    ActionNumbers numbers
+) -> Bool
+```
 
 ```rlc
 fun<G, A> actions_without_click(
     Screen<A> screen,
     G game,
-    Vector<A> moves
+    Vector<A> moves,
+    Vector<Int> legal
 ) -> Vector<Int>
 ```
 
-Returns the positions in `actions` of those that are legal and that no click
-plays, whatever is selected. It tries each selection that a click can make.
+Returns the positions in `moves` of the legal actions that no click plays, whatever is
+selected. `legal` are the positions of those that are legal. The screen must have been
+shown with `finds_after_selecting`.
+
+```rlc
+fun<G, A> remove_offered_later(
+    Screen<A> screen,
+    G game,
+    Vector<A> moves,
+    Vector<Int> clickable,
+    Vector<Int> missing
+)
+```
+
+Removes the actions that a click plays after one that selects something, by showing the
+game again with each thing that can be selected. This is only needed when more than the
+arguments of the clicks depends on what is selected.
+
+```rlc
+fun<G, A> legal_positions(Vector<A> moves, G game) -> Vector<Int>
+```
+
+The positions in `moves` of the actions that are legal.
 
 ```rlc
 fun<G> player_of(G game) -> Int

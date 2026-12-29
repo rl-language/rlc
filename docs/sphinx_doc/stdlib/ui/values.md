@@ -33,6 +33,29 @@ positions of the members of an enum, 0 and 1 for a `Bool`. They go from
 `low` to `high` excluded, and `names` has the names of the values, in order.
 A type that is not `bounded` has too many values, and no names.
 
+## ValueBounds
+
+```rlc
+cls ValueBounds:
+    Bool bounded
+    Int low
+    Int high
+```
+
+The first number that a value can be, and the one after the last. It is not
+`bounded` when it can be any number.
+
+## KnowsBounds
+
+```rlc
+trait<T> KnowsBounds:
+    fun known_bounds(T value) -> ValueBounds
+```
+
+A number that knows its bounds, as `BInt`.
+
+**Satisfied by:** [`BInt`](../bounded_arg.md#bint).
+
 ## HeldTypes
 
 ```rlc
@@ -73,6 +96,17 @@ fun<T> number_in(T value) -> Int
 ```
 
 Returns the number in a value of a type that `is_bounded_number` accepts.
+
+```rlc
+fun<Int Low, Int High> known_bounds(BInt<Low, High> value) -> ValueBounds
+```
+
+```rlc
+fun<T> value_bounds(T value) -> ValueBounds
+```
+
+Returns the numbers that a value can be, without their names as in `value_range`,
+which takes a lot longer.
 
 ```rlc
 fun<T> value_range(T value) -> ValueRange

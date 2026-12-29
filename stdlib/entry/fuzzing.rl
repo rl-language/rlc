@@ -10,6 +10,7 @@
 const PRINT_NOTHING = 0
 const PRINT_ACTIONS = 1
 const PRINT_CLICKS = 2
+const PRINT_TREE = 3
 
 # A game that says when it is over, as every action does.
 trait<G> Playable:

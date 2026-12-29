@@ -18,12 +18,18 @@ fun<Playable G, A, Groups> fuzz_ui(G game, A any, Groups groups, Vector<Byte> in
     fuzzer.input = input
     fuzzer.printed = printed
     fuzzer.can_list = get_enumeration_errors(any).size() == 0
-    if printed == PRINT_CLICKS:
+    if fuzzer.prints_clicks():
         fuzzer.numbered = every_action(any)
+    # the numbers of the clicks also count those that are not legal
+    fuzzer.screen.only_legal = !fuzzer.prints_clicks()
+    fuzzer.screen.described = printed == PRINT_TREE
+    fuzzer.screen.finds_after_selecting = true
     let current = game
     check_game(current)
     while fuzzer.position < input.size():
         if current.is_done():
+            # what the game shows at the end can be wrong too
+            fuzzer.look(current)
             return
         fuzzer.step(current)
         check_game(current)
@@ -46,9 +52,13 @@ cls<G, A, Groups> Fuzzer:
     # all the actions, with the numbers that `play_ui` gives them
     Vector<A> numbered
 
+    # Whether to print the commands of `play_ui`.
+    fun prints_clicks() -> Bool:
+        return self.printed == PRINT_CLICKS or self.printed == PRINT_TREE
+
     # Prints a command of `play_ui`, when clicks are printed.
     fun say(String command):
-        if self.printed == PRINT_CLICKS:
+        if self.prints_clicks():
             print(command)
 
     # Prints the command that plays an action, when clicks are printed.
@@ -70,42 +80,46 @@ cls<G, A, Groups> Fuzzer:
         print("# "s + problem)
         assert(false, "the interface has a problem")
 
-    # Plays one step.
-    fun step(G game):
-        let player = player_of(game)
-        let viewer = max(player, -1)
+    # Makes the screen that the player of this turn sees, and prints it with
+    # `--fuzz-print=tree`.
+    fun look(G game):
+        let viewer = max(player_of(game), -1)
         if self.screen.viewer != viewer:
             self.screen.viewer = viewer
             self.screen.selections.clear()
             self.say("player "s + to_string(viewer))
         let before = compute_hash_of(game)
-        self.screen.silent = true
         show_game(self.screen, game)
+        if self.printed == PRINT_TREE:
+            print(self.screen.text())
         if compute_hash_of(game) != before:
             self.report("a function of the interface changes the game"s)
 
-        let clicks : Vector<Int>
-        let i = 0
-        while i < self.screen.targets.size():
-            if self.screen.targets.get(i).legal:
-                clicks.append(i)
-            i = i + 1
-        let legal : Vector<Int>
+    # Plays one step.
+    fun step(G game):
+        let player = player_of(game)
         # -1 is waited on by nothing, so it has no actions
         let place = -1
         if self.can_list:
             place = resume_index_of(game)
         ref moves = self.candidates.get(place)
+        self.screen.waited.clear()
+        if moves.size() != 0:
+            self.screen.wait_for(moves)
+        self.look(game)
+
+        let clicks = clickable_targets(self.screen)
+        let legal : Vector<Int>
         let valid = make_valid_actions_vector(moves, game)
         get_valid_actions(valid, moves, game)
-        i = 0
+        let i = 0
         while i < moves.size():
             if valid.get(i) == byte(1):
                 legal.append(i)
             i = i + 1
 
         if player != -1:
-            for position in actions_without_click(self.screen, game, moves):
+            for position in actions_without_click(self.screen, game, moves, legal):
                 self.report("nothing to click for "s + action_text(moves.get(position)))
             if clicks.size() == 0:
                 self.report("player "s + to_string(player) + " has nothing to click"s)

@@ -63,6 +63,10 @@ namespace mlir::rlc
 		while (not cloned.getBody().front().empty())
 			cloned.getBody().front().front().moveBefore(BB, BB->end());
 
+		// the types of the fields are known now
+		if (failed(evaluateCompileTimeConstructs(newScope)))
+			return failure();
+
 		// Nested field loops can follow other statements in the cloned body.
 		// Lower the entire scope once its field types have been substituted.
 		auto result = lowerCheckedFields(builder, newScope);

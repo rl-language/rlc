@@ -1,22 +1,29 @@
 # ui.show
 
-Writes the interface of a game as text on a `Screen`, with what can be clicked.
+Shows a game on a `Screen`: what is there, where it is, and what can be clicked.
 
-It follows the rules of `to_scene` and `simulation_events` as the generator does,
-but for the state that the game is in. There is a `show` for each widget that
-shows something, that changes the value, or that chooses what is inside. The
-others are only named, with what is inside of them: see `Layout`.
+It follows the rules of `to_scene` and `simulation_events` for the state that the
+game is in. There is a `show` for each widget. Everything that a widget draws is in its
+box, whose size `show` gives. The box of a widget is inside of the box of the one that
+contains it:
 
-Each line is a widget. It starts with the part of the game, and it ends with
+**Example:**
+
+```rl
+walk 1: show the widgets inside, then choose the size of this one
+walk 2: give a place in the window to each box, from the outermost
+```
+
+The text of a `Screen` has a line for each widget, with its place, its size, and
 what a click does:
 
 **Example:**
 
 ```rl
-slots: Grid2D    (ui.rl:17:5)
-  [0]: Grid<3>
-    [0]: Switch > Square "X" red    target 0: GameMark {x: 0, y: 0} (not legal)
-    [1]: Switch > Square    target 1: GameMark {x: 1, y: 0}
+slots: Grid2D  8,34 204x204    (ui.rl:17:5)
+  [0]: Grid<3>  8,34 204x64
+    [0]: Switch > Square "X" red  8,34 64x64  target 0: GameMark {x: 0, y: 0} (not legal)
+    [1]: Switch > Square  78,34 64x64  target 1: GameMark {x: 1, y: 0}
 ```
 
 ```rlc
@@ -34,30 +41,21 @@ trait<V, T> Showable:
     fun<G, A, C, P> show(Screen<A> screen, G game, T widget, V value, C path, P pending) -> Bool
 ```
 
-A widget T that can be shown for a V. `show` writes it, and returns false when
-there is nothing to see now. What it wrote is then forgotten, with its clicks.
+A widget T that can be shown for a V. `show` gives a size to its box, and returns false
+when there is nothing to see now. The box is then forgotten, with what is inside.
 
 Write one for a widget of your own, beside its `emit`. Here a `Bar` shows a number
-as a bar:
+as a bar. `describe` says what one sees, for the text of the screen. Without it, that
+is the name of the widget.
 
 **Example:**
 
 ```rl
 fun<G, A, V, C, P, Int Max, Int Width> show(Screen<A> screen, G game, Bar<Max, Width> widget, V value, C path, P pending) -> Bool:
-    screen.line("Bar "s + value_text(value) + " of "s + to_string(Max))
+    screen.size(Width, 12)
+    screen.describe("Bar "s + value_text(value) + " of "s + to_string(Max))
     return true
 ```
-
-## Layout
-
-```rlc
-trait<T> Layout:
-    fun is_layout(T widget)
-```
-
-A widget that shows what is inside of it, for the same value. It needs no `show`.
-
-**Satisfied by:** [`Animation`](../ui/drawable.md#animation), [`Boxed`](../ui/drawable.md#boxed), [`Button`](../ui/drawable.md#button), [`Column`](../ui/drawable.md#column), [`Delayed`](../ui/drawable.md#delayed), [`Expands`](../ui/drawable.md#expands), [`Filled`](../ui/drawable.md#filled), [`Follows`](../ui/drawable.md#follows), [`Framed`](../ui/drawable.md#framed), [`InputBlocking`](../ui/drawable.md#inputblocking), [`Lasts`](../ui/drawable.md#lasts), [`Layers`](../ui/drawable.md#layers), [`Picture`](../ui/drawable.md#picture), [`Ring`](../ui/drawable.md#ring), [`Rises`](../ui/drawable.md#rises), [`Row`](../ui/drawable.md#row), [`Scaled`](../ui/drawable.md#scaled), [`Travels`](../ui/drawable.md#travels), [`Unmarked`](../ui/drawable.md#unmarked), [`Viewport`](../ui/drawable.md#viewport), [`WithButtons`](../ui/drawable.md#withbuttons), [`WithSizes`](../ui/drawable.md#withsizes), [`Wrap`](../ui/drawable.md#wrap).
 
 ## Texts
 
@@ -131,23 +129,20 @@ fun<T, Paths, Q> number_of_field(T value, Paths paths, Q selector) -> Int
 ```
 
 ```rlc
-fun<T> pixel_text(T pixel) -> String
+fun<A, T> add_element_numbers(Screen<A> screen, T element, Int depth)
 ```
 
-120,60 for a value with the fields x and y.
+Keeps the numbers in the fields of an element, for `Get`. `depth` says which of the
+lists around the widget has it.
 
 ```rlc
-fun<T> element_numbers(T element) -> Vector<ElementNumber>
-```
-
-The numbers in the fields of an element, for `Get`.
-
-```rlc
-fun<T, Paths> append_element_numbers(
+fun<A, T, Paths> append_element_numbers(
+    Screen<A> screen,
     T element,
     Paths paths,
-    Vector<ElementNumber> numbers
+    Int depth
 )
+fun<P> path_key(P path) -> StringLiteral
 ```
 
 ## What can be clicked
@@ -166,13 +161,13 @@ A widget that has its own events, as `Button` and `WithEvents`.
 ### Functions
 
 ```rlc
-fun<A> add_target(Screen<A> screen, ClickTarget<A> target, String rule)
+fun<G, A, E> add_event(Screen<A> screen, G game, E event, String rule)
 ```
 
-Adds a target to the screen, and to the line of its widget.
+Adds what a click on the current widget does for an event. `rule` says where it is
+written.
 
 ```rlc
-fun<G, A, E> add_event(Screen<A> screen, G game, E event, String rule)
 fun<G, A, StringLiteral Title, H...> show_own_events(
     Screen<A> screen,
     G game,
@@ -180,6 +175,12 @@ fun<G, A, StringLiteral Title, H...> show_own_events(
 )
 fun<G, A, K, H...> show_own_events(Screen<A> screen, G game, WithEvents<K, H...> widget)
 ```
+
+```rlc
+fun<G, A, E> add_own_event(Screen<A> screen, G game, E event)
+```
+
+The rule of the widget is on its line already.
 
 ```rlc
 fun<G, A, K, P> add_widget_targets(Screen<A> screen, G game, K widget, P pending)
@@ -194,7 +195,7 @@ around it, which wait for a widget that is `Clickable`.
 fun<G, A> show_game(Screen<A> screen, G game)
 ```
 
-Shows the whole game to the viewer of the screen.
+Shows the whole game to the viewer of the screen, and finds where everything is.
 
 ```rlc
 fun<G, A, V, C, P> show_value(
@@ -233,7 +234,7 @@ fun<G, A, K, V, C, P> show_widget(
 ) -> Bool
 ```
 
-Shows a widget and what a click on it does.
+Shows a widget in a box of its own, with what a click on it does.
 
 ```rlc
 fun<G, A, K, V, C, P> show_inside(
@@ -246,33 +247,41 @@ fun<G, A, K, V, C, P> show_inside(
 ) -> Bool
 ```
 
-Shows a widget without its own clicks.
-
-```rlc
-fun<K> count_children(K widget) -> Int
-```
+Shows a widget in the box that is open, without its own clicks.
 
 ```rlc
 fun<G, A, K, V, C, P> show_children(
     Screen<A> screen,
     G game,
     K widget,
-    String title,
     V value,
     C path,
     P pending
 ) -> Bool
 ```
 
-Writes a widget as `title`, with the widgets inside of it below, or on the same
-line when there is one. Shows nothing when they all show nothing.
+Shows the widgets inside of a widget, for the same value. Returns false when none of
+them shows anything.
+
+```rlc
+fun<G, A, K, V, C, P> show_over(
+    Screen<A> screen,
+    G game,
+    K widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
+
+Shows them on top of each other, which also makes a widget with a single one inside as
+large as that one.
 
 ```rlc
 fun<G, A, K, V, C, P> show_child(
     Screen<A> screen,
     G game,
     K widget,
-    String title,
     Int wanted,
     V value,
     C path,
@@ -280,7 +289,13 @@ fun<G, A, K, V, C, P> show_child(
 ) -> Bool
 ```
 
-Shows the child at a position of `widget`, on the same line.
+Shows only the one of them at a position.
+
+```rlc
+fun given_size(Size given, Int usual) -> Int
+```
+
+The size that a rule gives, or the usual one.
 
 ## Texts, shapes and pictures
 
@@ -293,6 +308,15 @@ fun<G, A, V, C, P, Text T> show(
     C path,
     P pending
 ) -> Bool
+```
+
+```rlc
+fun<A> show_text(Screen<A> screen, StringLiteral widget, String text)
+```
+
+Gives to the box the size of a text, which is on one line.
+
+```rlc
 fun<G, A, V, C, P, Int Width> show(
     Screen<A> screen,
     G game,
@@ -301,6 +325,16 @@ fun<G, A, V, C, P, Int Width> show(
     C path,
     P pending
 ) -> Bool
+```
+
+```rlc
+fun text_lines(WidgetSizes look, String text, Int width) -> Vector<String>
+```
+
+The lines of a text that continues on the next one after `width` pixels. It is only
+cut between two words.
+
+```rlc
 fun<G, A, V, C, P> show(
     Screen<A> screen,
     G game,
@@ -358,7 +392,153 @@ fun<G, A, V, C, P, StringLiteral Pattern, Int Width, Int Height> show(
 ) -> Bool
 ```
 
+```rlc
+fun picture_name(String pattern, String value) -> String
+```
+
+The name of the file of a `PictureOf`: the pattern with the value in place of {}.
+
+```rlc
+fun<G, A, V, C, P, StringLiteral File, Int Width, Int Height> show(
+    Screen<A> screen,
+    G game,
+    Picture<File, Width, Height> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Circle Drawn> show(
+    Screen<A> screen,
+    G game,
+    Ring<Drawn> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Rectangle R> show(
+    Screen<A> screen,
+    G game,
+    Filled<R> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, StringLiteral Title, H...> show(
+    Screen<A> screen,
+    G game,
+    Button<Title, H...> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
+
 ## Layout
+
+```rlc
+fun<G, A, V, C, P, K...> show(
+    Screen<A> screen,
+    G game,
+    Column<K...> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, K...> show(
+    Screen<A> screen,
+    G game,
+    Row<K...> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Int Width, K...> show(
+    Screen<A> screen,
+    G game,
+    Wrap<Width, K...> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, K...> show(
+    Screen<A> screen,
+    G game,
+    Layers<K...> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, K> show(
+    Screen<A> screen,
+    G game,
+    Unmarked<K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, K> show(
+    Screen<A> screen,
+    G game,
+    InputBlocking<K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, K> show(
+    Screen<A> screen,
+    G game,
+    Framed<K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Area Drawn, K> show(
+    Screen<A> screen,
+    G game,
+    Boxed<Drawn, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Sizes S, K> show(
+    Screen<A> screen,
+    G game,
+    WithSizes<S, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Buttons B, K> show(
+    Screen<A> screen,
+    G game,
+    WithButtons<B, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
+
+```rlc
+fun<G, A, V, C, P, Int Percent, K> show(
+    Screen<A> screen,
+    G game,
+    Scaled<Percent, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, View Window, K> show(
+    Screen<A> screen,
+    G game,
+    Viewport<Window, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
+
+The place of what is inside of a `Scaled` or a `Viewport` is counted in its own
+pixels, from its corner.
 
 ```rlc
 fun<G, A, V, C, P, StringLiteral Title, K> show(
@@ -374,16 +554,10 @@ fun<G, A, V, C, P, StringLiteral Title, K> show(
 The title is there also when nothing is after it.
 
 ```rlc
-fun<G, A, K, V, C, P> show_titled(
-    Screen<A> screen,
-    G game,
-    String title,
-    K child,
-    V value,
-    C path,
-    P pending
-) -> Bool
+fun<A> add_title(Screen<A> screen, String title)
 ```
+
+Opens and closes the box of the text before a widget.
 
 ```rlc
 fun<G, A, V, C, P, K, Tip> show(
@@ -450,9 +624,96 @@ fun<G, A, V, C, P, K> show(
 ```
 
 It is there while the mouse is over something that selects a value under the
-same name.
+same name, and takes no room.
+
+## Animations, which take no room
+
+```rlc
+fun<G, A, V, C, P, Action, Function F> show(
+    Screen<A> screen,
+    G game,
+    Animation<Action, F> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Int Milliseconds, K> show(
+    Screen<A> screen,
+    G game,
+    Lasts<Milliseconds, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Int Milliseconds, K> show(
+    Screen<A> screen,
+    G game,
+    Delayed<Milliseconds, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Start, End, K> show(
+    Screen<A> screen,
+    G game,
+    Travels<Start, End, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, At, Int Pixels, K> show(
+    Screen<A> screen,
+    G game,
+    Rises<At, Pixels, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, Function F, K> show(
+    Screen<A> screen,
+    G game,
+    Follows<F, K> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+fun<G, A, V, C, P, At, Circle Drawn> show(
+    Screen<A> screen,
+    G game,
+    Expands<At, Drawn> widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
+
+Nothing plays until the action is made.
+
+```rlc
+fun<G, A, K, V, C, P> show_moving(
+    Screen<A> screen,
+    G game,
+    K widget,
+    V value,
+    C path,
+    P pending
+) -> Bool
+```
 
 ## What a function returns, and what one player sees
+
+### Unclickable
+
+```rlc
+trait<T> Unclickable:
+    fun is_unclickable(T widget)
+```
+
+A widget where nothing can be clicked, whatever the rules say.
+
+**Satisfied by:** [`EnumLabel`](../ui/drawable.md#enumlabel), [`Label`](../ui/drawable.md#label), [`Paragraph`](../ui/drawable.md#paragraph).
+
+### Functions
 
 ```rlc
 fun<G, A, V, C, P, Function F, K, Rest...> show(
@@ -522,6 +783,13 @@ fun<G, A, V, C, P, Function F, K, Args...> show(
 ```
 
 ```rlc
+fun can_have_targets(type K) -> Bool
+```
+
+Whether there may be something to click in a widget. Those that only show a text or a
+picture have nothing.
+
+```rlc
 fun<G, A, V, C, P, Function F, Circle Drawn, K> show(
     Screen<A> screen,
     G game,
@@ -543,7 +811,6 @@ fun<G, A, V, C, P, Function F, K> show(
 The circle is there also when nothing is inside of it.
 
 ```rlc
-fun<T> append_corners(String text, T corners)
 fun<G, A, V, C, P, Function F, Stroke S> show(
     Screen<A> screen,
     G game,
@@ -553,6 +820,8 @@ fun<G, A, V, C, P, Function F, Stroke S> show(
     P pending
 ) -> Bool
 ```
+
+The corners are written after the name. The shape takes no room.
 
 ## Fields
 
@@ -592,7 +861,7 @@ fun<G, A, T, C, P> show_named(
 )
 ```
 
-Shows a field after its name.
+Shows a field after its name, in a box of its own.
 
 ```rlc
 fun<G, A, V, C, P, K...> show(
@@ -638,7 +907,7 @@ trait<T> Listed:
     fun element_count(T collection) -> Int
     fun<G, A, K, C, P> show_at(Screen<A> screen, G game, K widget, T collection, Int position, C path, P pending) -> Bool
     fun<Q> number_of_element(T collection, Int position, Q selector) -> Int
-    fun pixel_of_element(T collection, Int position) -> String
+    fun pixel_of_element(T collection, Int position, Int x, Int y)
 ```
 
 An array or a list, which `show` goes through in the same way: it shows the
@@ -667,7 +936,6 @@ fun<G, A, K, Listed V, C, P> show_items(
     Screen<A> screen,
     G game,
     K widget,
-    String title,
     V value,
     Int count,
     C path,
@@ -675,8 +943,8 @@ fun<G, A, K, Listed V, C, P> show_items(
 ) -> Bool
 ```
 
-Shows the elements of a collection below the line of its widget. It shows
-nothing when all of them do, but an empty one is there.
+Shows the elements of a collection. It shows nothing when all of them do, but an
+empty one is there.
 
 ```rlc
 fun<T, Int N> element_count(T[N] collection) -> Int
@@ -690,7 +958,7 @@ fun<T, Int N, G, A, K, C, P> show_at(
     P pending
 ) -> Bool
 fun<T, Int N, Q> number_of_element(T[N] collection, Int position, Q selector) -> Int
-fun<T, Int N> pixel_of_element(T[N] collection, Int position) -> String
+fun<T, Int N> pixel_of_element(T[N] collection, Int position, Int x, Int y)
 fun<T> element_count(Vector<T> collection) -> Int
 fun<T, G, A, K, C, P> show_at(
     Screen<A> screen,
@@ -702,7 +970,7 @@ fun<T, G, A, K, C, P> show_at(
     P pending
 ) -> Bool
 fun<T, Q> number_of_element(Vector<T> collection, Int position, Q selector) -> Int
-fun<T> pixel_of_element(Vector<T> collection, Int position) -> String
+fun<T> pixel_of_element(Vector<T> collection, Int position, Int x, Int y)
 fun<T, Int N> element_count(BoundedVector<T, N> collection) -> Int
 fun<T, Int N, G, A, K, C, P> show_at(
     Screen<A> screen,
@@ -718,7 +986,21 @@ fun<T, Int N, Q> number_of_element(
     Int position,
     Q selector
 ) -> Int
-fun<T, Int N> pixel_of_element(BoundedVector<T, N> collection, Int position) -> String
+fun<T, Int N> pixel_of_element(
+    BoundedVector<T, N> collection,
+    Int position,
+    Int x,
+    Int y
+)
+```
+
+```rlc
+fun<T> read_pixel(T pixel, Int x, Int y)
+```
+
+Reads the pixel in a value with the fields x and y.
+
+```rlc
 fun<G, A, T, Int N, C, P, Int Columns, K...> show(
     Screen<A> screen,
     G game,
@@ -743,6 +1025,9 @@ fun<G, A, Listed V, C, P, K...> show(
     C path,
     P pending
 ) -> Bool
+```
+
+```rlc
 fun<G, A, Listed V, C, P, X, Y, K...> show(
     Screen<A> screen,
     G game,
@@ -753,17 +1038,19 @@ fun<G, A, Listed V, C, P, X, Y, K...> show(
 ) -> Bool
 ```
 
+The elements are over the squares of a board, and take no room.
+
 ## Elements at the pixels that functions of the game give
 
 ### GivesPixels
 
 ```rlc
 trait<T> GivesPixels:
-    fun<G> pixel_now(T widget, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool
+    fun<G> pixel_now(T widget, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool
 ```
 
-A widget that puts things at pixels. `pixel_now` writes the pixel for some
-numbers in `pixel`. It returns false when there is none.
+A widget that puts things at pixels. `pixel_now` writes the pixel for some numbers in
+`x` and `y`. It returns false when there is none.
 
 **Satisfied by:** [`ActionSpots`](../ui/drawable.md#actionspots), [`ActionSpotsAt`](../ui/drawable.md#actionspotsat), [`Placed`](../ui/drawable.md#placed), [`PlacedAt`](../ui/drawable.md#placedat).
 
@@ -774,44 +1061,50 @@ fun<G, Function X, Function Y> pixel_of_two(
     Signature<X> across,
     Signature<Y> down,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
-    String pixel
+    Int x,
+    Int y
 ) -> Bool
 fun<G, Function F> pixel_of_one(
     Signature<F> where,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
-    String pixel
+    Int x,
+    Int y
 ) -> Bool
 fun<G, Function X, Function Y, K...> pixel_now(
     Placed<X, Y, K...> widget,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
-    String pixel
+    Int x,
+    Int y
 ) -> Bool
 fun<G, Function F, K...> pixel_now(
     PlacedAt<F, K...> widget,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
-    String pixel
+    Int x,
+    Int y
 ) -> Bool
 fun<G, Action, Function X, Function Y, K> pixel_now(
     ActionSpots<Action, X, Y, K> widget,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
-    String pixel
+    Int x,
+    Int y
 ) -> Bool
 fun<G, Action, Function F, K> pixel_now(
     ActionSpotsAt<Action, F, K> widget,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
-    String pixel
+    Int x,
+    Int y
 ) -> Bool
 ```
 
@@ -854,9 +1147,13 @@ fun<G, A, Listed V, C, P, Function F, K...> show(
 ```rlc
 cls ActionArgument:
     GivenNumber given
+    # for what is selected, its name
+    Bool is_selected
+    StringLiteral selection
+    # whether something selected changes it in another way
+    Bool depends
     Int low
     Int high
-    Vector<String> names
 ```
 
 A number of an action, as the rules of `argument` give it. When it is its own,
@@ -893,37 +1190,89 @@ fun<G, A, T, Paths> append_each_argument(
     Vector<ActionArgument> arguments
 )
 fun<G, A, M> arguments_of(Screen<A> screen, G game, M action) -> Vector<ActionArgument>
-fun given_numbers(Vector<ActionArgument> arguments) -> Vector<GivenNumber>
+fun given_numbers(Vector<ActionArgument> arguments) -> GivenNumbers
 ```
 
 ```rlc
-fun first_choice(Vector<ActionArgument> arguments, Vector<GivenNumber> numbers) -> Bool
+fun first_choice(Vector<ActionArgument> arguments, GivenNumbers given) -> Bool
 ```
 
 Gives to the arguments that have their own value the smallest one. Returns
 false when there is none.
 
 ```rlc
-fun next_choice(Vector<ActionArgument> arguments, Vector<GivenNumber> numbers) -> Bool
+fun next_choice(Vector<ActionArgument> arguments, GivenNumbers given) -> Bool
 ```
 
 Goes to the next choice of the arguments that have their own value, changing the
 last ones first. Returns false after the last choice.
 
 ```rlc
-fun<G, A, M> show_buttons(Screen<A> screen, G game, M action, Bool only_legal) -> Bool
+fun<G, A, M> show_buttons(Screen<A> screen, G game, M action, Bool only_legal)
 ```
 
 A button for an action, or one for each value of the argument that has its own.
-With `only_legal`, the others are not there. Returns whether there is one.
+With `only_legal`, the others are not there.
+
+```rlc
+fun<G, A, M> add_legal_click(
+    Screen<A> screen,
+    G game,
+    M action,
+    GivenNumbers given,
+    ScreenMark before
+) -> Bool
+```
+
+Adds a click on the current widget, and returns whether it is legal. Beside the mouse
+nothing can be clicked, so there it only returns.
+
+```rlc
+fun<T, Paths> add_names(
+    String title,
+    T fields,
+    Paths paths,
+    Vector<ActionArgument> arguments,
+    ActionNumbers numbers,
+    Int position
+)
+```
+
+Adds to the title of a button the names of the arguments that have their own values.
+`position` is that of the next one in `arguments`.
+
+```rlc
+fun<T, Paths> add_each_name(
+    String title,
+    T fields,
+    Paths paths,
+    Vector<ActionArgument> arguments,
+    ActionNumbers numbers,
+    Int position
+)
+fun<T, C> add_name(
+    String title,
+    T argument,
+    C path,
+    Vector<ActionArgument> arguments,
+    ActionNumbers numbers,
+    Int position
+)
+```
+
+```rlc
+fun<T, C> name_of_value(T argument, C path, Int number) -> String
+```
+
+The name of a value of an argument: that of `value_titles`, or its own.
 
 ```rlc
 fun<G, A, M> show_button(
     Screen<A> screen,
     G game,
     M action,
-    Vector<Int> own,
-    String title
+    Vector<ActionArgument> arguments,
+    ActionNumbers numbers
 )
 ```
 
@@ -954,6 +1303,13 @@ fun<G, A, V, C, P, Actions...> show(
     C path,
     P pending
 ) -> Bool
+fun<G, A, K> show_row_of_buttons(
+    Screen<A> screen,
+    G game,
+    K widget,
+    StringLiteral name,
+    Bool only_legal
+)
 ```
 
 ```rlc

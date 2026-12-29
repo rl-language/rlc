@@ -438,18 +438,19 @@ map to_scene:
 ### Show it as text
 
 `--interpret=show` writes `(no show function)` beside a widget that it doesn't know. Write a
-`show` to say what one sees:
+`show` to say how large it is and what one sees:
 
 ```rl
 import ui.show
 
 fun<G, A, V, C, P, Int Max, Int Width> show(Screen<A> screen, G game, Bar<Max, Width> widget, V value, C path, P pending) -> Bool:
-    screen.line("Bar "s + value_text(value) + " of "s + to_string(Max))
+    screen.size(Width, 12)
+    screen.describe("Bar "s + value_text(value) + " of "s + to_string(Max))
     return true
 ```
 
-It returns `false` when there is nothing to see. A widget that only arranges what is
-inside of it needs `is_layout` instead, which is empty as `is_drawable`.
+It returns `false` when there is nothing to see. A widget with others inside shows them
+first, and then gets a size around them. See the `show` of `Row` in `stdlib/ui/show.rl`.
 
 ### Draw from Python
 

@@ -126,12 +126,11 @@ fun<G, Language L, Int N, Q> value_code(Emitter<G, L> out, Get<PathIndex<Int, N>
 
 fun<G, S, Int N, Q> value_now(Screen<S> screen, G game, Get<PathIndex<Int, N>, Q> value) -> GivenNumber:
     let missing : GivenNumber
-    if N < screen.elements.size():
-        let selector : Q
-        let wanted = field_key(selector)
-        for field in screen.elements.get(N):
-            if field.field == wanted:
-                return known_number(field.number)
+    let selector : Q
+    let wanted = type_name(Q)
+    for element in screen.elements:
+        if element.depth == N and same_text(element.field, wanted):
+            return known_number(element.number)
     return missing
 
 # The sum of two numbers. In the example, the units are counted from 1.
@@ -152,9 +151,10 @@ fun<G, Language L, A, B> value_code(Emitter<G, L> out, Add<A, B> value) -> Value
 fun<G, S, A, B> value_now(Screen<S> screen, G game, Add<A, B> value) -> GivenNumber:
     let left = any_value_now(screen, game, value.left)
     let right = any_value_now(screen, game, value.right)
-    left.known = left.known and right.known
-    left.number = left.number + right.number
-    return left
+    let sum : GivenNumber
+    sum.known = left.known and right.known
+    sum.number = left.number + right.number
+    return sum
 
 # What the player selected with a `Select` of the same name. While nothing is
 # selected, the action is not legal.
@@ -171,7 +171,14 @@ fun<G, Language L, StringLiteral Name> value_code(Emitter<G, L> out, Selected<Na
     return optional_code(out, "selected(state, "s + quoted(out, Name) + ")"s)
 
 fun<G, S, StringLiteral Name> value_now(Screen<S> screen, G game, Selected<Name> value) -> GivenNumber:
-    return screen.selected(s(Name))
+    return screen.selected(Name)
+
+# A value that is what is selected, and nothing else.
+trait<T> NamesSelection:
+    fun selected_name(T value) -> StringLiteral
+
+fun<StringLiteral Name> selected_name(Selected<Name> value) -> StringLiteral:
+    return Name
 
 # What a function returns. The function takes the game and the numbers after
 # it, and returns an `Int`. In the example, a click gives a unit all the
@@ -198,7 +205,7 @@ fun<G, Language L, Function F, Args...> value_code(Emitter<G, L> out, Call<F, Ar
 
 fun<G, S, Function F, Args...> value_now(Screen<S> screen, G game, Call<F, Args...> value) -> GivenNumber:
     let missing : GivenNumber
-    let numbers : Vector<Int>
+    let numbers : ActionNumbers
     for argument of value:
         let given = any_value_now(screen, game, argument)
         if !given.known:

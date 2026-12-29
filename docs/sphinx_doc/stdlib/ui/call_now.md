@@ -10,7 +10,7 @@ is an overload for each number.
 import ui.call_now
 ```
 
-It also imports [`collections.vector`](../collections/vector.md), [`ui.signatures`](../ui/signatures.md).
+It also imports [`ui.screen`](../ui/screen.md), [`ui.signatures`](../ui/signatures.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/call_now.rl)
 
@@ -29,42 +29,42 @@ fun<X, Function F, R> call_now(
     Signature<F> function,
     Takes<X> inputs,
     X about,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     R result
 ) -> Bool
 fun<X, Function F, R> call_now(
     Signature<F> function,
     Takes<X, Int> inputs,
     X about,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     R result
 ) -> Bool
 fun<X, Function F, R> call_now(
     Signature<F> function,
     Takes<X, Int, Int> inputs,
     X about,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     R result
 ) -> Bool
 fun<X, Function F, R> call_now(
     Signature<F> function,
     Takes<X, Int, Int, Int> inputs,
     X about,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     R result
 ) -> Bool
 fun<X, Function F, R> call_now(
     Signature<F> function,
     Takes<X, Int, Int, Int, Int> inputs,
     X about,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     R result
 ) -> Bool
 fun<X, Function F, R> call_now(
     Signature<F> function,
     Takes<X, Int, Int, Int, Int, Int> inputs,
     X about,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     R result
 ) -> Bool
 ```
@@ -73,7 +73,7 @@ fun<X, Function F, R> call_now(
 fun<G, Function F, R> call_with_game(
     Signature<F> function,
     G game,
-    Vector<Int> numbers,
+    ActionNumbers numbers,
     Int viewer,
     R result
 ) -> Bool
@@ -107,7 +107,7 @@ The types that a function takes.
 
 ```rlc
 trait<X, T> TakesFirst:
-    fun<Function F, R> call_now(Signature<F> function, T inputs, X about, Vector<Int> numbers, R result) -> Bool
+    fun<Function F, R> call_now(Signature<F> function, T inputs, X about, ActionNumbers numbers, R result) -> Bool
 ```
 
 The types of a function that takes an X, and then numbers. `call_now` writes in

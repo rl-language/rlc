@@ -53,12 +53,12 @@ act lone() -> Lone:
         board.slots[x.value] = 1
 
 # SEVERAL: Game: Fields
-# SEVERAL-NEXT: board: Titled "board: " > Unnamed
+# SEVERAL-NEXT: board: Titled "board: " {{.*}} > Unnamed
 # SEVERAL-NEXT: slots: Grid<2>
 # SEVERAL-NEXT: [0]: Switch > Square {{.*}}GameMark {x: 0}
 # SEVERAL: turn: Label "false"
-# SEVERAL-NEXT: score.points: Titled "score: " > Label "0"
-# SEVERAL-NEXT: pair: Titled "pair: " > Unnamed
+# SEVERAL-NEXT: score.points: Titled "score: " {{.*}} > Label "0"
+# SEVERAL-NEXT: pair: Titled "pair: " {{.*}} > Unnamed
 # SEVERAL-NEXT: first: Label "0"
 # SEVERAL-NEXT: second.points: Label "0"
 

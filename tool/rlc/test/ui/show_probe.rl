@@ -25,8 +25,8 @@ fun shown_targets(Game game, Int viewer, Vector<Selection> selections) -> String
         if target.legal:
             out.append(to_string(target.button))
             out.append(" ")
-            if target.selects.size() != 0:
-                out.append("select "s + target.selects + " "s + to_string(target.value))
+            if target.is_select:
+                out.append("select "s + s(target.selects) + " "s + to_string(target.value))
             else:
                 out.append(to_string(target.action))
             out.append("\n")
@@ -38,5 +38,6 @@ fun shown_action(AnyGameAction action) -> String:
 
 fun shown_text(Game game) -> String:
     let screen : Screen<AnyGameAction>
+    screen.described = true
     show_game(screen, game)
-    return screen.text
+    return screen.text()

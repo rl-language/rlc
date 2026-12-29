@@ -672,9 +672,11 @@ Game.board: Column    (tic_tac_toe_ui.rl:18:19)
 * Each line is a widget, and what is inside of it is below. `>` puts both on one line.
 * `slots` and `[1]` are the part of the game that it shows.
 * `(tic_tac_toe_ui.rl:19:25)` is the rule that chose it.
+* `8,34 64x64` is a square of 64 pixels, 8 pixels from the left of the window and 34 from
+  the top. Letters have the same width in all fonts here, so a window can differ a
+  little.
 * `target 4` is something to click, with what the click does.
-
-It doesn't say where things are in the window. Use `rlc-pygame` to see that.
+* `[0..2]` are widgets that look the same, on a single line.
 
 ### Play it from the keyboard
 
@@ -714,6 +716,10 @@ file `crash-...`. It stops when:
 * a player has a legal action, but there is nothing to click for it
 * a player has nothing to click at all
 * a function of the interface changes the game
+* a function of the interface stops the program, as when it reads a vector out of bounds
+
+There is nothing to click also when a button is outside of the window, or when another
+one is on top of it.
 
 The line that starts with `#` says what is wrong. Play that game again to see its
 clicks:
@@ -723,7 +729,14 @@ clicks:
 ```
 
 The lines before the mistake are commands for `play_ui`. Give it those to see that
-screen. With `--fuzz-print=actions` you get the actions of the game instead.
+screen. `--fuzz-print` chooses what is printed:
+
+| Value | What it prints |
+| --- | --- |
+| `nothing` | only the mistake. This is the default, and the fastest |
+| `actions` | the actions of the game |
+| `clicks` | the clicks, as above |
+| `tree` | each screen as text, and the clicks |
 
 [Automatic testing](language_tour.md#automatic-testing) explains the other ways to
 fuzz a game.

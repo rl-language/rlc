@@ -394,7 +394,8 @@ rlc file.rl -o executable --fuzzer --action=ask_user_data --fuzz-mode=bytes --fu
 | `bytes` | reads the actions from random bytes, and skips the illegal ones. Use it when the actions cannot be listed, as here, where an argument is any `Int` |
 | `ui` | clicks on the [interface](game-interfaces.md#look-for-mistakes) of the game |
 
-`--fuzz-print` says what is printed of each step: `actions`, `clicks` or `nothing`.
+`--fuzz-print` says what is printed of each step: `actions`, `clicks`, `tree` or
+`nothing`.
 
 To say what must always be true, write a function `check`. Each mode calls it after
 every action:

@@ -62,6 +62,8 @@ namespace mlir::rlc
 			auto calls = collect<mlir::rlc::CompileTimeCallOp>();
 			for (auto call : llvm::reverse(calls))
 			{
+				if (mlir::rlc::dependsOnFieldLoop(call))
+					continue;
 				if (not call.getValueAttr() and not mlir::isa<TypeType>(call.getResult().getType()))
 				{
 					call.emitError("compile time call was not evaluated");
@@ -71,7 +73,8 @@ namespace mlir::rlc
 			}
 
 			for (auto expression : collect<mlir::rlc::TypeExpressionOp>())
-				expression.erase();
+				if (expression.getResult().use_empty())
+					expression.erase();
 
 			if (not after_templates)
 			{

@@ -1,17 +1,20 @@
-# Writes the interface of a game as text on a `Screen`, with what can be clicked.
+# Shows a game on a `Screen`: what is there, where it is, and what can be clicked.
 #
-# It follows the rules of `to_scene` and `simulation_events` as the generator does,
-# but for the state that the game is in. There is a `show` for each widget that
-# shows something, that changes the value, or that chooses what is inside. The
-# others are only named, with what is inside of them: see `Layout`.
+# It follows the rules of `to_scene` and `simulation_events` for the state that the
+# game is in. There is a `show` for each widget. Everything that a widget draws is in its
+# box, whose size `show` gives. The box of a widget is inside of the box of the one that
+# contains it:
 #
-# Each line is a widget. It starts with the part of the game, and it ends with
+#     walk 1: show the widgets inside, then choose the size of this one
+#     walk 2: give a place in the window to each box, from the outermost
+#
+# The text of a `Screen` has a line for each widget, with its place, its size, and
 # what a click does:
 #
-#     slots: Grid2D    (ui.rl:17:5)
-#       [0]: Grid<3>
-#         [0]: Switch > Square "X" red    target 0: GameMark {x: 0, y: 0} (not legal)
-#         [1]: Switch > Square    target 1: GameMark {x: 1, y: 0}
+#     slots: Grid2D  8,34 204x204    (ui.rl:17:5)
+#       [0]: Grid<3>  8,34 204x64
+#         [0]: Switch > Square "X" red  8,34 64x64  target 0: GameMark {x: 0, y: 0} (not legal)
+#         [1]: Switch > Square  78,34 64x64  target 1: GameMark {x: 1, y: 0}
 
 import action
 import string
@@ -20,21 +23,19 @@ import ui.scene
 import ui.pending_events
 import ui.targets
 
-# A widget T that can be shown for a V. `show` writes it, and returns false when
-# there is nothing to see now. What it wrote is then forgotten, with its clicks.
+# A widget T that can be shown for a V. `show` gives a size to its box, and returns false
+# when there is nothing to see now. The box is then forgotten, with what is inside.
 #
 # Write one for a widget of your own, beside its `emit`. Here a `Bar` shows a number
-# as a bar:
+# as a bar. `describe` says what one sees, for the text of the screen. Without it, that
+# is the name of the widget.
 #
 #     fun<G, A, V, C, P, Int Max, Int Width> show(Screen<A> screen, G game, Bar<Max, Width> widget, V value, C path, P pending) -> Bool:
-#         screen.line("Bar "s + value_text(value) + " of "s + to_string(Max))
+#         screen.size(Width, 12)
+#         screen.describe("Bar "s + value_text(value) + " of "s + to_string(Max))
 #         return true
 trait<V, T> Showable:
     fun<G, A, C, P> show(Screen<A> screen, G game, T widget, V value, C path, P pending) -> Bool
-
-# A widget that shows what is inside of it, for the same value. It needs no `show`.
-trait<T> Layout:
-    fun is_layout(T widget)
 
 # ---- texts
 
@@ -73,7 +74,7 @@ fun widget_name(String full) -> String:
     return out
 
 fun<A, K> widget_text(Screen<A> screen, K widget) -> String:
-    if screen.silent:
+    if !screen.described:
         return ""s
     let full = s(type_name(K))
     let i = screen.find_name(full)
@@ -117,7 +118,7 @@ fun quoted_text(String text) -> String:
 # The file, line and column of a rule, without the directory. It is empty for the
 # rules of the library.
 fun<A> rule_text(Screen<A> screen, StringLiteral location) -> String:
-    if screen.silent:
+    if !screen.described:
         return ""s
     let full = s(location)
     let i = screen.find_name(full)
@@ -140,7 +141,7 @@ fun short_location(String full) -> String:
 
 # Game.board.slots[2][0]
 fun<A, P> place_text(Screen<A> screen, P path) -> String:
-    if screen.silent:
+    if !screen.described:
         return ""s
     ref indices = screen.indices
     let out = s(type_name(type path_root(P)))
@@ -192,58 +193,40 @@ fun<T, Paths, Q> number_of_field(T value, Paths paths, Q selector) -> Int:
             return any_number(field)
     return 0
 
-# 120,60 for a value with the fields x and y
-fun<T> pixel_text(T pixel) -> String:
-    let x : T.x
-    let y : T.y
-    return to_string(number_at(pixel, x)) + ","s + to_string(number_at(pixel, y))
-
-# The numbers in the fields of an element, for `Get`.
-fun<T> element_numbers(T element) -> Vector<ElementNumber>:
-    let numbers : Vector<ElementNumber>
+# Keeps the numbers in the fields of an element, for `Get`. `depth` says which of the
+# lists around the widget has it.
+fun<A, T> add_element_numbers(Screen<A> screen, T element, Int depth):
     if is_class(T):
         let paths : paths_type(Path<T>)
         if paths is FieldPaths<>:
-            return numbers
+            return
         else:
-            append_element_numbers(element, paths, numbers)
-    return numbers
+            append_element_numbers(screen, element, paths, depth)
 
-fun<T, Paths> append_element_numbers(T element, Paths paths, Vector<ElementNumber> numbers):
+fun<A, T, Paths> append_element_numbers(Screen<A> screen, T element, Paths paths, Int depth):
     for field, path of element, paths:
         if field is Int or is_bounded_number(field):
             let made : ElementNumber
-            made.field = field_key(path)
+            made.depth = depth
+            made.field = path_key(path)
             made.number = any_number(field)
-            numbers.append(made)
+            screen.elements.append(made)
+
+fun<P> path_key(P path) -> StringLiteral:
+    return type_name(P)
 
 # ---- what can be clicked
 
-# Adds a target to the screen, and to the line of its widget.
-fun<A> add_target(Screen<A> screen, ClickTarget<A> target, String rule):
-    target.place = screen.place
-    target.rule = rule
-    if screen.silent:
-        screen.targets.append(target)
-        return
-    let text = "target "s + to_string(screen.targets.size())
-    if target.button == 3:
-        text.append(", right click")
-    if target.button == 0:
-        text.append(", mouse over")
-    text.append(": ")
-    text.append(target.effect)
-    if !target.legal:
-        text.append(" (not legal)")
-    screen.add_note(text)
-    screen.targets.append(target)
-
+# Adds what a click on the current widget does for an event. `rule` says where it is
+# written.
 fun<G, A, E> add_event(Screen<A> screen, G game, E event, String rule):
     if event is Event:
-        let targets : Vector<ClickTarget<A>>
-        add_targets(screen, game, event, targets)
-        for target in targets:
-            add_target(screen, target, rule)
+        let i = screen.targets.size()
+        add_targets(screen, game, event)
+        if screen.described:
+            while i < screen.targets.size():
+                screen.target_rules.get(i) = rule
+                i = i + 1
 
 # A widget that has its own events, as `Button` and `WithEvents`.
 trait<T> ShowsEvents:
@@ -251,11 +234,16 @@ trait<T> ShowsEvents:
 
 fun<G, A, StringLiteral Title, H...> show_own_events(Screen<A> screen, G game, Button<Title, H...> widget):
     let handlers : Events<H...>
-    add_event(screen, game, handlers, screen.rule)
+    add_own_event(screen, game, handlers)
 
 fun<G, A, K, H...> show_own_events(Screen<A> screen, G game, WithEvents<K, H...> widget):
     let handlers : Events<H...>
-    add_event(screen, game, handlers, screen.rule)
+    add_own_event(screen, game, handlers)
+
+# The rule of the widget is on its line already.
+fun<G, A, E> add_own_event(Screen<A> screen, G game, E event):
+    if event is Event:
+        add_targets(screen, game, event)
 
 # Adds what a click on a widget does: its own events, and those of the values
 # around it, which wait for a widget that is `Clickable`.
@@ -263,18 +251,23 @@ fun<G, A, K, P> add_widget_targets(Screen<A> screen, G game, K widget, P pending
     if screen.beside:
         return
     let handlers : events(K)
-    add_event(screen, game, handlers, rule_text(screen, source_location(events(K))))
+    if !(handlers is Events<>):
+        add_event(screen, game, handlers, rule_text(screen, source_location(events(K))))
     if widget is ShowsEvents:
         show_own_events(screen, game, widget)
     if widget is Clickable:
-        let i = screen.event_rules.size()
-        for event of pending:
-            i = i - 1
-            add_event(screen, game, event, screen.event_rules.get(i))
+        if screen.described:
+            let i = screen.event_rules.size()
+            for event of pending:
+                i = i - 1
+                add_event(screen, game, event, screen.event_rules.get(i))
+        else:
+            for event of pending:
+                add_own_event(screen, game, event)
 
 # ---- traversal
 
-# Shows the whole game to the viewer of the screen.
+# Shows the whole game to the viewer of the screen, and finds where everything is.
 fun<G, A> show_game(Screen<A> screen, G game):
     screen.clear()
     let resume_index : G.resume_index
@@ -282,115 +275,162 @@ fun<G, A> show_game(Screen<A> screen, G game):
     let root : Path<G>
     let nothing : Events<>
     show_value(screen, game, game, root, nothing)
+    screen.boxes.place_all(screen.boxes.look.padding)
 
 # Shows a value with the widget that `to_scene` gives it.
 fun<G, A, V, C, P> show_value(Screen<A> screen, G game, V value, C path, P pending) -> Bool:
     let widget : to_scene(C)
-    let around = screen.rule
-    screen.rule = rule_text(screen, source_location(to_scene(C)))
-    screen.rule_starts = true
-    let shown = show_part(screen, game, widget, value, path, pending)
-    screen.rule = around
-    return shown
+    if !screen.described:
+        return show_part(screen, game, widget, value, path, pending)
+    screen.next.rule = rule_text(screen, source_location(to_scene(C)))
+    return show_part(screen, game, widget, value, path, pending)
 
 # Shows a part of the game with some widget. The events of its rules wait for a
 # widget that takes them.
 fun<G, A, K, V, C, P> show_part(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
-    let around = screen.place
-    screen.place = place_text(screen, path)
-    if !screen.silent:
-        screen.add_label(last_step(screen.place))
+    let events_now : pending_events(C, P)
+    if !screen.described:
+        return show_widget(screen, game, widget, value, path, events_now)
+    screen.next.label = last_step(place_text(screen, path))
     let handlers : simulation_events(C)
     let waits = !(handlers is Events<>)
     if waits:
         screen.event_rules.append(rule_text(screen, source_location(simulation_events(C))))
-    let events_now : pending_events(C, P)
     let shown = show_widget(screen, game, widget, value, path, events_now)
     if waits:
-        screen.event_rules.pop()
-    screen.place = around
+        screen.event_rules.drop_back(1)
     return shown
 
-# Shows a widget and what a click on it does.
+# Shows a widget in a box of its own, with what a click on it does.
 fun<G, A, K, V, C, P> show_widget(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
-    let text_size = screen.text.size()
-    let targets_size = screen.targets.size()
+    let before = screen.mark()
+    let around = screen.boxes.current
+    let position = screen.open_box()
+    if screen.beside:
+        screen.boxes.put_beside()
     add_widget_targets(screen, game, widget, pending)
     let rest : child_events(K, P)
     let shown = show_inside(screen, game, widget, value, path, rest)
-    if !shown:
-        screen.forget_after(text_size, targets_size)
+    screen.close_box(position, around, shown, before)
     return shown
 
-# Shows a widget without its own clicks.
+# Shows a widget in the box that is open, without its own clicks.
 fun<G, A, K, V, C, P> show_inside(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
+    if screen.described:
+        screen.describe(widget_text(screen, widget))
     if widget is Showable<V>:
         return show(screen, game, widget, value, path, pending)
-    if widget is Layout:
-        return show_children(screen, game, widget, widget_text(screen, widget), value, path, pending)
-    screen.line(widget_text(screen, widget) + " "s + value_text(value) + " (no show function)"s)
-    return true
+    else:
+        if screen.described:
+            screen.describe(widget_text(screen, widget) + " "s + value_text(value) + " (no show function)"s)
+        let shown = show_children(screen, game, widget, value, path, pending)
+        screen.boxes.lay_over()
+        return shown
 
-fun<K> count_children(K widget) -> Int:
+# Shows the widgets inside of a widget, for the same value. Returns false when none of
+# them shows anything.
+fun<G, A, K, V, C, P> show_children(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
+    let shown = false
     let count = 0
     for child of widget:
         if child is Drawable:
             count = count + 1
-    return count
-
-# Writes a widget as `title`, with the widgets inside of it below, or on the same
-# line when there is one. Shows nothing when they all show nothing.
-fun<G, A, K, V, C, P> show_children(Screen<A> screen, G game, K widget, String title, V value, C path, P pending) -> Bool:
-    let count = count_children(widget)
-    if count == 1:
-        screen.write_around(title)
-    else:
-        screen.line(title)
-        screen.depth = screen.depth + 1
-    let shown = count == 0
-    for child of widget:
-        if child is Drawable:
             if show_widget(screen, game, child, value, path, pending):
                 shown = true
-    if count != 1:
-        screen.depth = screen.depth - 1
+    return shown or count == 0
+
+# Shows them on top of each other, which also makes a widget with a single one inside as
+# large as that one.
+fun<G, A, K, V, C, P> show_over(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
+    let shown = show_children(screen, game, widget, value, path, pending)
+    screen.boxes.lay_over()
     return shown
 
-# Shows the child at a position of `widget`, on the same line.
-fun<G, A, K, V, C, P> show_child(Screen<A> screen, G game, K widget, String title, Int wanted, V value, C path, P pending) -> Bool:
-    screen.write_around(title)
+# Shows only the one of them at a position.
+fun<G, A, K, V, C, P> show_child(Screen<A> screen, G game, K widget, Int wanted, V value, C path, P pending) -> Bool:
     let position = 0
+    let shown = false
     for child of widget:
         if child is Drawable:
             if position == wanted:
-                return show_widget(screen, game, child, value, path, pending)
+                shown = show_widget(screen, game, child, value, path, pending)
             position = position + 1
-    return false
+    screen.boxes.lay_over()
+    return shown
+
+# The size that a rule gives, or the usual one.
+fun given_size(Size given, Int usual) -> Int:
+    if given is Int:
+        return given
+    return usual
 
 # ---- texts, shapes and pictures
 
 fun<G, A, V, C, P, Text T> show(Screen<A> screen, G game, Label<T> widget, V value, C path, P pending) -> Bool:
-    screen.line("Label "s + quoted_text(s(T.prefix) + value_text(value) + s(T.suffix)))
+    show_text(screen, "Label", s(T.prefix) + value_text(value) + s(T.suffix))
     return true
+
+# Gives to the box the size of a text, which is on one line.
+fun<A> show_text(Screen<A> screen, StringLiteral widget, String text):
+    screen.boxes.size_text(text)
+    if screen.described:
+        screen.describe(s(widget) + " "s + quoted_text(text))
 
 fun<G, A, V, C, P, Int Width> show(Screen<A> screen, G game, Paragraph<Width> widget, V value, C path, P pending) -> Bool:
-    screen.line(widget_text(screen, widget) + " "s + quoted_text(value_text(value)))
+    let text = value_text(value)
+    let lines = text_lines(screen.boxes.look, text, Width)
+    let width = 0
+    for line in lines:
+        width = max(width, text_width(screen.boxes.look, line))
+    screen.size(width, lines.size() * text_height(screen.boxes.look))
+    if screen.described:
+        screen.describe(widget_text(screen, widget) + " "s + quoted_text(text))
     return true
 
+# The lines of a text that continues on the next one after `width` pixels. It is only
+# cut between two words.
+fun text_lines(WidgetSizes look, String text, Int width) -> Vector<String>:
+    let lines : Vector<String>
+    let line : String
+    let word : String
+    let i = 0
+    while i <= text.size():
+        let ends_line = i == text.size()
+        if !ends_line:
+            ends_line = text.get(i) == '\n'
+        if ends_line or text.get(i) == ' ':
+            if word.size() != 0:
+                if line.size() != 0:
+                    if text_width(look, line + " "s + word) > width:
+                        lines.append(line)
+                        line = ""s
+                    else:
+                        line.append(" ")
+                line.append(word)
+                word = ""s
+            if ends_line:
+                lines.append(line)
+                line = ""s
+        else:
+            word.append(text.get(i))
+        i = i + 1
+    return lines
+
 fun<G, A, V, C, P> show(Screen<A> screen, G game, EnumLabel widget, V value, C path, P pending) -> Bool:
-    screen.line("EnumLabel "s + quoted_text(value_text(value)))
+    show_text(screen, "EnumLabel", value_text(value))
     return true
 
 fun<G, A, V, C, P, Style S> show(Screen<A> screen, G game, Square<S> widget, V value, C path, P pending) -> Bool:
-    if screen.silent:
-        return true
-    let text = "Square"s
-    if s(S.text) != "":
-        text.append(" "s + quoted_text(s(S.text)))
-    let color = color_text(S.color)
-    if color.size() != 0:
-        text.append(" "s + color)
-    screen.line(text)
+    let side = screen.boxes.look.square
+    screen.size(side, side)
+    if screen.described:
+        let text = "Square"s
+        if s(S.text) != "":
+            text.append(" "s + quoted_text(s(S.text)))
+        let color = color_text(S.color)
+        if color.size() != 0:
+            text.append(" "s + color)
+        screen.describe(text)
     return true
 
 # red, rgb(10, 20, 30), or nothing for the color of the theme
@@ -414,137 +454,165 @@ fun<T> any_color_text(T color) -> String:
     return ""s
 
 fun<G, A, V, C, P, StringLiteral Title> show(Screen<A> screen, G game, Caption<Title> widget, V value, C path, P pending) -> Bool:
-    screen.line("Caption "s + quoted_text(s(Title)))
+    show_text(screen, "Caption", s(Title))
     return true
 
 fun<G, A, V, C, P> show(Screen<A> screen, G game, Unseen widget, V value, C path, P pending) -> Bool:
     return false
 
 fun<G, A, V, C, P, StringLiteral Pattern, Int Width, Int Height> show(Screen<A> screen, G game, PictureOf<Pattern, Width, Height> widget, V value, C path, P pending) -> Bool:
-    let pattern = s(Pattern)
+    screen.size(Width, Height)
+    if screen.described:
+        screen.describe("PictureOf "s + quoted_text(picture_name(s(Pattern), value_text(value))))
+    return true
+
+# The name of the file of a `PictureOf`: the pattern with the value in place of {}.
+fun picture_name(String pattern, String value) -> String:
     let file : String
     let i = 0
     while i < pattern.size():
         if pattern.substring_matches("{}", i):
-            file.append(value_text(value))
+            file.append(value)
             i = i + 2
         else:
             file.append(pattern.get(i))
             i = i + 1
-    screen.line("PictureOf "s + quoted_text(file) + " "s + to_string(Width) + "x"s + to_string(Height))
+    return file
+
+fun<G, A, V, C, P, StringLiteral File, Int Width, Int Height> show(Screen<A> screen, G game, Picture<File, Width, Height> widget, V value, C path, P pending) -> Bool:
+    screen.size(Width, Height)
     return true
 
-fun<Circle C> is_layout(Ring<C> widget):
-    return
+fun<G, A, V, C, P, Circle Drawn> show(Screen<A> screen, G game, Ring<Drawn> widget, V value, C path, P pending) -> Bool:
+    screen.size(2 * Drawn.radius, 2 * Drawn.radius)
+    return true
 
-fun<Rectangle R> is_layout(Filled<R> widget):
-    return
+fun<G, A, V, C, P, Rectangle R> show(Screen<A> screen, G game, Filled<R> widget, V value, C path, P pending) -> Bool:
+    screen.size(R.width, R.height)
+    return true
 
-fun<StringLiteral File, Int Width, Int Height> is_layout(Picture<File, Width, Height> widget):
-    return
-
-fun<StringLiteral Title, H...> is_layout(Button<Title, H...> widget):
-    return
+fun<G, A, V, C, P, StringLiteral Title, H...> show(Screen<A> screen, G game, Button<Title, H...> widget, V value, C path, P pending) -> Bool:
+    screen.boxes.size_text(s(Title))
+    screen.boxes.pad(screen.boxes.look.padding, 0, 0)
+    return true
 
 # ---- layout
 
-fun<K...> is_layout(Column<K...> widget):
-    return
+fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Column<K...> widget, V value, C path, P pending) -> Bool:
+    let shown = show_children(screen, game, widget, value, path, pending)
+    screen.boxes.lay_in_line(1)
+    return shown
 
-fun<K...> is_layout(Row<K...> widget):
-    return
+fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Row<K...> widget, V value, C path, P pending) -> Bool:
+    let shown = show_children(screen, game, widget, value, path, pending)
+    let flows = true
+    for child of widget:
+        if !(child is ShowsEvents):
+            flows = false
+    screen.boxes.now().flows = flows and !(widget is ShowsEvents)
+    screen.boxes.lay_in_line(0)
+    return shown
 
-fun<K...> is_layout(Layers<K...> widget):
-    return
+fun<G, A, V, C, P, Int Width, K...> show(Screen<A> screen, G game, Wrap<Width, K...> widget, V value, C path, P pending) -> Bool:
+    show_children(screen, game, widget, value, path, pending)
+    screen.boxes.lay_in_lines(Width)
+    return screen.boxes.has_children()
 
-fun<Int Width, K...> is_layout(Wrap<Width, K...> widget):
-    return
+fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Layers<K...> widget, V value, C path, P pending) -> Bool:
+    return show_over(screen, game, widget, value, path, pending)
 
-fun<K> is_layout(Framed<K> widget):
-    return
+fun<G, A, V, C, P, K> show(Screen<A> screen, G game, Unmarked<K> widget, V value, C path, P pending) -> Bool:
+    return show_over(screen, game, widget, value, path, pending)
 
-fun<K> is_layout(Unmarked<K> widget):
-    return
+fun<G, A, V, C, P, K> show(Screen<A> screen, G game, InputBlocking<K> widget, V value, C path, P pending) -> Bool:
+    screen.boxes.blockers.append(screen.boxes.current)
+    return show_over(screen, game, widget, value, path, pending)
 
-fun<K> is_layout(InputBlocking<K> widget):
-    return
+fun<G, A, V, C, P, K> show(Screen<A> screen, G game, Framed<K> widget, V value, C path, P pending) -> Bool:
+    let shown = show_over(screen, game, widget, value, path, pending)
+    screen.boxes.pad(screen.boxes.look.padding, 0, 0)
+    screen.boxes.now().centers = true
+    return shown
 
-fun<Sizes S, K> is_layout(WithSizes<S, K> widget):
-    return
+fun<G, A, V, C, P, Area Drawn, K> show(Screen<A> screen, G game, Boxed<Drawn, K> widget, V value, C path, P pending) -> Bool:
+    let shown = show_over(screen, game, widget, value, path, pending)
+    screen.boxes.pad(Drawn.padding, Drawn.width, Drawn.height)
+    screen.boxes.now().centers = Drawn.centered
+    return shown
 
-fun<Buttons B, K> is_layout(WithButtons<B, K> widget):
-    return
+fun<G, A, V, C, P, Sizes S, K> show(Screen<A> screen, G game, WithSizes<S, K> widget, V value, C path, P pending) -> Bool:
+    let look = screen.boxes.look
+    let sizes = S
+    screen.boxes.look.square = given_size(sizes.square, look.square)
+    screen.boxes.look.font = given_size(sizes.font, look.font)
+    screen.boxes.look.gap = given_size(sizes.gap, look.gap)
+    let shown = show_over(screen, game, widget, value, path, pending)
+    screen.boxes.look = look
+    return shown
 
-fun<Area A, K> is_layout(Boxed<A, K> widget):
-    return
+fun<G, A, V, C, P, Buttons B, K> show(Screen<A> screen, G game, WithButtons<B, K> widget, V value, C path, P pending) -> Bool:
+    let look = screen.boxes.look
+    let buttons = B
+    screen.boxes.look.padding = given_size(buttons.padding, look.padding)
+    let shown = show_over(screen, game, widget, value, path, pending)
+    screen.boxes.look = look
+    return shown
 
-fun<Int Percent, K> is_layout(Scaled<Percent, K> widget):
-    return
+# The place of what is inside of a `Scaled` or a `Viewport` is counted in its own
+# pixels, from its corner.
+fun<G, A, V, C, P, Int Percent, K> show(Screen<A> screen, G game, Scaled<Percent, K> widget, V value, C path, P pending) -> Bool:
+    let shown = show_over(screen, game, widget, value, path, pending)
+    ref box = screen.boxes.now()
+    box.percent = Percent
+    box.width = ((box.width * Percent) + 99) / 100
+    box.height = ((box.height * Percent) + 99) / 100
+    return shown
 
-fun<View S, K> is_layout(Viewport<S, K> widget):
-    return
-
-fun<Action, Function F> is_layout(Animation<Action, F> widget):
-    return
-
-fun<Int Milliseconds, K> is_layout(Lasts<Milliseconds, K> widget):
-    return
-
-fun<Int Milliseconds, K> is_layout(Delayed<Milliseconds, K> widget):
-    return
-
-fun<Start, End, K> is_layout(Travels<Start, End, K> widget):
-    return
-
-fun<At, Int Pixels, K> is_layout(Rises<At, Pixels, K> widget):
-    return
-
-fun<Function F, K> is_layout(Follows<F, K> widget):
-    return
-
-fun<At, Circle C> is_layout(Expands<At, C> widget):
-    return
+fun<G, A, V, C, P, View Window, K> show(Screen<A> screen, G game, Viewport<Window, K> widget, V value, C path, P pending) -> Bool:
+    let shown = show_over(screen, game, widget, value, path, pending)
+    screen.boxes.now().percent = -1
+    screen.size(Window.width, Window.height)
+    return shown
 
 # The title is there also when nothing is after it.
 fun<G, A, V, C, P, StringLiteral Title, K> show(Screen<A> screen, G game, Titled<Title, K> widget, V value, C path, P pending) -> Bool:
-    return show_titled(screen, game, s(Title), widget.child, value, path, pending)
-
-fun<G, A, K, V, C, P> show_titled(Screen<A> screen, G game, String title, K child, V value, C path, P pending) -> Bool:
-    let label = screen.label
-    let around = screen.around
-    let note = screen.note
-    let text = "Titled "s + quoted_text(title)
-    screen.write_around(text)
-    if !show_widget(screen, game, child, value, path, pending):
-        screen.label = label
-        screen.around = around
-        screen.note = note
-        screen.line(text)
+    add_title(screen, s(Title))
+    show_widget(screen, game, widget.child, value, path, pending)
+    screen.boxes.lay_in_line(0)
     return true
+
+# Opens and closes the box of the text before a widget.
+fun<A> add_title(Screen<A> screen, String title):
+    if screen.described:
+        screen.describe("Titled "s + quoted_text(title))
+        screen.words.append(screen.next)
+    screen.boxes.add_text(title)
 
 # What is beside the mouse when it rests on the first widget comes after it.
 fun<G, A, V, C, P, K, Tip> show(Screen<A> screen, G game, WithTooltip<K, Tip> widget, V value, C path, P pending) -> Bool:
-    screen.line("WithTooltip"s)
-    screen.depth = screen.depth + 1
+    screen.list_children()
     let shown = show_widget(screen, game, widget.child, value, path, pending)
+    screen.boxes.lay_over()
+    if screen.described:
+        screen.next.label = "beside the mouse"s
     let beside = screen.beside
     screen.beside = true
-    screen.write_around("beside the mouse"s)
     let nothing : Events<>
     show_widget(screen, game, widget.tip, value, path, nothing)
     screen.beside = beside
-    screen.depth = screen.depth - 1
+    screen.start_words()
     return shown
 
 # It is there while the mouse is over something that selects a value under the
-# same name.
+# same name, and takes no room.
 fun<G, A, V, C, P, StringLiteral Name, K> show(Screen<A> screen, G game, Tooltip<Name, K> widget, V value, C path, P pending) -> Bool:
-    let given = screen.selected(s(Name))
+    let given = screen.selected(Name)
     if !given.known:
         return false
     let beside = screen.beside
     screen.beside = true
-    let shown = show_children(screen, game, widget, widget_text(screen, widget), value, path, pending)
+    screen.boxes.put_beside()
+    let shown = show_over(screen, game, widget, value, path, pending)
     screen.beside = beside
     return shown
 
@@ -552,10 +620,13 @@ fun<G, A, V, C, P, K, H...> show(Screen<A> screen, G game, WithEvents<K, H...> w
     return show_inside(screen, game, widget.child, value, path, pending)
 
 fun<G, A, V, C, P, K> show(Screen<A> screen, G game, Stacked<K> widget, V value, C path, P pending) -> Bool:
+    screen.stacked = true
     return show_inside(screen, game, widget.child, value, path, pending)
 
 fun<G, A, V, C, P, K> show(Screen<A> screen, G game, Centered<K> widget, V value, C path, P pending) -> Bool:
-    return show_inside(screen, game, widget.child, value, path, pending)
+    let shown = show_inside(screen, game, widget.child, value, path, pending)
+    screen.boxes.center_line()
+    return shown
 
 fun<G, A, V, C, P, Int Milliseconds, K> show(Screen<A> screen, G game, Glides<Milliseconds, K> widget, V value, C path, P pending) -> Bool:
     return show_inside(screen, game, widget.child, value, path, pending)
@@ -564,13 +635,44 @@ fun<G, A, V, C, P, K> show(Screen<A> screen, G game, EveryIndex<K> widget, V val
     screen.every_index = true
     return show_inside(screen, game, widget.child, value, path, pending)
 
+# ---- animations, which take no room
+
+# Nothing plays until the action is made.
+fun<G, A, V, C, P, Action, Function F> show(Screen<A> screen, G game, Animation<Action, F> widget, V value, C path, P pending) -> Bool:
+    return true
+
+fun<G, A, V, C, P, Int Milliseconds, K> show(Screen<A> screen, G game, Lasts<Milliseconds, K> widget, V value, C path, P pending) -> Bool:
+    return show_over(screen, game, widget, value, path, pending)
+
+fun<G, A, V, C, P, Int Milliseconds, K> show(Screen<A> screen, G game, Delayed<Milliseconds, K> widget, V value, C path, P pending) -> Bool:
+    return show_over(screen, game, widget, value, path, pending)
+
+fun<G, A, V, C, P, Start, End, K> show(Screen<A> screen, G game, Travels<Start, End, K> widget, V value, C path, P pending) -> Bool:
+    return show_moving(screen, game, widget, value, path, pending)
+
+fun<G, A, V, C, P, At, Int Pixels, K> show(Screen<A> screen, G game, Rises<At, Pixels, K> widget, V value, C path, P pending) -> Bool:
+    return show_moving(screen, game, widget, value, path, pending)
+
+fun<G, A, V, C, P, Function F, K> show(Screen<A> screen, G game, Follows<F, K> widget, V value, C path, P pending) -> Bool:
+    return show_moving(screen, game, widget, value, path, pending)
+
+fun<G, A, V, C, P, At, Circle Drawn> show(Screen<A> screen, G game, Expands<At, Drawn> widget, V value, C path, P pending) -> Bool:
+    return true
+
+fun<G, A, K, V, C, P> show_moving(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
+    let shown = show_children(screen, game, widget, value, path, pending)
+    screen.size(0, 0)
+    return shown
+
 # ---- what a function returns, and what one player sees
 
 fun<G, A, V, C, P, Function F, K, Rest...> show(Screen<A> screen, G game, When<F, K, Rest...> widget, V value, C path, P pending) -> Bool:
     let function : Signature<F>
     let holds = false
     call_about(function, game, value, screen.viewer, holds)
-    return show_child(screen, game, widget, widget_text(screen, widget) + " "s + yes_or_no(holds), 1 - int(holds), value, path, pending)
+    if screen.described:
+        screen.describe(widget_text(screen, widget) + " "s + yes_or_no(holds))
+    return show_child(screen, game, widget, 1 - int(holds), value, path, pending)
 
 fun yes_or_no(Bool holds) -> String:
     if holds:
@@ -578,14 +680,16 @@ fun yes_or_no(Bool holds) -> String:
     return "no"s
 
 fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Switch<K...> widget, V value, C path, P pending) -> Bool:
+    if screen.described:
+        screen.describe("Switch"s)
     let chosen = 0
     if value is Bool:
         chosen = int(value)
     else if value is Enum:
         chosen = value.as_int()
     else:
-        chosen = any_number(value) - value_range(value).low
-    return show_child(screen, game, widget, "Switch"s, chosen, value, path, pending)
+        chosen = any_number(value) - value_bounds(value).low
+    return show_child(screen, game, widget, chosen, value, path, pending)
 
 fun<G, A, V, C, P> show(Screen<A> screen, G game, CurrentValue widget, V value, C path, P pending) -> Bool:
     let options : held_types(V)
@@ -593,13 +697,13 @@ fun<G, A, V, C, P> show(Screen<A> screen, G game, CurrentValue widget, V value, 
     for option of options:
         if show_held(screen, game, value, option, pending):
             shown = true
+    screen.boxes.lay_over()
     return shown
 
 # Shows the value if it is a T, which is the type of `option`.
 fun<G, A, V, T, P> show_held(Screen<A> screen, G game, V value, T option, P pending) -> Bool:
     if value is T:
         let held : Path<T>
-        screen.write_around("CurrentValue"s)
         return show_value(screen, game, value, held, pending)
     return false
 
@@ -607,7 +711,9 @@ fun<G, A, V, C, P, K, Rest...> show(Screen<A> screen, G game, OwnerOnly<K, Rest.
     let field : V.owner
     let owner = number_at(value, field)
     let sees = owner == -1 or screen.viewer == -2 or screen.viewer == owner
-    return show_child(screen, game, widget, "OwnerOnly of player "s + to_string(owner), 1 - int(sees), value, path, pending)
+    if screen.described:
+        screen.describe("OwnerOnly of player "s + to_string(owner))
+    return show_child(screen, game, widget, 1 - int(sees), value, path, pending)
 
 fun<G, A, V, C, P, Function F, K> show(Screen<A> screen, G game, Computed<F, K> widget, V value, C path, P pending) -> Bool:
     let function : Signature<F>
@@ -615,22 +721,46 @@ fun<G, A, V, C, P, Function F, K> show(Screen<A> screen, G game, Computed<F, K> 
     if !call_about(function, game, value, screen.viewer, result):
         return false
     let detached : Path<function_result(F)>
-    return show_children(screen, game, widget, widget_text(screen, widget), result, detached, pending)
+    return show_over(screen, game, widget, result, detached, pending)
 
 fun<G, A, V, C, P, Function F, K, Args...> show(Screen<A> screen, G game, ComputedFor<F, K, Args...> widget, V value, C path, P pending) -> Bool:
-    let numbers : Vector<Int>
+    let numbers : ActionNumbers
+    let known = true
+    screen.reads_selection = false
     for argument of widget:
         if argument is UIValue:
             let given = value_now(screen, game, argument)
-            if !given.known:
-                return false
+            known = known and given.known
             numbers.append(given.number)
+    if screen.reads_selection and !screen.beside:
+        # with something else selected, other things to click may be inside
+        screen.depends_on_selection = screen.depends_on_selection or can_have_targets(K)
+    if !known:
+        return false
     let function : Signature<F>
     let result : function_result(F)
     if !call_with_game(function, game, numbers, screen.viewer, result):
         return false
     let detached : Path<function_result(F)>
-    return show_children(screen, game, widget, widget_text(screen, widget), result, detached, pending)
+    return show_over(screen, game, widget, result, detached, pending)
+
+# Whether there may be something to click in a widget. Those that only show a text or a
+# picture have nothing.
+fun can_have_targets(type K) -> Bool:
+    return !(K is Unclickable)
+
+# A widget where nothing can be clicked, whatever the rules say.
+trait<T> Unclickable:
+    fun is_unclickable(T widget)
+
+fun<Text T> is_unclickable(Label<T> widget):
+    return
+
+fun<Int Width> is_unclickable(Paragraph<Width> widget):
+    return
+
+fun is_unclickable(EnumLabel widget):
+    return
 
 # The circle is there also when nothing is inside of it.
 fun<G, A, V, C, P, Function F, Circle Drawn, K> show(Screen<A> screen, G game, Disc<F, Drawn, K> widget, V value, C path, P pending) -> Bool:
@@ -638,10 +768,9 @@ fun<G, A, V, C, P, Function F, Circle Drawn, K> show(Screen<A> screen, G game, D
     let radius : Int
     if !call_about(function, game, value, screen.viewer, radius):
         return false
-    screen.line(widget_text(screen, widget) + " radius "s + to_string(radius))
-    screen.depth = screen.depth + 1
-    show_widget(screen, game, widget.child, value, path, pending)
-    screen.depth = screen.depth - 1
+    show_children(screen, game, widget, value, path, pending)
+    screen.size(2 * radius, 2 * radius)
+    screen.boxes.now().centers = true
     return true
 
 fun<G, A, V, C, P, Function F, K> show(Screen<A> screen, G game, Tinted<F, K> widget, V value, C path, P pending) -> Bool:
@@ -649,34 +778,42 @@ fun<G, A, V, C, P, Function F, K> show(Screen<A> screen, G game, Tinted<F, K> wi
     let color : function_result(F)
     if !call_about(function, game, value, screen.viewer, color):
         return false
-    return show_children(screen, game, widget, "Tinted "s + any_color_text(color), value, path, pending)
+    if screen.described:
+        screen.describe("Tinted "s + any_color_text(color))
+    return show_over(screen, game, widget, value, path, pending)
 
-fun<T> append_corners(String text, T corners):
-    if corners is Listed:
-        let i = 0
-        while i < element_count(corners):
-            text.append(" "s + pixel_of_element(corners, i))
-            i = i + 1
-
+# The corners are written after the name. The shape takes no room.
 fun<G, A, V, C, P, Function F, Stroke S> show(Screen<A> screen, G game, Polygon<F, S> widget, V value, C path, P pending) -> Bool:
     let function : Signature<F>
     let corners : function_result(F)
     if !call_about(function, game, value, screen.viewer, corners):
         return false
-    let text = widget_text(screen, widget)
-    append_corners(text, corners)
-    screen.line(text)
+    if screen.described:
+        let text = widget_text(screen, widget)
+        if corners is Listed:
+            let i = 0
+            while i < element_count(corners):
+                let x = 0
+                let y = 0
+                pixel_of_element(corners, i, x, y)
+                text.append(" "s + to_string(x) + ","s + to_string(y))
+                i = i + 1
+        screen.describe(text)
     return true
 
 # ---- fields
 
 fun<G, A, V, C, P, Q, K...> show(Screen<A> screen, G game, Field<Q, K...> widget, V value, C path, P pending) -> Bool:
+    if screen.described:
+        screen.describe(""s)
     let paths : paths_type(C)
     let local : paths_type(Path<V>)
+    let shown = false
     for field, full, relative of value, paths, local:
         if relative is Q:
-            return show_element(screen, game, widget, field, full, pending)
-    return false
+            shown = show_element(screen, game, widget, field, full, pending)
+    screen.boxes.lay_over()
+    return shown
 
 # Shows a part of a value, with the widget given in `widget` if there is one,
 # otherwise with that of its type.
@@ -686,46 +823,47 @@ fun<G, A, K, T, C, P> show_element(Screen<A> screen, G game, K widget, T element
             return show_part(screen, game, child, element, path, pending)
     return show_value(screen, game, element, path, pending)
 
-# Shows a field after its name.
+# Shows a field after its name, in a box of its own.
 fun<G, A, T, C, P> show_named(Screen<A> screen, G game, String name, T field, C path, P pending):
-    let text = "Titled "s + quoted_text(name + ": "s)
-    screen.write_around(text)
-    if !show_value(screen, game, field, path, pending):
-        screen.line(text)
+    let before = screen.mark()
+    let around = screen.boxes.current
+    let position = screen.open_box()
+    if screen.beside:
+        screen.boxes.put_beside()
+    add_title(screen, name + ": "s)
+    show_value(screen, game, field, path, pending)
+    screen.boxes.lay_in_line(0)
+    screen.close_box(position, around, true, before)
 
 fun<G, A, V, C, P, K...> show(Screen<A> screen, G game, Fields<K...> widget, V value, C path, P pending) -> Bool:
     let paths : paths_type(C)
     let local : paths_type(Path<V>)
-    screen.line("Fields"s)
-    screen.depth = screen.depth + 1
+    screen.list_children()
     for name, field, full, relative of value, paths, local:
         if !(relative is V.resume_index):
             show_named(screen, game, s(name), field, full, pending)
-    screen.depth = screen.depth - 1
+    screen.boxes.lay_in_line(1)
     return true
 
 fun<G, A, V, C, P> show(Screen<A> screen, G game, Unnamed widget, V value, C path, P pending) -> Bool:
     let paths : paths_type(C)
     let local : paths_type(Path<V>)
-    let alone = shown_field_count(type V) == 1
-    if !alone:
-        screen.line("Unnamed"s)
-        screen.depth = screen.depth + 1
-    let shown = !alone
+    if shown_field_count(type V) == 1:
+        if screen.described:
+            screen.describe(""s)
     for field, full, relative of value, paths, local:
         if !(relative is V.resume_index):
-            if show_value(screen, game, field, full, pending):
-                shown = true
-    if !alone:
-        screen.depth = screen.depth - 1
-    return shown
+            show_value(screen, game, field, full, pending)
+    screen.boxes.lay_in_line(1)
+    return screen.boxes.has_children()
 
 fun<G, A, V, C, P, Paths...> show(Screen<A> screen, G game, NamedFields<Paths...> widget, V value, C path, P pending) -> Bool:
-    screen.line("NamedFields"s)
-    screen.depth = screen.depth + 1
+    if screen.described:
+        screen.describe("NamedFields"s)
+        screen.list_children()
     for selector of widget:
         show_selected(screen, game, selector, value, path, pending)
-    screen.depth = screen.depth - 1
+    screen.boxes.lay_in_line(1)
     return true
 
 fun<G, A, Q, V, C, P> show_selected(Screen<A> screen, G game, Q selector, V value, C path, P pending):
@@ -739,34 +877,27 @@ fun<G, A, Q, V, C, P> show_selected(Screen<A> screen, G game, Q selector, V valu
 
 # Shows the element at a position of a collection.
 fun<G, A, K, T, C, P> show_item(Screen<A> screen, G game, K widget, T element, Int position, C path, P pending) -> Bool:
+    let depth = screen.indices.size()
+    let numbers = screen.elements.size()
+    let box = screen.boxes.list.size()
     screen.indices.append(position)
-    screen.elements.append(element_numbers(element))
+    add_element_numbers(screen, element, depth)
     let item : indexed_path(C)
     let shown = show_element(screen, game, widget, element, item, pending)
-    screen.elements.pop()
-    screen.indices.pop()
+    screen.elements.drop_back(screen.elements.size() - numbers)
+    screen.indices.drop_back(1)
+    if shown:
+        screen.boxes.list.get(box).number = position
     return shown
 
-# Shows the elements of a collection below the line of its widget. It shows
-# nothing when all of them do, but an empty one is there.
-fun<G, A, K, Listed V, C, P> show_items(Screen<A> screen, G game, K widget, String title, V value, Int count, C path, P pending) -> Bool:
-    screen.line(title)
-    screen.depth = screen.depth + 1
-    let shown = count == 0
-    let equal_items : EqualItems
+# Shows the elements of a collection. It shows nothing when all of them do, but an
+# empty one is there.
+fun<G, A, K, Listed V, C, P> show_items(Screen<A> screen, G game, K widget, V value, Int count, C path, P pending) -> Bool:
     let i = 0
     while i < count:
-        let lines = screen.lines
-        let text_start = screen.text.size()
-        let targets_start = screen.targets.size()
-        if show_at(screen, game, widget, value, i, path, pending):
-            shown = true
-        if !screen.silent:
-            equal_items.add(screen, i, lines, text_start, targets_start)
+        show_at(screen, game, widget, value, i, path, pending)
         i = i + 1
-    equal_items.finish(screen, screen.targets.size())
-    screen.depth = screen.depth - 1
-    return shown
+    return count == 0 or screen.boxes.has_children()
 
 # An array or a list, which `show` goes through in the same way: it shows the
 # element at a position, and reads the numbers in its fields.
@@ -774,7 +905,7 @@ trait<T> Listed:
     fun element_count(T collection) -> Int
     fun<G, A, K, C, P> show_at(Screen<A> screen, G game, K widget, T collection, Int position, C path, P pending) -> Bool
     fun<Q> number_of_element(T collection, Int position, Q selector) -> Int
-    fun pixel_of_element(T collection, Int position) -> String
+    fun pixel_of_element(T collection, Int position, Int x, Int y)
 
 fun<T, Int N> element_count(T[N] collection) -> Int:
     return N
@@ -785,8 +916,8 @@ fun<T, Int N, G, A, K, C, P> show_at(Screen<A> screen, G game, K widget, T[N] co
 fun<T, Int N, Q> number_of_element(T[N] collection, Int position, Q selector) -> Int:
     return number_at(collection[position], selector)
 
-fun<T, Int N> pixel_of_element(T[N] collection, Int position) -> String:
-    return pixel_text(collection[position])
+fun<T, Int N> pixel_of_element(T[N] collection, Int position, Int x, Int y):
+    read_pixel(collection[position], x, y)
 
 fun<T> element_count(Vector<T> collection) -> Int:
     return collection.size()
@@ -797,8 +928,8 @@ fun<T, G, A, K, C, P> show_at(Screen<A> screen, G game, K widget, Vector<T> coll
 fun<T, Q> number_of_element(Vector<T> collection, Int position, Q selector) -> Int:
     return number_at(collection.get(position), selector)
 
-fun<T> pixel_of_element(Vector<T> collection, Int position) -> String:
-    return pixel_text(collection.get(position))
+fun<T> pixel_of_element(Vector<T> collection, Int position, Int x, Int y):
+    read_pixel(collection.get(position), x, y)
 
 fun<T, Int N> element_count(BoundedVector<T, N> collection) -> Int:
     return collection.size()
@@ -809,100 +940,118 @@ fun<T, Int N, G, A, K, C, P> show_at(Screen<A> screen, G game, K widget, Bounded
 fun<T, Int N, Q> number_of_element(BoundedVector<T, N> collection, Int position, Q selector) -> Int:
     return number_at(collection.get(position), selector)
 
-fun<T, Int N> pixel_of_element(BoundedVector<T, N> collection, Int position) -> String:
-    return pixel_text(collection.get(position))
+fun<T, Int N> pixel_of_element(BoundedVector<T, N> collection, Int position, Int x, Int y):
+    read_pixel(collection.get(position), x, y)
+
+# Reads the pixel in a value with the fields x and y.
+fun<T> read_pixel(T pixel, Int x, Int y):
+    let across : T.x
+    let down : T.y
+    x = number_at(pixel, across)
+    y = number_at(pixel, down)
 
 fun<G, A, T, Int N, C, P, Int Columns, K...> show(Screen<A> screen, G game, Grid<Columns, K...> widget, T[N] value, C path, P pending) -> Bool:
-    return show_items(screen, game, widget, widget_text(screen, widget), value, N, path, pending)
+    let shown = show_items(screen, game, widget, value, N, path, pending)
+    screen.boxes.lay_in_grid(Columns, N)
+    return shown
 
 fun<G, A, T, Int Columns, Int Rows, C, P> show(Screen<A> screen, G game, Grid2D widget, T[Columns][Rows] value, C path, P pending) -> Bool:
-    return show_items(screen, game, matrix_layout(value), "Grid2D"s, value, Rows, path, pending)
+    let shown = show_items(screen, game, matrix_layout(value), value, Rows, path, pending)
+    screen.boxes.lay_in_grid(1, Rows)
+    return shown
 
 fun<G, A, Listed V, C, P, K...> show(Screen<A> screen, G game, List<K...> widget, V value, C path, P pending) -> Bool:
-    return show_items(screen, game, widget, "List"s, value, element_count(value), path, pending)
+    if screen.described:
+        screen.describe("List"s)
+    let shown = show_items(screen, game, widget, value, element_count(value), path, pending)
+    screen.boxes.now().flows = !(widget is ShowsEvents)
+    screen.boxes.lay_in_line(1)
+    return shown
 
+# The elements are over the squares of a board, and take no room.
 fun<G, A, Listed V, C, P, X, Y, K...> show(Screen<A> screen, G game, Scatter<X, Y, K...> widget, V value, C path, P pending) -> Bool:
-    let x : X
-    let y : Y
-    screen.line("Scatter"s)
-    screen.depth = screen.depth + 1
+    if screen.described:
+        screen.describe("Scatter"s)
+    let column : X
+    let row : Y
     let count = element_count(value)
-    let shown = count == 0
     let i = 0
     while i < count:
-        screen.add_note("at column "s + to_string(number_of_element(value, i, x)) + ", row "s + to_string(number_of_element(value, i, y)))
+        let position = screen.boxes.list.size()
         if show_at(screen, game, widget, value, i, path, pending):
-            shown = true
+            screen.boxes.list.get(position).x = number_of_element(value, i, column)
+            screen.boxes.list.get(position).y = number_of_element(value, i, row)
         i = i + 1
-    screen.depth = screen.depth - 1
-    return shown
+    let look = screen.boxes.look
+    screen.boxes.lay_on_squares(look.square, look.square + look.gap)
+    screen.size(0, 0)
+    return count == 0 or screen.boxes.has_children()
 
 # ---- elements at the pixels that functions of the game give
 
-# A widget that puts things at pixels. `pixel_now` writes the pixel for some
-# numbers in `pixel`. It returns false when there is none.
+# A widget that puts things at pixels. `pixel_now` writes the pixel for some numbers in
+# `x` and `y`. It returns false when there is none.
 trait<T> GivesPixels:
-    fun<G> pixel_now(T widget, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool
+    fun<G> pixel_now(T widget, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool
 
-fun<G, Function X, Function Y> pixel_of_two(Signature<X> across, Signature<Y> down, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool:
-    let x = 0
-    let y = 0
+fun<G, Function X, Function Y> pixel_of_two(Signature<X> across, Signature<Y> down, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool:
     if !call_with_game(across, game, numbers, viewer, x):
         return false
-    if !call_with_game(down, game, numbers, viewer, y):
-        return false
-    pixel = to_string(x) + ","s + to_string(y)
-    return true
+    return call_with_game(down, game, numbers, viewer, y)
 
-fun<G, Function F> pixel_of_one(Signature<F> where, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool:
+fun<G, Function F> pixel_of_one(Signature<F> where, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool:
     let result : function_result(F)
     if !call_with_game(where, game, numbers, viewer, result):
         return false
-    pixel = pixel_text(result)
+    read_pixel(result, x, y)
     return true
 
-fun<G, Function X, Function Y, K...> pixel_now(Placed<X, Y, K...> widget, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool:
+fun<G, Function X, Function Y, K...> pixel_now(Placed<X, Y, K...> widget, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool:
     let across : Signature<X>
     let down : Signature<Y>
-    return pixel_of_two(across, down, game, numbers, viewer, pixel)
+    return pixel_of_two(across, down, game, numbers, viewer, x, y)
 
-fun<G, Function F, K...> pixel_now(PlacedAt<F, K...> widget, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool:
+fun<G, Function F, K...> pixel_now(PlacedAt<F, K...> widget, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool:
     let where : Signature<F>
-    return pixel_of_one(where, game, numbers, viewer, pixel)
+    return pixel_of_one(where, game, numbers, viewer, x, y)
 
-fun<G, Action, Function X, Function Y, K> pixel_now(ActionSpots<Action, X, Y, K> widget, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool:
+fun<G, Action, Function X, Function Y, K> pixel_now(ActionSpots<Action, X, Y, K> widget, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool:
     let across : Signature<X>
     let down : Signature<Y>
-    return pixel_of_two(across, down, game, numbers, viewer, pixel)
+    return pixel_of_two(across, down, game, numbers, viewer, x, y)
 
-fun<G, Action, Function F, K> pixel_now(ActionSpotsAt<Action, F, K> widget, G game, Vector<Int> numbers, Int viewer, String pixel) -> Bool:
+fun<G, Action, Function F, K> pixel_now(ActionSpotsAt<Action, F, K> widget, G game, ActionNumbers numbers, Int viewer, Int x, Int y) -> Bool:
     let where : Signature<F>
-    return pixel_of_one(where, game, numbers, viewer, pixel)
+    return pixel_of_one(where, game, numbers, viewer, x, y)
 
 # An element is not there while it has no pixel.
 fun<G, A, GivesPixels K, Listed V, C, P> show_placed(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
-    let numbers : Vector<Int>
+    let numbers : ActionNumbers
     if screen.every_index:
-        numbers = screen.indices
+        for index in screen.indices:
+            numbers.append(index)
+    let stacked = screen.stacked
     screen.every_index = false
-    screen.line(widget_text(screen, widget))
-    screen.depth = screen.depth + 1
+    screen.stacked = false
+    screen.list_children()
     let count = element_count(value)
     let placed = 0
-    let shown = false
     let i = 0
     while i < count:
         let given = numbers
         given.append(i)
-        let pixel : String
-        if pixel_now(widget, game, given, screen.viewer, pixel):
+        let x = 0
+        let y = 0
+        if pixel_now(widget, game, given, screen.viewer, x, y):
             placed = placed + 1
-            screen.add_note("at "s + pixel)
+            let position = screen.boxes.list.size()
             if show_at(screen, game, widget, value, i, path, pending):
-                shown = true
+                screen.boxes.list.get(position).x = x
+                screen.boxes.list.get(position).y = y
         i = i + 1
-    screen.depth = screen.depth - 1
-    return shown or placed == 0
+    screen.boxes.lay_at_pixels(stacked)
+    screen.size(0, 0)
+    return placed == 0 or screen.boxes.has_children()
 
 fun<G, A, Listed V, C, P, Function X, Function Y, K...> show(Screen<A> screen, G game, Placed<X, Y, K...> widget, V value, C path, P pending) -> Bool:
     return show_placed(screen, game, widget, value, path, pending)
@@ -916,9 +1065,13 @@ fun<G, A, Listed V, C, P, Function F, K...> show(Screen<A> screen, G game, Place
 # it goes from `low` to `high`, excluded.
 cls ActionArgument:
     GivenNumber given
+    # for what is selected, its name
+    Bool is_selected
+    StringLiteral selection
+    # whether something selected changes it in another way
+    Bool depends
     Int low
     Int high
-    Vector<String> names
 
 # Appends the numbers inside an argument of an action. A rule for the argument
 # gives its only number. Without one, each field has its own rule.
@@ -931,16 +1084,16 @@ fun<G, A, T, C> append_arguments(Screen<A> screen, G game, T argument, C path, V
                 append_all_arguments(screen, game, argument, paths, arguments)
                 return
     let made : ActionArgument
+    screen.reads_selection = false
     made.given = any_value_now(screen, game, source)
-    let range = value_range(argument)
-    made.low = range.low
-    made.high = range.high
-    let titles : value_titles(C)
-    for names of titles:
-        if names is Vector<String>:
-            made.names = names
-    if made.names.size() == 0:
-        made.names = range.names
+    if source is NamesSelection:
+        made.is_selected = true
+        made.selection = selected_name(source)
+    else:
+        made.depends = screen.reads_selection
+    let bounds = value_bounds(argument)
+    made.low = bounds.low
+    made.high = bounds.high
     arguments.append(made)
 
 fun<G, A, T, Paths> append_all_arguments(Screen<A> screen, G game, T fields, Paths paths, Vector<ActionArgument> arguments):
@@ -959,140 +1112,199 @@ fun<G, A, M> arguments_of(Screen<A> screen, G game, M action) -> Vector<ActionAr
     append_all_arguments(screen, game, action, paths, arguments)
     return arguments
 
-fun given_numbers(Vector<ActionArgument> arguments) -> Vector<GivenNumber>:
-    let numbers : Vector<GivenNumber>
+fun given_numbers(Vector<ActionArgument> arguments) -> GivenNumbers:
+    let numbers : GivenNumbers
     for argument in arguments:
         numbers.append(argument.given)
+        if argument.is_selected:
+            numbers.add_selection(argument.selection)
+        numbers.depends = numbers.depends or argument.depends
     return numbers
 
 # Gives to the arguments that have their own value the smallest one. Returns
 # false when there is none.
-fun first_choice(Vector<ActionArgument> arguments, Vector<GivenNumber> numbers) -> Bool:
+fun first_choice(Vector<ActionArgument> arguments, GivenNumbers given) -> Bool:
+    given.unknown = false
     let i = 0
     while i < arguments.size():
-        if arguments.get(i).given.own:
-            if arguments.get(i).low >= arguments.get(i).high:
+        ref argument = arguments.get(i)
+        if argument.given.own:
+            if argument.low >= argument.high:
                 return false
-            numbers.get(i) = known_number(arguments.get(i).low)
+            given.numbers.values[i] = argument.low
+        else if !argument.given.known:
+            given.unknown = true
         i = i + 1
     return true
 
 # Goes to the next choice of the arguments that have their own value, changing the
 # last ones first. Returns false after the last choice.
-fun next_choice(Vector<ActionArgument> arguments, Vector<GivenNumber> numbers) -> Bool:
+fun next_choice(Vector<ActionArgument> arguments, GivenNumbers given) -> Bool:
     let i = arguments.size() - 1
     while i >= 0:
         ref argument = arguments.get(i)
         if argument.given.own:
-            ref number = numbers.get(i)
-            number.number = number.number + 1
-            if number.number < argument.high:
+            given.numbers.values[i] = given.numbers.values[i] + 1
+            if given.numbers.values[i] < argument.high:
                 return true
-            number.number = argument.low
+            given.numbers.values[i] = argument.low
         i = i - 1
     return false
 
 # A button for an action, or one for each value of the argument that has its own.
-# With `only_legal`, the others are not there. Returns whether there is one.
-fun<G, A, M> show_buttons(Screen<A> screen, G game, M action, Bool only_legal) -> Bool:
+# With `only_legal`, the others are not there.
+fun<G, A, M> show_buttons(Screen<A> screen, G game, M action, Bool only_legal):
     let arguments = arguments_of(screen, game, action)
-    let numbers = given_numbers(arguments)
-    if !first_choice(arguments, numbers):
-        return false
-    let shown = false
-    let more = true
+    let given = given_numbers(arguments)
+    if !screen.beside and !screen.can_skip(action):
+        add_after_selecting(screen, game, action, given, -1, 1)
+    let more = first_choice(arguments, given)
     while more:
-        let title = action_title(type_name(M), type_name(G))
-        let own : Vector<Int>
-        let i = 0
-        while i < arguments.size():
-            if arguments.get(i).given.own:
-                title.append(" "s + arguments.get(i).names.get(numbers.get(i).number - arguments.get(i).low))
-                own.append(numbers.get(i).number)
-            else:
-                own.append(0)
-            i = i + 1
-        let target = target_with(screen, game, action, numbers, 1)
-        if target.legal or !only_legal:
-            shown = true
-            if !screen.beside:
-                add_target(screen, target, screen.rule)
-            show_button(screen, game, action, own, title)
-        more = next_choice(arguments, numbers)
-    return shown
+        let before = screen.mark()
+        let around = screen.boxes.current
+        let position = screen.open_box()
+        if screen.beside:
+            screen.boxes.put_beside()
+        let is_legal = add_legal_click(screen, game, action, given, before)
+        let shown = is_legal or !only_legal
+        if shown:
+            show_button(screen, game, action, arguments, given.numbers)
+        screen.close_box(position, around, shown, before)
+        more = next_choice(arguments, given)
+
+# Adds a click on the current widget, and returns whether it is legal. Beside the mouse
+# nothing can be clicked, so there it only returns.
+fun<G, A, M> add_legal_click(Screen<A> screen, G game, M action, GivenNumbers given, ScreenMark before) -> Bool:
+    if screen.can_skip(action):
+        return false
+    add_click(screen, game, action, given, 1)
+    let is_legal = false
+    if screen.targets.size() != before.targets:
+        is_legal = screen.targets.back().legal
+    if screen.beside:
+        screen.forget_targets(before.targets)
+    return is_legal
+
+# Adds to the title of a button the names of the arguments that have their own values.
+# `position` is that of the next one in `arguments`.
+fun<T, Paths> add_names(String title, T fields, Paths paths, Vector<ActionArgument> arguments, ActionNumbers numbers, Int position):
+    if paths is FieldPaths<>:
+        return
+    else:
+        add_each_name(title, fields, paths, arguments, numbers, position)
+
+fun<T, Paths> add_each_name(String title, T fields, Paths paths, Vector<ActionArgument> arguments, ActionNumbers numbers, Int position):
+    for argument, path of fields, paths:
+        add_name(title, argument, path, arguments, numbers, position)
+
+fun<T, C> add_name(String title, T argument, C path, Vector<ActionArgument> arguments, ActionNumbers numbers, Int position):
+    let source : argument(C)
+    if source is OwnValue:
+        if !is_single_number(argument):
+            if is_open(T):
+                let paths : paths_type(C)
+                add_names(title, argument, paths, arguments, numbers, position)
+                return
+        title.append(" ")
+        title.append(name_of_value(argument, path, numbers.get(position)))
+    position = position + 1
+
+# The name of a value of an argument: that of `value_titles`, or its own.
+fun<T, C> name_of_value(T argument, C path, Int number) -> String:
+    let titles : value_titles(C)
+    for names of titles:
+        if names is Vector<String>:
+            if names.size() != 0:
+                return names.get(number - value_bounds(argument).low)
+    let named = argument
+    if named is Bool:
+        return yes_or_no(number != 0)
+    if named is Enum:
+        named.from_int(number)
+        return s(named.as_string_literal())
+    return to_string(number)
 
 # What a button shows: its title, or what `button_content` gives to the action.
-fun<G, A, M> show_button(Screen<A> screen, G game, M action, Vector<Int> own, String title):
+fun<G, A, M> show_button(Screen<A> screen, G game, M action, Vector<ActionArgument> arguments, ActionNumbers numbers):
     let path : Path<M>
     let content : button_content(Path<M>)
     if content is ActionTitle:
-        screen.line("Button "s + quoted_text(title))
-        return
-    let shown = action
-    let position = 0
-    for field of shown:
-        take_numbers(field, own, position)
-    screen.line("Button"s)
-    screen.depth = screen.depth + 1
-    let nothing : Events<>
-    show_widget(screen, game, content, shown, path, nothing)
-    screen.depth = screen.depth - 1
+        let title = action_title(type_name(M), type_name(G))
+        let position = 0
+        let paths : paths_type(Path<M>)
+        add_names(title, action, paths, arguments, numbers, position)
+        show_text(screen, "Button", title)
+    else:
+        if screen.described:
+            screen.describe("Button"s)
+        let shown = action
+        let position = 0
+        for field of shown:
+            take_numbers(field, numbers, position)
+        let nothing : Events<>
+        show_widget(screen, game, content, shown, path, nothing)
+        screen.boxes.lay_over()
+        screen.boxes.now().centers = true
+    screen.boxes.pad(screen.boxes.look.padding, 0, 0)
 
 fun<G, A, V, C, P> show(Screen<A> screen, G game, ActionTitle widget, V value, C path, P pending) -> Bool:
-    screen.line("Caption "s + quoted_text(action_title(type_name(V), type_name(G))))
+    show_text(screen, "Caption", action_title(type_name(V), type_name(G)))
     return true
 
 fun<G, A, V, C, P, Actions...> show(Screen<A> screen, G game, ActionButtons<Actions...> widget, V value, C path, P pending) -> Bool:
-    screen.line("ActionButtons"s)
-    screen.depth = screen.depth + 1
-    for action of widget:
-        show_buttons(screen, game, action, false)
-    screen.depth = screen.depth - 1
+    show_row_of_buttons(screen, game, widget, "ActionButtons", false)
     return true
 
 fun<G, A, V, C, P, Actions...> show(Screen<A> screen, G game, LegalButtons<Actions...> widget, V value, C path, P pending) -> Bool:
-    screen.line("LegalButtons"s)
-    screen.depth = screen.depth + 1
-    let shown = false
+    show_row_of_buttons(screen, game, widget, "LegalButtons", true)
+    return screen.boxes.has_children()
+
+fun<G, A, K> show_row_of_buttons(Screen<A> screen, G game, K widget, StringLiteral name, Bool only_legal):
+    if screen.described:
+        screen.describe(s(name))
+        screen.list_children()
     for action of widget:
-        if show_buttons(screen, game, action, true):
-            shown = true
-    screen.depth = screen.depth - 1
-    return shown
+        show_buttons(screen, game, action, only_legal)
+    screen.boxes.now().flows = true
+    screen.boxes.lay_in_line(0)
 
 # A spot for each legal choice of the arguments that have their own value.
 fun<G, A, GivesPixels K, M, D> show_spots(Screen<A> screen, G game, K widget, M action, D content):
-    screen.line(widget_text(screen, widget))
-    if screen.is_over:
+    screen.list_children()
+    if screen.is_over or screen.can_skip(action):
         return
-    screen.depth = screen.depth + 1
     let arguments = arguments_of(screen, game, action)
-    let numbers = given_numbers(arguments)
-    let more = first_choice(arguments, numbers)
+    let given = given_numbers(arguments)
+    if !screen.beside and !screen.can_skip(action):
+        add_after_selecting(screen, game, action, given, -1, 1)
+    let more = first_choice(arguments, given)
     while more:
-        let target = target_with(screen, game, action, numbers, 1)
-        if target.legal:
-            let plain : Vector<Int>
-            for number in numbers:
-                plain.append(number.number)
-            let pixel : String
-            if pixel_now(widget, game, plain, screen.viewer, pixel):
-                let text_size = screen.text.size()
-                let targets_size = screen.targets.size()
-                let shown = action
-                let position = 0
-                for field of shown:
-                    take_numbers(field, plain, position)
-                screen.add_note("at "s + pixel)
-                if !screen.beside:
-                    add_target(screen, target, screen.rule)
-                let path : Path<M>
-                let nothing : Events<>
-                screen.write_around("Spot"s)
-                if !show_widget(screen, game, content, shown, path, nothing):
-                    screen.forget_after(text_size, targets_size)
-        more = next_choice(arguments, numbers)
-    screen.depth = screen.depth - 1
+        let before = screen.mark()
+        let around = screen.boxes.current
+        let position = screen.open_box()
+        if screen.beside:
+            screen.boxes.put_beside()
+        let x = 0
+        let y = 0
+        let shown = add_legal_click(screen, game, action, given, before)
+        if shown:
+            shown = pixel_now(widget, game, given.numbers, screen.viewer, x, y)
+        if shown:
+            screen.describe("Spot"s)
+            let made = action
+            let next = 0
+            for field of made:
+                take_numbers(field, given.numbers, next)
+            let path : Path<M>
+            let nothing : Events<>
+            shown = show_widget(screen, game, content, made, path, nothing)
+            screen.boxes.lay_over()
+            screen.boxes.now().x = x
+            screen.boxes.now().y = y
+        screen.close_box(position, around, shown, before)
+        more = next_choice(arguments, given)
+    screen.boxes.lay_at_pixels(false)
+    screen.size(0, 0)
 
 fun<G, A, V, C, P, M, Function X, Function Y, K> show(Screen<A> screen, G game, ActionSpots<M, X, Y, K> widget, V value, C path, P pending) -> Bool:
     show_spots(screen, game, widget, widget.action, widget.child)

@@ -4,7 +4,7 @@
 # A template can only call a function with the right number of arguments, so there
 # is an overload for each number.
 
-import collections.vector
+import ui.screen
 import ui.signatures
 
 # The function F, to pass it to the ones below.
@@ -22,9 +22,9 @@ fun inputs_of(type F) -> type:
 # `result` what the function returns. It returns false when the precondition of
 # the function does not hold.
 trait<X, T> TakesFirst:
-    fun<Function F, R> call_now(Signature<F> function, T inputs, X about, Vector<Int> numbers, R result) -> Bool
+    fun<Function F, R> call_now(Signature<F> function, T inputs, X about, ActionNumbers numbers, R result) -> Bool
 
-fun<X, Function F, R> call_now(Signature<F> function, Takes<X> inputs, X about, Vector<Int> numbers, R result) -> Bool:
+fun<X, Function F, R> call_now(Signature<F> function, Takes<X> inputs, X about, ActionNumbers numbers, R result) -> Bool:
     if numbers.size() != 0:
         return false
     if can F(about):
@@ -32,7 +32,7 @@ fun<X, Function F, R> call_now(Signature<F> function, Takes<X> inputs, X about, 
         return true
     return false
 
-fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int> inputs, X about, Vector<Int> numbers, R result) -> Bool:
+fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int> inputs, X about, ActionNumbers numbers, R result) -> Bool:
     if numbers.size() != 1:
         return false
     if can F(about, numbers.get(0)):
@@ -40,7 +40,7 @@ fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int> inputs, X ab
         return true
     return false
 
-fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int> inputs, X about, Vector<Int> numbers, R result) -> Bool:
+fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int> inputs, X about, ActionNumbers numbers, R result) -> Bool:
     if numbers.size() != 2:
         return false
     if can F(about, numbers.get(0), numbers.get(1)):
@@ -48,7 +48,7 @@ fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int> inputs,
         return true
     return false
 
-fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int> inputs, X about, Vector<Int> numbers, R result) -> Bool:
+fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int> inputs, X about, ActionNumbers numbers, R result) -> Bool:
     if numbers.size() != 3:
         return false
     if can F(about, numbers.get(0), numbers.get(1), numbers.get(2)):
@@ -56,7 +56,7 @@ fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int> in
         return true
     return false
 
-fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int, Int> inputs, X about, Vector<Int> numbers, R result) -> Bool:
+fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int, Int> inputs, X about, ActionNumbers numbers, R result) -> Bool:
     if numbers.size() != 4:
         return false
     if can F(about, numbers.get(0), numbers.get(1), numbers.get(2), numbers.get(3)):
@@ -64,7 +64,7 @@ fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int, In
         return true
     return false
 
-fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int, Int, Int> inputs, X about, Vector<Int> numbers, R result) -> Bool:
+fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int, Int, Int> inputs, X about, ActionNumbers numbers, R result) -> Bool:
     if numbers.size() != 5:
         return false
     if can F(about, numbers.get(0), numbers.get(1), numbers.get(2), numbers.get(3), numbers.get(4)):
@@ -74,7 +74,7 @@ fun<X, Function F, R> call_now(Signature<F> function, Takes<X, Int, Int, Int, In
 
 # Calls F with the game and some numbers, and with the viewer after them when it
 # takes one more.
-fun<G, Function F, R> call_with_game(Signature<F> function, G game, Vector<Int> numbers, Int viewer, R result) -> Bool:
+fun<G, Function F, R> call_with_game(Signature<F> function, G game, ActionNumbers numbers, Int viewer, R result) -> Bool:
     let inputs : inputs_of(F)
     let given = numbers
     if arity_after_game(F, G) == numbers.size() + 1:
@@ -87,7 +87,7 @@ fun<G, Function F, R> call_with_game(Signature<F> function, G game, Vector<Int> 
 # says, and with the viewer when it takes one.
 fun<G, V, Function F, R> call_about(Signature<F> function, G game, V value, Int viewer, R result) -> Bool:
     let inputs : inputs_of(F)
-    let given : Vector<Int>
+    let given : ActionNumbers
     if asks_viewer(F):
         given.append(viewer)
     if inputs is TakesFirst<V>:

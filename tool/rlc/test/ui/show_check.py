@@ -1,5 +1,5 @@
 """Checks that every widget of stdlib/ui/drawable.rl can be shown as text: it
-needs a show or an is_layout in stdlib/ui/show.rl.
+needs a show in stdlib/ui/show.rl.
 
     show_check.py STDLIB
 """
@@ -11,7 +11,6 @@ folder = Path(sys.argv[1]) / "ui"
 widgets = set(re.findall(r"^fun.* is_drawable\((\w+)", (folder / "drawable.rl").read_text(), re.M))
 text = (folder / "show.rl").read_text()
 shown = set(re.findall(r" show\(Screen<A> screen, G game, (\w+)", text))
-shown |= set(re.findall(r"is_layout\((\w+)", text))
 assert len(widgets) > 30, widgets
 missing = sorted(widgets - shown)
 if missing:

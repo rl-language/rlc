@@ -16,14 +16,15 @@ It also imports [`ui.ui_value`](../ui/ui_value.md), [`ui.clicks`](../ui/clicks.m
 ```rlc
 trait<T> Event:
     fun<G, Language L> add_clicks(Emitter<G, L> out, T event, Vector<ResolvedClick> clicks)
-    fun<G, A> add_targets(Screen<A> screen, G game, T event, Vector<ClickTarget<A>> targets)
+    fun<G, A> add_targets(Screen<A> screen, G game, T event)
 ```
 
 What happens on a click or under the mouse, such as `OnClick`. Write one in a rule
 of `simulation_events`, in a `Button` or in a `WithEvents`.
 
 `add_clicks` adds the clicks to a list, from which the interface is generated.
-`add_targets` adds what they do now, for `ui.show`. You never call them.
+`add_targets` adds what they do now to the current widget, for `ui.show`. You never
+call them.
 
 **Satisfied by:** [`Events`](#events), [`FirstLegal`](#firstlegal), [`OnClick`](#onclick), [`OnHover`](#onhover), [`OnRightClick`](#onrightclick).
 
@@ -236,8 +237,7 @@ fun<G, Language L, Action, Args...> add_clicks(
 fun<G, A, Action, Args...> add_targets(
     Screen<A> screen,
     G game,
-    OnClick<Action, Args...> event,
-    Vector<ClickTarget<A>> targets
+    OnClick<Action, Args...> event
 )
 fun<G, Language L, Action, Args...> add_clicks(
     Emitter<G, L> out,
@@ -247,20 +247,14 @@ fun<G, Language L, Action, Args...> add_clicks(
 fun<G, A, Action, Args...> add_targets(
     Screen<A> screen,
     G game,
-    OnRightClick<Action, Args...> event,
-    Vector<ClickTarget<A>> targets
+    OnRightClick<Action, Args...> event
 )
 fun<G, Language L, S, Args...> add_clicks(
     Emitter<G, L> out,
     OnHover<S, Args...> event,
     Vector<ResolvedClick> clicks
 )
-fun<G, A, S, Args...> add_targets(
-    Screen<A> screen,
-    G game,
-    OnHover<S, Args...> event,
-    Vector<ClickTarget<A>> targets
-)
+fun<G, A, S, Args...> add_targets(Screen<A> screen, G game, OnHover<S, Args...> event)
 fun<G, Language L, Function F> check_action_function(
     Emitter<G, L> out,
     ActionFrom<F> action,
@@ -273,9 +267,10 @@ fun<G, A, Function F> returned_action(
     Screen<A> screen,
     G game,
     ActionFrom<F> action,
-    Vector<Int> numbers,
-    ClickTarget<A> target
-)
+    ActionNumbers numbers,
+    ClickTarget<A> target,
+    String effect
+) -> String
 ```
 
 Makes a click play the action that the function returns.
@@ -286,12 +281,7 @@ fun<G, Language L, Handlers...> add_clicks(
     Events<Handlers...> event,
     Vector<ResolvedClick> clicks
 )
-fun<G, A, Handlers...> add_targets(
-    Screen<A> screen,
-    G game,
-    Events<Handlers...> event,
-    Vector<ClickTarget<A>> targets
-)
+fun<G, A, Handlers...> add_targets(Screen<A> screen, G game, Events<Handlers...> event)
 fun<G, Language L, Handlers...> add_clicks(
     Emitter<G, L> out,
     FirstLegal<Handlers...> event,
@@ -303,9 +293,15 @@ fun<G, Language L, Handlers...> add_clicks(
 fun<G, A, Handlers...> add_targets(
     Screen<A> screen,
     G game,
-    FirstLegal<Handlers...> event,
-    Vector<ClickTarget<A>> targets
+    FirstLegal<Handlers...> event
 )
 ```
 
 Keeps one target for each button: the first that is legal, or the last one.
+
+```rlc
+fun<A> keep_first_legal(Screen<A> screen, Int start, Int added)
+```
+
+Keeps one of the targets after `start` for each button: the first one that is legal,
+or the first one when none is. Those from `added` are new.

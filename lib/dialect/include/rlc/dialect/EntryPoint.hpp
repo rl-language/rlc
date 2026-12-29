@@ -29,7 +29,8 @@ namespace mlir::rlc
 	{
 		nothing,
 		actions,
-		clicks
+		clicks,
+		tree
 	};
 
 	// A template of the standard library that a program can start from, such as

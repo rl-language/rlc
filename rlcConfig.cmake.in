@@ -108,7 +108,7 @@ endfunction()
 # rlc(<target> INPUT <file.rl> [INCLUDES <dir>...] [EXTRA_ARGS <arg>...]
 #     [OUTPUT <file>] [COMPILE] [SHARED] [OPTIMIZE] [DEBUG_INFO]
 #     [ACTION <name>] [ENTRIES <name>...]
-#     [FUZZ] [FUZZ_MODE <mode>] [FUZZ_PRINT actions|clicks|nothing]
+#     [FUZZ] [FUZZ_MODE <mode>] [FUZZ_PRINT actions|clicks|tree|nothing]
 #     [HEADER <file>] [GODOT <file>] [GRAPH <file>] [PYTHON <file>])
 #
 # Adds a target that compiles INPUT into the files given. OUTPUT is a
@@ -227,7 +227,7 @@ function(rlc_add_test NAME)
 endfunction()
 
 # rlc_add_fuzzer(<name> INPUT <file.rl> [INCLUDES <dir>...]
-#     [ACTION <name>] [MODE <mode>] [PRINT actions|clicks|nothing]
+#     [ACTION <name>] [MODE <mode>] [PRINT actions|clicks|tree|nothing]
 #     [RUNS <n>] [SEED <n>] [MAX_LEN <n>])
 #
 # Adds the target <name>, which builds and runs a fuzzer of INPUT. It plays the

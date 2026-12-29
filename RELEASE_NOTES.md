@@ -69,6 +69,13 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 
 ## Interfaces
 
+* The text of an interface says where each widget is and how large, and equal ones
+  share a line. `--fuzz-print=tree` prints it for each step of the mode `ui`.
+* The fuzz mode `ui` is hundreds of times faster. It also finds buttons that are
+  covered or outside of the window, and mistakes in the last screen of a game.
+* A widget of your own no longer has an `is_layout` or a `screen.line`. Its `show`
+  calls `screen.size` and `screen.describe`.
+* `type_name(type(field))` is right inside of `for field of`.
 * `Unnamed` shows the fields of a class without their names, as in
   `Game.board -> Unnamed`.
 * A variable of several types, such as `Unit | Door`, shows what it holds now,

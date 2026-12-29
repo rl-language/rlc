@@ -70,7 +70,7 @@ cls<A> UISession:
         show_game(screen, game)
         if target < 0 or target >= screen.targets.size():
             return false
-        if !screen.targets.get(target).legal:
+        if !screen.can_be_clicked(target):
             return false
         click_target(screen, game, target)
         self.selections = screen.selections

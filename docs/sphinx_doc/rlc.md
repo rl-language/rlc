@@ -140,8 +140,9 @@ in a few categories: **introspection**, **output generation**, **compilation** a
   actions, `bytes` reads the actions from bytes and `ui` clicks on the interface.
   Without it, it calls the function `fuzz` of the program, or does `legal` if there
   is none. Any other name uses `entry/fuzz_MODE.rl` from the folders given with `-i`.
-* `--fuzz-print=actions|clicks|nothing` – what `--fuzzer` prints of each step. The
-  default is `nothing`. `clicks` needs `--fuzz-mode=ui`.
+* `--fuzz-print=actions|clicks|tree|nothing` – what `--fuzzer` prints of each step. The
+  default is `nothing`. `clicks` and `tree` need `--fuzz-mode=ui`: `clicks` prints what
+  it clicks, and `tree` also each screen as text.
 * `--fuzzer-lib <path>` – path to the library implementing the fuzzer runtime.
 * `--pylib` – link against the Python interpreter.  When enabled assertions use
   the symbol `rl_py_abort`.

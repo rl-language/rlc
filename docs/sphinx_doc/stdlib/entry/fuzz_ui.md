@@ -37,6 +37,12 @@ change the game.
 ### Methods of Fuzzer
 
 ```rlc
+fun prints_clicks() -> Bool
+```
+
+Whether to print the commands of `play_ui`.
+
+```rlc
 fun say(String command)
 ```
 
@@ -59,6 +65,13 @@ fun report(String problem)
 ```
 
 Prints a problem and stops the program, which is how libFuzzer learns of it.
+
+```rlc
+fun look(G game)
+```
+
+Makes the screen that the player of this turn sees, and prints it with
+`--fuzz-print=tree`.
 
 ```rlc
 fun step(G game)

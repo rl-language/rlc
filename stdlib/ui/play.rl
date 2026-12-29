@@ -30,44 +30,111 @@ fun<G, A> play_action(A action, G game):
     if action is ApplicableTo<G>:
         apply(action, game)
 
-# Whether one of the targets of a screen plays an action.
-fun<A> is_offered(Screen<A> screen, A action) -> Bool:
-    for target in screen.targets:
-        if target.plays():
+# The positions of the targets that a player can click.
+fun<A> clickable_targets(Screen<A> screen) -> Vector<Int>:
+    let positions : Vector<Int>
+    let i = 0
+    while i < screen.targets.size():
+        if screen.can_be_clicked(i):
+            positions.append(i)
+        i = i + 1
+    return positions
+
+# Whether one of some targets plays an action.
+fun<A> is_offered(Screen<A> screen, Vector<Int> clickable, A action) -> Bool:
+    for i in clickable:
+        ref target = screen.targets.get(i)
+        if !target.is_select:
             if equal(target.action, action):
                 return true
     return false
 
-# Removes the actions that a click on the screen plays.
-fun<A> remove_offered(Screen<A> screen, Vector<A> moves, Vector<Int> positions):
-    let i = 0
-    while i < positions.size():
-        if is_offered(screen, moves.get(positions.get(i))):
-            positions.erase(i)
-        else:
-            i = i + 1
+# Whether a click on some target selects a value.
+fun<A> can_select(Screen<A> screen, Vector<Int> clickable, StringLiteral name, Int value) -> Bool:
+    for i in clickable:
+        ref target = screen.targets.get(i)
+        if target.is_select and target.value == value:
+            if same_text(target.selects, name):
+                return true
+    return false
 
-# Returns the positions in `actions` of those that are legal and that no click
-# plays, whatever is selected. It tries each selection that a click can make.
-fun<G, A> actions_without_click(Screen<A> screen, G game, Vector<A> moves) -> Vector<Int>:
+# Whether an action is played by a click after another one that selects something, as
+# when a player selects a unit and then the square where it goes.
+fun<A> is_offered_after_selecting(Screen<A> screen, Vector<Int> clickable, A action) -> Bool:
+    for field of action:
+        using Type = type(field)
+        if action is Type:
+            let numbers : ActionNumbers
+            for argument of action:
+                read_numbers(argument, numbers)
+            for click in screen.after_selecting:
+                if same_text(click.makes, type_name(Type)) and matches(screen, clickable, click, numbers):
+                    return true
+            return false
+    return false
+
+fun<A> matches(Screen<A> screen, Vector<Int> clickable, ClickAfterSelecting click, ActionNumbers numbers) -> Bool:
+    if click.numbers.size() != numbers.size():
+        return false
+    let position = -1
+    let i = 0
+    while i < numbers.size():
+        if click.are_selected[i]:
+            if position != -1:
+                if numbers.get(i) != numbers.get(position):
+                    return false
+            position = i
+        else if !click.can_be_any[i] and click.numbers.get(i) != numbers.get(i):
+            return false
+        i = i + 1
+    if click.box != -1:
+        if !screen.is_reachable(click.box, click.button, screen.first_target_of(click.box + 1)):
+            return false
+    return can_select(screen, clickable, click.selection, numbers.get(position))
+
+# Returns the positions in `moves` of the legal actions that no click plays, whatever is
+# selected. `legal` are the positions of those that are legal. The screen must have been
+# shown with `finds_after_selecting`.
+fun<G, A> actions_without_click(Screen<A> screen, G game, Vector<A> moves, Vector<Int> legal) -> Vector<Int>:
+    let missing : Vector<Int>
+    let clickable = clickable_targets(screen)
+    for position in legal:
+        if !is_offered(screen, clickable, moves.get(position)):
+            if !is_offered_after_selecting(screen, clickable, moves.get(position)):
+                missing.append(position)
+    if missing.size() != 0 and screen.depends_on_selection:
+        remove_offered_later(screen, game, moves, clickable, missing)
+    return missing
+
+# Removes the actions that a click plays after one that selects something, by showing the
+# game again with each thing that can be selected. This is only needed when more than the
+# arguments of the clicks depends on what is selected.
+fun<G, A> remove_offered_later(Screen<A> screen, G game, Vector<A> moves, Vector<Int> clickable, Vector<Int> missing):
+    for position in clickable:
+        ref target = screen.targets.get(position)
+        if target.is_select and missing.size() != 0:
+            let other : Screen<A>
+            other.viewer = screen.viewer
+            other.only_legal = true
+            other.waited = screen.waited
+            other.select(target.selects, target.value)
+            show_game(other, game)
+            let others = clickable_targets(other)
+            let i = 0
+            while i < missing.size():
+                if is_offered(other, others, moves.get(missing.get(i))):
+                    missing.erase(i)
+                else:
+                    i = i + 1
+
+# The positions in `moves` of the actions that are legal.
+fun<G, A> legal_positions(Vector<A> moves, G game) -> Vector<Int>:
     let positions : Vector<Int>
     let i = 0
     while i < moves.size():
         if can_play(moves.get(i), game):
             positions.append(i)
         i = i + 1
-    remove_offered(screen, moves, positions)
-    let j = 0
-    while j < screen.targets.size() and positions.size() != 0:
-        ref target = screen.targets.get(j)
-        if target.selects.size() != 0:
-            let other : Screen<A>
-            other.viewer = screen.viewer
-            other.silent = true
-            other.select(target.selects, target.value)
-            show_game(other, game)
-            remove_offered(other, moves, positions)
-        j = j + 1
     return positions
 
 # The number of the action of a player, or -1 for chance.
@@ -94,8 +161,10 @@ fun<G, A> legal_actions_text(G game, Vector<A> moves) -> String:
 # Returns the text of the screen, with the legal actions that no click plays.
 fun<G, A> screen_text(Screen<A> screen, G game, Vector<A> moves) -> String:
     let before = compute_hash_of(game)
+    screen.described = true
+    screen.finds_after_selecting = true
     show_game(screen, game)
-    let text = screen.text
+    let text = screen.text()
     if compute_hash_of(game) != before:
         text.append("problem: a function of the interface changes the game\n")
     if screen.is_over:
@@ -104,7 +173,7 @@ fun<G, A> screen_text(Screen<A> screen, G game, Vector<A> moves) -> String:
     if player_of(game) == -1:
         text.append(legal_actions_text(game, moves))
         return text
-    let missing = actions_without_click(screen, game, moves)
+    let missing = actions_without_click(screen, game, moves, legal_positions(moves, game))
     if missing.size() != 0:
         text.append("legal, but nothing to click:\n")
         for position in missing:
@@ -114,7 +183,7 @@ fun<G, A> screen_text(Screen<A> screen, G game, Vector<A> moves) -> String:
 # Does what a click on a target does.
 fun<G, A> click_target(Screen<A> screen, G game, Int position):
     let target = screen.targets.get(position)
-    if target.selects.size() != 0:
+    if target.is_select:
         screen.click_selection(target)
     else:
         play_action(target.action, game)

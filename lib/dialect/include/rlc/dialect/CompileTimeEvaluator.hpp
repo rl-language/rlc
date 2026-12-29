@@ -763,6 +763,10 @@ namespace mlir::rlc
 	// Replaces call, which must have been evaluated, by a constant.
 	void replaceWithConstant(CompileTimeCallOp call);
 
+	// Whether a call at compile time is about the type of a field of a
+	// `for field of`, which is only known when the loop is expanded.
+	bool dependsOnFieldLoop(mlir::Operation* op);
+
 	// Evaluates the compile time calls, the types written as calls and the
 	// static prints in root, which is a template function that has just been
 	// instantiated, and replaces them with their results.

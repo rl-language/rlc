@@ -463,6 +463,10 @@ static cl::opt<mlir::rlc::FuzzPrint> fuzzPrint(
 						"clicks",
 						"what it clicks, as commands of play_ui"),
 				clEnumValN(
+						mlir::rlc::FuzzPrint::tree,
+						"tree",
+						"each screen as text, as play_ui shows it, and what it clicks"),
+				clEnumValN(
 						mlir::rlc::FuzzPrint::nothing, "nothing", "only what is wrong")),
 		cl::init(mlir::rlc::FuzzPrint::nothing),
 		cl::cat(astDumperCategory));
@@ -848,10 +852,13 @@ int main(int argc, char *argv[])
 		errs() << "--fuzz-mode and --fuzz-print need --fuzzer\n";
 		return errorCode(-1);
 	}
-	if (fuzzPrint == mlir::rlc::FuzzPrint::clicks and
+	if ((fuzzPrint == mlir::rlc::FuzzPrint::clicks or
+			 fuzzPrint == mlir::rlc::FuzzPrint::tree) and
 			(fuzzMode == "legal" or fuzzMode == "bytes"))
 	{
-		errs() << "--fuzz-print=clicks needs --fuzz-mode=ui\n";
+		errs() << "--fuzz-print="
+					 << (fuzzPrint == mlir::rlc::FuzzPrint::clicks ? "clicks" : "tree")
+					 << " needs --fuzz-mode=ui\n";
 		return errorCode(-1);
 	}
 	if (not interpretOutput.empty() and

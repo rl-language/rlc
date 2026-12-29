@@ -7,6 +7,7 @@ import collections.vector
 import ui.clicks
 import ui.screen
 import ui.ui_value
+import ui.values
 
 # "Begin move" for GameBeginMove, an action of Game
 fun action_title(StringLiteral action, StringLiteral game) -> String:
@@ -53,7 +54,7 @@ fun<A, M> store_action(A any, M move):
 
 # Writes numbers in the fields of an argument, in order, starting from the one at
 # `position`. Returns whether the argument can have them.
-fun<T> take_numbers(T argument, Vector<Int> numbers, Int position) -> Bool:
+fun<T> take_numbers(T argument, ActionNumbers numbers, Int position) -> Bool:
     if is_single_number(argument):
         if position >= numbers.size():
             return false
@@ -62,9 +63,9 @@ fun<T> take_numbers(T argument, Vector<Int> numbers, Int position) -> Bool:
         if argument is Bool:
             argument = number != 0
             return true
-        let range = value_range(argument)
-        if range.bounded:
-            if number < range.low or number >= range.high:
+        let bounds = value_bounds(argument)
+        if bounds.bounded:
+            if number < bounds.low or number >= bounds.high:
                 return false
         if argument is Int:
             argument = number
@@ -82,48 +83,135 @@ fun<T> take_numbers(T argument, Vector<Int> numbers, Int position) -> Bool:
         return true
     return false
 
+# Reads the numbers in the fields of an argument, in the same order.
+fun<T> read_numbers(T argument, ActionNumbers numbers):
+    if argument is Int:
+        numbers.append(argument)
+    else if argument is Bool:
+        numbers.append(int(argument))
+    else if argument is Enum:
+        numbers.append(argument.as_int())
+    else if is_single_number(argument):
+        numbers.append(number_in(argument))
+    else if is_open(T):
+        for field of argument:
+            read_numbers(field, numbers)
+
 # Makes a target play an action, if it is legal.
 fun<G, A, M> play_with(Screen<A> screen, G game, ClickTarget<A> target, M move):
     if move is ApplicableTo<G>:
-        if !screen.silent:
-            target.effect = action_text(move)
         if !screen.is_over:
             target.legal = can apply(move, game)
-        store_action(target.action, move)
+        if target.legal or screen.described:
+            store_action(target.action, move)
 
-# Returns what a click does that gives some numbers to `action`.
-fun<G, A, M> target_with(Screen<A> screen, G game, M action, Vector<GivenNumber> given, Int button) -> ClickTarget<A>:
-    let target : ClickTarget<A>
-    target.button = button
-    target.makes = s(type_name(M))
-    target.effect = target.makes
-    let numbers : Vector<Int>
-    for number in given:
-        if !number.known:
-            return target
-        numbers.append(number.number)
-    if action is SelectsValue:
-        if numbers.size() == 1:
-            target.selects = s(selection_name(action))
-            target.value = numbers.get(0)
-            target.legal = !screen.is_over or button == 0
-            target.effect = "select "s + target.selects + " "s + to_string(target.value)
-    else if action is FunctionAction:
-        returned_action(screen, game, action, numbers, target)
-    else if action is ApplicableTo<G>:
-        let move = action
-        let position = 0
-        for field of move:
-            if !take_numbers(field, numbers, position):
-                return target
-        if position == numbers.size():
-            play_with(screen, game, target, move)
-    return target
+# Adds a target to the current widget, unless only the legal ones are wanted and it is
+# not.
+fun<A> add_target(Screen<A> screen, ClickTarget<A> target, String effect):
+    if screen.only_legal and !target.legal:
+        return
+    target.box = screen.boxes.current
+    screen.targets.append(target)
+    if screen.described:
+        screen.effects.append(effect)
+        screen.target_rules.append(""s)
 
-# Returns what a click does that gives the values in `event` to `action`.
-fun<G, A, M, E> target_of(Screen<A> screen, G game, M action, E event, Int button) -> ClickTarget<A>:
-    let given : Vector<GivenNumber>
+# Adds what a click does that gives the values in `event` to `action`.
+fun<G, A, M, E> add_target_of(Screen<A> screen, G game, M action, E event, Int button):
+    if screen.can_skip(action):
+        return
+    let given : GivenNumbers
     for value of event:
         if value is UIValue:
+            screen.reads_selection = false
             given.append(value_now(screen, game, value))
-    return target_with(screen, game, action, given, button)
+            if screen.reads_selection:
+                if value is NamesSelection:
+                    given.add_selection(selected_name(value))
+                else:
+                    given.depends = true
+    add_after_selecting(screen, game, action, given, screen.boxes.current, button)
+    add_click(screen, game, action, given, button)
+
+# The numbers that a rule gives to an action, and what they depend on.
+cls GivenNumbers:
+    ActionNumbers numbers
+    # those that are what is selected, and those that can be any
+    Bool[MAX_NUMBERS] are_selected
+    Bool[MAX_NUMBERS] can_be_any
+    # whether some of them is not known
+    Bool unknown
+    # the name of what is selected, if some depends on it
+    Bool is_selected
+    StringLiteral selection
+    # whether something else than the numbers depends on what is selected
+    Bool depends
+
+    fun append(GivenNumber given):
+        self.unknown = self.unknown or !given.known
+        if given.own:
+            self.can_be_any[self.numbers.count] = true
+        self.numbers.append(given.number)
+
+    # Says that the last number is what is selected under a name.
+    fun add_selection(StringLiteral name):
+        self.are_selected[self.numbers.count - 1] = true
+        if self.is_selected and !same_text(self.selection, name):
+            self.depends = true
+        self.is_selected = true
+        self.selection = name
+
+# Keeps what a click could play after something else is selected.
+# `box` is as in `ClickAfterSelecting`.
+fun<G, A, M> add_after_selecting(Screen<A> screen, G game, M action, GivenNumbers given, Int box, Int button):
+    if !screen.finds_after_selecting:
+        return
+    if given.depends or (given.is_selected and (action is SelectsValue or action is FunctionAction)):
+        screen.depends_on_selection = true
+    else if given.is_selected:
+        let made : ClickAfterSelecting
+        made.box = box
+        made.button = button
+        made.makes = type_name(M)
+        made.numbers = given.numbers
+        made.are_selected = given.are_selected
+        made.can_be_any = given.can_be_any
+        made.selection = given.selection
+        screen.after_selecting.append(made)
+
+# Adds what a click does that gives some numbers to `action`.
+fun<G, A, M> add_click(Screen<A> screen, G game, M action, GivenNumbers given, Int button):
+    let target : ClickTarget<A>
+    target.button = button
+    target.makes = type_name(M)
+    let effect : String
+    if screen.described:
+        effect = s(target.makes)
+    if action is SelectsValue:
+        if !given.unknown and given.numbers.size() == 1:
+            target.is_select = true
+            target.selects = selection_name(action)
+            target.value = given.numbers.get(0)
+            target.legal = !screen.is_over or button == 0
+            if screen.described:
+                effect = "select "s + s(target.selects) + " "s + to_string(target.value)
+    else if action is FunctionAction:
+        if !given.unknown:
+            effect = returned_action(screen, game, action, given.numbers, target, effect)
+    else if action is ApplicableTo<G>:
+        let move = action
+        if !given.unknown:
+            if take_all_numbers(move, given.numbers):
+                play_with(screen, game, target, move)
+                if screen.described:
+                    effect = action_text(move)
+    add_target(screen, target, effect)
+
+# Writes numbers in the fields of an action. Returns whether it can have them, and no
+# more.
+fun<M> take_all_numbers(M move, ActionNumbers numbers) -> Bool:
+    let position = 0
+    for field of move:
+        if !take_numbers(field, numbers, position):
+            return false
+    return position == numbers.size()

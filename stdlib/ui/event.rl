@@ -9,10 +9,11 @@ import ui.targets
 # of `simulation_events`, in a `Button` or in a `WithEvents`.
 #
 # `add_clicks` adds the clicks to a list, from which the interface is generated.
-# `add_targets` adds what they do now, for `ui.show`. You never call them.
+# `add_targets` adds what they do now to the current widget, for `ui.show`. You never
+# call them.
 trait<T> Event:
     fun<G, Language L> add_clicks(Emitter<G, L> out, T event, Vector<ResolvedClick> clicks)
-    fun<G, A> add_targets(Screen<A> screen, G game, T event, Vector<ClickTarget<A>> targets)
+    fun<G, A> add_targets(Screen<A> screen, G game, T event)
 
 # Makes an action when you click the widget. After the action come its
 # arguments, in order.
@@ -26,9 +27,9 @@ fun<G, Language L, Action, Args...> add_clicks(Emitter<G, L> out, OnClick<Action
     let action : Action
     clicks.append(click_of(out, action, event, 1))
 
-fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnClick<Action, Args...> event, Vector<ClickTarget<A>> targets):
+fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnClick<Action, Args...> event):
     let action : Action
-    targets.append(target_of(screen, game, action, event, 1))
+    add_target_of(screen, game, action, event, 1)
 
 # Makes an action when you click the widget with the right button. In the
 # example, a left click selects a unit, and a right click on another unit
@@ -46,9 +47,9 @@ fun<G, Language L, Action, Args...> add_clicks(Emitter<G, L> out, OnRightClick<A
     let action : Action
     clicks.append(click_of(out, action, event, 3))
 
-fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnRightClick<Action, Args...> event, Vector<ClickTarget<A>> targets):
+fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnRightClick<Action, Args...> event):
     let action : Action
-    targets.append(target_of(screen, game, action, event, 3))
+    add_target_of(screen, game, action, event, 3)
 
 # Remembers what you clicked, instead of making an action. The widget gets a
 # border, and a second click forgets it. `Name` is a name that you choose:
@@ -77,9 +78,9 @@ fun<G, Language L, S, Args...> add_clicks(Emitter<G, L> out, OnHover<S, Args...>
     let selection : S
     clicks.append(click_of(out, selection, event, 0))
 
-fun<G, A, S, Args...> add_targets(Screen<A> screen, G game, OnHover<S, Args...> event, Vector<ClickTarget<A>> targets):
+fun<G, A, S, Args...> add_targets(Screen<A> screen, G game, OnHover<S, Args...> event):
     let selection : S
-    targets.append(target_of(screen, game, selection, event, 0))
+    add_target_of(screen, game, selection, event, 0)
 
 # Lets a function choose the action of a click. The function takes the game
 # and the numbers after the `ActionFrom`, and returns the action. In the
@@ -110,11 +111,14 @@ fun<G, Language L, Function F> check_action_function(Emitter<G, L> out, ActionFr
         signature_error(out, out.event_location, function_name(F), type_name(G), "an action", count)
 
 # Makes a click play the action that the function returns.
-fun<G, A, Function F> returned_action(Screen<A> screen, G game, ActionFrom<F> action, Vector<Int> numbers, ClickTarget<A> target):
+fun<G, A, Function F> returned_action(Screen<A> screen, G game, ActionFrom<F> action, ActionNumbers numbers, ClickTarget<A> target, String effect) -> String:
     let function : Signature<F>
     let move : function_result(F)
     if call_with_game(function, game, numbers, screen.viewer, move):
         play_with(screen, game, target, move)
+        if screen.described:
+            return action_text(move)
+    return effect
 
 # Puts more than one event on the same widget.
 #
@@ -131,10 +135,10 @@ fun<G, Language L, Handlers...> add_clicks(Emitter<G, L> out, Events<Handlers...
         if handler is Event:
             add_clicks(out, handler, clicks)
 
-fun<G, A, Handlers...> add_targets(Screen<A> screen, G game, Events<Handlers...> event, Vector<ClickTarget<A>> targets):
+fun<G, A, Handlers...> add_targets(Screen<A> screen, G game, Events<Handlers...> event):
     for handler of event:
         if handler is Event:
-            add_targets(screen, game, handler, targets)
+            add_targets(screen, game, handler)
 
 # Tries several events for the same click, in order, and makes the first that
 # is legal. In the example, a click on a unit shoots at it. If that is not
@@ -163,20 +167,33 @@ fun<G, Language L, Handlers...> add_clicks(Emitter<G, L> out, FirstLegal<Handler
                 i = i + 1
 
 # Keeps one target for each button: the first that is legal, or the last one.
-fun<G, A, Handlers...> add_targets(Screen<A> screen, G game, FirstLegal<Handlers...> event, Vector<ClickTarget<A>> targets):
-    let start = targets.size()
+fun<G, A, Handlers...> add_targets(Screen<A> screen, G game, FirstLegal<Handlers...> event):
+    let start = screen.targets.size()
     for handler of event:
         if handler is Event:
-            let tried : Vector<ClickTarget<A>>
-            add_targets(screen, game, handler, tried)
-            for target in tried:
-                let i = start
-                while i < targets.size() and targets.get(i).button != target.button:
-                    i = i + 1
-                if i == targets.size():
-                    targets.append(target)
-                else if !targets.get(i).legal:
-                    targets.get(i) = target
+            let added = screen.targets.size()
+            add_targets(screen, game, handler)
+            keep_first_legal(screen, start, added)
+
+# Keeps one of the targets after `start` for each button: the first one that is legal,
+# or the first one when none is. Those from `added` are new.
+fun<A> keep_first_legal(Screen<A> screen, Int start, Int added):
+    let i = added
+    while i < screen.targets.size():
+        let j = start
+        while screen.targets.get(j).button != screen.targets.get(i).button:
+            j = j + 1
+        if j == i:
+            i = i + 1
+        else:
+            if !screen.targets.get(j).legal:
+                screen.targets.get(j) = screen.targets.get(i)
+                if screen.described:
+                    screen.effects.get(j) = screen.effects.get(i)
+            screen.targets.erase(i)
+            if screen.described:
+                screen.effects.erase(i)
+                screen.target_rules.erase(i)
 
 # What a click does on every widget of a type, wherever it is. Most games use
 # `simulation_events` instead.

@@ -4586,6 +4586,10 @@ mlir::LogicalResult mlir::rlc::CompileTimeCallOp::typeCheck(
 	if (mlir::rlc::dependsOnTemplateParameters(getOperation()))
 		return mlir::success();
 
+	// evaluated when the loop is expanded
+	if (mlir::rlc::dependsOnFieldLoop(getOperation()))
+		return mlir::success();
+
 	mlir::rlc::CompileTimeEvaluator evaluator(module, getLoc());
 	auto value = evaluator.evaluateExpression(getResult());
 	if (mlir::failed(value))

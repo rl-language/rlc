@@ -29,7 +29,7 @@ An integer from `min` (inclusive) to `max` (exclusive). For example,
 `BInt<0, 3>` enumerates 0, 1 and 2. The default observation encodes these
 choices as a one-hot vector.
 
-**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
+**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`KnowsBounds`](ui/values.md#knowsbounds), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
 
 ### Methods of BInt
 

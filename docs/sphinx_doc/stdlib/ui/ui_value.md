@@ -147,7 +147,24 @@ map simulation_events:
     for<I> Game.units[I] -> OnClick<Select<"unit">, I>
 ```
 
-**Satisfies:** [`UIValue`](#uivalue).
+**Satisfies:** [`NamesSelection`](#namesselection), [`UIValue`](#uivalue).
+
+### Functions on Selected
+
+```rlc
+fun<StringLiteral Name> selected_name(Selected<Name> value) -> StringLiteral
+```
+
+## NamesSelection
+
+```rlc
+trait<T> NamesSelection:
+    fun selected_name(T value) -> StringLiteral
+```
+
+A value that is what is selected, and nothing else.
+
+**Satisfied by:** [`Selected`](#selected).
 
 ## Call
 

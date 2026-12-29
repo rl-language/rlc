@@ -269,20 +269,27 @@ JavaScript runtime has `anyAction(state)`. The tests are in `tool/rlc/test/entry
 
 ## Interfaces as text
 
-`ui.show` writes what a player sees as text, with what each click does, and
-`show.rl`, `play_ui.rl` and `fuzz_ui.rl` in `stdlib/entry` use it. It is for finding mistakes in an interface without compiling the
-game or looking at pictures, so it says nothing about positions, except for the
-pixels that functions of the game give. It is not a backend: it runs on the
-state of the game, not on the generator.
+`ui.show` shows a game on a `Screen` in two walks, and the text, `show`, `play_ui`
+and the fuzz mode `ui` all use it. In the first walk each widget opens a `ScreenBox`,
+shows what is inside, and chooses its size. The second, `place_all` in `ui.screen_layout`,
+only goes over the boxes and gives them their places. The rules are those of
+`base.py`; the font is made up, with letters of the same width. It is not a backend:
+it runs on the state of the game, not on the generator.
 
-A `ClickTarget` is one thing to click, with its action. A widget that shows
-something, changes the value or chooses a child has a `show`, others have
-`is_layout`. Whether a widget shows nothing must agree with `None` in `base.py`.
-`tool/rlc/test/ui/classes_drive.py` compares the legal clicks of `show` with
-those of pygame, in each state and with each selection. `ui.pending_events`
-decides which widget takes a click, for the generator too. A new kind of argument
-needs `value_now` beside `value_code`, and a new event `add_targets` beside
-`add_clicks`.
+A fuzzer makes many screens, so nothing may be computed for each square that is not
+needed: texts and descriptions are made only with `described`, and targets for actions
+that the game does not wait for are skipped after `wait_for`. Space Hulk, with 812
+squares, takes about 0.35 ms for a screen without the sanitizer, half of it in the
+hooks of libFuzzer. `after_selecting` keeps what would be played by clicks after a
+selection, so that the screen is not made again for each thing that can be selected.
+`remove_offered_later` does make it again, only when widgets depend on the selection.
+
+A `ClickTarget` is one thing to click, with its action. Whether a widget shows nothing
+must agree with `None` in `base.py`. `tool/rlc/test/ui/classes_drive.py` compares the
+legal clicks of `show` with those of pygame, in each state and with each selection.
+`ui.pending_events` decides which widget takes a click, for the generator too. A new
+kind of argument needs `value_now` beside `value_code`, and a new event `add_targets`
+beside `add_clicks`.
 
 Actions cannot hold an `AnyGameAction` in their frame, since the type does not
 exist when frames are type checked. `play_ui` computes the screen again instead.

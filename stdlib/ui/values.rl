@@ -68,6 +68,45 @@ fun<T> number_in(T value) -> Int:
             return field
     return 0
 
+# The first number that a value can be, and the one after the last. It is not
+# `bounded` when it can be any number.
+cls ValueBounds:
+    Bool bounded
+    Int low
+    Int high
+
+# A number that knows its bounds, as `BInt`.
+trait<T> KnowsBounds:
+    fun known_bounds(T value) -> ValueBounds
+
+fun<Int Low, Int High> known_bounds(BInt<Low, High> value) -> ValueBounds:
+    let bounds : ValueBounds
+    bounds.bounded = High > Low
+    bounds.low = Low
+    bounds.high = High
+    return bounds
+
+# Returns the numbers that a value can be, without their names as in `value_range`,
+# which takes a lot longer.
+fun<T> value_bounds(T value) -> ValueBounds:
+    let bounds : ValueBounds
+    if value is KnowsBounds:
+        return known_bounds(value)
+    if value is Bool:
+        bounds.bounded = true
+        bounds.high = 2
+        return bounds
+    if value is Enum:
+        bounds.bounded = true
+        bounds.high = value.max() + 1
+        return bounds
+    if is_bounded_number(value):
+        let range = value_range(value)
+        bounds.bounded = range.bounded
+        bounds.low = range.low
+        bounds.high = range.high
+    return bounds
+
 # Returns the values that a type can have. Without `Enumerable` it has no
 # range.
 fun<T> value_range(T value) -> ValueRange:

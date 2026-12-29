@@ -29,6 +29,7 @@ What a mode prints of its steps, as `--fuzz-print` says.
 ```rlc
 const PRINT_ACTIONS = 1
 const PRINT_CLICKS = 2
+const PRINT_TREE = 3
 ```
 
 ## Playable

@@ -44,8 +44,9 @@
 | [`ui.pending_events`](ui/pending_events.md) | Which widget takes the clicks of a rule of `simulation_events` |
 | [`ui.play`](ui/play.md) | Plays a game through its interface without a window: what is on the screen, what can be done, and what a click does |
 | [`ui.scene`](ui/scene.md) | Draws a game in a window or in a browser |
-| [`ui.screen`](ui/screen.md) | What one player sees of a game, as text, and what they can click |
-| [`ui.show`](ui/show.md) | Writes the interface of a game as text on a `Screen`, with what can be clicked |
+| [`ui.screen`](ui/screen.md) | What one player sees of a game, and what they can click |
+| [`ui.screen_layout`](ui/screen_layout.md) | Where everything on the screen goes |
+| [`ui.show`](ui/show.md) | Shows a game on a `Screen`: what is there, where it is, and what can be clicked |
 | [`ui.signatures`](ui/signatures.md) | What the functions that a scene names take and return |
 | [`ui.targets`](ui/targets.md) | What a click does now, for `ui.show` |
 | [`ui.theme`](ui/theme.md) | Colors, sizes and fonts |
