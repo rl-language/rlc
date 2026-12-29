@@ -53,4 +53,8 @@ namespace mlir::rlc
 		ModuleBuilder* builder;
 		llvm::DenseMap<mlir::Operation*, State> states;
 	};
+
+	// Reports a function named can_f with the arguments of a function f that has
+	// a precondition.
+	mlir::LogicalResult checkPreconditionNames(mlir::ModuleOp op);
 }	 // namespace mlir::rlc

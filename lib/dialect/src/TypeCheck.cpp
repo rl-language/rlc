@@ -767,8 +767,63 @@ static mlir::LogicalResult typeCheckFunctionBody(
 	return mlir::success();
 }
 
+// Wrappers and compiled programs call the precondition of f as can_f, so a
+// program cannot declare that function too.
+mlir::LogicalResult mlir::rlc::checkPreconditionNames(mlir::ModuleOp op)
+{
+	llvm::StringMap<mlir::rlc::FunctionOp> declared;
+	for (auto fun : op.getOps<mlir::rlc::FunctionOp>())
+		if (fun.getUnmangledName().starts_with("can_"))
+			declared[fun.getMangledName()] = fun;
+	if (declared.empty())
+		return mlir::success();
+
+	const auto check = [&](mlir::Operation* fun,
+												 llvm::StringRef name,
+												 bool isMember,
+												 mlir::TypeRange inputs) -> mlir::LogicalResult {
+		auto canName = ("can_" + name).str();
+		auto type = mlir::FunctionType::get(
+				op.getContext(),
+				inputs,
+				{ mlir::rlc::BoolType::get(op.getContext()) });
+		auto found = declared.find(mlir::rlc::mangledName(canName, isMember, type));
+		if (found == declared.end())
+			return mlir::success();
+		auto _ = mlir::rlc::logError(
+				found->second,
+				"Function " + canName +
+						" has the name and the arguments of the precondition of " + name +
+						", give it another name");
+		return mlir::rlc::logRemark(fun, name + " is defined here.");
+	};
+
+	for (auto fun : op.getOps<mlir::rlc::FunctionOp>())
+		if (not fun.getPrecondition().empty() and
+				check(
+						fun,
+						fun.getUnmangledName(),
+						fun.getIsMemberFunction(),
+						fun.getFunctionType().getInputs())
+						.failed())
+			return mlir::failure();
+
+	for (auto action : op.getOps<mlir::rlc::ActionFunction>())
+		if (check(
+						action,
+						action.getUnmangledName(),
+						action.getIsMemberFunction(),
+						action.getFunctionType().getInputs())
+						.failed())
+			return mlir::failure();
+	return mlir::success();
+}
+
 static mlir::LogicalResult deduceOperationTypes(mlir::ModuleOp op)
 {
+	if (mlir::rlc::checkPreconditionNames(op).failed())
+		return mlir::failure();
+
 	mlir::rlc::ModuleBuilder builder(op);
 
 	mlir::IRRewriter rewriter(op.getContext());

@@ -12,6 +12,13 @@
 * An error in an imported file is shown at its `import`, with the file and the
   line it is in. Before, it was shown at that line of the open file.
 
+## Preconditions
+
+* A function `can_f` with the same arguments as a function or an action `f` that
+  has a precondition is an error. Before, the program crashed the compiler with
+  `-g`, and otherwise `can f()` called `can_f`. Every action counts as having a
+  precondition.
+
 ## Standard library
 
 Bytes that were saved before cannot be read: `as_byte_vector` writes enums and

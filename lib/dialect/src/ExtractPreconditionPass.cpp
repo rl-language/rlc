@@ -17,6 +17,7 @@ limitations under the License.
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/PatternMatch.h"
+#include "rlc/dialect/FunctionTypeChecker.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 
@@ -79,6 +80,13 @@ namespace mlir::rlc
 
 		void runOnOperation() override
 		{
+			// type checking has not seen the functions made from templates
+			if (mlir::rlc::checkPreconditionNames(getOperation()).failed())
+			{
+				signalPassFailure();
+				return;
+			}
+
 			auto range = getOperation().getOps<mlir::rlc::FunctionOp>();
 
 			llvm::SmallVector<mlir::rlc::FunctionOp, 2> ops(
