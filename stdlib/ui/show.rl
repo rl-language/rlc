@@ -117,6 +117,8 @@ fun quoted_text(String text) -> String:
 # The file, line and column of a rule, without the directory. It is empty for the
 # rules of the library.
 fun<A> rule_text(Screen<A> screen, StringLiteral location) -> String:
+    if screen.silent:
+        return ""s
     let full = s(location)
     let i = screen.find_name(full)
     if i != -1:
@@ -380,6 +382,8 @@ fun<G, A, V, C, P> show(Screen<A> screen, G game, EnumLabel widget, V value, C p
     return true
 
 fun<G, A, V, C, P, Style S> show(Screen<A> screen, G game, Square<S> widget, V value, C path, P pending) -> Bool:
+    if screen.silent:
+        return true
     let text = "Square"s
     if s(S.text) != "":
         text.append(" "s + quoted_text(s(S.text)))

@@ -130,18 +130,16 @@ fun<AllActionsVariant> parse_action_optimized(AllActionsVariant variant, Vector<
   return false
 
 # Reads a number from 0 to `count - 1`, to choose one of `count` things. It takes
-# one byte when that is enough, and otherwise eight. Returns 0 when there are no
-# more bytes.
+# as few bytes as that number needs, and at least one. A missing byte counts as 0.
 fun parse_choice(Int count, Vector<Byte> input, Int read_bytes) -> Int { count > 0 }:
-  if count <= 256:
-    let small : Byte
-    if !from_byte_vector(small, input, read_bytes):
-      return 0
-    return (int(small) & 255) % count
-  let large : Int
-  if !from_byte_vector(large, input, read_bytes):
-    return 0
-  return (large & 0x7fffffffffffffff) % count
+  let value = 0
+  let limit = 1
+  while limit < count or limit == 1:
+    let digit : Byte
+    from_byte_vector(digit, input, read_bytes)
+    value = value * 256 + (int(digit) & 255)
+    limit = limit * 256
+  return value % count
 
 # The same as with `read_bytes`, from the first byte.
 fun<AllActionsVariant> parse_actions(AllActionsVariant variant, Vector<Byte> input) -> Vector<AllActionsVariant>:

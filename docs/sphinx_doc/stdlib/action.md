@@ -136,8 +136,7 @@ fun parse_choice(Int count, Vector<Byte> input, Int read_bytes) -> Int { count >
 ```
 
 Reads a number from 0 to `count - 1`, to choose one of `count` things. It takes
-one byte when that is enough, and otherwise eight. Returns 0 when there are no
-more bytes.
+as few bytes as that number needs, and at least one. A missing byte counts as 0.
 
 ```rlc
 fun<AllActionsVariant> parse_actions(

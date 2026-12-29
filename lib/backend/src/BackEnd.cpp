@@ -137,7 +137,6 @@ static const bool printTimings = false;
 static void runOptimizer(
 		llvm::Module &M,
 		bool optimize,
-		bool emitSanitizerInstrumentation,
 		bool linkAgainsFuzzer,
 		bool targetIsWindows)
 {
@@ -182,10 +181,15 @@ static void runOptimizer(
 		functionPassManager.addPass(llvm::PromotePass());
 		passManager.addPass(
 				createModuleToFunctionPassAdaptor(std::move(functionPassManager)));
-		if (emitSanitizerInstrumentation and not targetIsWindows)
-			addFuzzerInstrumentationPass(passManager);
 		passManager.run(M, MAM);
 
+		// After optimizing, as clang does. The calls that it adds to each branch
+		// and comparison would otherwise keep the code from being optimized.
+		if (linkAgainsFuzzer and not targetIsWindows)
+			PB.registerOptimizerLastEPCallback(
+					[](ModulePassManager &manager, auto &&...) {
+						addFuzzerInstrumentationPass(manager);
+					});
 		PB.buildPerModuleDefaultPipeline(OptimizationLevel::O2).run(M, MAM);
 	}
 	else
@@ -194,7 +198,7 @@ static void runOptimizer(
 				OptimizationLevel::O0, ThinOrFullLTOPhase::None);
 		if (targetIsWindows)
 			MPM.addPass(createModuleToFunctionPassAdaptor(AddWindowsDLLExportPass()));
-		if (emitSanitizerInstrumentation and not targetIsWindows)
+		if (linkAgainsFuzzer and not targetIsWindows)
 			addFuzzerInstrumentationPass(MPM);
 		MPM.run(M, MAM);
 	}
@@ -659,7 +663,6 @@ static bool optimizeAndCompile(std::unique_ptr<llvm::Module>&  Module,
 			runOptimizer(
 					*Module,
 					targetInfo->optimize(),
-					emitSanitizer,
 					emitFuzzer,
 					targetInfo->isWindows());
 
