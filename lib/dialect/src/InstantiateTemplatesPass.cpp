@@ -253,8 +253,9 @@ namespace mlir::rlc
 			if (resolveFunctionParameters(rewriter, clone).failed())
 				compileTimeEvaluationFailed = true;
 
-			auto resolvedFunction =
-					mlir::cast<mlir::rlc::FunctionOp>(clone).getResult();
+			// not always a function: a template that calls another one contains an
+			// instantiation, which can itself be instantiated further
+			mlir::Value resolvedFunction = clone->getResult(0);
 
 			if (failed(lowerCheckedFields(builder, clone)))
 				compileTimeEvaluationFailed = true;
