@@ -139,9 +139,8 @@ Install the wheel for your Python version and platform using `python -m pip inst
 The [language server for web pages](#build-the-language-server-for-web-pages) has a package of its own, `rl_language_lsp_wasm`. It has the version of the compiler, and one wheel works on every system.
 
 ```bash
-cd rlc/tool/rlc-lsp-wasm/python
-python setup.py bdist_wheel
-ls dist
+ninja -C rlc-wasm pip_package
+ls rlc-wasm/dist
 ```
 
 `rl_language_lsp_wasm.DIRECTORY` is the directory of `rlc-lsp.js` and `rlc-lsp.wasm` once it is installed.

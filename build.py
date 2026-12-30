@@ -237,6 +237,7 @@ def build_wasm_lsp(
     install_dir,
     wasm_llvm_dir,
     rlc_tblgen,
+    python_path,
 ):
     assert_run_program(
         execution_dir,
@@ -251,6 +252,7 @@ def build_wasm_lsp(
         "-DLLVM_DIR={}/lib/cmake/llvm".format(wasm_llvm_dir),
         "-DMLIR_DIR={}/lib/cmake/mlir".format(wasm_llvm_dir),
         "-DRLC_TBLGEN_EXE={}".format(rlc_tblgen),
+        "-DPython3_EXECUTABLE:FILEPATH={}".format(python_path),
     )
 
 
@@ -483,6 +485,7 @@ def main():
             wasm_llvm_dir=llvm_build_wasm_dir,
             rlc_tblgen=f"{rlc_release_dir}/install/bin/rlc-tblgen"
             + (".exe" if is_windows else ""),
+            python_path=python,
         )
         install(execution_dir=rlc_wasm_dir, ninja_path=ninja, run_tests=True)
 

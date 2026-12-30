@@ -159,6 +159,13 @@ if (RLC_WASM_LSP)
 	add_subdirectory(lib/dialect)
 	add_subdirectory(lib/lsp)
 	add_subdirectory(tool/rlc-lsp-wasm)
+
+	find_package(Python3 REQUIRED COMPONENTS Interpreter)
+	add_custom_target(pip_package
+		COMMAND ${CMAKE_COMMAND} -E env RLC_LSP_WASM_DIR=${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/rlc/wasm
+			${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packetize.py --any-platform
+			--source-dir ${CMAKE_SOURCE_DIR}/tool/rlc-lsp-wasm/python --binary-dir ${CMAKE_BINARY_DIR}
+		DEPENDS install)
 	return()
 endif()
 

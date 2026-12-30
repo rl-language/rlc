@@ -2,8 +2,7 @@
 Packages rlc-lsp.js and rlc-lsp.wasm, which build.py installs in rlc-wasm. They
 are the same on every system, so there is only one wheel:
 
-    cd rlc/tool/rlc-lsp-wasm/python
-    python setup.py bdist_wheel
+    ninja -C rlc-wasm pip_package
 """
 
 import os
@@ -15,7 +14,11 @@ from setuptools.command.build_py import build_py
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RLC = os.path.join(HERE, "..", "..", "..")
-BUILT = os.path.join(RLC, "..", "rlc-wasm", "install", "lib", "rlc", "wasm")
+# pip_package says where it installed them
+BUILT = os.environ.get(
+    "RLC_LSP_WASM_DIR",
+    os.path.join(RLC, "..", "rlc-wasm", "install", "lib", "rlc", "wasm"),
+)
 PACKAGE = "rl_language_lsp_wasm"
 
 
