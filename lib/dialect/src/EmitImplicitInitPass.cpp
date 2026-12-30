@@ -50,6 +50,34 @@ namespace mlir::rlc
 		return nullptr;
 	}
 
+	// Whether values of the type only serve to select overloads: the path types
+	// made by the compiler, and the classes made only of them, such as a list of
+	// the paths of the fields of a class. There is nothing to initialize in them.
+	static bool holdsNothing(mlir::Type type)
+	{
+		auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+		if (not cls)
+			return false;
+		if (cls.getName() == "Path" or cls.getName() == "PathField" or
+				cls.getName() == "PathIndex")
+			return true;
+		return not cls.getMembers().empty() and
+					 llvm::all_of(cls.getMembers(), [](auto member) {
+						 return holdsNothing(member.getType());
+					 });
+	}
+
+	// whether the type needs no init function: there is nothing to initialize,
+	// and the program does not define one anyway
+	static bool needsNoInit(mlir::rlc::ValueTable& table, mlir::Type type)
+	{
+		return holdsNothing(type) and
+					 not findLifecycleFunction(
+							 table,
+							 mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>(),
+							 { type });
+	}
+
 	static void emitBuiltinInits(
 			mlir::IRRewriter& rewriter, mlir::rlc::ConstructOp op)
 	{
@@ -142,6 +170,9 @@ namespace mlir::rlc
 				if (mlir::rlc::isLiteralType(subtype))
 					return;
 
+				if (needsNoInit(table, subtype))
+					return;
+
 				auto toCall = declareImplicitInit(rewriter, table, op, subtype);
 				typeToFunction[subtype] = toCall;
 			};
@@ -165,6 +196,15 @@ namespace mlir::rlc
 
 			rewriter.setInsertionPoint(init);
 			auto toCall = typeToFunction[init.getType()];
+			if (not toCall and holdsNothing(init.getType()))
+			{
+				auto value = rewriter.create<mlir::rlc::UninitializedConstruct>(
+						init.getLoc(), init.getType());
+				rewriter.create<mlir::rlc::MemSetZero>(init.getLoc(), value);
+				init.replaceAllUsesWith(value.getResult());
+				init.erase();
+				continue;
+			}
 			assert(toCall);
 
 			if (isTemplateType(toCall.getType()).succeeded())
@@ -204,6 +244,12 @@ namespace mlir::rlc
 
 			rewriter.setInsertionPoint(init);
 			auto toCall = typeToFunction[init.getValue().getType()];
+			if (not toCall and holdsNothing(init.getValue().getType()))
+			{
+				rewriter.create<mlir::rlc::MemSetZero>(init.getLoc(), init.getValue());
+				init.erase();
+				continue;
+			}
 			assert(toCall);
 
 			if (isTemplateType(toCall.getType()).succeeded())
@@ -236,6 +282,12 @@ namespace mlir::rlc
 					initialValue.getLoc(), lhs, initialValue);
 			emitBuiltinInits(rewriter, initialValue);
 			rewriter.setInsertionPointAfter(assign);
+			return;
+		}
+
+		if (needsNoInit(builder.getSymbolTable(), lhs.getType()))
+		{
+			rewriter.create<mlir::rlc::MemSetZero>(loc, lhs);
 			return;
 		}
 
