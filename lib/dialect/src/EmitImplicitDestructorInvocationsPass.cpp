@@ -176,7 +176,9 @@ namespace mlir::rlc
 				// known once the template is instantiated
 				if (builder.isTemplateType(destroyOp.getOperand().getType()))
 					continue;
-				return destroyOp.emitError("no drop function was declared for ")
+				// ImplicitFunctions declares one for every type that needs it
+				return destroyOp.emitError(
+									 "internal error: no drop function was declared for ")
 							 << prettyType(destroyOp.getOperand().getType());
 			}
 			builder.getRewriter().replaceOpWithNewOp<mlir::rlc::CallOp>(
