@@ -181,16 +181,11 @@ fun<T> any_number(T value) -> Int:
 
 # The number in the field that a path names.
 fun<T, Q> number_at(T value, Q selector) -> Int:
-    let paths : paths_type(Path<T>)
-    if paths is FieldPaths<>:
-        return 0
-    else:
-        return number_of_field(value, paths, selector)
-
-fun<T, Paths, Q> number_of_field(T value, Paths paths, Q selector) -> Int:
-    for field, path of value, paths:
-        if path is Q:
-            return any_number(field)
+    if is_class(T):
+        let wanted = s(only_field_of(selector))
+        for name, field of value:
+            if s(name) == wanted:
+                return any_number(field)
     return 0
 
 # Keeps the numbers in the fields of an element, for `Get`. `depth` says which of the

@@ -595,9 +595,9 @@ trait<T> FieldStep:
 fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral:
     return Name
 
-# A selector names one field relative to the shown value. The original
-# simulation cursor still supplies all enclosing fields and indices.
-fun<Q> field_step(Q selector, StringLiteral location) -> StringLiteral:
+# The name of the one field that a selector names, and "" when it does not name
+# exactly one.
+fun<Q> only_field_of(Q selector) -> StringLiteral:
     let steps : steps_type(Q)
     let count = 0
     let field_name = ""
@@ -605,7 +605,15 @@ fun<Q> field_step(Q selector, StringLiteral location) -> StringLiteral:
         if step is FieldStep:
             field_name = step_name(step)
         count = count + 1
-    if count != 1 or s(field_name) == "":
+    if count != 1:
+        return ""
+    return field_name
+
+# A selector names one field relative to the shown value. The original
+# simulation cursor still supplies all enclosing fields and indices.
+fun<Q> field_step(Q selector, StringLiteral location) -> StringLiteral:
+    let field_name = only_field_of(selector)
+    if s(field_name) == "":
         error_at(location, "expected a path to one field of the shown type")
     return field_name
 

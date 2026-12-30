@@ -43,22 +43,17 @@ fun<T> is_bounded_number(T value) -> Bool:
         return false
     if is_class(T):
         if value is Enumerable:
-            let paths : paths_type(Path<T>)
-            # what has no fields, as a Bool, is not a class to go through
-            if paths is FieldPaths<>:
-                return false
-            else:
-                return only_has_value(value, paths)
+            return only_has_value(value)
     return false
 
 # Whether `Int value` is the only field of a class.
-fun<T, Paths> only_has_value(T value, Paths paths) -> Bool:
+fun<T> only_has_value(T value) -> Bool:
     let fields = 0
     let found = false
-    for name, field, path of value, paths:
+    for name, field of value:
         fields = fields + 1
         if field is Int:
-            found = path is T.value
+            found = s(name) == "value"s
     return found and fields == 1
 
 # Returns the number in a value of a type that `is_bounded_number` accepts.
@@ -160,10 +155,9 @@ fun held_types(type T) -> type:
 fun<T> is_pixel(T value) -> Bool:
     if !is_class(T):
         return false
-    let paths : paths_type(Path<T>)
     let coordinates = 0
-    for name, field, path of value, paths:
-        if path is T.x or path is T.y:
+    for name, field of value:
+        if s(name) == "x"s or s(name) == "y"s:
             if field is Int or is_bounded_number(field):
                 coordinates = coordinates + 1
     return coordinates == 2
