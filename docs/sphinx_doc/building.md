@@ -87,7 +87,7 @@ not part of the program. The tests are in `tool/rlc/test/lsp`.
 
 ## Build the language server for web pages
 
-`build.py` also compiles `rlc-lsp` to WebAssembly, so that an editor in a web page can use it without a server. The result is `rlc-lsp.js` and `rlc-lsp.wasm` in `rlc-release/install/lib/rlc/wasm`, which are included in the Python package. The standard library is embedded in them.
+`build.py` also compiles `rlc-lsp` to WebAssembly, so that an editor in a web page can use it without a server. The result is `rlc-lsp.js` and `rlc-lsp.wasm` in `rlc-wasm/install/lib/rlc/wasm`. The standard library is embedded in them.
 
 It uses the `emcmake` in `PATH`, or else installs emscripten in `emsdk`. LLVM must be compiled to WebAssembly too, but only about 500 files of it, since the language server has no code generators. They are built in `llvm-wasm` and the language server in `rlc-wasm`. With `--llvm-dir`, the sources of LLVM are downloaded for this.
 

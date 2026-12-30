@@ -471,7 +471,7 @@ def main():
     )
     install(execution_dir=rlc_release_dir, ninja_path=ninja, run_tests=True)
 
-    # build rlc-lsp for web pages, and install it next to the release build
+    # build rlc-lsp for web pages
     if not args.no_wasm_lsp:
         rlc_wasm_dir = try_make_dir(rlc_infrastructure + "/rlc-wasm")
         build_wasm_lsp(
@@ -479,7 +479,7 @@ def main():
             emcmake=emcmake,
             cmake_path=cmake,
             rlc_source_dir=rlc_dir,
-            install_dir=f"{rlc_release_dir}/install",
+            install_dir=f"{rlc_wasm_dir}/install",
             wasm_llvm_dir=llvm_build_wasm_dir,
             rlc_tblgen=f"{rlc_release_dir}/install/bin/rlc-tblgen"
             + (".exe" if is_windows else ""),
