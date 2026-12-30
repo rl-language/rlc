@@ -470,3 +470,21 @@ not build it.
 
 `prettyType` writes paths in their long form, and `rlc_serialize` in the short
 one. Only types that were checked can be serialized.
+
+## Implicit functions and template instantiation
+
+`ImplicitFunctions` (`lib/dialect/src/ImplicitFunctions.hpp`) declares and
+writes the `init`, `assign` and `drop` that programs do not define. It is a
+queue: whoever adds an operation to the module passes it to `add`, and each
+operation is looked at once. `InstantiateTemplatesPass` has a second queue, of
+instantiations. Do not search the module in its loop. Templates are cloned and
+never modified, so only new operations can need something. Before, five walks of
+the module in each of 118 rounds visited 75 times more operations than there
+were new ones, for the `ui` fuzzer of a large game.
+
+All of the functions of a type must be declared before a body is written, since
+`TrivialCopyAnalysis` looks at the members, and every body must be written
+before a template is instantiated, since compile time calls can use them. Do not
+keep pointers to instantiations: they are erased once replaced, and their
+addresses are reused. Traits do not see implicit functions, which are methods, so
+the order in which they are declared does not change what `is` gives.

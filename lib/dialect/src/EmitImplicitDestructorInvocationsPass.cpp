@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "ImplicitFunctions.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/Dominance.h"
@@ -73,129 +74,77 @@ namespace mlir::rlc
 		rewriter.setInsertionPointToEnd(&fun.getBody().front());
 	}
 
-	static void emitImplicitDestructors(
-			mlir::rlc::ModuleBuilder& builder,
-			DestructorAnalysis& map,
-			mlir::ModuleOp op)
+	void ImplicitFunctions::writeDrop(FunctionOp fun)
 	{
 		auto& rewriter = builder.getRewriter();
-		mlir::rlc::OverloadResolver resolver(builder.getSymbolTable());
-		for (auto fun : op.getOps<mlir::rlc::FunctionOp>())
+		auto& table = builder.getSymbolTable();
+		OverloadResolver resolver(table);
+
+		auto type = fun.getFunctionType().getInput(0);
+		auto* body = rewriter.createBlock(
+				&fun.getBody(),
+				fun.getBody().begin(),
+				fun.getType().getInputs(),
+				{ fun.getLoc() });
+		rewriter.setInsertionPointToStart(body);
+		if (auto casted = mlir::dyn_cast<ClassType>(type))
 		{
-			if (fun.getUnmangledName() != "drop" or
-					fun.getFunctionType().getNumInputs() != 1 or
-					not fun.getBody().empty())
-				continue;
-
-			auto type = fun.getFunctionType().getInput(0);
-			auto* body = rewriter.createBlock(
-					&fun.getBody(),
-					fun.getBody().begin(),
-					fun.getType().getInputs(),
-					{ fun.getLoc() });
-			rewriter.setInsertionPointToStart(body);
-			if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type))
+			for (auto field : llvm::enumerate(casted.getMembers()))
 			{
-				for (auto num : ::rlc::irange(casted.getMembers().size()))
-				{
-					auto field = casted.getMembers()[num];
-					if (not map.requiresDestructor(
-									builder.getSymbolTable(), field.getType()))
-						continue;
+				auto fieldType = field.value().getType();
+				if (not destructors.requiresDestructor(table, fieldType))
+					continue;
 
-					auto access = rewriter.create<mlir::rlc::MemberAccess>(
-							op.getLoc(), body->getArgument(0), num);
-					auto subFunction = resolver.instantiateOverload(
-							rewriter, true, op.getLoc(), "drop", { field.getType() });
-					rewriter.create<mlir::rlc::CallOp>(
-							op.getLoc(), subFunction, true, mlir::ValueRange({ access }));
-				}
-			}
-			else if (auto casted = mlir::dyn_cast<mlir::rlc::ArrayType>(type))
-			{
-				auto subType = casted.getUnderlying();
+				auto access = rewriter.create<MemberAccess>(
+						module.getLoc(), body->getArgument(0), field.index());
 				auto subFunction = resolver.instantiateOverload(
-						rewriter, true, op.getLoc(), "drop", { subType });
-				rewriter.create<mlir::rlc::ArrayCallOp>(
-						op.getLoc(),
-						subFunction,
-						mlir::ValueRange({ body->getArgument(0) }));
+						rewriter, true, module.getLoc(), "drop", { fieldType });
+				rewriter.create<CallOp>(
+						module.getLoc(), subFunction, true, mlir::ValueRange({ access }));
 			}
-			else if (auto casted = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
-			{
-				emitImplicitDestructorAlternativeType(builder, map, fun, resolver);
-			}
-
-			rewriter.create<mlir::rlc::Yield>(fun.getLoc());
 		}
+		else if (auto casted = mlir::dyn_cast<ArrayType>(type))
+		{
+			auto subFunction = resolver.instantiateOverload(
+					rewriter, true, module.getLoc(), "drop", { casted.getUnderlying() });
+			rewriter.create<ArrayCallOp>(
+					module.getLoc(),
+					subFunction,
+					mlir::ValueRange({ body->getArgument(0) }));
+		}
+		else if (mlir::isa<AlternativeType>(type))
+			emitImplicitDestructorAlternativeType(
+					builder, destructors, fun, resolver);
+
+		rewriter.create<Yield>(fun.getLoc());
 	}
 
-	static void declareImplicitDestructors(
-			mlir::rlc::ModuleBuilder& builder,
-			DestructorAnalysis& map,
-			mlir::ModuleOp op)
+	void ImplicitFunctions::requestDrop(mlir::Type type)
 	{
+		if (not kinds.drop or not dropRoots.insert(type).second)
+			return;
 		auto& rewriter = builder.getRewriter();
-		rewriter.setInsertionPointToStart(&op.getBodyRegion().front());
-		llvm::SmallVector<mlir::Type, 2> destructorsToCreate;
-		mlir::rlc::OverloadResolver resolver(builder.getSymbolTable());
-
-		auto collectToCreate = [&](mlir::Type t) {
-			if (not map.requiresDestructor(builder.getSymbolTable(), t))
+		auto& table = builder.getSymbolTable();
+		type.walk([&](mlir::Type subtype) {
+			if (not dropTypes.insert(subtype).second or
+					not destructors.requiresDestructor(table, subtype) or
+					builder.isTemplateType(subtype) or
+					findLifecycleFunction(table, "drop", { subtype }))
 				return;
 
-			if (isTemplateType(t).succeeded())
-				return;
-
-			destructorsToCreate.push_back(t);
-		};
-
-		for (auto classDecl : op.getOps<mlir::rlc::ClassDeclaration>())
-		{
-			collectToCreate(classDecl.getDeclaredType());
-			classDecl.getDeclaredType().walk(collectToCreate);
-		}
-		op.walk([&](mlir::rlc::TypeAliasOp op) {
-			auto type = op.getAliased();
-			collectToCreate(type);
-			type.walk(collectToCreate);
-		});
-		op.walk([&](mlir::rlc::DestroyOp destroyOp) {
-			auto type = destroyOp.getOperand().getType();
-			collectToCreate(type);
-			type.walk(collectToCreate);
-		});
-
-		for (auto type : destructorsToCreate)
-		{
-			if (auto overload = resolver.findOverload(
-							builder.getRewriter().getUnknownLoc(), true, "drop", { type });
-					overload != nullptr)
-			{
-				continue;
-			}
-			auto destructor = rewriter.create<mlir::rlc::FunctionOp>(
-					op.getLoc(),
+			rewriter.setInsertionPointToStart(&module.getBodyRegion().front());
+			auto fun = rewriter.create<FunctionOp>(
+					module.getLoc(),
 					"drop",
-					mlir::FunctionType::get(
-							rewriter.getContext(),
-							mlir::TypeRange({ type }),
-							mlir::TypeRange()),
-					mlir::rlc::FunctionInfoAttr::get(op.getContext(), { "self" }),
+					mlir::FunctionType::get(rewriter.getContext(), { subtype }, {}),
+					FunctionInfoAttr::get(rewriter.getContext(), { "self" }),
 					true);
-			builder.getSymbolTable().add("drop", destructor);
-		}
+			table.add("drop", fun);
+			withoutBody.emplace_back(fun, &ImplicitFunctions::writeDrop);
+		});
 	}
 
-	void emitImplicitDestructors(
-			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder)
-	{
-		DestructorAnalysis requireDestructor;
-		declareImplicitDestructors(builder, requireDestructor, op);
-		emitImplicitDestructors(builder, requireDestructor, op);
-	}
-
-	void lowerDestructors(
+	mlir::LogicalResult lowerDestructors(
 			DestructorAnalysis& requireDestructor,
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::Operation* op)
@@ -223,13 +172,20 @@ namespace mlir::rlc
 					"drop",
 					mlir::TypeRange({ destroyOp.getOperand().getType() }));
 			if (not function)
-				continue;
+			{
+				// known once the template is instantiated
+				if (builder.isTemplateType(destroyOp.getOperand().getType()))
+					continue;
+				return destroyOp.emitError("no drop function was declared for ")
+							 << prettyType(destroyOp.getOperand().getType());
+			}
 			builder.getRewriter().replaceOpWithNewOp<mlir::rlc::CallOp>(
 					destroyOp,
 					function,
 					true,
 					mlir::ValueRange({ destroyOp.getOperand() }));
 		}
+		return mlir::success();
 	}
 
 #define GEN_PASS_DEF_LOWERDESTRUCTORSPASS
@@ -245,7 +201,8 @@ namespace mlir::rlc
 			DestructorAnalysis requireDestructor;
 			mlir::rlc::ModuleBuilder builder(getOperation());
 			for (auto* op : mlir::rlc::nonCompileTimeOperations(getOperation()))
-				lowerDestructors(requireDestructor, builder, op);
+				if (lowerDestructors(requireDestructor, builder, op).failed())
+					return signalPassFailure();
 		}
 	};
 
@@ -260,7 +217,10 @@ namespace mlir::rlc
 		void runOnOperation() override
 		{
 			mlir::rlc::ModuleBuilder builder(getOperation());
-			emitImplicitDestructors(getOperation(), builder);
+			ImplicitFunctions functions(builder, getOperation(), { .drop = true });
+			functions.addWholeModule();
+			if (functions.run().failed())
+				signalPassFailure();
 		}
 	};
 

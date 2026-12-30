@@ -13,10 +13,11 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include <deque>
+
+#include "ImplicitFunctions.hpp"
 #include "LowerForFields.hpp"
 #include "TemplateArguments.hpp"
-#include "llvm/ADT/MapVector.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
@@ -43,36 +44,7 @@ namespace mlir::rlc
 		return true;
 	}
 
-	static void registerFunctionTypes(
-			mlir::FunctionType t,
-			llvm::MapVector<llvm::StringRef, llvm::SetVector<mlir::rlc::ClassType>>& out)
-	{
-		for (auto t : t.getInputs())
-			if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(t))
-				out[casted.getName()].insert(casted);
-
-		if (t.getNumResults() == 0)
-			return;
-
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(t.getResult(0)))
-			out[casted.getName()].insert(casted);
-	}
-
-	static void collectAllTypesOnFunctionAndActions(
-			mlir::ModuleOp op,
-			llvm::MapVector<llvm::StringRef, llvm::SetVector<mlir::rlc::ClassType>>& out)
-	{
-		for (auto op : op.getOps<mlir::rlc::FunctionOp>())
-			registerFunctionTypes(op.getType(), out);
-
-		for (auto op : op.getOps<mlir::rlc::ActionFunction>())
-			for (auto emittedFunction : op.getResultTypes())
-				if (mlir::isa<mlir::FunctionType>(emittedFunction))
-					registerFunctionTypes(
-							mlir::cast<mlir::FunctionType>(emittedFunction), out);
-	}
-
-	static void instantiateStructDeclarationIfNeeded(
+	static mlir::rlc::ClassDeclaration instantiateStructDeclaration(
 			mlir::ModuleOp op,
 			mlir::rlc::ClassType type,
 			mlir::rlc::ClassDeclaration originalDecl)
@@ -88,31 +60,7 @@ namespace mlir::rlc
 				nullptr);
 		mlir::IRMapping mapping;
 		originalDecl.getBody().cloneInto(&decl.getBody(), mapping);
-	}
-
-	static void declareInstantiatedStructs(
-			llvm::StringMap<mlir::rlc::ClassDeclaration>& originalDecls,
-			llvm::DenseSet<mlir::Type>& alreadyDeclared,
-			mlir::ModuleOp op)
-	{
-		llvm::MapVector<llvm::StringRef, llvm::SetVector<mlir::rlc::ClassType>>
-				outwardExposedTemplateTypes;
-
-		collectAllTypesOnFunctionAndActions(op, outwardExposedTemplateTypes);
-
-		for (auto& pair : outwardExposedTemplateTypes)
-			for (auto type : pair.second)
-			{
-				if (alreadyDeclared.contains(type))
-					continue;
-				// Path types are made by the compiler, with no declaration to
-				// instantiate: their body is complete already.
-				auto original = originalDecls.lookup(type.getName());
-				if (not original)
-					continue;
-				instantiateStructDeclarationIfNeeded(op, type, original);
-				alreadyDeclared.insert(type);
-			}
+		return decl;
 	}
 
 	struct InstantiateTemplatesPass
@@ -120,7 +68,6 @@ namespace mlir::rlc
 	{
 		using impl::InstantiateTemplatesPassBase<
 				InstantiateTemplatesPass>::InstantiateTemplatesPassBase;
-		DestructorAnalysis destructorsCache;
 
 		// if the template instantiation refers to a trait, resolves the real
 		// function the trait was poiting at, and returns a template instantiation
@@ -220,14 +167,6 @@ namespace mlir::rlc
 				mlir::rlc::ValueTable& symbolTable,
 				mlir::rlc::TemplateInstantiationOp op)
 		{
-			if (isTemplateType(op.getInputTemplate().getType()).failed())
-			{
-				auto input = op.getInputTemplate();
-				op.replaceAllUsesWith(input);
-				op.erase();
-				return input;
-			}
-
 			rewriter.setInsertionPoint(op.getInputTemplate().getDefiningOp());
 			OverloadResolver resolver(builder.getSymbolTable());
 			auto* clone = rewriter.clone(*op.getInputTemplate().getDefiningOp());
@@ -253,10 +192,6 @@ namespace mlir::rlc
 			if (resolveFunctionParameters(rewriter, clone).failed())
 				compileTimeEvaluationFailed = true;
 
-			// not always a function: a template that calls another one contains an
-			// instantiation, which can itself be instantiated further
-			mlir::Value resolvedFunction = clone->getResult(0);
-
 			if (failed(lowerCheckedFields(builder, clone)))
 				compileTimeEvaluationFailed = true;
 			lowerIsOperations(clone, symbolTable);
@@ -275,11 +210,8 @@ namespace mlir::rlc
 				compileTimeEvaluationFailed = true;
 			lowerAssignOps(builder, clone);
 			lowerConstructOps(builder, clone);
-			lowerDestructors(destructorsCache, builder, clone);
 
-			op.replaceAllUsesWith(resolvedFunction);
-
-			return resolvedFunction;
+			return clone->getResult(0);
 		}
 
 		struct AlreadyReplacedMapEntry
@@ -313,62 +245,95 @@ namespace mlir::rlc
 			// instances have the names of their templates
 			mlir::rlc::FunctionNamesScope names(getOperation());
 
-			bool replacedAtLeastOne = true;
-			while (replacedAtLeastOne)
-			{
-				declareInstantiatedStructs(
-						originalEntiDecl, alreadDeclared, getOperation());
-				if (emitImplicitAssign(getOperation(), builder).failed())
-					return signalPassFailure();
-				emitImplicitInits(getOperation(), builder);
-				// now, since they can call templates that nothing else uses, as the
-				// drop of a vector that is a member of a template class
-				emitImplicitDestructors(getOperation(), builder);
-				replacedAtLeastOne = false;
-				llvm::SmallVector<mlir::rlc::TemplateInstantiationOp, 4> ops;
-				// compile time functions are only evaluated, never instantiated
-				getOperation().walk<mlir::WalkOrder::PreOrder>(
-						[&](mlir::Operation* current) {
-							if (mlir::isa<mlir::rlc::CompileTimeFunctionOp>(current))
-								return mlir::WalkResult::skip();
-							auto op =
-									mlir::dyn_cast<mlir::rlc::TemplateInstantiationOp>(current);
-							if (op and isFullyDeterminedInstantiation(op))
-								ops.push_back(op);
-							return mlir::WalkResult::advance();
-						});
+			// Templates are cloned and never modified, so only what this pass adds
+			// to the module can need something new. It goes in these two queues,
+			// and nothing is searched again.
+			std::deque<mlir::rlc::TemplateInstantiationOp> toInstantiate;
+			ImplicitFunctions implicit(
+					builder, getOperation(), { .assign = true, .init = true, .drop = true });
 
-				for (auto op : ops)
-				{
-					mlir::Value unwrappedInstantiation =
-							replaceTraitInstantiationWithUnderlyingFunctionInstantiation(
-									rewriter, builder.getSymbolTable(), op);
-					if (op != unwrappedInstantiation.getDefiningOp())
+			// the classes in the signatures of functions are visible outside
+			const auto declareClasses = [&](mlir::FunctionType type) {
+				for (auto types : { type.getInputs(), type.getResults() })
+					for (auto type : types)
 					{
-						auto casted = dyn_cast_or_null<mlir::rlc::TemplateInstantiationOp>(
-								unwrappedInstantiation.getDefiningOp());
-						if (casted)
-							op = casted;
-						else
+						auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+						if (not cls or alreadDeclared.contains(cls))
 							continue;
+						// Path types are made by the compiler, with no declaration to
+						// instantiate: their body is complete already.
+						auto original = originalEntiDecl.lookup(cls.getName());
+						if (not original)
+							continue;
+						alreadDeclared.insert(cls);
+						implicit.add(
+								instantiateStructDeclaration(getOperation(), cls, original));
 					}
+			};
 
-					AlreadyReplacedMapEntry mapKey{ op.getInputTemplate().getDefiningOp(),
-																					op.getType() };
-					if (auto iter = alreadyReplaced.find(mapKey);
-							iter != alreadyReplaced.end())
-					{
-						op.replaceAllUsesWith(iter->second);
-						op.erase();
-					}
-					else
-					{
-						replacedAtLeastOne = true;
-						auto newInstance =
-								instantiate(builder, rewriter, builder.getSymbolTable(), op);
-						alreadyReplaced[mapKey] = newInstance;
-					}
+			implicit.onVisited = [&](mlir::Operation* added) {
+				// compile time functions are only evaluated, never instantiated
+				if (mlir::isa<mlir::rlc::CompileTimeFunctionOp>(added))
+					return;
+				if (auto fun = mlir::dyn_cast<mlir::rlc::FunctionOp>(added))
+					declareClasses(fun.getType());
+				if (auto action = mlir::dyn_cast<mlir::rlc::ActionFunction>(added))
+					for (auto type : action.getResultTypes())
+						if (auto fun = mlir::dyn_cast<mlir::FunctionType>(type))
+							declareClasses(fun);
+				if (lowerDestructors(implicit.getDestructors(), builder, added)
+								.failed())
+					compileTimeEvaluationFailed = true;
+				added->walk<mlir::WalkOrder::PreOrder>(
+						[&](mlir::rlc::TemplateInstantiationOp op) {
+							if (isFullyDeterminedInstantiation(op))
+								toInstantiate.push_back(op);
+						});
+			};
+
+			implicit.addWholeModule();
+			while (true)
+			{
+				// Instantiating evaluates calls, so every function must have its
+				// body before.
+				if (implicit.run().failed())
+					return signalPassFailure();
+				if (toInstantiate.empty())
+					break;
+				auto op = toInstantiate.front();
+				toInstantiate.pop_front();
+
+				// a template that calls another one contains an instantiation, which
+				// can itself be instantiated: go to the function directly
+				while (auto inner = op.getInputTemplate()
+																.getDefiningOp<mlir::rlc::TemplateInstantiationOp>())
+					op.getInputTemplateMutable().assign(inner.getInputTemplate());
+
+				mlir::Value function =
+						replaceTraitInstantiationWithUnderlyingFunctionInstantiation(
+								rewriter, builder.getSymbolTable(), op);
+				op = function.getDefiningOp<mlir::rlc::TemplateInstantiationOp>();
+				if (not op)
+					continue;
+
+				auto input = op.getInputTemplate();
+				if (isTemplateType(input.getType()).failed())
+				{
+					op.replaceAllUsesWith(input);
+					op.erase();
+					continue;
 				}
+
+				auto [instance, isNew] = alreadyReplaced.try_emplace(
+						AlreadyReplacedMapEntry{ input.getDefiningOp(), op.getType() });
+				if (isNew)
+				{
+					instance->second =
+							instantiate(builder, rewriter, builder.getSymbolTable(), op);
+					implicit.add(instance->second.getDefiningOp());
+				}
+				op.replaceAllUsesWith(instance->second);
+				op.erase();
 			}
 
 			if (compileTimeEvaluationFailed)

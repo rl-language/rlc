@@ -144,11 +144,6 @@ namespace mlir::rlc
 				.str();
 	}
 
-	mlir::LogicalResult emitImplicitAssign(
-			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder);
-	void emitImplicitInits(mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder);
-	void emitImplicitDestructors(
-			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder);
 	void lowerIsOperations(mlir::Operation* op, mlir::rlc::ValueTable& table);
 	void lowerConstructOps(
 			mlir::rlc::ModuleBuilder& builder, mlir::Operation* op);
@@ -157,7 +152,8 @@ namespace mlir::rlc
 	void lowerForFields(mlir::rlc::ModuleBuilder& builder, mlir::Operation* op);
 
 	class DestructorAnalysis;
-	void lowerDestructors(
+	// All of the implicit drop functions must be declared already.
+	mlir::LogicalResult lowerDestructors(
 			DestructorAnalysis& requireDestructor,
 			mlir::rlc::ModuleBuilder& builder,
 			mlir::Operation* op);

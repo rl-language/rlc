@@ -74,6 +74,10 @@ namespace mlir::rlc
 		// active member of an alternative, activating, can invoke it.
 		bool isTrivial(mlir::Type type, bool activating = false);
 
+		// The assign function of type was just declared by the compiler. The
+		// types that contain it must not have been analyzed yet.
+		void addImplicitCopy(mlir::Type type) { implicitCopies.insert(type); }
+
 		private:
 		bool compute(mlir::Type type, bool activating);
 

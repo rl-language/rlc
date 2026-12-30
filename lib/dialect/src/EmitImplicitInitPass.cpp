@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "ImplicitFunctions.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Lifecycle.hpp"
@@ -86,188 +87,103 @@ namespace mlir::rlc
 				op, emitBuiltinZero(rewriter, op.getType(), op.getLoc()));
 	}
 
-	static mlir::Value declareImplicitInit(
-			mlir::IRRewriter& rewriter,
-			mlir::rlc::ValueTable& table,
-			mlir::ModuleOp op,
-			mlir::Type type)
+	mlir::Value ImplicitFunctions::declareInit(mlir::Type type)
 	{
-		rewriter.setInsertionPointToStart(&op.getBodyRegion().front());
-		if (auto existing = findLifecycleFunction(
-						table,
-						mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>(),
-						{ type }))
+		auto& rewriter = builder.getRewriter();
+		auto& table = builder.getSymbolTable();
+		const auto name = builtinOperatorName<InitOp>();
+		if (auto existing = findLifecycleFunction(table, name, { type }))
 			return existing;
 
 		assert(not isZeroInitializedScalar(type));
-		auto fType = mlir::FunctionType::get(rewriter.getContext(), { type }, {});
-
-		auto fun = rewriter.create<mlir::rlc::FunctionOp>(
-				op.getLoc(),
-				mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>(),
-				fType,
-				mlir::rlc::FunctionInfoAttr::get(op.getContext(), { "self" }),
+		rewriter.setInsertionPointToStart(&module.getBodyRegion().front());
+		auto fun = rewriter.create<FunctionOp>(
+				module.getLoc(),
+				name,
+				mlir::FunctionType::get(rewriter.getContext(), { type }, {}),
+				FunctionInfoAttr::get(rewriter.getContext(), { "self" }),
 				true);
 
 		markSynthetic(fun);
-		table.add(mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>(), fun);
+		table.add(name, fun);
+		withoutBody.emplace_back(fun, &ImplicitFunctions::writeInit);
 		return fun;
 	}
 
-	static void declareImplicitInits(
-			mlir::ModuleOp op, mlir::rlc::ValueTable& table)
+	void ImplicitFunctions::requestInit(mlir::Type type)
 	{
-		mlir::IRRewriter rewriter(op.getContext());
-		rewriter.setInsertionPointToStart(&op.getBodyRegion().front());
-
-		llvm::SmallVector<mlir::rlc::ConstructOp, 2> ops;
-		llvm::SmallVector<mlir::rlc::InplaceInitializeOp, 2> inplaceInitialize;
-
-		llvm::SmallVector<mlir::Type, 2> types;
-		llvm::SmallVector<mlir::Type, 2> aliased;
-		op.walk([&](mlir::Operation* current) {
-			if (auto alias = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(current))
-				aliased.push_back(alias.getAliased());
-			if (auto init = mlir::dyn_cast<mlir::rlc::InplaceInitializeOp>(current))
-				inplaceInitialize.push_back(init);
-			auto construct = mlir::dyn_cast<mlir::rlc::ConstructOp>(current);
-			// compile time functions are evaluated, not lowered
-			if (not construct or
-					construct->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		if (not kinds.init or not initRoots.insert(type).second)
+			return;
+		type.walk([&](mlir::Type subtype) {
+			if (initTypes.contains(subtype) or isZeroInitializedScalar(subtype) or
+					builder.isTemplateType(subtype) or isLiteralType(subtype) or
+					mlir::isa<TraitMetaType, mlir::FunctionType, VoidType>(subtype) or
+					needsNoInit(builder.getSymbolTable(), subtype))
 				return;
-			ops.push_back(construct);
-			types.push_back(construct.getType());
+			initTypes[subtype] = declareInit(subtype);
 		});
+	}
 
-		llvm::append_range(types, aliased);
-		for (auto init : inplaceInitialize)
-			types.push_back(init.getValue().getType());
-		for (auto declaration : op.getOps<mlir::rlc::ClassDeclaration>())
-			types.push_back(declaration.getType());
-		for (auto action : op.getOps<mlir::rlc::ActionFunction>())
-			types.push_back(action.getClassType());
+	mlir::Value ImplicitFunctions::initToCall(
+			mlir::Type type, mlir::Operation* user)
+	{
+		requestInit(type);
+		builder.getRewriter().setInsertionPoint(user);
+		auto toCall = initTypes.lookup(type);
+		if (not toCall or not builder.isTemplateType(toCall.getType()))
+			return toCall;
+		return builder.getRewriter().create<TemplateInstantiationOp>(
+				user->getLoc(),
+				mlir::FunctionType::get(
+						type.getContext(),
+						{ type },
+						mlir::cast<mlir::FunctionType>(toCall.getType()).getResults()),
+				toCall);
+	}
 
-		llvm::DenseSet<mlir::Type> roots;
-		llvm::DenseMap<mlir::Type, mlir::Value> typeToFunction;
+	void ImplicitFunctions::lower(ConstructOp op)
+	{
+		auto& rewriter = builder.getRewriter();
+		if (isZeroInitializedScalar(op.getType()))
+			return emitBuiltinInits(rewriter, op);
+		if (builder.isTemplateType(op.getType()))
+			return;
 
-		// emits the needed declarations for each subtypes
-		for (auto type : types)
+		auto toCall = initToCall(op.getType(), op);
+		if (not toCall)
 		{
-			// many operations have the same type, and walking it is slow
-			if (not roots.insert(type).second)
-				continue;
-
-			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
-				if (typeToFunction.contains(subtype) ||
-						isZeroInitializedScalar(subtype))
-					return;
-				if (isTemplateType(subtype).succeeded())
-					return;
-				if (mlir::isa<mlir::rlc::TraitMetaType, mlir::FunctionType>(subtype))
-					return;
-				if (mlir::isa<mlir::rlc::VoidType>(subtype))
-					return;
-				if (mlir::rlc::isLiteralType(subtype))
-					return;
-
-				if (needsNoInit(table, subtype))
-					return;
-
-				auto toCall = declareImplicitInit(rewriter, table, op, subtype);
-				typeToFunction[subtype] = toCall;
-			};
-
-			type.walk(emitAllNeedSubtypes);
-			emitAllNeedSubtypes(type);
+			assert(holdsNothing(op.getType()));
+			auto value = rewriter.create<UninitializedConstruct>(
+					op.getLoc(), op.getType());
+			rewriter.create<MemSetZero>(op.getLoc(), value);
+			rewriter.replaceOp(op, value);
+			return;
 		}
+		rewriter.replaceOpWithNewOp<ExplicitConstructOp>(op, toCall);
+	}
 
-		// emits the the root tyes and drops the points where they are used in
-		// favor of the new function
-		for (auto init : ops)
+	void ImplicitFunctions::lower(InplaceInitializeOp op)
+	{
+		auto& rewriter = builder.getRewriter();
+		auto type = op.getValue().getType();
+		if (not isZeroInitializedScalar(type) and builder.isTemplateType(type))
+			return;
+
+		rewriter.setInsertionPoint(op);
+		if (isZeroInitializedScalar(type))
+			rewriter.create<BuiltinAssignOp>(
+					op.getLoc(),
+					op.getValue(),
+					emitBuiltinZero(rewriter, type, op.getLoc()));
+		else if (auto toCall = initToCall(type, op))
+			rewriter.create<CallOp>(
+					op.getLoc(), toCall, true, mlir::ValueRange({ op.getValue() }));
+		else
 		{
-			if (isZeroInitializedScalar(init.getType()))
-			{
-				emitBuiltinInits(rewriter, init);
-				continue;
-			}
-
-			if (isTemplateType(init.getType()).succeeded())
-				continue;
-
-			rewriter.setInsertionPoint(init);
-			auto toCall = typeToFunction[init.getType()];
-			if (not toCall and holdsNothing(init.getType()))
-			{
-				auto value = rewriter.create<mlir::rlc::UninitializedConstruct>(
-						init.getLoc(), init.getType());
-				rewriter.create<mlir::rlc::MemSetZero>(init.getLoc(), value);
-				init.replaceAllUsesWith(value.getResult());
-				init.erase();
-				continue;
-			}
-			assert(toCall);
-
-			if (isTemplateType(toCall.getType()).succeeded())
-			{
-				auto castedType = mlir::cast<mlir::FunctionType>(toCall.getType());
-				toCall = rewriter.create<mlir::rlc::TemplateInstantiationOp>(
-						init.getLoc(),
-						mlir::FunctionType::get(
-								toCall.getContext(),
-								{ init.getType() },
-								castedType.getResults()),
-						toCall);
-			}
-
-			auto newOp = rewriter.create<mlir::rlc::ExplicitConstructOp>(
-					init.getLoc(), toCall);
-			init.replaceAllUsesWith(newOp.getResult());
-			init.erase();
+			assert(holdsNothing(type));
+			rewriter.create<MemSetZero>(op.getLoc(), op.getValue());
 		}
-
-		for (auto init : inplaceInitialize)
-		{
-			if (isZeroInitializedScalar(init.getValue().getType()))
-			{
-				rewriter.setInsertionPoint(init);
-				auto zero =
-						emitBuiltinZero(rewriter, init.getValue().getType(), init.getLoc());
-				rewriter.create<mlir::rlc::BuiltinAssignOp>(
-						init.getLoc(), init.getValue(), zero);
-
-				init.erase();
-				continue;
-			}
-
-			if (isTemplateType(init.getValue().getType()).succeeded())
-				continue;
-
-			rewriter.setInsertionPoint(init);
-			auto toCall = typeToFunction[init.getValue().getType()];
-			if (not toCall and holdsNothing(init.getValue().getType()))
-			{
-				rewriter.create<mlir::rlc::MemSetZero>(init.getLoc(), init.getValue());
-				init.erase();
-				continue;
-			}
-			assert(toCall);
-
-			if (isTemplateType(toCall.getType()).succeeded())
-			{
-				auto castedType = mlir::cast<mlir::FunctionType>(toCall.getType());
-				toCall = rewriter.create<mlir::rlc::TemplateInstantiationOp>(
-						init.getLoc(),
-						mlir::FunctionType::get(
-								toCall.getContext(),
-								{ init.getValue().getType() },
-								castedType.getResults()),
-						toCall);
-			}
-
-			auto newOp = rewriter.create<mlir::rlc::CallOp>(
-					init.getLoc(), toCall, true, mlir::ValueRange({ init.getValue() }));
-			init.erase();
-		}
+		rewriter.eraseOp(op);
 	}
 
 	static void initValue(
@@ -390,52 +306,33 @@ namespace mlir::rlc
 		rewriter.setInsertionPointAfter(whileStatemet);
 	}
 
-	static void emitImplicitInits(
-			mlir::rlc::ModuleBuilder& builder, mlir::ModuleOp op)
+	void ImplicitFunctions::writeInit(FunctionOp fun)
 	{
-		mlir::IRRewriter& rewriter = builder.getRewriter();
-
-		for (auto op : builder.getSymbolTable().get(
-						 mlir::rlc::builtinOperatorName<mlir::rlc::InitOp>()))
+		auto& rewriter = builder.getRewriter();
+		auto type = fun.getArgumentTypes().front();
+		auto* block = rewriter.createBlock(
+				&fun.getBody(), fun.getBody().begin(), { type }, { fun.getLoc() });
+		rewriter.setInsertionPointToStart(block);
+		switch (implicitInitOf(type))
 		{
-			auto fun = op.getDefiningOp<mlir::rlc::FunctionOp>();
-			assert(fun != nullptr);
-			if (not fun.getBody().empty())
-				continue;
-			if (fun.getArgumentTypes().size() != 1)
-				continue;
-
-			auto type = fun.getArgumentTypes().front();
-			auto* block = rewriter.createBlock(
-					&fun.getBody(), fun.getBody().begin(), { type }, { fun.getLoc() });
-			rewriter.setInsertionPointToStart(block);
-			switch (implicitInitOf(type))
-			{
-				case ImplicitInit::zero:
-					emitMemSetZero(type, fun, builder);
-					break;
-				case ImplicitInit::members:
-					emitClassImplicitInit(mlir::cast<ClassType>(type), fun, builder);
-					break;
-				case ImplicitInit::elements:
-					emitImplicitInitArray(mlir::cast<ArrayType>(type), fun, builder);
-					break;
-				case ImplicitInit::firstMember:
-					emitImplicitInitAlternative(
-							mlir::cast<AlternativeType>(type), fun, builder);
-					break;
-				case ImplicitInit::none:
-					break;
-			}
-
-			rewriter.create<mlir::rlc::Yield>(op.getLoc(), mlir::ValueRange());
+			case ImplicitInit::zero:
+				emitMemSetZero(type, fun, builder);
+				break;
+			case ImplicitInit::members:
+				emitClassImplicitInit(mlir::cast<ClassType>(type), fun, builder);
+				break;
+			case ImplicitInit::elements:
+				emitImplicitInitArray(mlir::cast<ArrayType>(type), fun, builder);
+				break;
+			case ImplicitInit::firstMember:
+				emitImplicitInitAlternative(
+						mlir::cast<AlternativeType>(type), fun, builder);
+				break;
+			case ImplicitInit::none:
+				break;
 		}
-	}
 
-	void emitImplicitInits(mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder)
-	{
-		declareImplicitInits(op, builder.getRootTable());
-		emitImplicitInits(builder, op);
+		rewriter.create<Yield>(fun.getLoc(), mlir::ValueRange());
 	}
 
 #define GEN_PASS_DEF_EMITIMPLICITINITPASS
@@ -449,7 +346,10 @@ namespace mlir::rlc
 		void runOnOperation() override
 		{
 			mlir::rlc::ModuleBuilder builder(getOperation());
-			emitImplicitInits(getOperation(), builder);
+			ImplicitFunctions functions(builder, getOperation(), { .init = true });
+			functions.addWholeModule();
+			if (functions.run().failed())
+				signalPassFailure();
 		}
 	};
 

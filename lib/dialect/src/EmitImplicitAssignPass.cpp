@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "ImplicitFunctions.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Lifecycle.hpp"
@@ -23,147 +24,91 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-	static mlir::rlc::FunctionOp declareImplicitAssign(
-			mlir::IRRewriter& rewriter,
-			mlir::rlc::ValueTable& table,
-			mlir::ModuleOp op,
-			mlir::Type type)
+	mlir::rlc::FunctionOp ImplicitFunctions::declareAssign(mlir::Type type)
 	{
-		rewriter.setInsertionPointToStart(&op.getBodyRegion().front());
-		if (auto existing = findLifecycleFunction(
-						table,
-						mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(),
-						{ type, type }))
-			return existing.getDefiningOp<mlir::rlc::FunctionOp>();
+		auto& rewriter = builder.getRewriter();
+		auto& table = builder.getSymbolTable();
+		const auto name = builtinOperatorName<AssignOp>();
+		rewriter.setInsertionPointToStart(&module.getBodyRegion().front());
+		if (auto existing = findLifecycleFunction(table, name, { type, type }))
+			return existing.getDefiningOp<FunctionOp>();
 
 		assert(not isCopiedScalar(type));
 
-		if (auto alternative = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
-		{
+		const auto declare = [&](mlir::Type source) {
+			auto fType = mlir::FunctionType::get(
+					rewriter.getContext(),
+					{ type, source },
+					{ VoidType::get(rewriter.getContext()) });
+			auto fun = rewriter.create<FunctionOp>(
+					module.getLoc(),
+					name,
+					fType,
+					FunctionInfoAttr::get(rewriter.getContext(), { "self", "other" }),
+					true);
+			table.add(name, fun);
+			withoutBody.emplace_back(fun, &ImplicitFunctions::writeAssign);
+			return fun;
+		};
+
+		if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
 			for (auto field : alternative.getUnderlying())
-			{
-				auto fType = mlir::FunctionType::get(
-						op.getContext(),
-						{ type, field },
-						{ mlir::rlc::VoidType::get(rewriter.getContext()) });
-				auto fun = rewriter.create<mlir::rlc::FunctionOp>(
-						op.getLoc(),
-						mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(),
-						fType,
-						mlir::rlc::FunctionInfoAttr::get(
-								fType.getContext(), { "self", "other" }),
-						true);
+				declare(field);
 
-				table.add(mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(), fun);
-			}
-		}
-
-		auto fType = mlir::FunctionType::get(
-				op.getContext(),
-				{ type, type },
-				{ mlir::rlc::VoidType::get(rewriter.getContext()) });
-
-		auto fun = rewriter.create<mlir::rlc::FunctionOp>(
-				op.getLoc(),
-				mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(),
-				fType,
-				mlir::rlc::FunctionInfoAttr::get(
-						fType.getContext(), { "self", "other" }),
-				true);
-
+		auto fun = declare(type);
 		markSynthetic(fun);
-		table.add(mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(), fun);
+		copies.addImplicitCopy(type);
 		return fun;
 	}
 
-	static mlir::LogicalResult declareImplicitAssigns(
-			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder)
+	void ImplicitFunctions::requestAssign(mlir::Type type)
 	{
-		llvm::SmallVector<mlir::rlc::ImplicitAssignOp, 2> ops;
-		llvm::SmallVector<mlir::Type, 2> types;
-		// compile time functions assign values when they are evaluated
-		llvm::SmallVector<mlir::Type, 2> aliased;
-		op.walk([&](mlir::Operation* current) {
-			if (auto alias = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(current))
-				aliased.push_back(alias.getAliased());
-			auto assign = mlir::dyn_cast<mlir::rlc::ImplicitAssignOp>(current);
-			if (not assign or
-					assign->getParentOfType<mlir::rlc::CompileTimeFunctionOp>())
+		if (not kinds.assign or not assignRoots.insert(type).second)
+			return;
+		type.walk([&](mlir::Type subtype) {
+			if (!assignTypes.insert(subtype).second or isCopiedScalar(subtype) or
+					mlir::isa<OwningPtrType>(subtype) or
+					builder.isTemplateType(subtype) or isLiteralType(subtype) or
+					mlir::isa<TraitMetaType, mlir::FunctionType, VoidType>(subtype))
 				return;
-			ops.push_back(assign);
-			types.push_back(assign.getLhs().getType());
+
+			auto toCall = declareAssign(subtype);
+			// the wrappers call it, even if the program does not
+			if (builder.isTemplateType(toCall.getType()))
+				add(builder.getRewriter().create<TemplateInstantiationOp>(
+						toCall.getLoc(),
+						mlir::FunctionType::get(
+								type.getContext(),
+								{ subtype, subtype },
+								{ VoidType::get(type.getContext()) }),
+						toCall));
 		});
-		llvm::append_range(types, aliased);
-		for (auto declaration : op.getOps<mlir::rlc::ClassDeclaration>())
-			types.push_back(declaration.getType());
-		for (auto action : op.getOps<mlir::rlc::ActionFunction>())
-			types.push_back(action.getClassType());
+	}
 
-		llvm::DenseSet<mlir::Type> roots;
-		llvm::DenseSet<mlir::Type> visited;
-		for (auto type : types)
-		{
-			// many operations have the same type, and walking it is slow
-			if (not roots.insert(type).second)
-				continue;
-			const auto emitAllNeedSubtypes = [&](mlir::Type subtype) {
-				if (!visited.insert(subtype).second or isCopiedScalar(subtype) or
-						mlir::isa<mlir::rlc::OwningPtrType>(subtype) or
-						builder.isTemplateType(subtype) or
-						mlir::rlc::isLiteralType(subtype) or
-						mlir::isa<mlir::rlc::TraitMetaType, mlir::FunctionType>(subtype) or
-						mlir::isa<mlir::rlc::VoidType>(subtype))
-					return;
+	mlir::LogicalResult ImplicitFunctions::lower(ImplicitAssignOp assign)
+	{
+		auto lhs = assign.getLhs().getType();
+		auto rhs = assign.getRhs().getType();
+		if (builder.isTemplateType(lhs))
+			return mlir::success();
 
-				auto toCall = declareImplicitAssign(
-						builder.getRewriter(), builder.getSymbolTable(), op, subtype);
-				if (builder.isTemplateType(toCall.getType()))
-					builder.getRewriter().create<mlir::rlc::TemplateInstantiationOp>(
-							toCall.getLoc(),
-							mlir::FunctionType::get(
-									type.getContext(),
-									{ subtype, subtype },
-									{ mlir::rlc::VoidType::get(type.getContext()) }),
-							toCall);
-			};
-
-			type.walk(emitAllNeedSubtypes);
-			emitAllNeedSubtypes(type);
-		}
-
-		// emits the the root tyes and drops the points where they are used in favor
-		// of the new function
-		for (auto assign : ops)
-		{
-			assert(assign.getLhs().getType() != nullptr);
-			assert(assign.getRhs().getType() != nullptr);
-			if (builder.isTemplateType(assign.getLhs().getType()))
-				continue;
-
-			if (isCopiedScalar(assign.getLhs().getType()) and
-					isCopiedScalar(assign.getRhs().getType()) and
-					assign.getLhs().getType() != assign.getRhs().getType())
-			{
-				return logError(
-						assign,
-						"Cannot assign " +
-								mlir::rlc::prettyType(assign.getRhs().getType()) + " to " +
-								mlir::rlc::prettyType(assign.getLhs().getType()) +
-								". Cast it instead.");
-			}
-
-			builder.getRewriter().setInsertionPoint(assign);
-			auto* result = builder.emitCall(
+		if (isCopiedScalar(lhs) and isCopiedScalar(rhs) and lhs != rhs)
+			return logError(
 					assign,
-					true,
-					mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>(),
-					{ assign.getLhs(), assign.getRhs() },
-					true,
-					false);
-			if (!result)
-				return mlir::failure();
-			assign.erase();
-		}
+					"Cannot assign " + prettyType(rhs) + " to " + prettyType(lhs) +
+							". Cast it instead.");
+
+		requestAssign(lhs);
+		builder.getRewriter().setInsertionPoint(assign);
+		if (not builder.emitCall(
+						assign,
+						true,
+						builtinOperatorName<AssignOp>(),
+						{ assign.getLhs(), assign.getRhs() },
+						true,
+						false))
+			return mlir::failure();
+		assign.erase();
 		return mlir::success();
 	}
 
@@ -381,17 +326,9 @@ namespace mlir::rlc
 		}
 	}
 
-	static void emitImplicitAssign(
-			mlir::rlc::ModuleBuilder& builder,
-			mlir::rlc::FunctionOp fun,
-			TrivialCopyAnalysis& copies)
+	void ImplicitFunctions::writeAssign(FunctionOp fun)
 	{
 		auto& rewriter = builder.getRewriter();
-		if (not fun.getBody().empty())
-			return;
-		if (fun.getType().getNumInputs() != 2)
-			return;
-
 		auto lhs = fun.getArgumentTypes().front();
 
 		auto* block = rewriter.createBlock(
@@ -428,26 +365,6 @@ namespace mlir::rlc
 		rewriter.create<mlir::rlc::Yield>(fun.getLoc(), mlir::ValueRange({}));
 	}
 
-	static void emitImplicitAssigments(
-			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder)
-	{
-		mlir::IRRewriter& rewriter = builder.getRewriter();
-
-		TrivialCopyAnalysis copies(builder);
-		for (auto decl : builder.getSymbolTable().get(
-						 mlir::rlc::builtinOperatorName<mlir::rlc::AssignOp>()))
-			emitImplicitAssign(builder, decl.getDefiningOp<FunctionOp>(), copies);
-	}
-
-	mlir::LogicalResult emitImplicitAssign(
-			mlir::ModuleOp op, mlir::rlc::ModuleBuilder& builder)
-	{
-		if (declareImplicitAssigns(op, builder).failed())
-			return mlir::failure();
-		emitImplicitAssigments(op, builder);
-		return mlir::success();
-	}
-
 #define GEN_PASS_DEF_EMITIMPLICITASSIGNPASS
 #include "rlc/dialect/Passes.inc"
 
@@ -460,7 +377,9 @@ namespace mlir::rlc
 		void runOnOperation() override
 		{
 			mlir::rlc::ModuleBuilder builder(getOperation());
-			if (emitImplicitAssign(getOperation(), builder).failed())
+			ImplicitFunctions functions(builder, getOperation(), { .assign = true });
+			functions.addWholeModule();
+			if (functions.run().failed())
 				signalPassFailure();
 		}
 	};
