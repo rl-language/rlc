@@ -583,6 +583,13 @@ fun steps_type(type P) -> type
 ```
 
 ```rlc
+fun<Q> only_field_of(Q selector) -> StringLiteral
+```
+
+The name of the one field that a selector names, and "" when it does not name
+exactly one.
+
+```rlc
 fun<Q> field_step(Q selector, StringLiteral location) -> StringLiteral
 ```
 

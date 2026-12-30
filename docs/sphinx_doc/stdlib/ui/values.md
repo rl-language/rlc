@@ -86,7 +86,7 @@ Whether the type is a number that lists its values, as a `BInt`: an
 `Enumerable` class with a single field, `Int value`.
 
 ```rlc
-fun<T, Paths> only_has_value(T value, Paths paths) -> Bool
+fun<T> only_has_value(T value) -> Bool
 ```
 
 Whether `Int value` is the only field of a class.

@@ -125,10 +125,6 @@ fun<T, Q> number_at(T value, Q selector) -> Int
 The number in the field that a path names.
 
 ```rlc
-fun<T, Paths, Q> number_of_field(T value, Paths paths, Q selector) -> Int
-```
-
-```rlc
 fun<A, T> add_element_numbers(Screen<A> screen, T element, Int depth)
 ```
 
