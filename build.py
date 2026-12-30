@@ -52,6 +52,11 @@ def try_make_dir(dir_path: str) -> bool:
     return actual_path
 
 
+# The oldest macOS that the programs run on, the one of the first Apple Silicon
+# machines. packetize.py names it in the wheel.
+MACOS_VERSION = "11.0"
+
+
 def build_rlc(
     execution_dir: str,
     cmake_path,
@@ -93,6 +98,7 @@ def build_rlc(
         "-DHAVE_STD_REGEX=ON",
         f"-DCMAKE_CXX_FLAGS=-Wno-invalid-offsetof -Wno-unused-command-line-argument " + f"-nostdinc++ -isystem {sdkroot}/usr/include/c++/v1" if sdkroot else "",
         "-DRUN_HAVE_STD_REGEX=1",
+        f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MACOS_VERSION}" if is_mac else "",
         "-DPython3_EXECUTABLE:FILEPATH={}".format("./.venv/bin/python" if not is_windows else ".venv/Scripts/python.exe"),
         "-DPython3_ROOT_DIR={}".format("./.venv/"),
         "-DPython_FIND_VIRTUALENV=ONLY",
@@ -113,6 +119,7 @@ def build_llvm(
     clang_plus_plus: str,
     use_lld: bool,
     is_windows: bool,
+    is_mac: bool,
 ):
     assert_run_program(
         execution_dir,
@@ -130,6 +137,10 @@ def build_llvm(
         ),
         "-DLLVM_USE_LINKER=lld" if use_lld else "",
         "-DLLVM_USE_STATIC_ZSTD=ON",
+        f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MACOS_VERSION}" if is_mac else "",
+        # The one it finds may be of MacPorts or Homebrew, which other machines
+        # do not have. It is only needed to merge manifests of windows.
+        "-DLLVM_ENABLE_LIBXML2=OFF" if is_mac else "",
         # Only the architectures rlc is expected to compile for. This keeps the
         # build smaller and avoids XCore, which does not link as a shared
         # library in LLVM 23.1.
@@ -390,6 +401,7 @@ def main():
             clang_plus_plus=args.cxx_compiler,
             use_lld=not args.no_use_lld,
             is_windows=is_windows,
+            is_mac=is_mac,
         )
         install(execution_dir=llvm_build_debug_dir, ninja_path=ninja)
 
@@ -407,6 +419,7 @@ def main():
             clang_plus_plus=args.cxx_compiler,
             use_lld=not args.no_use_lld,
             is_windows=is_windows,
+            is_mac=is_mac,
         )
         install(execution_dir=llvm_build_release_dir, ninja_path=ninja)
 

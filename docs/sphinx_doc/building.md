@@ -29,6 +29,8 @@ python rlc/build.py --no-debug-llvm --no-debug-rlc
 
 On macOS, add `--no-use-lld`. The script configures, builds, tests and installs RLC. The installed compiler is `rlc-release/install/bin/rlc`.
 
+On macOS, LLVM and RLC are built to run on macOS 11 and later. An LLVM that was built before, or that is passed with `--llvm-dir`, keeps its own minimum version. To build it again, delete `llvm-release`, `llvm-install-release` and `rlc-release`.
+
 - Omit `--no-debug-rlc` to also build `rlc-debug`. Keep `--no-debug-llvm` to use release LLVM for both compilers.
 - Omit both flags to build debug and release versions of LLVM and RLC.
 - Pass `--llvm-dir /path/to/llvm-install` to reuse a compatible LLVM installation containing Clang and MLIR. See `python rlc/build.py --help` for linkage and compiler options.
