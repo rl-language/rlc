@@ -488,3 +488,11 @@ before a template is instantiated, since compile time calls can use them. Do not
 keep pointers to instantiations: they are erased once replaced, and their
 addresses are reused. Traits do not see implicit functions, which are methods, so
 the order in which they are declared does not change what `is` gives.
+
+Evaluating a compile time call needs the table of functions, and building one
+visits the whole module. `ModuleBuilderScope` makes evaluations use the
+`ModuleBuilder` of the pass instead. Only the template pass does it: whoever
+does must add and remove functions in the table by hand. Instances are not
+added, since their template gives the same types. This was checked by doing each
+lookup in a new table too. For the fuzzer above, the pass went from 14 s to
+1.2 s, and most of the build is now the backend.

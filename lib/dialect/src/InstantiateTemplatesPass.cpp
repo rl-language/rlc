@@ -244,6 +244,9 @@ namespace mlir::rlc
 			mlir::rlc::ModuleBuilder builder(getOperation());
 			// instances have the names of their templates
 			mlir::rlc::FunctionNamesScope names(getOperation());
+			// The implicit functions are added to the table when declared. Instances
+			// are not: calls find their template, which gives the same instance.
+			mlir::rlc::ModuleBuilderScope shared(getOperation(), builder);
 
 			// Templates are cloned and never modified, so only what this pass adds
 			// to the module can need something new. It goes in these two queues,

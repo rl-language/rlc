@@ -679,6 +679,27 @@ namespace mlir::rlc
 		llvm::StringSet<> functions;
 	};
 
+	// Makes the evaluations of calls use builder while it lives, instead of
+	// building the tables of the whole module each time. Whoever creates it must
+	// keep the table of builder up to date: a function that is erased must leave
+	// it, and one that evaluations must find has to be added to it.
+	class ModuleBuilderScope
+	{
+		public:
+		ModuleBuilderScope(mlir::ModuleOp module, ModuleBuilder& builder);
+		~ModuleBuilderScope();
+		ModuleBuilderScope(const ModuleBuilderScope&) = delete;
+		ModuleBuilderScope& operator=(const ModuleBuilderScope&) = delete;
+
+		// the builder shared for module now, or nullptr
+		static ModuleBuilder* of(mlir::ModuleOp module);
+
+		private:
+		mlir::ModuleOp module;
+		ModuleBuilder& builder;
+		const ModuleBuilderScope* outer;
+	};
+
 	// Returns the compile time functions of module named name, in order.
 	llvm::SmallVector<CompileTimeFunctionOp, 4> compileTimeFunctionsNamed(
 			mlir::ModuleOp module, llvm::StringRef name);

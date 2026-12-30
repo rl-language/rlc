@@ -352,6 +352,7 @@ namespace
 {
 	thread_local CtSession* currentSession = nullptr;
 	thread_local const FunctionNamesScope* currentNames = nullptr;
+	thread_local const ModuleBuilderScope* currentBuilder = nullptr;
 }
 
 FunctionNamesScope::FunctionNamesScope(mlir::ModuleOp module)
@@ -373,6 +374,22 @@ const FunctionNamesScope* FunctionNamesScope::of(mlir::ModuleOp module)
 {
 	if (currentNames != nullptr and currentNames->module == module)
 		return currentNames;
+	return nullptr;
+}
+
+ModuleBuilderScope::ModuleBuilderScope(
+		mlir::ModuleOp module, ModuleBuilder& builder)
+		: module(module), builder(builder), outer(currentBuilder)
+{
+	currentBuilder = this;
+}
+
+ModuleBuilderScope::~ModuleBuilderScope() { currentBuilder = outer; }
+
+ModuleBuilder* ModuleBuilderScope::of(mlir::ModuleOp module)
+{
+	if (currentBuilder != nullptr and currentBuilder->module == module)
+		return &currentBuilder->builder;
 	return nullptr;
 }
 
@@ -412,6 +429,8 @@ void CtSession::assign(CtValue& slot, const CtValue& value)
 
 ModuleBuilder& CtSession::getBuilder(mlir::ModuleOp module)
 {
+	if (auto* shared = ModuleBuilderScope::of(module))
+		return *shared;
 	if (builder == nullptr)
 		builder = std::make_unique<ModuleBuilder>(module);
 	return *builder;
@@ -1057,9 +1076,9 @@ mlir::FailureOr<mlir::Type> CompileTimeEvaluator::evaluateCalls(
 
 ValueTable& CompileTimeEvaluator::getSymbolTable()
 {
-	// the program being interpreted does not change, so all of its calls share
-	// one table: building it visits the whole module
-	if (getSession().isInterpreting())
+	// building a table visits the whole module, so calls share one when they
+	// can: the program being interpreted does not change
+	if (getSession().isInterpreting() or ModuleBuilderScope::of(module))
 		return getSession().getBuilder(module).getSymbolTable();
 	if (builder == nullptr)
 		builder = std::make_unique<ModuleBuilder>(module);
