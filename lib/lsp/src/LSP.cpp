@@ -854,9 +854,6 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			if (not op->hasTrait<trait>())
 				return;
 			mlir::Location loc = op->getLoc();
-			if (loc == nullptr)
-				return;
-
 			auto pos = locToPos(loc);
 
 			if (defPos.line != pos.line)
