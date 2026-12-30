@@ -138,9 +138,11 @@ def build_llvm(
         "-DLLVM_USE_LINKER=lld" if use_lld else "",
         "-DLLVM_USE_STATIC_ZSTD=ON",
         f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MACOS_VERSION}" if is_mac else "",
-        # The one it finds may be of MacPorts or Homebrew, which other machines
-        # do not have. It is only needed to merge manifests of windows.
+        # The ones it finds may be of MacPorts or Homebrew, which other machines
+        # do not have, and are built for the macOS of this one. They are only
+        # needed to merge manifests of windows and to compress debug sections.
         "-DLLVM_ENABLE_LIBXML2=OFF" if is_mac else "",
+        "-DLLVM_ENABLE_ZSTD=OFF" if is_mac else "",
         # Only the architectures rlc is expected to compile for. This keeps the
         # build smaller and avoids XCore, which does not link as a shared
         # library in LLVM 23.1.
