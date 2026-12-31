@@ -81,6 +81,13 @@ fun<Int Low, Int High> known_bounds(BInt<Low, High> value) -> ValueBounds:
     bounds.high = High
     return bounds
 
+fun<Int Low, Int High> known_bounds(LinearlyDistributedInt<Low, High> value) -> ValueBounds:
+    let bounds : ValueBounds
+    bounds.bounded = High > Low
+    bounds.low = Low
+    bounds.high = High
+    return bounds
+
 # Returns the numbers that a value can be, without their names as in `value_range`,
 # which takes a lot longer.
 fun<T> value_bounds(T value) -> ValueBounds:
