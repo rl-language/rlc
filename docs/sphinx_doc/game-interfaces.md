@@ -721,6 +721,13 @@ file `crash-...`. It stops when:
 There is nothing to click also when a button is outside of the window, or when another
 one is on top of it.
 
+When an action has no click on purpose, say so in the interface:
+
+```rl
+fun needs_no_click(AnyGameAction action) -> Bool:
+    return action is GameSkipToEnd
+```
+
 The line that starts with `#` says what is wrong. Play that game again to see its
 clicks:
 

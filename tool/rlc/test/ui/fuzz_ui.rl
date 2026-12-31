@@ -9,6 +9,8 @@
 # RUN: rlc %t/last_screen.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=ui -o %t/last_screen%exeext
 # RUN: printf abcdefgh > %t/bytes
 # RUN: not %t/last_screen%exeext %t/bytes 2>&1 | FileCheck %s --check-prefix=LAST
+# RUN: rlc %t/left_out.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=ui -o %t/left_out%exeext
+# RUN: %t/left_out%exeext -runs=100 -seed=1 -artifact_prefix=%t/ 2>&1 | FileCheck %s --check-prefix=LEFT
 # UNSUPPORTED: interpret
 
 # Mistakes in interfaces that the fuzz mode ui finds.
@@ -19,6 +21,8 @@
 # COVERED: target 0: GameAdd {}
 # COVERED: target 1: GameEnd {}
 # COVERED: # nothing to click for GameAdd
+# LEFT-NOT: nothing to click
+# LEFT: Done 100 runs
 # LAST: there is nothing to show at the end
 # SHOW: legal, but nothing to click:
 # SHOW-NEXT: move 1: GameStop
@@ -35,6 +39,24 @@ act play() -> Game:
                 count = count + 1
             act stop()
                 stopped = true
+map to_scene:
+    Game -> Column<Field<Game.count>, ActionButtons<GameAdd>>
+
+# the interface says that stop has no button on purpose
+#--- left_out.rl
+import ui.scene
+@classes
+act play() -> Game:
+    frm count = 0
+    frm stopped = false
+    while count < 5 and !stopped:
+        actions:
+            act add()
+                count = count + 1
+            act stop()
+                stopped = true
+fun needs_no_click(AnyGameAction action) -> Bool:
+    return action is GameStop
 map to_scene:
     Game -> Column<Field<Game.count>, ActionButtons<GameAdd>>
 

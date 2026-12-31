@@ -92,8 +92,22 @@ fun<A> matches(Screen<A> screen, Vector<Int> clickable, ClickAfterSelecting clic
             return false
     return can_select(screen, clickable, click.selection, numbers.get(position))
 
+# An action that an interface can leave without a click on purpose, as one that is only
+# for programs. The interface defines the function:
+#
+#     fun needs_no_click(AnyGameAction action) -> Bool:
+#         return action is GameSkipToEnd
+trait<A> SaysWhatNeedsNoClick:
+    fun needs_no_click(A action) -> Bool
+
+# Whether the interface leaves an action without a click on purpose.
+fun<A> is_left_out(A action) -> Bool:
+    if action is SaysWhatNeedsNoClick:
+        return needs_no_click(action)
+    return false
+
 # Returns the positions in `moves` of the legal actions that no click plays, whatever is
-# selected. `legal` are the positions of those that are legal. The screen must have been
+# selected, without those that need none. `legal` are the positions of those that are legal. The screen must have been
 # shown with `finds_after_selecting`.
 fun<G, A> actions_without_click(Screen<A> screen, G game, Vector<A> moves, Vector<Int> legal) -> Vector<Int>:
     let missing : Vector<Int>
@@ -101,7 +115,8 @@ fun<G, A> actions_without_click(Screen<A> screen, G game, Vector<A> moves, Vecto
     for position in legal:
         if !is_offered(screen, clickable, moves.get(position)):
             if !is_offered_after_selecting(screen, clickable, moves.get(position)):
-                missing.append(position)
+                if !is_left_out(moves.get(position)):
+                    missing.append(position)
     if missing.size() != 0 and screen.depends_on_selection:
         remove_offered_later(screen, game, moves, clickable, missing)
     return missing

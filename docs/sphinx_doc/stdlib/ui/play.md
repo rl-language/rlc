@@ -12,6 +12,23 @@ It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equ
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/play.rl)
 
+## SaysWhatNeedsNoClick
+
+```rlc
+trait<A> SaysWhatNeedsNoClick:
+    fun needs_no_click(A action) -> Bool
+```
+
+An action that an interface can leave without a click on purpose, as one that is only
+for programs. The interface defines the function:
+
+**Example:**
+
+```rl
+fun needs_no_click(AnyGameAction action) -> Bool:
+    return action is GameSkipToEnd
+```
+
 ## HasPlayers
 
 ```rlc
@@ -86,6 +103,12 @@ fun<A> matches(
 ```
 
 ```rlc
+fun<A> is_left_out(A action) -> Bool
+```
+
+Whether the interface leaves an action without a click on purpose.
+
+```rlc
 fun<G, A> actions_without_click(
     Screen<A> screen,
     G game,
@@ -95,7 +118,7 @@ fun<G, A> actions_without_click(
 ```
 
 Returns the positions in `moves` of the legal actions that no click plays, whatever is
-selected. `legal` are the positions of those that are legal. The screen must have been
+selected, without those that need none. `legal` are the positions of those that are legal. The screen must have been
 shown with `finds_after_selecting`.
 
 ```rlc

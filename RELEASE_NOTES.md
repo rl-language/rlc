@@ -102,6 +102,10 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 
 ## Interfaces
 
+* `--fuzz-mode=ui`, `show` and `play_ui` check the clicks on squares several times
+  faster when the numbers of a position are `LinearlyDistributedInt`.
+* An interface can define `needs_no_click` for the actions it leaves without a click on
+  purpose, and they are not reported any more.
 * A `Boxed` around `Unseen` keeps the size of its `Area`, for an empty place that can be
   clicked. Before, it did not show. One around something that is hidden now still hides.
 * `Get` reads the elements of a list inside of a `Computed` or a
