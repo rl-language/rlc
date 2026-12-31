@@ -269,3 +269,72 @@ fun<T> from_byte_vector(T result, Vector<Byte> input) -> Bool:
 # is read.
 fun<T> from_byte_vector(T result, Vector<Byte> input, Int read_bytes) -> Bool:
     return _from_vector_impl(result, input, read_bytes)
+
+# A type that says how many bytes `as_byte_vector` can return for it. One that implements
+# `ByteVectorSerializable` must implement it too, or it counts as one without a maximum.
+trait<T> BoundedInBytes:
+    fun max_byte_size(T obj) -> Int
+
+fun max_byte_size(Int obj) -> Int:
+    return 8
+
+fun max_byte_size(Float obj) -> Int:
+    return 8
+
+fun max_byte_size(Bool obj) -> Int:
+    return 1
+
+fun max_byte_size(Byte obj) -> Int:
+    return 1
+
+fun<Enum T> max_byte_size(T obj) -> Int:
+    return _choice_byte_size(obj.max() + 1)
+
+# The same as an Int for the number of elements, and as many elements as it can have.
+fun<T, Int max_size> max_byte_size(BoundedVector<T, max_size> obj) -> Int:
+    let element : T
+    let size = max_byte_size_of(element)
+    if size == -1:
+        return -1
+    return 8 + size * max_size
+
+fun<T, Int X> max_byte_size(T[X] obj) -> Int:
+    let element : T
+    let size = max_byte_size_of(element)
+    if size == -1:
+        return -1
+    return size * X
+
+fun _choice_byte_size(Int count) -> Int:
+    if count <= 256:
+        return 1
+    return 8
+
+# Returns the most bytes that `as_byte_vector` returns for a value of this type, or -1 if
+# there is no maximum, as with a `Vector` or a `String`. Only the type of `obj` matters.
+fun<T> max_byte_size_of(T obj) -> Int:
+    if obj is BoundedInBytes:
+        return obj.max_byte_size()
+    else if obj is ByteVectorSerializable:
+        return -1
+    else if obj is Alternative:
+        let count = 0
+        let largest = 0
+        for field of obj:
+            using Type = type(field)
+            let other : Type
+            let size = max_byte_size_of(other)
+            if size == -1:
+                return -1
+            if size > largest:
+                largest = size
+            count = count + 1
+        return _choice_byte_size(count) + largest
+    else:
+        let total = 0
+        for field of obj:
+            let size = max_byte_size_of(field)
+            if size == -1:
+                return -1
+            total = total + size
+        return total

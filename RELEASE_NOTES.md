@@ -32,6 +32,9 @@
   [actions with many values](docs/sphinx_doc/language_tour.md#actions-with-many-values).
 * `rlc-random`, `--fuzz-mode=ui`, `--interpret=show` and `--interpret=play_ui` use
   `from_random` too, so they work with an action that takes an `Int`.
+* `from_random` can read at most as many bytes as its argument takes when it is saved.
+  An argument without a maximum size, such as a `Vector` or a `String`, is an error at
+  the start: use a `BoundedVector`. `max_byte_size_of` returns the maximum size.
 * The compiler does not crash any more on a call, in a template, to a function of a
   trait that returns a type parameter of that trait.
 * A condition of a function that is not a `Bool` is an error. It crashed the

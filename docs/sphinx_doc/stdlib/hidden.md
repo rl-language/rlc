@@ -20,7 +20,7 @@ cls<T> Hidden:
 A value that machine learning does not observe, whoever the player is. The
 deck of a card game is one: no player knows its order.
 
-**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
+**Satisfies:** [`BoundedInBytes`](serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
 
 ### Methods of Hidden
 
@@ -37,6 +37,10 @@ fun<T> append_to_vector(Hidden<T> to_add, Vector<Byte> output)
 ```
 
 Writes the value. It is hidden only from observations.
+
+```rlc
+fun<T> max_byte_size(Hidden<T> obj) -> Int
+```
 
 ```rlc
 fun<T> parse_from_vector(Hidden<T> to_add, Vector<Byte> output, Int index) -> Bool

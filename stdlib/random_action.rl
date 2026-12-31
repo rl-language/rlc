@@ -29,6 +29,10 @@ import string
 # The bytes are read from `index` on, as `parse_choice` does. The same bytes must
 # always give the same argument, otherwise an input that found a mistake cannot be
 # played again.
+#
+# It can read as many bytes as `max_byte_size_of` returns for the argument, such as 8
+# for an `Int`, and the program stops if it reads more. So `Arg` must have a maximum size:
+# a `BoundedVector` is fine, and a `Vector` or a `String` is not.
 trait<Arg, G, V> FromRandom:
     fun from_random(V validator, Arg out, Vector<Byte> random, Int index, G game)
 
@@ -158,6 +162,8 @@ fun<K, G, Any> _missing_errors(K action, G game, Any any, String out, String act
                     context.append(action_name)
                     context.append(s(name))
                     get_enumeration_errors_impl(argument, out, context)
+                else if max_byte_size_of(argument) == -1:
+                    out.append("ERROR: "s + action_name + "."s + s(name) + " has no maximum size, so from_random cannot produce it. Replace a Vector or a String with a BoundedVector.\n"s)
 
 # Appends to `out` the values of an action, as `enumerate` does, but with a single
 # one for each argument that a validator can produce: the one it has in `action`.
@@ -247,7 +253,11 @@ fun<S, K, G> _complete_with(S validators, K action, G game, Vector<Byte> input, 
                         if count != 1:
                             wanted = parse_choice(count, input, index)
                         count = 0
+                        let start = index
                         _from_random_of(validators, argument, wanted, count, input, index, game)
+                        if index - start > max_byte_size_of(argument):
+                            print("ERROR: from_random read "s + to_string(index - start) + " bytes for an argument that takes at most "s + to_string(max_byte_size_of(argument)) + ", in "s + to_string(action))
+                            assert(false, "from_random read more bytes than its argument has")
         if action is ApplicableTo<G>:
             if can apply(action, game):
                 return true

@@ -472,6 +472,11 @@ one is not a mistake. After a few of them it picks another action, and when it f
 at all it lists every value. With `--fuzz-print=actions` it then prints
 `no from_random found this action:`, which tells that a `from_random` misses something.
 
+`from_random` can read at most as many bytes as its argument takes when it is saved, such as
+8 for an `Int`, and the program stops if it reads more. `parse_choice` reads one byte for up
+to 256 choices. So the argument must have a maximum size: a `BoundedVector` is fine, while a
+`Vector` or a `String` is an error.
+
 The actions of a list are picked equally often, and one with a `from_random` counts once,
 however many values it has.
 

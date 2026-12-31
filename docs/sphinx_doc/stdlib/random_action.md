@@ -57,6 +57,10 @@ The bytes are read from `index` on, as `parse_choice` does. The same bytes must
 always give the same argument, otherwise an input that found a mistake cannot be
 played again.
 
+It can read as many bytes as `max_byte_size_of` returns for the argument, such as 8
+for an `Int`, and the program stops if it reads more. So `Arg` must have a maximum size:
+a `BoundedVector` is fine, and a `Vector` or a `String` is not.
+
 ## ValidatedBy
 
 ```rlc

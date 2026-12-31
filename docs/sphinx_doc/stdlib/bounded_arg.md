@@ -29,7 +29,7 @@ An integer from `min` (inclusive) to `max` (exclusive). For example,
 `BInt<0, 3>` enumerates 0, 1 and 2. The default observation encodes these
 choices as a one-hot vector.
 
-**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`KnowsBounds`](ui/values.md#knowsbounds), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
+**Satisfies:** [`BoundedInBytes`](serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`KnowsBounds`](ui/values.md#knowsbounds), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
 
 ### Methods of BInt
 
@@ -101,6 +101,10 @@ Writes the distance from `min`, in one byte if there are fewer than 256
 values and in eight otherwise.
 
 ```rlc
+fun<Int min, Int max> max_byte_size(BInt<min, max> obj) -> Int
+```
+
+```rlc
 fun<Int min, Int max> parse_from_vector(
     BInt<min, max> to_add,
     Vector<Byte> output,
@@ -149,7 +153,7 @@ Use it for quantities, where close numbers mean similar things, and when all
 of the values are about as frequent, as health points or a distance. Use
 `BInt` for choices.
 
-**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`KnowsBounds`](ui/values.md#knowsbounds), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
+**Satisfies:** [`BoundedInBytes`](serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`KnowsBounds`](ui/values.md#knowsbounds), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
 
 ### Methods of LinearlyDistributedInt
 
@@ -228,6 +232,10 @@ fun<Int min, Int max> append_to_vector(
 
 Writes the distance from `min`, in one byte if there are fewer than 256
 values and in eight otherwise.
+
+```rlc
+fun<Int min, Int max> max_byte_size(LinearlyDistributedInt<min, max> obj) -> Int
+```
 
 ```rlc
 fun<Int min, Int max> parse_from_vector(

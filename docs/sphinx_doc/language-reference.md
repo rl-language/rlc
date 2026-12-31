@@ -1302,7 +1302,7 @@ An action function with `@classes` has the function `validators_of`, which takes
 * `validators_of` also takes an `AnyWalkAction`. It returns a `ResumptionWalkValidators`, an alternative with one member for each group of actions, in the order of `ResumptionWalkAction`.
 * `AnyWalkValidators` is an alternative of all the types that it can return for one action.
 
-The fuzzer uses a validator to find arguments when there is a function `from_random` for it. See [the language tour](language_tour.md#actions-with-many-values).
+The fuzzer uses a validator to find arguments when there is a function `from_random` for it, which can read at most as many bytes as the argument takes when it is saved. See [the language tour](language_tour.md#actions-with-many-values).
 
 ### Actions Statements
 

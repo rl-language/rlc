@@ -131,7 +131,7 @@ A vector that never has more than `max_size` elements.
 Machine learning can observe it, since the room it takes is known: that of
 `max_size` elements, however many there are.
 
-**Satisfies:** [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`CustomTensorWarnings`](../observation.md#customtensorwarnings), [`Listed`](../ui/show.md#listed), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable), [`Tensorable`](../observation.md#tensorable).
+**Satisfies:** [`BoundedInBytes`](../serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`CustomTensorWarnings`](../observation.md#customtensorwarnings), [`Listed`](../ui/show.md#listed), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable), [`Tensorable`](../observation.md#tensorable).
 
 ### Methods of BoundedVector
 

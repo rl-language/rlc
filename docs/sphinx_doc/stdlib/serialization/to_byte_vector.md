@@ -38,6 +38,18 @@ after what it read. It returns false if that is not possible.
 
 **Satisfied by:** [`BInt`](../bounded_arg.md#bint), `Bool`, [`BoundedVector`](../collections/vector.md#boundedvector), `Byte`, [`Dict`](../collections/dictionary.md#dict), `Float`, [`Hidden`](../hidden.md#hidden-1), `Int`, [`LinearlyDistributedInt`](../bounded_arg.md#linearlydistributedint), [`String`](../string.md#string-1), [`Vector`](../collections/vector.md#vector), every [`Enum`](../enum_utils.md#enum).
 
+## BoundedInBytes
+
+```rlc
+trait<T> BoundedInBytes:
+    fun max_byte_size(T obj) -> Int
+```
+
+A type that says how many bytes `as_byte_vector` can return for it. One that implements
+`ByteVectorSerializable` must implement it too, or it counts as one without a maximum.
+
+**Satisfied by:** [`BInt`](../bounded_arg.md#bint), `Bool`, [`BoundedVector`](../collections/vector.md#boundedvector), `Byte`, `Float`, [`Hidden`](../hidden.md#hidden-1), `Int`, [`LinearlyDistributedInt`](../bounded_arg.md#linearlydistributedint), every [`Enum`](../enum_utils.md#enum).
+
 ## Functions
 
 ```rlc
@@ -158,3 +170,25 @@ fun<T> from_byte_vector(T result, Vector<Byte> input, Int read_bytes) -> Bool
 
 The same, from the byte at `read_bytes` on. `read_bytes` is moved after what
 is read.
+
+```rlc
+fun max_byte_size(Int obj) -> Int
+fun max_byte_size(Float obj) -> Int
+fun max_byte_size(Bool obj) -> Int
+fun max_byte_size(Byte obj) -> Int
+fun<Enum T> max_byte_size(T obj) -> Int
+```
+
+```rlc
+fun<T, Int max_size> max_byte_size(BoundedVector<T, max_size> obj) -> Int
+fun<T, Int X> max_byte_size(T[X] obj) -> Int
+```
+
+The same as an Int for the number of elements, and as many elements as it can have.
+
+```rlc
+fun<T> max_byte_size_of(T obj) -> Int
+```
+
+Returns the most bytes that `as_byte_vector` returns for a value of this type, or -1 if
+there is no maximum, as with a `Vector` or a `String`. Only the type of `obj` matters.

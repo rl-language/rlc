@@ -33,6 +33,9 @@ cls<T> Hidden:
 fun<T> append_to_vector(Hidden<T> to_add, Vector<Byte> output):
     append_to_byte_vector(to_add.value, output)
 
+fun<T> max_byte_size(Hidden<T> obj) -> Int:
+    return max_byte_size_of(obj.value)
+
 # Reads the value.
 fun<T> parse_from_vector(Hidden<T> to_add, Vector<Byte> output, Int index) -> Bool:
     return from_byte_vector(to_add.value, output, index)

@@ -19,6 +19,16 @@
 # RUN: rlc %t/clickable.rl -i %stdlib --interpret=play_ui < %t/clicks.txt 2>/dev/null | FileCheck %s --check-prefix=REPLAY
 # RUN: rlc %t/unknown.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-mode=ui --fuzz-print=actions -o %t/unknown%exeext
 # RUN: not %t/unknown%exeext %t/bytes 2>&1 | FileCheck %s --check-prefix=STOPS
+#
+# RUN: rlc %t/vector.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib -o %t/vector%exeext
+# RUN: not %t/vector%exeext %t/bytes 2>&1 | FileCheck %s --check-prefix=VECTOR
+# RUN: not python %pyscript/solve.py %t/vector.rl --stdlib %stdlib --rlc rlc 2>/dev/null | FileCheck %s --check-prefix=VECTOR
+# RUN: rlc %t/bounded.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib --fuzz-print=actions -o %t/bounded%exeext
+# RUN: %t/bounded%exeext %t/bytes 2>&1 | FileCheck %s --check-prefix=BOUNDED
+# RUN: rlc %t/greedy.rl -i %stdlib --fuzzer --fuzzer-lib=%fuzzer_lib -o %t/greedy%exeext
+# RUN: not %t/greedy%exeext %t/bytes 2>&1 | FileCheck %s --check-prefix=GREEDY
+# RUN: rlc %t/sizes.rl -i %stdlib -o %t/sizes%exeext
+# RUN: %t/sizes%exeext
 # UNSUPPORTED: interpret
 
 # An Int cannot be listed, but the validator produces it. The other actions are listed.
@@ -68,6 +78,10 @@
 # REPLAY: moves: Label "4"
 # REPLAY: moves: Label "5"
 # REPLAY: the game is over
+
+# VECTOR: GameSend.values has no maximum size
+# BOUNDED: send {values: {{.*[12].*}}}
+# GREEDY: from_random read 9 bytes for an argument that takes at most 8
 
 #--- numbers.rl
 import action
@@ -180,3 +194,126 @@ map to_scene:
 
 map argument:
     GameMoveTo.place -> Constant<1>
+
+#--- vector.rl
+import action
+import collections.vector
+
+cls Short:
+    Int unused
+
+fun short() -> Short:
+    let result : Short
+    return result
+
+fun is_valid(Short short, Game frame, Vector<Int> values) -> Bool:
+    return values.size() == 2
+
+fun from_random(Short short, Vector<Int> out, Vector<Byte> random, Int index, Game game):
+    out.clear()
+    while out.size() != 2:
+        out.append(parse_choice(2, random, index) + 1)
+
+@classes
+act play() -> Game:
+    act send(Vector<Int> values) {short()}
+
+#--- bounded.rl
+import action
+import collections.vector
+
+cls Short:
+    Int unused
+
+fun short() -> Short:
+    let result : Short
+    return result
+
+fun is_valid(Short short, Game frame, BoundedVector<Int, 4> values) -> Bool:
+    return values.size() == 2
+
+fun from_random(Short short, BoundedVector<Int, 4> out, Vector<Byte> random, Int index, Game game):
+    out.clear()
+    while out.size() != 2:
+        out.append(parse_choice(2, random, index) + 1)
+
+@classes
+act play() -> Game:
+    act send(BoundedVector<Int, 4> values) {short()}
+
+#--- greedy.rl
+import action
+
+cls Greedy:
+    Int unused
+
+fun greedy() -> Greedy:
+    let result : Greedy
+    return result
+
+fun is_valid(Greedy greedy, Game frame, Int place) -> Bool:
+    return place == 1
+
+fun from_random(Greedy greedy, Int out, Vector<Byte> random, Int index, Game game):
+    let read = 0
+    while read != 9:
+        parse_choice(2, random, index)
+        read = read + 1
+    out = 1
+
+@classes
+act play() -> Game:
+    act move_to(Int place) {greedy()}
+
+#--- sizes.rl
+import bounded_arg
+import collections.dictionary
+import hidden
+import serialization.to_byte_vector
+import string
+
+enum Color:
+    red
+    blue
+
+cls Pair:
+    Int first
+    Color second
+
+cls Named:
+    Int first
+    String name
+
+# the size of a value that is as large as it can be
+fun<T> is_exact(T value) -> Bool:
+    return max_byte_size_of(value) == as_byte_vector(value).size()
+
+fun main() -> Int:
+    let pair : Pair
+    assert(max_byte_size_of(pair) == 9 and is_exact(pair), "a class")
+    let array : Pair[3]
+    assert(max_byte_size_of(array) == 27 and is_exact(array), "an array")
+    let small : BInt<0, 10>
+    let large : BInt<0, 1000>
+    let linear : LinearlyDistributedInt<0, 1000>
+    assert(max_byte_size_of(small) == 1 and is_exact(small), "a small BInt")
+    assert(max_byte_size_of(large) == 8 and is_exact(large), "a large BInt")
+    assert(is_exact(linear) and is_exact(1.0) and is_exact(true) and is_exact(byte(1)), "numbers")
+    let hidden : Hidden<Pair>
+    assert(max_byte_size_of(hidden) == 9 and is_exact(hidden), "a hidden class")
+    let either : Bool | Int
+    assert(max_byte_size_of(either) == 9, "an alternative that has the smaller type")
+    either = 4
+    assert(is_exact(either), "an alternative that has the larger type")
+    let bounded : BoundedVector<Int, 2>
+    assert(max_byte_size_of(bounded) == 24, "an empty BoundedVector")
+    bounded.append(1)
+    bounded.append(2)
+    assert(is_exact(bounded), "a full BoundedVector")
+    let vector : Vector<Int>
+    let named : Named
+    let vectors : BoundedVector<Vector<Int>, 2>
+    let dictionary : Dict<Int, Int>
+    assert(max_byte_size_of(vector) == -1 and max_byte_size_of(named) == -1, "no maximum")
+    assert(max_byte_size_of(vectors) == -1 and max_byte_size_of(dictionary) == -1, "no maximum")
+    return 0

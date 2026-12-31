@@ -161,6 +161,11 @@ fun<Int min, Int max> append_to_vector(BInt<min, max> to_add, Vector<Byte> outpu
         let to_append = to_add.value - min
         append_to_vector(to_append, output)
 
+fun<Int min, Int max> max_byte_size(BInt<min, max> obj) -> Int:
+    if max - min < 256:
+        return 1
+    return 8
+
 # Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
 # so the only failure is that there are too few of them.
 fun<Int min, Int max> parse_from_vector(BInt<min, max> to_add, Vector<Byte> output, Int index) -> Bool:
@@ -346,6 +351,11 @@ fun<Int min, Int max> append_to_vector(LinearlyDistributedInt<min, max> to_add, 
     else:
         let to_append = to_add.value - min
         append_to_vector(to_append, output)
+
+fun<Int min, Int max> max_byte_size(LinearlyDistributedInt<min, max> obj) -> Int:
+    if max - min < 256:
+        return 1
+    return 8
 
 # Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
 # so the only failure is that there are too few of them.
