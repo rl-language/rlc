@@ -2,8 +2,8 @@ rlcAddLibrary(dialect src/Dialect.cpp  src/Types.cpp src/Operations.cpp src/Conv
 target_link_libraries(dialect PUBLIC rlc::utils MLIRSupport MLIRDialect MLIRLLVMDialect MLIRLLVMIRTransforms MLIRControlFlowDialect)
 
 set(tblgen ${LLVM_BINARY_DIR}/bin/mlir-tblgen)
-if (RLC_WASM_LSP)
-	# the one of LLVM_BINARY_DIR would be a WebAssembly program
+if (CMAKE_CROSSCOMPILING)
+	# the one of LLVM_BINARY_DIR would not run on this machine
 	set(tblgen ${MLIR_TABLEGEN_EXE})
 endif()
 
