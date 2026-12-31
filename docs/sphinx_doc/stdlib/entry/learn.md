@@ -8,14 +8,14 @@ program is compiled by hand, `--entry=learn` adds it.
 import entry.learn
 ```
 
-It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equal.md), [`observation`](../observation.md), [`serialization.print`](../serialization/print.md), [`serialization.to_byte_vector`](../serialization/to_byte_vector.md).
+It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equal.md), [`observation`](../observation.md), [`random_action`](../random_action.md), [`serialization.print`](../serialization/print.md), [`serialization.to_byte_vector`](../serialization/to_byte_vector.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/entry/learn.rl)
 
 ## Functions
 
 ```rlc
-fun<G, A, Groups> learn(G game, A variant, Groups groups)
+fun<G, A, Groups, Any> learn(G game, A variant, Groups groups, Any validators)
 ```
 
 Uses every function that Python and JavaScript need, so that they are part

@@ -8,7 +8,6 @@
 # You should have received a copy of the GNU General Public License along with RLC. If not, see <https://www.gnu.org/licenses/>.
 #
 import argparse
-import random
 import sys
 from rlc import Program, compile, State
 from shutil import which
@@ -52,7 +51,7 @@ def main():
 
     args = parser.parse_args()
     with load_program_from_args(args) as program:
-        exit_on_invalid_env(program, forced_one_player=True, needs_score=False)
+        exit_on_invalid_env(program, forced_one_player=True, needs_score=False, lists_actions=False)
         state = program.start()
 
         out = open(args.output, "w+") if args.output != "" else sys.stdout
@@ -71,12 +70,11 @@ def main():
                     if args.max_actions == 0:
                         exit()
                     args.max_actions = args.max_actions - 1
-                actions = state.legal_actions
-                if len(actions) == 0:
+                action = state.random_action()
+                if action is None:
                     print("found state with no valid action")
                     state.print()
                     exit(-1)
-                action = random.choice(actions)
                 state.step(action)
                 out.write(str(action))
                 out.write("\n")

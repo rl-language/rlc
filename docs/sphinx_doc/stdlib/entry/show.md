@@ -14,7 +14,7 @@ It also imports [`collections.vector`](../collections/vector.md), [`string`](../
 ## Functions
 
 ```rlc
-fun<G, A> show(G game, A any) -> String
+fun<G, A, Groups, Any> show(G game, A any, Groups groups, Any validators) -> String
 ```
 
 Returns the first screen, as somebody sees it who only knows what everyone knows.

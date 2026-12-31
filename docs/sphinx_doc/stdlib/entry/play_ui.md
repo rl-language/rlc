@@ -23,7 +23,7 @@ It also imports [`action`](../action.md), [`collections.vector`](../collections/
 cls<A> UISession:
     Int viewer
     Vector<Selection> selections
-    Vector<A> moves
+    KnownActions<A> known
     Bool is_over
 ```
 
@@ -58,7 +58,7 @@ Plays an action, by its number.
 ## Functions
 
 ```rlc
-fun<G, A> play_ui(G game, A any) -> Int
+fun<G, A, Groups, Any> play_ui(G game, A any, Groups groups, Any validators) -> Int
 ```
 
 Plays until the game is over, or there are no more commands. Returns 1 when one of

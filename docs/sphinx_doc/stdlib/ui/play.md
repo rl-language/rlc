@@ -8,9 +8,32 @@ the folder `entry` use it.
 import ui.play
 ```
 
-It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equal.md), [`algorithms.hash`](../algorithms/hash.md), [`enumeration`](../enumeration.md), [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`collections.vector`](../collections/vector.md), [`ui.show`](../ui/show.md).
+It also imports [`action`](../action.md), [`algorithms.equal`](../algorithms/equal.md), [`algorithms.hash`](../algorithms/hash.md), [`enumeration`](../enumeration.md), [`string`](../string.md), [`random_action`](../random_action.md), [`serialization.print`](../serialization/print.md), [`collections.vector`](../collections/vector.md), [`ui.show`](../ui/show.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/play.rl)
+
+## KnownActions
+
+```rlc
+cls<A> KnownActions:
+    Vector<A> all
+    # whether `all` is only for the place where the game waits
+    Bool is_partial
+    # why the others cannot be listed, and whether there may be others
+    String errors
+    Bool misses_some
+```
+
+The actions that a game can be asked about. The place of an action in `all` is its
+number.
+
+### Functions on KnownActions
+
+```rlc
+fun<A> others_text(KnownActions<A> known) -> String
+```
+
+Returns what is said of a list of actions when there may be others.
 
 ## SaysWhatNeedsNoClick
 
@@ -46,6 +69,20 @@ fun<A> every_action(A any) -> Vector<A>
 
 Returns the actions of a game with all of their arguments, or none when they are
 too many to list, as with an argument that is an `Int`.
+
+```rlc
+fun<G, A, Groups, Any> known_actions(
+    G game,
+    A any,
+    Groups groups,
+    Any validators
+) -> KnownActions<A>
+```
+
+Returns the actions of a game with all of their arguments. When they are too many to
+list, as with an argument that is an `Int`, it returns those of the place where the game
+waits: all of the ones that can be listed, and some of the others, if a validator
+has `from_random` for them.
 
 ```rlc
 fun<G, A> can_play(A action, G game) -> Bool
@@ -148,13 +185,13 @@ fun<G> player_of(G game) -> Int
 The number of the action of a player, or -1 for chance.
 
 ```rlc
-fun<G, A> legal_actions_text(G game, Vector<A> moves) -> String
+fun<G, A> legal_actions_text(G game, KnownActions<A> known) -> String
 ```
 
 Returns the legal actions on the turn of chance, which nobody clicks.
 
 ```rlc
-fun<G, A> screen_text(Screen<A> screen, G game, Vector<A> moves) -> String
+fun<G, A> screen_text(Screen<A> screen, G game, KnownActions<A> known) -> String
 ```
 
 Returns the text of the screen, with the legal actions that no click plays.

@@ -357,7 +357,7 @@ rlc-random runs random actions on a program with a finite amount of actions, and
 
 This tool is useful as a command line utility to quickly test a interactive program, or to produce a trace useful to some other program.
 
-To be usable with rlc-random, a program just requires that to have a entry point with the following signature `act play() -> Game`, and that all `action statements` that appear in `play` are enumerable.
+To be usable with rlc-random, a program just requires that to have a entry point with the following signature `act play() -> Game`, and that all `action statements` that appear in `play` are enumerable, or have a validator with a function [`from_random`](./language_tour.md#actions-with-many-values) for the arguments that are not. An action with such a function counts once when one is picked, however many values its arguments have.
 
 This program is only available in a pip installation.
 

@@ -7,6 +7,7 @@ import algorithms.equal
 import algorithms.hash
 import enumeration
 import string
+import random_action
 import serialization.print
 import collections.vector
 import ui.show
@@ -18,6 +19,32 @@ fun<A> every_action(A any) -> Vector<A>:
     if get_enumeration_errors(any).size() == 0:
         moves = enumerate(any)
     return moves
+
+# The actions that a game can be asked about. The place of an action in `all` is its
+# number.
+cls<A> KnownActions:
+    Vector<A> all
+    # whether `all` is only for the place where the game waits
+    Bool is_partial
+    # why the others cannot be listed, and whether there may be others
+    String errors
+    Bool misses_some
+
+# Returns the actions of a game with all of their arguments. When they are too many to
+# list, as with an argument that is an `Int`, it returns those of the place where the game
+# waits: all of the ones that can be listed, and some of the others, if a validator
+# has `from_random` for them.
+fun<G, A, Groups, Any> known_actions(G game, A any, Groups groups, Any validators) -> KnownActions<A>:
+    let known : KnownActions<A>
+    if get_enumeration_errors(any).size() == 0:
+        known.all = enumerate(any)
+        return known
+    let picker : RandomActions<Groups, A>
+    known.is_partial = true
+    picker.list_some(game, validators, known.all)
+    known.errors = picker.errors_at(game, validators)
+    known.misses_some = picker.misses_some(game, validators)
+    return known
 
 # Whether an action is legal now.
 fun<G, A> can_play(A action, G game) -> Bool:
@@ -164,8 +191,9 @@ trait<G> HasPlayers:
     fun get_current_player(G game) -> Int
 
 # Returns the legal actions on the turn of chance, which nobody clicks.
-fun<G, A> legal_actions_text(G game, Vector<A> moves) -> String:
-    let text = "chance plays one of these:\n"s
+fun<G, A> legal_actions_text(G game, KnownActions<A> known) -> String:
+    ref moves = known.all
+    let text = "chance plays one of these"s + others_text(known) + ":\n"s
     let i = 0
     while i < moves.size():
         if can_play(moves.get(i), game):
@@ -173,8 +201,15 @@ fun<G, A> legal_actions_text(G game, Vector<A> moves) -> String:
         i = i + 1
     return text
 
+# Returns what is said of a list of actions when there may be others.
+fun<A> others_text(KnownActions<A> known) -> String:
+    if known.misses_some:
+        return " (there may be others)"s
+    return ""s
+
 # Returns the text of the screen, with the legal actions that no click plays.
-fun<G, A> screen_text(Screen<A> screen, G game, Vector<A> moves) -> String:
+fun<G, A> screen_text(Screen<A> screen, G game, KnownActions<A> known) -> String:
+    ref moves = known.all
     let before = compute_hash_of(game)
     screen.described = true
     screen.finds_after_selecting = true
@@ -185,12 +220,13 @@ fun<G, A> screen_text(Screen<A> screen, G game, Vector<A> moves) -> String:
     if screen.is_over:
         text.append("the game is over\n")
         return text
+    text.append(known.errors)
     if player_of(game) == -1:
-        text.append(legal_actions_text(game, moves))
+        text.append(legal_actions_text(game, known))
         return text
     let missing = actions_without_click(screen, game, moves, legal_positions(moves, game))
     if missing.size() != 0:
-        text.append("legal, but nothing to click:\n")
+        text.append("legal, but nothing to click"s + others_text(known) + ":\n"s)
         for position in missing:
             text.append("  move "s + to_string(position) + ": "s + action_text(moves.get(position)) + "\n"s)
     return text

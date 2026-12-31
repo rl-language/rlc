@@ -50,6 +50,20 @@ class GameTypes:
     def ActionVector(self):
         return self._type(f"VectorTAny{self.name}ActionT")
 
+    @property
+    def AnyValidators(self):
+        """The class that holds the validators of any action of the game."""
+        return self._type(f"Any{self.name}Validators")
+
+    @property
+    def RandomActions(self):
+        """The class that random_action takes, to find legal actions."""
+        for overload in self.module.wrappers["random_action"]:
+            kinds = self.module.signatures[overload]
+            if self.Game in kinds:
+                return next(kind for kind in kinds if kind.__name__.startswith("RandomActions"))
+        raise ValueError(f"the action {self.action} has no random_action")
+
     def function(self, mangled):
         """The function with this mangled name, in which {game} is the class of
         the game, or None."""

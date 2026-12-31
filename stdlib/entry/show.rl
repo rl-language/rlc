@@ -7,7 +7,7 @@ import ui.interface
 import ui.play
 
 # Returns the first screen, as somebody sees it who only knows what everyone knows.
-fun<G, A> show(G game, A any) -> String:
+fun<G, A, Groups, Any> show(G game, A any, Groups groups, Any validators) -> String:
     check_interface(game)
     let screen : Screen<A>
-    return screen_text(screen, game, every_action(any))
+    return screen_text(screen, game, known_actions(game, any, groups, validators))

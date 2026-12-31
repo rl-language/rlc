@@ -18,6 +18,7 @@ from types import ModuleType
 from shutil import which
 from importlib import import_module, machinery, util
 import os
+import random
 import sys
 import inspect
 from math import log2, ceil, floor
@@ -26,7 +27,7 @@ from pathlib import Path
 from collections import defaultdict
 from tempfile import mkdtemp
 from subprocess import run
-from ctypes import Structure, Array
+from ctypes import Structure, Array, memmove
 from sys import stdout, stderr
 
 from .game_types import GameTypes, game_types
@@ -109,6 +110,21 @@ class State:
     def legal_actions(self):
         actions = self.actions
         return [actions[i] for i in self.legal_actions_indicies]
+
+    def random_action(self, generator=random):
+        """A legal action, picked by generator, or None when there is none. The
+        actions are not listed where a validator has from_random, so each of
+        those counts once, whatever number of values its arguments have."""
+        size = 1024
+        random_bytes = self.module.VectorTint8_tT()
+        random_bytes.resize(size)
+        memmove(random_bytes.get(0), generator.randbytes(size), size)
+        chosen = self.program.types.AnyAction()
+        if not self.module.random_action(self.state, self.program.random_actions,
+                                         self.program.types.AnyValidators(),
+                                         random_bytes, chosen):
+            return None
+        return chosen
 
     def reset(self, seed=None, options=None, path_to_binary_state=None):
         self.version += 1
@@ -218,6 +234,17 @@ class Program:
         }
         tables[-1] = _ActionTable(self.types.ActionVector())
         return tables
+
+    @cached_property
+    def random_actions(self):
+        """What State.random_action keeps from one call to the next."""
+        return self.types.RandomActions()
+
+    def finds_every_action(self) -> bool:
+        """Whether State.random_action can find every action. Prints which ones
+        it cannot, and why."""
+        return self.module.print_partial_enumeration_errors(
+            self.types.AnyAction(), self.types.start(), self.types.AnyValidators())
 
     @cached_property
     def _resumption_groups(self):

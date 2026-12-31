@@ -5,12 +5,13 @@
 import action
 import algorithms.equal
 import observation
+import random_action
 import serialization.print
 import serialization.to_byte_vector
 
 # Uses every function that Python and JavaScript need, so that they are part
 # of the program and can be called. It is not meant to run.
-fun<G, A, Groups> learn(G game, A variant, Groups groups):
+fun<G, A, Groups, Any> learn(G game, A variant, Groups groups, Any validators):
   let state : G
   let serialized = as_byte_vector(state)
   from_byte_vector(state, serialized)
@@ -50,6 +51,11 @@ fun<G, A, Groups> learn(G game, A variant, Groups groups):
   let tables = policy_action_tables(groups, variant)
   if tables.size() > 0:
     tables.get(0)
+  let picker : RandomActions<Groups, A>
+  # python writes random bytes in it
+  v_byte.resize(10)
+  random_action(game, picker, validators, v_byte, variant)
+  print_partial_enumeration_errors(variant, game, validators)
 
 # Returns the candidate actions of each resumption group, which are the
 # choices that a network has when the game waits there. The actions are those

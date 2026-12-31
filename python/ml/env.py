@@ -11,9 +11,10 @@ import random
 from rlc.game_types import game_types
 
 
-def exit_on_invalid_env(program, forced_one_player=False, needs_score=True):
+def exit_on_invalid_env(program, forced_one_player=False, needs_score=True, lists_actions=True):
     errors = validate_env(
-        program, forced_one_player=forced_one_player, needs_score=needs_score
+        program, forced_one_player=forced_one_player, needs_score=needs_score,
+        lists_actions=lists_actions,
     )
     if len(errors) == 0:
         return
@@ -61,7 +62,8 @@ def get_num_players(module):
     return 1
 
 
-def validate_env(program, forced_one_player=False, needs_score=True):
+def validate_env(program, forced_one_player=False, needs_score=True, lists_actions=True):
+    # without lists_actions the actions are picked by State.random_action
     try:
         types = program.types
         types.AnyAction
@@ -73,7 +75,11 @@ def validate_env(program, forced_one_player=False, needs_score=True):
     ):
         forced_one_player = True
     errors = []
-    if not program.module.print_enumeration_errors(types.AnyAction()):
+    if lists_actions:
+        finds_actions = program.module.print_enumeration_errors(types.AnyAction())
+    else:
+        finds_actions = program.finds_every_action()
+    if not finds_actions:
         errors.append("Invalid actions")
     if not forced_one_player:
         if not has_get_num_players(program.module):
