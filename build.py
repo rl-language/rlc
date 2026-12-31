@@ -108,6 +108,19 @@ def build_rlc(
     )
 
 
+def clone_llvm(rlc_infrastructure: str, git: str):
+    assert_run_program(
+        rlc_infrastructure,
+        git,
+        "clone",
+        "https://github.com/llvm/llvm-project.git",
+        "--depth",
+        "1",
+        "-b",
+        "release/23.x",
+    )
+
+
 def build_llvm(
     execution_dir: str,
     cmake_path,
@@ -120,6 +133,7 @@ def build_llvm(
     use_lld: bool,
     is_windows: bool,
     is_mac: bool,
+    extra_args=(),
 ):
     assert_run_program(
         execution_dir,
@@ -137,12 +151,22 @@ def build_llvm(
         ),
         "-DLLVM_USE_LINKER=lld" if use_lld else "",
         "-DLLVM_USE_STATIC_ZSTD=ON",
+        # The programs include the C and C++ runtimes, and do not need the
+        # redistributable of visual studio. rlc uses the same runtimes as LLVM.
+        # They cannot be shared by many libraries, as those of BUILD_SHARED_LIBS.
+        (
+            "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
+            if is_windows and not build_shared
+            else ""
+        ),
         f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MACOS_VERSION}" if is_mac else "",
-        # The ones it finds may be of MacPorts or Homebrew, which other machines
-        # do not have, and are built for the macOS of this one. They are only
+        # The ones it finds may be of MacPorts, Homebrew or conda, which other
+        # machines do not have, or are built for the macOS of this one. They are only
         # needed to merge manifests of windows and to compress debug sections.
-        "-DLLVM_ENABLE_LIBXML2=OFF" if is_mac else "",
-        "-DLLVM_ENABLE_ZSTD=OFF" if is_mac else "",
+        "-DLLVM_ENABLE_LIBXML2=OFF" if is_mac or is_windows else "",
+        "-DLLVM_ENABLE_ZSTD=OFF" if is_mac or is_windows else "",
+        # part of macOS, but not of windows
+        "-DLLVM_ENABLE_ZLIB=OFF" if is_windows else "",
         # Only the architectures rlc is expected to compile for. This keeps the
         # build smaller and avoids XCore, which does not link as a shared
         # library in LLVM 23.1.
@@ -161,6 +185,7 @@ def build_llvm(
         "-G",
         "Ninja",
         "-DBUILD_SHARED_LIBS={}".format("ON" if build_shared else "OFF"),
+        *extra_args,
     )
 
 
@@ -379,16 +404,7 @@ def main():
 
     # clone llvm
     if not exists(llvm_source_dir) and (args.llvm_dir == "" or not args.no_wasm_lsp):
-        assert_run_program(
-            rlc_infrastructure,
-            git,
-            "clone",
-            "https://github.com/llvm/llvm-project.git",
-            "--depth",
-            "1",
-            "-b",
-            "release/23.x",
-        )
+        clone_llvm(rlc_infrastructure, git)
 
     if debug_llvm and not exists(llvm_install_debug_dir) and args.llvm_dir == "":
         llvm_build_debug_dir = try_make_dir(rlc_infrastructure + "/llvm-debug")
