@@ -45,6 +45,10 @@ export class Pictures {
     this.assets = assets;
     this.loaded = new Map();
     this.changed = () => {};
+    // the sizes of the texts, by their font and text. A page can load a font
+    // of its own later, and then they are measured again
+    this.sizes = new Map();
+    globalThis.document?.fonts?.addEventListener?.("loadingdone", () => this.sizes.clear());
   }
 
   // The picture in file, and whether it is ready, loading or missing.
@@ -169,9 +173,19 @@ export class Context {
     return (color === TINT ? this.theme.tint : color) ?? usual;
   }
 
+  // Most texts are the same in the next frame, so each is measured once.
   textSize(text) {
-    this.g.font = this.font;
-    return [Math.ceil(this.g.measureText(text).width), Math.round(this.theme.font_size * 0.7)];
+    const { sizes } = this.pictures;
+    const { font } = this;
+    const key = `${font}\n${text}`;
+    let width = sizes.get(key);
+    if (width === undefined) {
+      this.g.font = font;
+      width = Math.ceil(this.g.measureText(text).width);
+      if (sizes.size >= 4096) sizes.clear();
+      sizes.set(key, width);
+    }
+    return [width, Math.round(this.theme.font_size * 0.7)];
   }
 
   write(text, x, y, align) {

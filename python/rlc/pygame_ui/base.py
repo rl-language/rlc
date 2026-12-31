@@ -356,6 +356,10 @@ class Context:
         # whether what can be clicked now is marked
         self.marks = True
         self.font = load_font(theme, self.pictures.assets)
+        # most texts are the same in the next frame, and to measure or draw
+        # one takes longer than anything else about it
+        self.text_size = lru_cache(maxsize=4096)(self.font.size)
+        self.render = lru_cache(maxsize=512)(self.draw_text)
         # the same font for what is drawn larger or smaller, by its size
         self.fonts = {}
         self.styles = {}
@@ -386,7 +390,9 @@ class Context:
         """The color of a widget, or usual when it has none."""
         return (self.theme.tint if color == TINT else color) or usual
 
-    def render(self, text, scale=1):
+    def draw_text(self, text, scale=1):
+        """A picture of text. render returns the same one for the same text,
+        so do not draw on it."""
         color = pygame.Color(self.theme.text)
         font = self.font
         size = max(1, round(self.theme.font_size * scale))
@@ -611,7 +617,7 @@ class Label(Node):
         return as_text(value)
 
     def measure(self, value, ctx):
-        return ctx.font.size(self.text(value))
+        return ctx.text_size(self.text(value))
 
     def draw(self, surface, value, ctx):
         ctx.write(surface, self.text(value), midleft=self.rect.midleft)
@@ -628,12 +634,12 @@ class Paragraph(Label):
             line = ""
             for word in part.split():
                 longer = f"{line} {word}" if line else word
-                if line and ctx.font.size(longer)[0] > self.width:
+                if line and ctx.text_size(longer)[0] > self.width:
                     self.lines.append(line)
                     longer = word
                 line = longer
             self.lines.append(line)
-        return (max(ctx.font.size(line)[0] for line in self.lines), len(self.lines) * ctx.font.get_linesize())
+        return (max(ctx.text_size(line)[0] for line in self.lines), len(self.lines) * ctx.font.get_linesize())
 
     def draw(self, surface, value, ctx):
         for i, line in enumerate(self.lines):
@@ -773,7 +779,7 @@ class Button(Node):
     shaded = True
 
     def measure(self, value, ctx):
-        return tuple(n + 2 * ctx.theme.padding for n in ctx.font.size(self.title))
+        return tuple(n + 2 * ctx.theme.padding for n in ctx.text_size(self.title))
 
     def draw(self, surface, value, ctx):
         fill_button(surface, self, ctx)
@@ -2051,7 +2057,7 @@ class ActionItem(Node):
         self.text = text
 
     def measure(self, value, ctx):
-        width, height = ctx.font.size(self.text)
+        width, height = ctx.text_size(self.text)
         return (width + 2 * ctx.theme.padding, height + ctx.theme.padding)
 
     def draw(self, surface, value, ctx):
