@@ -70,6 +70,20 @@ The name of a widget with what it takes, but not the widgets inside of it:
 fun<A, K> widget_text(Screen<A> screen, K widget) -> String
 ```
 
+What a widget is, for the text of the screen.
+
+```rlc
+fun<A> describe_widget(Screen<A> screen, StringLiteral name)
+```
+
+Writes it as what the current widget is.
+
+```rlc
+fun<A> short_widget_name(Screen<A> screen, StringLiteral name) -> String
+```
+
+Not part of widget_text, which is compiled for each type of widget.
+
 ```rlc
 fun is_plain_argument(String part) -> Bool
 ```
@@ -99,10 +113,28 @@ fun short_location(String full) -> String
 ```
 
 ```rlc
-fun<A, P> place_text(Screen<A> screen, P path) -> String
+fun<A, P> label_step(Screen<A> screen, P path)
 ```
 
-Game.board.slots\[2\]\[0\]
+Labels the next box with the last step of a path: slots, or \[2\]
+
+```rlc
+fun<A> label_index_or_name(Screen<A> screen, StringLiteral name, Int before, Int count)
+```
+
+Not part of label_step, which is compiled for each path.
+
+```rlc
+fun<A> index_or_name(
+    Screen<A> screen,
+    StringLiteral name,
+    Int before,
+    Int count
+) -> String
+```
+
+The last of the first `count` indices, or `name` when only those `before` it are
+known.
 
 ```rlc
 fun last_step(String place) -> String

@@ -168,6 +168,7 @@ cls ScreenLayout:
 
     # Puts the boxes inside of the current one on top of each other, and makes it as
     # large as the largest of them.
+    @never_inline
     fun lay_over():
         let width = 0
         let height = 0
@@ -181,6 +182,7 @@ cls ScreenLayout:
 
     # Puts them one after the other: side by side when `axis` is 0, and one under
     # the other when it is 1.
+    @never_inline
     fun lay_in_line(Int axis):
         let along = 0
         let is_first = true

@@ -496,3 +496,17 @@ does must add and remove functions in the table by hand. Instances are not
 added, since their template gives the same types. This was checked by doing each
 lookup in a new table too. For the fuzzer above, the pass went from 14 s to
 1.2 s, and most of the build is now the backend.
+
+## @never_inline
+
+`@never_inline` on the line before a function keeps LLVM from copying it into its
+callers. It is an attribute of `FunctionOp`, which clones of templates keep, and
+`LowerToCf.cpp` and `Conversion.cpp` pass it on. `Vector` uses it for the two
+functions that give it more memory.
+
+`ui.show` compiles a few templates for each widget and each path, thousands of
+times for a large game. Keep them small: what does not depend on the types goes in a
+function that takes the name of the type or a number, as `describe_widget` and
+`label_index_or_name` do. Mark it with `@never_inline` if it is large, or it is
+copied into each instance. For the `ui` fuzzer of a large game this took the
+build from 36 s to 24 s.

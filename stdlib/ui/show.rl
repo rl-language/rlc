@@ -73,10 +73,20 @@ fun widget_name(String full) -> String:
         out.append(">")
     return out
 
+# What a widget is, for the text of the screen.
 fun<A, K> widget_text(Screen<A> screen, K widget) -> String:
+    return short_widget_name(screen, type_name(K))
+
+# Writes it as what the current widget is.
+@never_inline
+fun<A> describe_widget(Screen<A> screen, StringLiteral name):
+    screen.describe(short_widget_name(screen, name))
+
+# Not part of widget_text, which is compiled for each type of widget.
+fun<A> short_widget_name(Screen<A> screen, StringLiteral name) -> String:
     if !screen.described:
         return ""s
-    let full = s(type_name(K))
+    let full = s(name)
     let i = screen.find_name(full)
     if i != -1:
         return screen.names.get(i).short
@@ -139,22 +149,32 @@ fun short_location(String full) -> String:
         return ""s
     return out
 
-# Game.board.slots[2][0]
-fun<A, P> place_text(Screen<A> screen, P path) -> String:
-    if !screen.described:
-        return ""s
-    ref indices = screen.indices
-    let out = s(type_name(type path_root(P)))
+# Labels the next box with the last step of a path: slots, or [2]
+fun<A, P> label_step(Screen<A> screen, P path):
     let steps : steps_type(P)
-    let index = 0
+    let name = type_name(type path_root(P))
+    let before = 0
+    let count = 0
     for step of steps:
         if step is FieldStep:
-            out.append("."s + s(step_name(step)))
+            name = step_name(step)
+            before = count
         else:
-            if index < indices.size():
-                out.append("["s + to_string(indices.get(index)) + "]"s)
-            index = index + 1
-    return out
+            count = count + 1
+    label_index_or_name(screen, name, before, count)
+
+# Not part of label_step, which is compiled for each path.
+@never_inline
+fun<A> label_index_or_name(Screen<A> screen, StringLiteral name, Int before, Int count):
+    screen.next.label = index_or_name(screen, name, before, count)
+
+# The last of the first `count` indices, or `name` when only those `before` it are
+# known.
+fun<A> index_or_name(Screen<A> screen, StringLiteral name, Int before, Int count) -> String:
+    let known = min(count, screen.indices.size())
+    if known > before:
+        return "["s + to_string(screen.indices.get(known - 1)) + "]"s
+    return last_step(s(name))
 
 # The last step of a place: slots, or [2]
 fun last_step(String place) -> String:
@@ -286,7 +306,7 @@ fun<G, A, K, V, C, P> show_part(Screen<A> screen, G game, K widget, V value, C p
     let events_now : pending_events(C, P)
     if !screen.described:
         return show_widget(screen, game, widget, value, path, events_now)
-    screen.next.label = last_step(place_text(screen, path))
+    label_step(screen, path)
     let handlers : simulation_events(C)
     let waits = !(handlers is Events<>)
     if waits:
@@ -312,7 +332,7 @@ fun<G, A, K, V, C, P> show_widget(Screen<A> screen, G game, K widget, V value, C
 # Shows a widget in the box that is open, without its own clicks.
 fun<G, A, K, V, C, P> show_inside(Screen<A> screen, G game, K widget, V value, C path, P pending) -> Bool:
     if screen.described:
-        screen.describe(widget_text(screen, widget))
+        describe_widget(screen, type_name(K))
     if widget is Showable<V>:
         return show(screen, game, widget, value, path, pending)
     else:
