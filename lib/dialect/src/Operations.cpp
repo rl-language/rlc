@@ -1754,6 +1754,8 @@ mlir::LogicalResult mlir::rlc::DeclarationStatement::typeCheck(
 
 	auto newOne = rewriter.create<mlir::rlc::DeclarationStatement>(
 			getLoc(), deducedType, getSymName());
+	// such as the comment at the end of the line
+	newOne->setDiscardableAttrs(getOperation()->getDiscardableAttrDictionary());
 	newOne.getBody().takeBody(getBody());
 	rewriter.replaceOp(*this, newOne);
 

@@ -1373,6 +1373,11 @@ llvm::Expected<mlir::rlc::IfStatement> Parser::ifStatement()
 		{
 			EXPECT(Token::Colons, onExit(*exp));
 			TRY(commentElse, endOfLine(), onExit(*exp));
+			if (*commentElse and not commentElse->getText().empty())
+			{
+				expStatement->setAttr("else_comment", commentElse->getTextAttr());
+				commentElse->erase();
+			}
 			TRY(fBranch, statementList(), onExit(*exp));
 		}
 	}
@@ -1616,8 +1621,10 @@ Expected<mlir::Operation*> Parser::returnStatement()
 		builder.restoreInsertionPoint(pos);
 	};
 
-	if (acceptEndOfLine())
+	if (current == Token::KeywordComment or current == Token::Newline)
 	{
+		TRY(comment, endOfLine(), onExit(nullptr));
+		mlir::rlc::setInlineComment(expStatement, *comment);
 		onExit(nullptr);
 		return expStatement.getOperation();
 	}
@@ -1671,7 +1678,8 @@ Expected<mlir::rlc::AssertOp> Parser::assertStatement()
 	TRY(exp, expression());
 	EXPECT(Token::Comma);
 	EXPECT(Token::String);
-	auto message = lexer.lastString();
+	// a comment after the assert would overwrite the string of the lexer
+	std::string message = lString;
 	EXPECT(Token::RPar);
 	return builder.create<mlir::rlc::AssertOp>(location, *exp, message);
 }
@@ -2748,6 +2756,8 @@ Expected<mlir::rlc::EnumFieldDeclarationOp> Parser::enumFieldDeclaration()
 	do
 	{
 		builder.setInsertionPointToEnd(bb);
+		if (acceptEndOfLine())
+			continue;
 		TRY(type, singleTypeUse(), onExit());
 		EXPECT(Token::Identifier, onExit());
 		auto current = builder.create<mlir::rlc::EnumFieldExpressionOp>(
@@ -2804,8 +2814,8 @@ Expected<mlir::rlc::EnumDeclarationOp> Parser::enumDeclaration()
 
 	while (not accept<Token::Deindent>())
 	{
-		while (acceptEndOfLine())
-			;
+		if (acceptEndOfLine())
+			continue;
 		if (current == Token::KeywordFun)
 		{
 			TRY(_, functionDefinition(true), onExit());
@@ -3136,6 +3146,11 @@ Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 		if (current == Token::KeywordConst)
 		{
 			TRY(f, globalConstant());
+			if (current == Token::KeywordComment)
+			{
+				TRY(c, comment());
+				mlir::rlc::setInlineComment(*f, *c);
+			}
 			continue;
 		}
 
@@ -3160,6 +3175,11 @@ Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 		if (current == Token::KeywordUsing)
 		{
 			TRY(f, usingStatement());
+			if (current == Token::KeywordComment)
+			{
+				TRY(c, comment());
+				mlir::rlc::setInlineComment(*f, *c);
+			}
 			continue;
 		}
 

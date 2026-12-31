@@ -30,7 +30,8 @@ namespace
 		return first.getLine() < second.getLine();
 	}
 
-	void sortFields(mlir::rlc::ClassDeclaration decl)
+	template<typename Declaration>
+	void sortFields(Declaration decl)
 	{
 		if (decl.getBody().front().getOperations().empty())
 			return;
@@ -105,6 +106,10 @@ namespace
 		}
 
 		for (auto& decl : typeToClass)
+		{
+			sortFields(decl.getSecond());
+		}
+		for (auto& decl : typeToEnum)
 		{
 			sortFields(decl.getSecond());
 		}

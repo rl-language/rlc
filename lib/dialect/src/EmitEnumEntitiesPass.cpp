@@ -307,7 +307,8 @@ namespace mlir::rlc
 		if (declaration.getBody().empty())
 			return;
 		for (mlir::Operation& decl : declaration.getBody().front())
-			if (not mlir::isa<mlir::rlc::EnumFieldDeclarationOp>(decl))
+			if (not mlir::isa<mlir::rlc::EnumFieldDeclarationOp, mlir::rlc::Comment>(
+							decl))
 				toMoveOut.push_back(&decl);
 
 		for (auto decl : toMoveOut)

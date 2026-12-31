@@ -14,6 +14,10 @@
   `Group<>`. Requirements that do not fit in 100 columns go on one line each.
   Blank lines stay where they were written, and none are added. Formatting a
   file twice gives the same file.
+* The formatter does not lose comments any more: at the end of the line of a
+  variable, a field, a constant, an alias, an `else` or a `return` without a
+  value, and between the fields of an `enum`.
+* A comment after `assert(condition, "message")` does not change the message.
 * An error in an imported file is shown at its `import`, with the file and the
   line it is in. Before, it was shown at that line of the open file.
 

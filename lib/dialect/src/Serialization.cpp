@@ -757,13 +757,14 @@ void mlir::rlc::ClassFieldDeclaration::serialize(
 	if (auto expansion = mlir::dyn_cast<mlir::rlc::PackExpansionType>(type))
 	{
 		serializeType(expansion.getPattern(), OS, ctx);
-		OS << " " << getDeclaration().getName() << "...\n";
+		OS << " " << getDeclaration().getName() << "...";
 	}
 	else
 	{
 		serializeType(type, OS, ctx);
-		OS << " " << getDeclaration().getName() << "\n";
+		OS << " " << getDeclaration().getName();
 	}
+	serializeCommentOrNewLine(getOperation(), OS);
 }
 void mlir::rlc::ClassDeclaration::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
@@ -1238,7 +1239,12 @@ void mlir::rlc::IfStatement::serialize(
 		}
 		else
 		{
-			OS << "else:\n";
+			OS << "else:";
+			if (auto comment = getOperation()->getAttrOfType<mlir::StringAttr>(
+							"else_comment"))
+				OS << " #" << comment.getValue();
+			else
+				OS << "\n";
 
 			auto _ = ctx.increaseIndent();
 			serializeBlock(getElseBranch().front(), OS, ctx, true);
