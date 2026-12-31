@@ -423,21 +423,6 @@ static Declaration declare(
 	};
 }
 
-// The name that the compiler gives to the class of an action, as TakeCard for
-// take_card.
-static std::string snakeCaseToCamelCase(llvm::StringRef name)
-{
-	std::string out;
-	bool startsWord = true;
-	for (char c : name)
-	{
-		if (c != '_')
-			out += startsWord ? llvm::toUpper(c) : c;
-		startsWord = c == '_';
-	}
-	return out;
-}
-
 // What op declares, unless it is private or not a declaration.
 static bool readDeclaration(
 		const Source &source, mlir::Operation &op, std::vector<Declaration> &out)

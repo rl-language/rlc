@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 #include "ActionResumptions.hpp"
+#include "GeneratedCode.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
@@ -189,17 +190,7 @@ namespace mlir::rlc
 		auto loc = statement.getLoc();
 		auto saved = rewriter.create<MemberAccess>(loc, frame, 0);
 		auto range = ranges.range(statement);
-		auto begin = rewriter.create<Constant>(loc, range.begin);
-		mlir::Value matches;
-		if (range.width() == 1)
-			matches = rewriter.create<EqualOp>(loc, saved, begin);
-		else
-		{
-			auto end = rewriter.create<Constant>(loc, range.end);
-			auto lower = rewriter.create<GreaterEqualOp>(loc, saved, begin);
-			auto upper = rewriter.create<LessOp>(loc, saved, end);
-			matches = rewriter.create<AndOp>(loc, lower, upper);
-		}
+		auto matches = emitIsInRange(rewriter, loc, saved, range.begin, range.end);
 		rewriter.create<Yield>(loc, mlir::ValueRange{ matches });
 	}
 

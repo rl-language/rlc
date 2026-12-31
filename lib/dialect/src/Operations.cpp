@@ -23,6 +23,7 @@ limitations under the License.
 #include <set>
 
 #include "ActionResumptions.hpp"
+#include "GeneratedCode.hpp"
 #include "TemplateArguments.hpp"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringExtras.h"
@@ -277,47 +278,24 @@ static mlir::rlc::ActionFunction deduceActionType(mlir::rlc::ActionFunction fun)
 static void defineGetNameFunction(
 		mlir::rlc::ActionFunction function,
 		mlir::rlc::ModuleBuilder &builder,
-		mlir::Value action,
 		mlir::rlc::ActionStatement statement,
 		mlir::rlc::ClassType actionType)
 {
-	builder.getRewriter().setInsertionPoint(function);
-	llvm::SmallVector<mlir::Type, 4> types({ actionType });
-	llvm::SmallVector<llvm::StringRef, 4> names({ "self" });
-	llvm::SmallVector<mlir::Location, 4> locs({ statement.getLoc() });
+	auto &rewriter = builder.getRewriter();
+	auto loc = statement.getLoc();
+	rewriter.setInsertionPoint(function);
+	auto nameType = mlir::rlc::StringLiteralType::get(function.getContext());
 
 	// fun get_type_name(ActionType self) { }
 	//   return "<name>"
 	//
-	auto fType = mlir::FunctionType::get(
-			function.getContext(),
-			types,
-			{ mlir::rlc::StringLiteralType::get(function.getContext()) });
-	auto applyFunction = builder.getRewriter().create<mlir::rlc::FunctionOp>(
-			statement.getLoc(),
-			"get_type_name",
-			fType,
-			mlir::rlc::FunctionInfoAttr::get(fType.getContext(), names),
-			false);
-
-	mlir::rlc::markSynthetic(applyFunction);
-
-	{
-		auto *bodyBB = builder.getRewriter().createBlock(
-				&applyFunction.getBody(), {}, types, locs);
-
-		builder.getRewriter().setInsertionPointToStart(bodyBB);
-
-		auto lit = builder.getRewriter().create<mlir::rlc::StringLiteralOp>(
-				statement.getLoc(), statement.getName());
-
-		auto ret = builder.getRewriter().create<mlir::rlc::ReturnStatement>(
-				statement.getLoc(), lit.getType());
-		auto *BB = builder.getRewriter().createBlock(&ret.getBody());
-
-		builder.getRewriter().create<mlir::rlc::Yield>(
-				statement.getLoc(), mlir::ValueRange({ lit }));
-	}
+	auto getName = mlir::rlc::declareGeneratedFunction(
+			rewriter, loc, "get_type_name", { actionType }, { "self" }, nameType);
+	mlir::rlc::startGeneratedBlock(rewriter, getName, getName.getBody());
+	mlir::rlc::emitGeneratedReturn(rewriter, loc, nameType, [&]() {
+		return rewriter.create<mlir::rlc::StringLiteralOp>(
+				loc, statement.getName());
+	});
 }
 
 static mlir::rlc::FunctionOp defineApplyFunction(
@@ -328,43 +306,20 @@ static mlir::rlc::FunctionOp defineApplyFunction(
 		mlir::rlc::ClassType actionType)
 {
 	builder.getRewriter().setInsertionPoint(function);
-	llvm::SmallVector<mlir::Type, 4> types(
-			{ actionType, function.getClassType() });
-	llvm::SmallVector<llvm::StringRef, 4> names({ "self", "frame" });
-	llvm::SmallVector<mlir::Location, 4> locs(
-			{ statement.getLoc(), statement.getLoc() });
-
-	for (auto [actionType, name] :
-			 llvm::zip(function.getType().getInputs(), function.getArgNames()))
-	{
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ContextType>(actionType))
-		{
-			types.push_back(casted.getUnderlying());
-			names.push_back(name);
-			locs.push_back(statement.getLoc());
-		}
-	}
+	llvm::SmallVector<mlir::Type, 4> types({ actionType });
+	llvm::SmallVector<llvm::StringRef, 4> names({ "self" });
+	mlir::rlc::addFrameInputs(function, types, names);
 
 	// fun apply(ActionType self, FrameType frame) { casted = can(action);
 	// casted(frame, self...) }
 	//   action(frame, self...)
 	//
-	auto applyFunctionType =
-			mlir::FunctionType::get(function.getContext(), types, {});
-	auto applyFunction = builder.getRewriter().create<mlir::rlc::FunctionOp>(
-			statement.getLoc(),
-			"apply",
-			applyFunctionType,
-			mlir::rlc::FunctionInfoAttr::get(applyFunctionType.getContext(), names),
-			false);
-
-	mlir::rlc::markSynthetic(applyFunction);
+	auto applyFunction = mlir::rlc::declareGeneratedFunction(
+			builder.getRewriter(), statement.getLoc(), "apply", types, names, {});
 
 	{
-		auto *preconditionBB = builder.getRewriter().createBlock(
-				&applyFunction.getPrecondition(), {}, types, locs);
-
-		builder.getRewriter().setInsertionPointToStart(preconditionBB);
+		auto *preconditionBB = mlir::rlc::startGeneratedBlock(
+				builder.getRewriter(), applyFunction, applyFunction.getPrecondition());
 		auto canExecuteAction = builder.getRewriter().create<mlir::rlc::CanOp>(
 				statement.getLoc(), action);
 
@@ -385,8 +340,8 @@ static mlir::rlc::FunctionOp defineApplyFunction(
 	}
 
 	{
-		auto *bodyBB = builder.getRewriter().createBlock(
-				&applyFunction.getBody(), {}, types, locs);
+		auto *bodyBB = mlir::rlc::startGeneratedBlock(
+				builder.getRewriter(), applyFunction, applyFunction.getBody());
 
 		builder.getRewriter().setInsertionPointToStart(bodyBB);
 
@@ -408,7 +363,7 @@ static mlir::rlc::FunctionOp defineApplyFunction(
 	return applyFunction;
 }
 
-static std::string snakeCaseToCamelCase(llvm::StringRef str)
+std::string mlir::rlc::snakeCaseToCamelCase(llvm::StringRef str)
 {
 	auto toReturn = str.str();
 
@@ -430,42 +385,20 @@ static void defineApplyFunctionAlternative(
 		llvm::MutableArrayRef<mlir::rlc::FunctionOp> applyFunctions)
 {
 	builder.getRewriter().setInsertionPoint(function);
-	llvm::SmallVector<mlir::Type, 4> types(
-			{ alternative, function.getClassType() });
-	llvm::SmallVector<llvm::StringRef, 4> names({ "self", "frame" });
-	llvm::SmallVector<mlir::Location, 4> locs(
-			{ function.getLoc(), function.getLoc() });
-
-	for (auto [actionType, name] :
-			 llvm::zip(function.getType().getInputs(), function.getArgNames()))
-	{
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ContextType>(actionType))
-		{
-			types.push_back(casted.getUnderlying());
-			names.push_back(name);
-			locs.push_back(function.getLoc());
-		}
-	}
+	llvm::SmallVector<mlir::Type, 4> types({ alternative });
+	llvm::SmallVector<llvm::StringRef, 4> names({ "self" });
+	mlir::rlc::addFrameInputs(function, types, names);
 
 	// fun apply(ActionType self, FrameType frame) { casted = can(action);
 	// casted(frame, self...) }
 	//   action(frame, self...)
 	//
-	auto applyFunctionType =
-			mlir::FunctionType::get(function.getContext(), types, {});
-	auto applyFunction = builder.getRewriter().create<mlir::rlc::FunctionOp>(
-			function.getLoc(),
-			"apply",
-			applyFunctionType,
-			mlir::rlc::FunctionInfoAttr::get(applyFunctionType.getContext(), names),
-			false);
-	mlir::rlc::markSynthetic(applyFunction);
+	auto applyFunction = mlir::rlc::declareGeneratedFunction(
+			builder.getRewriter(), function.getLoc(), "apply", types, names, {});
 
 	{
-		auto *preconditionBB = builder.getRewriter().createBlock(
-				&applyFunction.getPrecondition(), {}, types, locs);
-
-		builder.getRewriter().setInsertionPointToStart(preconditionBB);
+		auto *preconditionBB = mlir::rlc::startGeneratedBlock(
+				builder.getRewriter(), applyFunction, applyFunction.getPrecondition());
 
 		for (auto [type, applyFunction] :
 				 llvm::zip(alternative.getUnderlying(), applyFunctions))
@@ -516,39 +449,29 @@ static void defineApplyFunctionAlternative(
 	}
 
 	{
-		auto *bodyBB = builder.getRewriter().createBlock(
-				&applyFunction.getBody(), {}, types, locs);
+		auto *bodyBB = mlir::rlc::startGeneratedBlock(
+				builder.getRewriter(), applyFunction, applyFunction.getBody());
 
 		for (auto [type, applyFunction] :
 				 llvm::zip(alternative.getUnderlying(), applyFunctions))
 		{
-			auto ifStmt = builder.getRewriter().create<mlir::rlc::IfStatement>(
-					function.getLoc());
-			builder.getRewriter().createBlock(&ifStmt.getCondition());
-
 			auto actionType = mlir::cast<mlir::rlc::ClassType>(type);
-			auto isOp = builder.getRewriter().create<mlir::rlc::IsOp>(
-					function.getLoc(), bodyBB->getArgument(0), actionType);
-			builder.getRewriter().create<mlir::rlc::Yield>(
-					function.getLoc(), mlir::ValueRange({ isOp }));
-			builder.getRewriter().createBlock(&ifStmt.getTrueBranch());
+			mlir::rlc::emitGeneratedIf(
+					builder.getRewriter(),
+					function.getLoc(),
+					[&]() {
+						return builder.getRewriter().create<mlir::rlc::IsOp>(
+								function.getLoc(), bodyBB->getArgument(0), actionType);
+					},
+					[&]() {
+						auto frame = builder.getRewriter().create<mlir::rlc::ValueUpcastOp>(
+								function.getLoc(), actionType, bodyBB->getArgument(0));
 
-			auto frame = builder.getRewriter().create<mlir::rlc::ValueUpcastOp>(
-					function.getLoc(), actionType, bodyBB->getArgument(0));
-
-			llvm::SmallVector<mlir::Value, 4> args = { frame };
-			for (auto *arg = std::next(bodyBB->args_begin());
-					 arg != bodyBB->args_end();
-					 arg++)
-				args.push_back(*arg);
-
-			auto result = builder.getRewriter().create<mlir::rlc::CallOp>(
-					function.getLoc(), applyFunction, false, args);
-			builder.getRewriter().create<mlir::rlc::Yield>(function.getLoc());
-			builder.getRewriter().createBlock(&ifStmt.getElseBranch());
-
-			builder.getRewriter().create<mlir::rlc::Yield>(function.getLoc());
-			builder.getRewriter().setInsertionPointToEnd(bodyBB);
+						llvm::SmallVector<mlir::Value, 4> args = { frame };
+						llvm::append_range(args, bodyBB->getArguments().drop_front());
+						builder.getRewriter().create<mlir::rlc::CallOp>(
+								function.getLoc(), applyFunction, false, args);
+					});
 		}
 		builder.getRewriter().create<mlir::rlc::Yield>(function.getLoc());
 	}
@@ -565,7 +488,7 @@ static mlir::Type declareActionStatementType(
 			builder.actionFunctionValueToActionStatement(action).front());
 
 	std::string name = function.getClassType().getName().str();
-	name += snakeCaseToCamelCase(statement.getName());
+	name += mlir::rlc::snakeCaseToCamelCase(statement.getName());
 
 	llvm::SmallVector<mlir::rlc::ClassFieldAttr, 4> fields;
 	for (auto [name, result] :
@@ -580,23 +503,11 @@ static mlir::Type declareActionStatementType(
 		fields.push_back(field);
 	}
 
-	auto type = mlir::rlc::ClassType::getNewIdentified(
-			function.getContext(), name, fields, {});
-
-	auto built = builder.getRewriter().create<mlir::rlc::ClassDeclaration>(
-			statement.getLoc(), type, name, llvm::ArrayRef<mlir::Type>({}), nullptr);
-	builder.getRewriter().createBlock(&built.getBody());
-
-	for (auto field : fields)
-	{
-		builder.getRewriter().create<mlir::rlc::ClassFieldDeclaration>(
-				built.getLoc(), mlir::rlc::ClassFieldDeclarationAttr::get(field));
-	}
-	builder.getRewriter().setInsertionPointAfter(built);
-	mlir::rlc::markSynthetic(built);
+	auto type = mlir::rlc::declareGeneratedClass(
+			builder.getRewriter(), statement.getLoc(), name, fields);
 	auto applyFunction =
 			defineApplyFunction(function, builder, action, statement, type);
-	defineGetNameFunction(function, builder, action, statement, type);
+	defineGetNameFunction(function, builder, statement, type);
 	applyFunctions.push_back(applyFunction);
 
 	return type;
@@ -777,24 +688,14 @@ static void defineResumptionGroupFunctions(
 											 : ("_resumption_group_" + rootName + "_" +
 													frame.getClassType().getName())
 														 .str();
-		auto type = mlir::FunctionType::get(context, inputs, { intType });
-		auto function = rewriter.create<mlir::rlc::FunctionOp>(
-				loc,
-				name,
-				type,
-				mlir::rlc::FunctionInfoAttr::get(context, names),
-				false);
-		mlir::rlc::markSynthetic(function);
-		llvm::SmallVector<mlir::Location, 2> locs(inputs.size(), loc);
-		rewriter.createBlock(&function.getBody(), {}, inputs, locs);
+		auto function = mlir::rlc::declareGeneratedFunction(
+				rewriter, loc, name, inputs, names, intType);
+		mlir::rlc::startGeneratedBlock(rewriter, function, function.getBody());
 		functions[frame.getOperation()] = function;
 	}
 
-	auto emitReturn = [&](auto makeValue) {
-		auto ret = rewriter.create<mlir::rlc::ReturnStatement>(loc, intType);
-		rewriter.createBlock(&ret.getBody());
-		mlir::Value value = makeValue();
-		rewriter.create<mlir::rlc::Yield>(loc, mlir::ValueRange({ value }));
+	const auto emitReturn = [&](llvm::function_ref<mlir::Value()> value) {
+		mlir::rlc::emitGeneratedReturn(rewriter, loc, intType, value);
 	};
 
 	for (auto frame : groups.getFrames())
@@ -818,40 +719,28 @@ static void defineResumptionGroupFunctions(
 				}
 
 			rewriter.setInsertionPointToEnd(body);
-			auto ifStatement = rewriter.create<mlir::rlc::IfStatement>(loc);
-			rewriter.createBlock(&ifStatement.getCondition());
-			mlir::Value matches;
-			if (end - site.point == 1)
-			{
-				auto point = rewriter.create<mlir::rlc::Constant>(loc, site.point);
-				matches = rewriter.create<mlir::rlc::EqualOp>(loc, index, point);
-			}
-			else
-			{
-				auto begin = rewriter.create<mlir::rlc::Constant>(loc, site.point);
-				auto last = rewriter.create<mlir::rlc::Constant>(loc, end);
-				auto lower =
-						rewriter.create<mlir::rlc::GreaterEqualOp>(loc, index, begin);
-				auto upper = rewriter.create<mlir::rlc::LessOp>(loc, index, last);
-				matches = rewriter.create<mlir::rlc::AndOp>(loc, lower, upper);
-			}
-			rewriter.create<mlir::rlc::Yield>(loc, mlir::ValueRange({ matches }));
-
-			rewriter.createBlock(&ifStatement.getTrueBranch());
-			emitReturn([&]() -> mlir::Value {
-				if (site.width == 1)
-					return rewriter.create<mlir::rlc::Constant>(loc, site.group);
-				// The child numbers its own points, see ActionResumptions::childIndex.
-				auto offset = rewriter.create<mlir::rlc::Constant>(
-						loc, mlir::rlc::ActionResumptions::childOffset(site.point));
-				auto local = rewriter.create<mlir::rlc::SubOp>(loc, index, offset);
-				auto callee = functions[site.child.getOperation()];
-				auto call = rewriter.create<mlir::rlc::CallOp>(
-						loc, callee.getResult(), false, mlir::ValueRange({ local }));
-				return call.getResult(0);
-			});
-			rewriter.createBlock(&ifStatement.getElseBranch());
-			rewriter.create<mlir::rlc::Yield>(loc);
+			mlir::rlc::emitGeneratedIf(
+					rewriter,
+					loc,
+					[&]() {
+						return mlir::rlc::emitIsInRange(
+								rewriter, loc, index, site.point, end);
+					},
+					[&]() {
+						emitReturn([&]() -> mlir::Value {
+							if (site.width == 1)
+								return rewriter.create<mlir::rlc::Constant>(loc, site.group);
+							// The child numbers its own points, see
+							// ActionResumptions::childIndex.
+							auto offset = rewriter.create<mlir::rlc::Constant>(
+									loc, mlir::rlc::ActionResumptions::childOffset(site.point));
+							auto local = rewriter.create<mlir::rlc::SubOp>(loc, index, offset);
+							auto callee = functions[site.child.getOperation()];
+							auto call = rewriter.create<mlir::rlc::CallOp>(
+									loc, callee.getResult(), false, mlir::ValueRange({ local }));
+							return call.getResult(0);
+						});
+					});
 			i = next;
 		}
 
@@ -860,20 +749,6 @@ static void defineResumptionGroupFunctions(
 			return rewriter.create<mlir::rlc::Constant>(loc, int64_t(-1));
 		});
 	}
-}
-
-static mlir::rlc::AlternativeType declareActionAlternative(
-		mlir::rlc::ActionFunction function,
-		mlir::rlc::ModuleBuilder &builder,
-		llvm::StringRef name,
-		llvm::ArrayRef<mlir::Type> members)
-{
-	auto type =
-			mlir::rlc::AlternativeType::get(function.getContext(), members, name);
-	auto alias = builder.getRewriter().create<mlir::rlc::TypeAliasOp>(
-			function.getLoc(), name, type, nullptr, nullptr);
-	mlir::rlc::markSynthetic(alias);
-	return type;
 }
 
 // @classes exposes the flat action set, a second alternative with one member
@@ -917,8 +792,8 @@ static mlir::LogicalResult declareActionTypes(
 		return mlir::success();
 
 	auto name = function.getClassType().getName();
-	auto alternative = declareActionAlternative(
-			function, builder, ("Any" + name + "Action").str(), declaredTypes);
+	auto alternative = mlir::rlc::declareGeneratedAlternative(
+			builder.getRewriter(), function.getLoc(), ("Any" + name + "Action").str(), declaredTypes);
 
 	mlir::rlc::ActionResumptions ranges(builder);
 	ResumptionGroups groups(builder, ranges, actionTypes);
@@ -931,8 +806,8 @@ static mlir::LogicalResult declareActionTypes(
 		alternatives.push_back(mlir::rlc::AlternativeType::get(
 				function.getContext(), members, groupName));
 	}
-	auto resumption = declareActionAlternative(
-			function, builder, ("Resumption" + name + "Action").str(), alternatives);
+	auto resumption = mlir::rlc::declareGeneratedAlternative(
+			builder.getRewriter(), function.getLoc(), ("Resumption" + name + "Action").str(), alternatives);
 	function->setAttr(mlir::rlc::anyActionTypeAttr, mlir::TypeAttr::get(alternative));
 	function->setAttr(mlir::rlc::resumptionTypeAttr, mlir::TypeAttr::get(resumption));
 	builder.getRewriter().setInsertionPoint(function);

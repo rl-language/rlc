@@ -76,6 +76,8 @@ namespace mlir::rlc::detail
 
 namespace mlir::rlc
 {
+	// The name of an action in those of its classes: move_to -> MoveTo
+	std::string snakeCaseToCamelCase(llvm::StringRef name);
 
 	mlir::LogicalResult typeCheck(
 			mlir::Operation& op, mlir::rlc::ModuleBuilder& builder);
