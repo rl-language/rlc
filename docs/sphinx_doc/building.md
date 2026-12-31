@@ -48,6 +48,12 @@ python rlc/crossbuild.py
 
 It builds, for Windows on x64, the parts of LLVM that RLC uses in `llvm-windows` and the compiler in `rlc-windows/install`. The headers and libraries of Windows are downloaded in `windows-sdk` from Microsoft, whose [license](https://visualstudio.microsoft.com/license-terms/) applies to them. `--dry-run` prints the commands, and `--llvm-dir` selects an LLVM other than that of `build.py`.
 
+To make the pip package for Windows, in `rlc-windows/dist`, run
+
+```bash
+ninja -C rlc-windows pip_package
+```
+
 ## Rebuild and run tests
 
 After editing sources, reuse the configured build directory. Replace `rlc-release` with `rlc-debug` throughout for a debug build.

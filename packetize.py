@@ -15,6 +15,8 @@ Features
 * **--any-platform** builds one wheel for every system, and no sdist, for
   packages without programs of this machine.
 
+* **--windows** builds only the wheel for Windows, also from another system.
+
 Steps performed (unless ``--dry-run``):
 1. Delete any previously staged ``dist`` folder from the *binary* directory.
 2. Run ``setup.py sdist bdist_wheel [--plat-name=…]`` inside the source dir.
@@ -91,10 +93,12 @@ def _plat_name_for_current_host() -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def build_package(src_dir: Path, python: str, any_platform: bool, dry: bool) -> None:
+def build_package(src_dir: Path, python: str, any_platform: bool, windows: bool, dry: bool) -> None:
     """Run ``setup.py sdist bdist_wheel`` in *src_dir* with proper plat-name."""
     if any_platform:
         cmd: list[str] = [python, "setup.py", "bdist_wheel"]
+    elif windows:
+        cmd = [python, "setup.py", "bdist_wheel", "--plat-name=win_amd64"]
     else:
         cmd = [python, "setup.py", "sdist", "bdist_wheel"]
         plat_name = _plat_name_for_current_host()
@@ -125,6 +129,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:  # noqa: A
     p.add_argument("--binary-dir", required=True, type=Path, help="CMake binary dir (stage area)")
     p.add_argument("--python", default=sys.executable, help="Python interpreter to run setup.py")
     p.add_argument("--any-platform", action="store_true", help="Build only a wheel, for every system")
+    p.add_argument("--windows", action="store_true", help="Build only a wheel, for Windows")
     p.add_argument("--dry-run", action="store_true", help="Print commands only; do nothing")
     return p.parse_args(argv)
 
@@ -140,7 +145,7 @@ def main(argv: list[str] | None = None) -> None:  # noqa: ANN001
     clean_artifacts([bin_dir / "dist"], dry)
 
     # 2. Build new artefacts
-    build_package(src_dir, args.python, args.any_platform, dry)
+    build_package(src_dir, args.python, args.any_platform, args.windows, dry)
 
     # 3. Stage them into the build tree
     copy_dist(src_dir, bin_dir, dry)

@@ -185,8 +185,12 @@ add_test(NAME pytest
 COMMAND ${Python3_EXECUTABLE} -m pytest ${CMAKE_CURRENT_SOURCE_DIR}/python
 )
 
+if (WIN32 AND CMAKE_CROSSCOMPILING)
+	set(package_env ${CMAKE_COMMAND} -E env RLC_PACKAGE_WINDOWS=1 RLC_INSTALL_DIR=${CMAKE_INSTALL_PREFIX})
+	set(package_args --windows)
+endif()
 add_custom_target(pip_package
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packetize.py --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/python --binary-dir ${CMAKE_CURRENT_BINARY_DIR}
+    COMMAND ${package_env} ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packetize.py --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/python --binary-dir ${CMAKE_CURRENT_BINARY_DIR} ${package_args}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python
     DEPENDS install)
 
