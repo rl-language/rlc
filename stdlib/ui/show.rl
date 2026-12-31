@@ -122,6 +122,12 @@ fun<V> value_text(V value) -> String:
         return to_string(value)
     return s(type_name(V))
 
+# How many characters `value_text` returns. It makes no copy of a `String`.
+fun<V> value_length(V value) -> Int:
+    if value is String:
+        return character_count(value)
+    return character_count(value_text(value))
+
 fun quoted_text(String text) -> String:
     return "\""s + text + "\""s
 
@@ -202,9 +208,9 @@ fun<T> any_number(T value) -> Int:
 # The number in the field that a path names.
 fun<T, Q> number_at(T value, Q selector) -> Int:
     if is_class(T):
-        let wanted = s(only_field_of(selector))
+        let wanted = only_field_of(selector)
         for name, field of value:
-            if s(name) == wanted:
+            if same_text(name, wanted):
                 return any_number(field)
     return 0
 
@@ -382,54 +388,58 @@ fun given_size(Size given, Int usual) -> Int:
 # ---- texts, shapes and pictures
 
 fun<G, A, V, C, P, Text T> show(Screen<A> screen, G game, Label<T> widget, V value, C path, P pending) -> Bool:
-    show_text(screen, "Label", s(T.prefix) + value_text(value) + s(T.suffix))
+    screen.boxes.size_text(character_count(T.prefix) + value_length(value) + character_count(T.suffix))
+    if screen.described:
+        screen.describe("Label "s + quoted_text(s(T.prefix) + value_text(value) + s(T.suffix)))
     return true
 
 # Gives to the box the size of a text, which is on one line.
 fun<A> show_text(Screen<A> screen, StringLiteral widget, String text):
-    screen.boxes.size_text(text)
+    screen.boxes.size_text(character_count(text))
     if screen.described:
         screen.describe(s(widget) + " "s + quoted_text(text))
 
 fun<G, A, V, C, P, Int Width> show(Screen<A> screen, G game, Paragraph<Width> widget, V value, C path, P pending) -> Bool:
-    let text = value_text(value)
-    let lines = text_lines(screen.boxes.look, text, Width)
-    let width = 0
-    for line in lines:
-        width = max(width, text_width(screen.boxes.look, line))
-    screen.size(width, lines.size() * text_height(screen.boxes.look))
+    if value is String:
+        size_paragraph(screen.boxes, value, Width)
+    else:
+        size_paragraph(screen.boxes, value_text(value), Width)
     if screen.described:
-        screen.describe(widget_text(screen, widget) + " "s + quoted_text(text))
+        screen.describe(widget_text(screen, widget) + " "s + quoted_text(value_text(value)))
     return true
 
-# The lines of a text that continues on the next one after `width` pixels. It is only
-# cut between two words.
-fun text_lines(WidgetSizes look, String text, Int width) -> Vector<String>:
-    let lines : Vector<String>
-    let line : String
-    let word : String
+# Gives to the current box the size of a text that continues on the next line after
+# `width` pixels. It is only cut between two words.
+fun size_paragraph(ScreenLayout boxes, String text, Int width):
+    let widest = 0
+    let lines = 0
+    # the characters of the line, and of the word that comes after them
+    let line = 0
+    let word = 0
     let i = 0
     while i <= text.size():
         let ends_line = i == text.size()
         if !ends_line:
             ends_line = text.get(i) == '\n'
         if ends_line or text.get(i) == ' ':
-            if word.size() != 0:
-                if line.size() != 0:
-                    if text_width(look, line + " "s + word) > width:
-                        lines.append(line)
-                        line = ""s
-                    else:
-                        line.append(" ")
-                line.append(word)
-                word = ""s
+            if word != 0:
+                if line == 0:
+                    line = word
+                else if text_width(boxes.look, line + 1 + word) > width:
+                    widest = max(widest, line)
+                    lines = lines + 1
+                    line = word
+                else:
+                    line = line + 1 + word
+                word = 0
             if ends_line:
-                lines.append(line)
-                line = ""s
-        else:
-            word.append(text.get(i))
+                widest = max(widest, line)
+                lines = lines + 1
+                line = 0
+        else if starts_character(text.get(i)):
+            word = word + 1
         i = i + 1
-    return lines
+    boxes.size(text_width(boxes.look, widest), lines * text_height(boxes.look))
 
 fun<G, A, V, C, P> show(Screen<A> screen, G game, EnumLabel widget, V value, C path, P pending) -> Bool:
     show_text(screen, "EnumLabel", value_text(value))
@@ -469,7 +479,9 @@ fun<T> any_color_text(T color) -> String:
     return ""s
 
 fun<G, A, V, C, P, StringLiteral Title> show(Screen<A> screen, G game, Caption<Title> widget, V value, C path, P pending) -> Bool:
-    show_text(screen, "Caption", s(Title))
+    screen.boxes.size_text(character_count(Title))
+    if screen.described:
+        screen.describe("Caption "s + quoted_text(s(Title)))
     return true
 
 fun<G, A, V, C, P> show(Screen<A> screen, G game, Unseen widget, V value, C path, P pending) -> Bool:
@@ -507,7 +519,7 @@ fun<G, A, V, C, P, Rectangle R> show(Screen<A> screen, G game, Filled<R> widget,
     return true
 
 fun<G, A, V, C, P, StringLiteral Title, H...> show(Screen<A> screen, G game, Button<Title, H...> widget, V value, C path, P pending) -> Bool:
-    screen.boxes.size_text(s(Title))
+    screen.boxes.size_text(character_count(Title))
     screen.boxes.pad(screen.boxes.look.padding, 0, 0)
     return true
 

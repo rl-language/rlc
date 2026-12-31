@@ -8,6 +8,7 @@ import string
 import serialization.print
 import collections.vector
 import ui.screen_layout
+import ui.values
 
 # One thing on the screen that can be clicked. A widget that takes both buttons
 # of the mouse has two. `A` is a type that holds any action of the game, as
@@ -59,15 +60,6 @@ fun known_number(Int number) -> GivenNumber:
     given.known = true
     given.number = number
     return given
-
-# Whether two texts are the same.
-fun same_text(StringLiteral a, StringLiteral b) -> Bool:
-    let i = 0
-    while a[i] == b[i]:
-        if a[i] == '\0':
-            return true
-        i = i + 1
-    return false
 
 const MAX_NUMBERS = 16
 

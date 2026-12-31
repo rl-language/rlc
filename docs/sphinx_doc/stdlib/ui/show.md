@@ -98,6 +98,12 @@ fun<V> value_text(V value) -> String
 The text of a value, as a `Label` writes it.
 
 ```rlc
+fun<V> value_length(V value) -> Int
+```
+
+How many characters `value_text` returns. It makes no copy of a `String`.
+
+```rlc
 fun quoted_text(String text) -> String
 ```
 
@@ -356,11 +362,11 @@ fun<G, A, V, C, P, Int Width> show(
 ```
 
 ```rlc
-fun text_lines(WidgetSizes look, String text, Int width) -> Vector<String>
+fun size_paragraph(ScreenLayout boxes, String text, Int width)
 ```
 
-The lines of a text that continues on the next one after `width` pixels. It is only
-cut between two words.
+Gives to the current box the size of a text that continues on the next line after
+`width` pixels. It is only cut between two words.
 
 ```rlc
 fun<G, A, V, C, P> show(

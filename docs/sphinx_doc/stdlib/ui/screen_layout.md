@@ -78,7 +78,7 @@ fun init()
 ### Functions on WidgetSizes
 
 ```rlc
-fun text_width(WidgetSizes look, String text) -> Int
+fun text_width(WidgetSizes look, Int characters) -> Int
 ```
 
 How wide and high a text is. Without a window there is no font to measure, so each
@@ -155,10 +155,11 @@ fun size(Int width, Int height)
 Gives a size to the current box.
 
 ```rlc
-fun size_text(String text)
+fun size_text(Int characters)
 ```
 
-Gives the size of a text to the current box.
+Gives the size of a text on one line to the current box. It takes the number of
+characters, since most screens are made without anyone who reads the text.
 
 ```rlc
 fun add_text(String text)
@@ -286,3 +287,16 @@ fun add(ScreenBox box)
 ```
 
 Puts a box after the others, or in the next line if there is no room.
+
+## Functions
+
+```rlc
+fun starts_character(Byte c) -> Bool
+```
+
+Whether a byte starts a character. Those that take several bytes count once.
+
+```rlc
+fun character_count(String text) -> Int
+fun character_count(StringLiteral text) -> Int
+```

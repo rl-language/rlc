@@ -46,6 +46,15 @@ fun<T> is_bounded_number(T value) -> Bool:
             return only_has_value(value)
     return false
 
+# Whether two texts are the same.
+fun same_text(StringLiteral a, StringLiteral b) -> Bool:
+    let i = 0
+    while a[i] == b[i]:
+        if a[i] == '\0':
+            return true
+        i = i + 1
+    return false
+
 # Whether `Int value` is the only field of a class.
 fun<T> only_has_value(T value) -> Bool:
     let fields = 0
@@ -53,7 +62,7 @@ fun<T> only_has_value(T value) -> Bool:
     for name, field of value:
         fields = fields + 1
         if field is Int:
-            found = s(name) == "value"s
+            found = same_text(name, "value")
     return found and fields == 1
 
 # Returns the number in a value of a type that `is_bounded_number` accepts.
@@ -164,7 +173,7 @@ fun<T> is_pixel(T value) -> Bool:
         return false
     let coordinates = 0
     for name, field of value:
-        if s(name) == "x"s or s(name) == "y"s:
+        if same_text(name, "x") or same_text(name, "y"):
             if field is Int or is_bounded_number(field):
                 coordinates = coordinates + 1
     return coordinates == 2

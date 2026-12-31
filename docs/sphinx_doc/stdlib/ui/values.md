@@ -54,7 +54,7 @@ trait<T> KnowsBounds:
 
 A number that knows its bounds, as `BInt`.
 
-**Satisfied by:** [`BInt`](../bounded_arg.md#bint).
+**Satisfied by:** [`BInt`](../bounded_arg.md#bint), [`LinearlyDistributedInt`](../bounded_arg.md#linearlydistributedint).
 
 ## HeldTypes
 
@@ -86,6 +86,12 @@ Whether the type is a number that lists its values, as a `BInt`: an
 `Enumerable` class with a single field, `Int value`.
 
 ```rlc
+fun same_text(StringLiteral a, StringLiteral b) -> Bool
+```
+
+Whether two texts are the same.
+
+```rlc
 fun<T> only_has_value(T value) -> Bool
 ```
 
@@ -99,6 +105,9 @@ Returns the number in a value of a type that `is_bounded_number` accepts.
 
 ```rlc
 fun<Int Low, Int High> known_bounds(BInt<Low, High> value) -> ValueBounds
+fun<Int Low, Int High> known_bounds(
+    LinearlyDistributedInt<Low, High> value
+) -> ValueBounds
 ```
 
 ```rlc

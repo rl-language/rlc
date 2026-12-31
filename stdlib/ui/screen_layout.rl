@@ -61,19 +61,33 @@ cls WidgetSizes:
 
 # How wide and high a text is. Without a window there is no font to measure, so each
 # character counts as much as one of usual size.
-fun text_width(WidgetSizes look, String text) -> Int:
-    let count = 0
-    let i = 0
-    while i < text.size():
-        # the characters that take several bytes count once
-        let c = int(text.get(i)) & 192
-        if c != 128:
-            count = count + 1
-        i = i + 1
-    return (count * look.font * 2) / 5
+fun text_width(WidgetSizes look, Int characters) -> Int:
+    return (characters * look.font * 2) / 5
 
 fun text_height(WidgetSizes look) -> Int:
     return (look.font * 7) / 10
+
+# Whether a byte starts a character. Those that take several bytes count once.
+fun starts_character(Byte c) -> Bool:
+    return (int(c) & 192) != 128
+
+fun character_count(String text) -> Int:
+    let count = 0
+    let i = 0
+    while i < text.size():
+        if starts_character(text.get(i)):
+            count = count + 1
+        i = i + 1
+    return count
+
+fun character_count(StringLiteral text) -> Int:
+    let count = 0
+    let i = 0
+    while text[i] != '\0':
+        if starts_character(text[i]):
+            count = count + 1
+        i = i + 1
+    return count
 
 # The boxes of a screen, each before those inside of it.
 cls ScreenLayout:
@@ -143,15 +157,16 @@ cls ScreenLayout:
         box.width = width
         box.height = height
 
-    # Gives the size of a text to the current box.
-    fun size_text(String text):
-        self.size(text_width(self.look, text), text_height(self.look))
+    # Gives the size of a text on one line to the current box. It takes the number of
+    # characters, since most screens are made without anyone who reads the text.
+    fun size_text(Int characters):
+        self.size(text_width(self.look, characters), text_height(self.look))
 
     # Opens a box with a text, and closes it.
     fun add_text(String text):
         let around = self.current
         let position = self.open()
-        self.size_text(text)
+        self.size_text(character_count(text))
         self.close(position, around)
 
     # Returns a box that is directly inside of the current one, or the next one that takes

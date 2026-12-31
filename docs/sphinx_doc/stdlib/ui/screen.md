@@ -10,7 +10,7 @@ it from the keyboard. The fuzz mode `ui` clicks on it.
 import ui.screen
 ```
 
-It also imports [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`collections.vector`](../collections/vector.md), [`ui.screen_layout`](../ui/screen_layout.md).
+It also imports [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`collections.vector`](../collections/vector.md), [`ui.screen_layout`](../ui/screen_layout.md), [`ui.values`](../ui/values.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/ui/screen.rl)
 
@@ -498,12 +498,6 @@ fun known_number(Int number) -> GivenNumber
 ```
 
 Returns a number that is known.
-
-```rlc
-fun same_text(StringLiteral a, StringLiteral b) -> Bool
-```
-
-Whether two texts are the same.
 
 ```rlc
 fun<A> count_types(A any) -> Int

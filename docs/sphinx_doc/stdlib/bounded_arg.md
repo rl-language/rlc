@@ -149,7 +149,7 @@ Use it for quantities, where close numbers mean similar things, and when all
 of the values are about as frequent, as health points or a distance. Use
 `BInt` for choices.
 
-**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
+**Satisfies:** [`ByteVectorParsable`](serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](serialization/to_byte_vector.md#bytevectorserializable), [`Enumerable`](enumeration.md#enumerable), [`KnowsBounds`](ui/values.md#knowsbounds), [`StringParsable`](string.md#stringparsable), [`StringSerializable`](string.md#stringserializable), [`Tensorable`](observation.md#tensorable).
 
 ### Methods of LinearlyDistributedInt
 
