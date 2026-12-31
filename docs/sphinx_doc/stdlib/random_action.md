@@ -136,12 +136,13 @@ fun<G, Any> errors_at(G game, Any any) -> String
 Why some actions of this place cannot be found, or an empty string.
 
 ```rlc
-fun<G, Any> list_some(G game, Any any, Vector<A> out)
+fun<G, Any> list_some(G game, Any any, Int number, Vector<A> out)
 ```
 
 Appends to `out` the actions of this place that can be listed, legal or not, and
 some legal ones of the others: those found by asking the validators
-`SAMPLES_OF_ACTION` times. They are the same each time.
+`SAMPLES_OF_ACTION` times. The same `number`, which
+is not negative, gives the same ones.
 
 ## Functions
 

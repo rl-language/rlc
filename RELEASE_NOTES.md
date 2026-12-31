@@ -30,8 +30,8 @@
 * `--fuzz-mode=legal` does not list the values of an argument when a validator of the
   action has a function `from_random` that makes one from bytes. See
   [actions with many values](docs/sphinx_doc/language_tour.md#actions-with-many-values).
-* `rlc-random`, `--interpret=show` and `--interpret=play_ui` use `from_random` too, so they
-  work with an action that takes an `Int`.
+* `rlc-random`, `--fuzz-mode=ui`, `--interpret=show` and `--interpret=play_ui` use
+  `from_random` too, so they work with an action that takes an `Int`.
 * The compiler does not crash any more on a call, in a template, to a function of a
   trait that returns a type parameter of that trait.
 * A condition of a function that is not a `Bool` is an error. It crashed the

@@ -13,11 +13,13 @@ import ui.play
 
 # Clicks where the bytes of `input` say. The program stops at the first problem. The
 # clicks it prints can be given to `play_ui`, to see the screen where that happened.
-fun<Playable G, A, Groups> fuzz_ui(G game, A any, Groups groups, Vector<Byte> input, Int printed):
+fun<Playable G, A, Groups, Any> fuzz_ui(G game, A any, Groups groups, Any validators, Vector<Byte> input, Int printed):
     let fuzzer : Fuzzer<G, A, Groups>
     fuzzer.input = input
     fuzzer.printed = printed
     fuzzer.can_list = get_enumeration_errors(any).size() == 0
+    if !fuzzer.can_list:
+        check_actions_can_be_found(any, game, validators)
     if fuzzer.prints_clicks():
         fuzzer.numbered = every_action(any)
     # the numbers of the clicks also count those that are not legal
@@ -31,7 +33,7 @@ fun<Playable G, A, Groups> fuzz_ui(G game, A any, Groups groups, Vector<Byte> in
             # what the game shows at the end can be wrong too
             fuzzer.look(current)
             return
-        fuzzer.step(current)
+        fuzzer.step(current, validators)
         check_game(current)
 
 # Plays a game through its interface. A line that starts with # tells what is
@@ -47,9 +49,12 @@ cls<G, A, Groups> Fuzzer:
     Screen<A> screen
     # whether the actions can be listed
     Bool can_list
-    # the actions of each place where the game waits
+    # the actions of each place where the game waits, if they can be listed
     ActionGroupCache<Groups, A> candidates
-    # all the actions, with the numbers that `play_ui` gives them
+    # otherwise those found where the game waits now, and what finds them
+    KnownActions<A> known
+    RandomActions<Groups, A> picker
+    # all the actions, with the numbers that `play_ui` gives them, if they can be listed
     Vector<A> numbered
 
     # Whether to print the commands of `play_ui`.
@@ -63,9 +68,17 @@ cls<G, A, Groups> Fuzzer:
 
     # Prints the command that plays an action, when clicks are printed.
     fun say_move(A action):
+        if !self.prints_clicks():
+            return
+        if self.can_list:
+            self._say_number(self.numbered, action)
+        else:
+            self._say_number(self.known.all, action)
+
+    fun _say_number(Vector<A> actions_of_play_ui, A action):
         let i = 0
-        while i < self.numbered.size():
-            if equal(self.numbered.get(i), action):
+        while i < actions_of_play_ui.size():
+            if equal(actions_of_play_ui.get(i), action):
                 self.say("move "s + to_string(i))
                 return
             i = i + 1
@@ -96,16 +109,22 @@ cls<G, A, Groups> Fuzzer:
             self.report("a function of the interface changes the game"s)
 
     # Plays one step.
-    fun step(G game):
-        let player = player_of(game)
-        # -1 is waited on by nothing, so it has no actions
-        let place = -1
-        if self.can_list:
-            place = resume_index_of(game)
-        ref moves = self.candidates.get(place)
+    fun<Any> step(G game, Any validators):
         self.screen.waited.clear()
-        if moves.size() != 0:
-            self.screen.wait_for(moves)
+        if self.can_list:
+            ref moves = self.candidates.get(resume_index_of(game))
+            if moves.size() != 0:
+                self.screen.wait_for(moves)
+            self._step_with(game, moves)
+        else:
+            # the screen is not told what the game waits for, since a click can play an
+            # action for which from_random found no value
+            find_actions(self.known, self.picker, game, validators)
+            self._step_with(game, self.known.all)
+
+    # Plays one step, where `moves` are the actions that the game can be waiting for.
+    fun _step_with(G game, Vector<A> moves):
+        let player = player_of(game)
         self.look(game)
 
         let clicks = clickable_targets(self.screen)
@@ -124,6 +143,8 @@ cls<G, A, Groups> Fuzzer:
             if clicks.size() == 0:
                 self.report("player "s + to_string(player) + " has nothing to click"s)
         if clicks.size() + legal.size() == 0:
+            if self.known.misses_some:
+                self.report("no from_random found an action, but the game is not over"s)
             self.report("nothing can be done, but the game is not over"s)
 
         let clicks_now = clicks.size() != 0 and player != -1

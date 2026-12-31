@@ -400,8 +400,9 @@ cls<Groups, A> RandomActions:
 
     # Appends to `out` the actions of this place that can be listed, legal or not, and
     # some legal ones of the others: those found by asking the validators
-    # `SAMPLES_OF_ACTION` times. They are the same each time.
-    fun<G, Any> list_some(G game, Any any, Vector<A> out):
+    # `SAMPLES_OF_ACTION` times. The same `number`, which
+    # is not negative, gives the same ones.
+    fun<G, Any> list_some(G game, Any any, Int number, Vector<A> out):
         let group = self._group_of(game, any)
         if group == -1:
             return
@@ -409,7 +410,9 @@ cls<Groups, A> RandomActions:
         for action in choices.complete:
             out.append(action)
         let random : Vector<Byte>
-        let seed = 1
+        let seed = number % 2147483647
+        if seed == 0:
+            seed = 1
         while random.size() != 4096:
             seed = (seed * 48271) % 2147483647
             random.append(byte(seed / 256))

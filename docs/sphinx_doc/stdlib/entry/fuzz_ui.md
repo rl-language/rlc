@@ -21,9 +21,12 @@ cls<G, A, Groups> Fuzzer:
     Screen<A> screen
     # whether the actions can be listed
     Bool can_list
-    # the actions of each place where the game waits
+    # the actions of each place where the game waits, if they can be listed
     ActionGroupCache<Groups, A> candidates
-    # all the actions, with the numbers that `play_ui` gives them
+    # otherwise those found where the game waits now, and what finds them
+    KnownActions<A> known
+    RandomActions<Groups, A> picker
+    # all the actions, with the numbers that `play_ui` gives them, if they can be listed
     Vector<A> numbered
 ```
 
@@ -74,7 +77,7 @@ Makes the screen that the player of this turn sees, and prints it with
 `--fuzz-print=tree`.
 
 ```rlc
-fun step(G game)
+fun<Any> step(G game, Any validators)
 ```
 
 Plays one step.
@@ -82,10 +85,11 @@ Plays one step.
 ## Functions
 
 ```rlc
-fun<Playable G, A, Groups> fuzz_ui(
+fun<Playable G, A, Groups, Any> fuzz_ui(
     G game,
     A any,
     Groups groups,
+    Any validators,
     Vector<Byte> input,
     Int printed
 )

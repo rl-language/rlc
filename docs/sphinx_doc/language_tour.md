@@ -475,10 +475,14 @@ at all it lists every value. With `--fuzz-print=actions` it then prints
 The actions of a list are picked equally often, and one with a `from_random` counts once,
 however many values it has.
 
-`rlc-random`, `--interpret=show` and `--interpret=play_ui` find actions in the same way.
-`show` and `play_ui` only ask `from_random` when the actions cannot be listed, as with an `Int`,
-and then they show some of the legal ones. The other tools, such as `rlc-learn`,
-`rlc-pygame` and `--fuzz-mode=ui`, list all the values, so there an `Int` still has to be a `BInt`.
+`rlc-random` finds actions in the same way. `--fuzz-mode=ui`, `--interpret=show` and
+`--interpret=play_ui` only ask `from_random` when the actions cannot be listed, as with an
+`Int`, and then they look at some of the legal ones. The other tools, such as `rlc-learn`
+and `rlc-pygame`, list all the values, so there an `Int` still has to be a `BInt`.
+
+When an argument can be neither listed nor made by a `from_random`, `rlc-random` and the
+modes `legal` and `ui` stop at the start and say which one it is. The mode `bytes` needs
+neither.
 
 ## Finite Interactive Programs
 

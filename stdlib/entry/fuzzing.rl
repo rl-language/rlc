@@ -6,6 +6,8 @@
 #     fun check(Game game):
 #         assert(game.hits <= game.shots, "more hits than shots")
 
+import random_action
+
 # What a mode prints of its steps, as `--fuzz-print` says.
 const PRINT_NOTHING = 0
 const PRINT_ACTIONS = 1
@@ -25,3 +27,9 @@ trait<G> Checked:
 fun<G> check_game(G game):
     if game is Checked:
         check(game)
+
+# Stops the program when an argument of an action has no list of values, and no validator
+# with a `from_random` that produces it, since the action would never be played.
+fun<A, G, Any> check_actions_can_be_found(A any, G game, Any validators):
+    if !print_partial_enumeration_errors(any, game, validators):
+        assert(false, "these actions cannot be listed, use --fuzz-mode=bytes")

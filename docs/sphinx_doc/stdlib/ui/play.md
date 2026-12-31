@@ -30,6 +30,18 @@ number.
 ### Functions on KnownActions
 
 ```rlc
+fun<G, A, Groups, Any> find_actions(
+    KnownActions<A> known,
+    RandomActions<Groups, A> picker,
+    G game,
+    Any validators
+)
+```
+
+Changes `known` to the actions of the place where the game waits. `picker` can be kept for
+the next time, so that it does not list the same actions again.
+
+```rlc
 fun<A> others_text(KnownActions<A> known) -> String
 ```
 

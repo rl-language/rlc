@@ -16,6 +16,8 @@ fun check(Game game):
 import entry.fuzzing
 ```
 
+It also imports [`random_action`](../random_action.md).
+
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/entry/fuzzing.rl)
 
 ## Constants
@@ -60,3 +62,10 @@ fun<G> check_game(G game)
 ```
 
 Calls the `check` of a game, if it has one.
+
+```rlc
+fun<A, G, Any> check_actions_can_be_found(A any, G game, Any validators)
+```
+
+Stops the program when an argument of an action has no list of values, and no validator
+with a `from_random` that produces it, since the action would never be played.

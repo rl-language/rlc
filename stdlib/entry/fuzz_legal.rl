@@ -14,10 +14,7 @@ import collections.vector
 # Plays the legal actions that the bytes of `input` pick. The program stops when a
 # function of the game fails, and when nothing is legal but the game is not over.
 fun<Playable G, A, Groups, Any> fuzz_legal(G game, A any, Groups groups, Any validators, Vector<Byte> input, Int printed):
-    let errors = partial_enumeration_errors(any, game, validators)
-    if errors.size() != 0:
-        print(errors)
-        assert(false, "these actions cannot be listed, use --fuzz-mode=bytes")
+    check_actions_can_be_found(any, game, validators)
     let picker : RandomActions<Groups, A>
     let current = game
     check_game(current)

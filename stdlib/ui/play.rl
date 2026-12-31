@@ -40,11 +40,18 @@ fun<G, A, Groups, Any> known_actions(G game, A any, Groups groups, Any validator
         known.all = enumerate(any)
         return known
     let picker : RandomActions<Groups, A>
+    find_actions(known, picker, game, validators)
+    return known
+
+# Changes `known` to the actions of the place where the game waits. `picker` can be kept for
+# the next time, so that it does not list the same actions again.
+fun<G, A, Groups, Any> find_actions(KnownActions<A> known, RandomActions<Groups, A> picker, G game, Any validators):
+    known.all.clear()
     known.is_partial = true
-    picker.list_some(game, validators, known.all)
+    # another state gives other samples, and the same state always the same
+    picker.list_some(game, validators, compute_hash_of(game), known.all)
     known.errors = picker.errors_at(game, validators)
     known.misses_some = picker.misses_some(game, validators)
-    return known
 
 # Whether an action is legal now.
 fun<G, A> can_play(A action, G game) -> Bool:
