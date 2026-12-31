@@ -76,6 +76,8 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 
 ## Interfaces
 
+* A `Boxed` around `Unseen` keeps the size of its `Area`, for an empty place that can be
+  clicked. Before, it did not show. One around something that is hidden now still hides.
 * `Get` reads the elements of a list inside of a `Computed` or a
   `ComputedFor`. Before, the interface that was written did not load.
 * The text of an interface says where each widget is and how large, and equal ones
