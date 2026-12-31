@@ -1944,6 +1944,8 @@ class FunctionRewriter
 		rewriter.setInsertionPoint(op);
 		auto newF = rewriter.create<mlir::LLVM::LLVMFuncOp>(
 				op.getLoc(), op.getMangledName(), fType, linkage);
+		if (op->hasAttr(mlir::rlc::neverInlineAttrName))
+			newF.setNoInline(true);
 
 		if (not op.isDeclaration())
 			rewriter.cloneRegionBefore(

@@ -33,6 +33,10 @@ cls<T> Vector:
 
     # Copies the elements to memory with room for target_size of them and more
     # to come. The caller releases the old memory.
+    #
+    # This and _release are rarely called by append, but every append would
+    # hold a copy of them if they were inlined.
+    @never_inline
     fun _copy_to_new_memory(Int target_size):
         let capacity = target_size * 2
         if self._capacity == 0:
@@ -54,6 +58,7 @@ cls<T> Vector:
         self._capacity = capacity
         self._data = new_data
 
+    @never_inline
     fun _release(OwningPtr<T> data, Int capacity):
         if capacity == 0:
             return

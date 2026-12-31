@@ -264,6 +264,16 @@ All arguments of functions are passed by reference. Function return types may be
 
 Functions whose names start with `_`, such as `_add`, are not visible from outside the file in which they have been declared.
 
+#### Keeping a function out of its callers
+
+With `-O2`, the compiler can copy the body of a function into the functions that call it. This makes calls faster, but a large function called from many places ends up copied many times. `@never_inline`, on the line before a function, keeps a single copy of it:
+```rlc
+@never_inline
+fun report_failure(Int code):
+  ...
+```
+Use it on functions that are large, called from many places and rarely run, such as the one that gives more memory to a full `Vector`. The annotation does not change what a program does. It works on methods and on templates too, where each instance is a single copy. Compile time functions cannot have it.
+
 #### Template Functions
 
 Write template parameters between the declaration keyword and the name.

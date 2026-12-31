@@ -128,6 +128,9 @@ namespace mlir::rlc
 	// The attribute of a function that is not visible outside of the program,
 	// see HideFunctionsPass.
 	inline constexpr llvm::StringLiteral hiddenAttrName = "rlc.hidden";
+
+	// Set on the functions marked with @never_inline.
+	inline constexpr llvm::StringLiteral neverInlineAttrName = "never_inline";
 }	 // namespace mlir::rlc
 
 #define GET_OP_CLASSES

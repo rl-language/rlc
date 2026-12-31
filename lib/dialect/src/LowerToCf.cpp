@@ -813,6 +813,8 @@ static mlir::LogicalResult flattenModule(mlir::ModuleOp op)
 				f.getUnmangledName(),
 				f.getInfo(),
 				f.getIsMemberFunction());
+		if (f->hasAttr(mlir::rlc::neverInlineAttrName))
+			newF->setAttr(mlir::rlc::neverInlineAttrName, rewriter.getUnitAttr());
 
 		rewriter.cloneRegionBefore(
 				f.getBody(), newF.getBody(), newF.getBody().begin());

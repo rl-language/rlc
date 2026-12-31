@@ -384,6 +384,9 @@ class Source
 				pending.push_back(text.str());
 				continue;
 			}
+			// the annotation of a function
+			if (text.starts_with("@"))
+				continue;
 			auto name = text.split('#').first.rtrim().rtrim('.');
 			name = name.substr(name.find_last_of(" >]") + 1);
 			bool isFunction =

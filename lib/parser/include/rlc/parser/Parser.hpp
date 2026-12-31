@@ -128,6 +128,9 @@ namespace rlc
 		llvm::Expected<mlir::Operation*> mapDeclaration();
 		llvm::Expected<mlir::Operation*> functionDefinition(
 				bool isMemberFunction = false);
+		// a function with annotations before it, each on its own line
+		llvm::Expected<mlir::Operation*> annotatedFunction(
+				bool isMemberFunction = false);
 		// a trait, or Exactly<Name>
 		llvm::Expected<std::string> traitName();
 		llvm::Expected<

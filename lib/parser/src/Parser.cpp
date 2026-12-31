@@ -1018,6 +1018,10 @@ llvm::Expected<mlir::rlc::ClassDeclaration> Parser::classDeclaration()
 		{
 			TRY(f, functionDefinition(true), on_exit());
 		}
+		else if (accept(Token::AnnotationIntroducer))
+		{
+			TRY(f, annotatedFunction(true), on_exit());
+		}
 		else if (accept<Token::KeywordPass>())
 		{
 		}
@@ -2558,6 +2562,42 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 }
 
 /**
+ * annotatedFunction : "never_inline" Newline functionDefinition
+ *
+ * The @ was already read.
+ */
+Expected<mlir::Operation*> Parser::annotatedFunction(bool isMemberFunction)
+{
+	auto location = getCurrentSourcePos();
+	auto error = [&](llvm::StringRef message, mlir::Location position) {
+		return make_error<RlcError>(
+				message.str(),
+				RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+				position);
+	};
+	if (not accept<Token::Identifier>() or lIdent != "never_inline")
+		return error(
+				isMemberFunction
+						? "unknown annotation, expected @never_inline"
+						: "unknown annotation, expected @classes or @never_inline",
+				location);
+	TRY(comment, endOfLine());
+	if (current != Token::KeywordFun and current != Token::KeywordGen)
+		return error(
+				"@never_inline must be on the line before a function",
+				getCurrentSourcePos());
+
+	TRY(fun, functionDefinition(isMemberFunction));
+	if (not mlir::isa<mlir::rlc::FunctionOp>(*fun))
+		return error(
+				"compile time functions are not part of the compiled program, "
+				"@never_inline has no meaning for them",
+				location);
+	(*fun)->setAttr(mlir::rlc::neverInlineAttrName, builder.getUnitAttr());
+	return *fun;
+}
+
+/**
  * actionDeclaration : "act" identifier "(" [argDeclaration (","
  * argDeclaration)*] ")" -> Type
  */
@@ -2762,6 +2802,10 @@ Expected<mlir::rlc::EnumDeclarationOp> Parser::enumDeclaration()
 		if (current == Token::KeywordFun)
 		{
 			TRY(_, functionDefinition(true), onExit());
+		}
+		else if (accept(Token::AnnotationIntroducer))
+		{
+			TRY(_, annotatedFunction(true), onExit());
 		}
 		else
 		{
@@ -3065,6 +3109,11 @@ Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 		bool emitClasses = false;
 		if (accept(Token::AnnotationIntroducer))
 		{
+			if (current != Token::KeywordActionClass)
+			{
+				TRY(f, annotatedFunction());
+				continue;
+			}
 			EXPECT(Token::KeywordActionClass);
 			TRY(comment, endOfLine());
 			emitClasses = true;

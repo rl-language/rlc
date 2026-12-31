@@ -13,6 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+#include "Annotations.hpp"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "rlc/dialect/Operations.hpp"
@@ -51,7 +52,9 @@ namespace
 		auto second = mlir::dyn_cast<mlir::FileLineColLoc>(r);
 		if (not first or not second)
 			return false;
-		return first.getLine() + 1 == second.getLine();
+		// a comment can be on the line of an annotation
+		return first.getLine() + 1 == second.getLine() or
+					 first.getLine() == second.getLine();
 	}
 
 	void reinjectMemberFunctions(
@@ -175,7 +178,8 @@ namespace mlir::rlc
 								firstWritten(fun.getBody().front()));
 						end = result.getShugarizedType().getLocation().getEnd();
 					}
-					if (next == nullptr or not areConsecutive(end, next->getLoc()))
+					if (next == nullptr or
+							not areConsecutive(end, startWithAnnotation(next)))
 						*OS << "\n";
 				}
 			}

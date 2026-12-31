@@ -15,6 +15,8 @@ limitations under the License.
 */
 #include <set>
 
+#include "Annotations.hpp"
+
 #include "llvm/ADT/StringExtras.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/IRMapping.h"
@@ -210,7 +212,8 @@ namespace
 			if (mlir::isa<mlir::rlc::Yield>(op.getNextNode()))
 				continue;
 			if (not areConsecutive(
-							getEndLocation(casted), op.getNextNode()->getLoc()))
+							getEndLocation(casted),
+							mlir::rlc::startWithAnnotation(op.getNextNode())))
 				OS << "\n";
 		}
 	}
@@ -1295,6 +1298,11 @@ void mlir::rlc::FunctionOp::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
 	ctx.indent(OS);
+	if (getOperation()->hasAttr(neverInlineAttrName))
+	{
+		OS << "@never_inline\n";
+		ctx.indent(OS);
+	}
 	bool isGenerator = getOperation()->hasAttr("generator");
 	if (isDeclaration())
 		OS << "ext ";
