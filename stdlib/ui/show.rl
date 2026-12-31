@@ -553,7 +553,7 @@ fun<G, A, V, C, P, Area Drawn, K> show(Screen<A> screen, G game, Boxed<Drawn, K>
     let shown = show_over(screen, game, widget, value, path, pending)
     screen.boxes.pad(Drawn.padding, Drawn.width, Drawn.height)
     screen.boxes.now().centers = Drawn.centered
-    return shown
+    return shown or widget.child is Unseen
 
 fun<G, A, V, C, P, Sizes S, K> show(Screen<A> screen, G game, WithSizes<S, K> widget, V value, C path, P pending) -> Bool:
     let look = screen.boxes.look

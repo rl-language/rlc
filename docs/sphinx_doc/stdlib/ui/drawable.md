@@ -202,7 +202,8 @@ map to_scene:
 cls Unseen
 ```
 
-Shows nothing. In a `Column` or a `Row` it leaves no gap.
+Shows nothing. In a `Column` or a `Row` it leaves no gap. In a `Boxed`, it
+leaves the empty box.
 
 **Example:**
 
@@ -1110,6 +1111,17 @@ Draws a box around a widget.
 ```rl
 map to_scene:
     Game -> Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<Game.score>>
+```
+
+The box hides together with what is inside, as with a `When`. Only a box around
+`Unseen` itself stays, with the size of its `Area`: an empty place that can still
+be clicked. In the example, 0 is an empty square of a board that is a picture.
+
+**Example:**
+
+```rl
+map to_scene:
+    Game.board[Int] -> Switch<Boxed<Area{width: 60, height: 60}, Unseen>, Picture<"cross.png", 60, 60>>
 ```
 
 **Satisfies:** [`Drawable`](#drawable).

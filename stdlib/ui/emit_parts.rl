@@ -95,7 +95,9 @@ fun<G, Language L, V, C, P, Area A, K> emit(Emitter<G, L> out, Boxed<A, K> widge
     add_field(out, made, "border", color_code(out, A.border))
     add_field(out, made, "centered", bool_code(out, A.centered))
     add_depth(out, made, A.fade, A.shadow)
-    add_widgets_in(out, made, widget, value, cursor)
+    # a box without widgets has its size, and one whose widgets are all hidden does not show
+    if !(widget.child is Unseen):
+        add_widgets_in(out, made, widget, value, cursor)
     return made
 
 fun<G, Language L, V, C, P, StringLiteral Name, K> emit(Emitter<G, L> out, Tooltip<Name, K> widget, V value, Cursor<C, P> cursor) -> Emitted:
