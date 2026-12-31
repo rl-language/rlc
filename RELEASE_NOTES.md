@@ -9,6 +9,11 @@
 * Renaming a type changes the patterns of maps too, and never a type of an
   imported file that is declared at the same line and column.
 * Opening a file does not write a copy of it to `/tmp/last.rl`.
+* The formatter keeps the aliases in the arguments of actions, the comments at
+  the end of the line of an `act` and between the branches of `actions:`, and
+  `Group<>`. Requirements that do not fit in 100 columns go on one line each.
+  Blank lines stay where they were written, and none are added. Formatting a
+  file twice gives the same file.
 * An error in an imported file is shown at its `import`, with the file and the
   line it is in. Before, it was shown at that line of the open file.
 

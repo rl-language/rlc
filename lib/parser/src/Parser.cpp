@@ -1153,7 +1153,10 @@ llvm::Expected<bool> Parser::requirementList()
 	} while (accept<Token::Comma>());
 
 	EXPECT(Token::RBracket, onExit());
+	auto end = getLastTokenEndPos();
 	onExit();
+	// the formatter reads the end of the requirements from here
+	builder.getBlock()->getTerminator()->setLoc(end);
 
 	return true;
 }
@@ -1240,21 +1243,25 @@ llvm::Expected<mlir::rlc::ActionsStatement> Parser::actionsStatement()
 
 	llvm::SmallVector<llvm::SmallVector<mlir::Operation*, 2>, 4> ops;
 
-	ops.push_back({});
-	do
+	// The comments between the statements are kept with them, or they would stay
+	// before the whole statement. The ones right before an act go with that act.
+	llvm::SmallVector<mlir::Operation*, 2> comments;
+	while (true)
 	{
-		TRY(op, statement());
-		ops.back().push_back(*op);
-		while (acceptEndOfLine())
-			;
-	} while (current != Token::KeywordAction and current != Token::Deindent);
+		while (current == Token::KeywordComment or current == Token::Newline)
+		{
+			TRY(written, endOfLine());
+			if (*written != nullptr)
+				comments.push_back(*written);
+		}
 
-	while (not accept<Token::Deindent>())
-	{
-		while (acceptEndOfLine())
-			;
-		if (current == Token::KeywordAction)
+		bool atEnd = accept<Token::Deindent>();
+		if (ops.empty() or (not atEnd and current == Token::KeywordAction))
 			ops.push_back({});
+		llvm::append_range(ops.back(), comments);
+		comments.clear();
+		if (atEnd)
+			break;
 
 		TRY(op, statement());
 		ops.back().push_back(*op);

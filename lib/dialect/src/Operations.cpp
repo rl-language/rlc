@@ -2766,6 +2766,8 @@ mlir::LogicalResult mlir::rlc::ActionStatement::typeCheck(
 			newResultTypes,
 			getName(),
 			mlir::rlc::FunctionInfoAttr::get(getContext(), argInfo));
+	// such as the comment at the end of the line
+	newDecl->setDiscardableAttrs(getOperation()->getDiscardableAttrDictionary());
 
 	newDecl.getPrecondition().takeBody(getPrecondition());
 

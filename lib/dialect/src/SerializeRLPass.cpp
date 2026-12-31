@@ -116,6 +116,31 @@ namespace mlir::rlc
 #define GEN_PASS_DEF_SERIALIZERLPASS
 #include "rlc/dialect/Passes.inc"
 
+	// where op begins, which for the first row of a map is the line of the header
+	static mlir::Location startOf(mlir::Operation* op)
+	{
+		if (auto header = op->getAttrOfType<SourceRangeAttr>("map_name_range"))
+			return header.getStart();
+		return startWithAnnotation(op);
+	}
+
+	// the operation printed after op, nullptr if it is the last of its file
+	static mlir::Operation* nextWritten(mlir::Operation* op)
+	{
+		auto file = mlir::cast<mlir::FileLineColLoc>(op->getLoc()).getFilename();
+		for (auto* next = op->getNextNode(); next != nullptr;
+				 next = next->getNextNode())
+		{
+			auto loc = mlir::dyn_cast<mlir::FileLineColLoc>(next->getLoc());
+			if (not mlir::rlc::isSynthetic(next) and
+					not next->hasAttr("map_extra") and
+					mlir::isa<mlir::rlc::Serializable>(next) and loc and
+					loc.getFilename() == file)
+				return next;
+		}
+		return nullptr;
+	}
+
 	struct SerializeRLPass: impl::SerializeRLPassBase<SerializeRLPass>
 	{
 		using impl::SerializeRLPassBase<SerializeRLPass>::SerializeRLPassBase;
@@ -128,6 +153,19 @@ namespace mlir::rlc
 			ctx.setColumnStream(&formatted);
 			auto* OS = &formatted;
 			reinjectMemberFunctions(getOperation(), builder);
+
+			llvm::StringSet<> packClasses;
+			for (auto cls : getOperation().getOps<mlir::rlc::ClassDeclaration>())
+				if (auto type = mlir::dyn_cast<ClassType>(cls.getDeclaredType());
+						type and llvm::any_of(
+												type.getExplicitTemplateParameters(),
+												[](mlir::Type parameter) {
+													auto casted =
+															mlir::dyn_cast<TemplateParameterType>(parameter);
+													return casted and casted.getIsPack();
+												}))
+					packClasses.insert(cls.getName());
+			ctx.setPackClasses(&packClasses);
 
 			for (auto& op : getOperation().getOps())
 			{
@@ -160,9 +198,7 @@ namespace mlir::rlc
 					}
 					else
 						casted.serialize(*OS, ctx);
-					auto* next = op.getNextNode();
-					while (next && next->hasAttr("map_extra"))
-						next = next->getNextNode();
+					auto* next = nextWritten(&op);
 					// Wrapping a type must not introduce a blank line on the next
 					// format pass. Measure the gap from the end of the written type.
 					mlir::Location end = casted.getLoc();
@@ -178,8 +214,7 @@ namespace mlir::rlc
 								firstWritten(fun.getBody().front()));
 						end = result.getShugarizedType().getLocation().getEnd();
 					}
-					if (next == nullptr or
-							not areConsecutive(end, startWithAnnotation(next)))
+					if (next != nullptr and not areConsecutive(end, startOf(next)))
 						*OS << "\n";
 				}
 			}

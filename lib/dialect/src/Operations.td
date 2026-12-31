@@ -131,7 +131,7 @@ def RLC_ShortCircuitingAnd : RLC_Dialect<"short_circuiting_and", [DeclareOpInter
 }
 
 
-def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "if statement.";
 
   let description = [{
@@ -149,7 +149,7 @@ def RLC_IfStatement : RLC_Dialect<"if", [DeclareOpInterfaceMethods<CompileTimeEv
   }];
 }
 
-def RLC_ForFieldStatement : RLC_Dialect<"for_field", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_ForFieldStatement : RLC_Dialect<"for_field", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "while.";
 
   let arguments = (ins StrArrayAttr:$names);
@@ -220,7 +220,7 @@ def RLC_ForLoopVarDeclOp : RLC_Dialect<"for_loop_variable", [DeclareOpInterfaceM
   }];
 }
 
-def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]> , DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_WhileStatement : RLC_Dialect<"while", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]> , DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "while.";
 
   let description = [{
@@ -810,7 +810,7 @@ def RLC_EnumFieldExpressionOp : RLC_Dialect<"enum_field_expression", [NoRegionAr
   }];
 }
 
-def RLC_EnumFieldDeclarationOp : RLC_Dialect<"enum_field_declaration", [NoTerminator, NoRegionArguments, HasOnlyGraphRegion, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_EnumFieldDeclarationOp : RLC_Dialect<"enum_field_declaration", [NoTerminator, NoRegionArguments, HasOnlyGraphRegion, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "implement malloc";
 
   let description = [{
@@ -1469,7 +1469,7 @@ def RLC_CallOp : RLC_Dialect<"call",
 }
 
 
-def RLC_ActionStatement : RLC_Dialect<"action", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<RangeBased>]> {
+def RLC_ActionStatement : RLC_Dialect<"action", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>, DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
   let summary = "statement list.";
 
   let arguments = (ins StrAttr:$name, RLC_FunctionInfoAttr:$info, I64Attr:$id, I64Attr:$resumption_point);

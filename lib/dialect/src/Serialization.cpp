@@ -170,11 +170,39 @@ namespace
 					 first.getLine() == second.getLine();
 	}
 
+	// The last line of what is written inside op, which may start many lines
+	// before the next operation.
 	mlir::Location getEndLocation(mlir::Operation* op)
 	{
-		if (auto casted = mlir::dyn_cast<mlir::rlc::RangeBased>(op))
-			return casted.getEndLocation();
-		return op->getLoc();
+		auto end = mlir::dyn_cast<mlir::FileLineColLoc>(op->getLoc());
+		if (not end)
+			return op->getLoc();
+		op->walk([&](mlir::Operation* nested) {
+			// The end of a block is located at what follows it. The one of an
+			// expression or of the requirements of an action is on its last line.
+			if (mlir::isa<mlir::rlc::Yield>(nested) and
+					not mlir::isa<
+							mlir::rlc::ExpressionStatement,
+							mlir::rlc::ActionStatement>(nested->getParentOp()))
+				return;
+			auto loc = mlir::dyn_cast<mlir::FileLineColLoc>(nested->getLoc());
+			if (loc and loc.getFilename() == end.getFilename() and
+					loc.getLine() > end.getLine())
+				end = loc;
+		});
+		return end;
+	}
+
+	// if the user wrote op, instead of the compiler
+	bool isWritten(mlir::Operation& op)
+	{
+		return not mlir::isa<
+							 mlir::rlc::Yield,
+							 mlir::rlc::TemplateInstantiationOp,
+							 mlir::rlc::IsOp,
+							 mlir::rlc::StorageCast,
+							 mlir::rlc::ValueUpcastOp>(op) and
+					 not op.hasAttr("synthetic");
 	}
 
 	void serializeBlock(
@@ -185,17 +213,7 @@ namespace
 	{
 		for (auto& op : block.getOperations())
 		{
-			if (mlir::isa<mlir::rlc::Yield>(op))
-				continue;
-			if (mlir::isa<mlir::rlc::TemplateInstantiationOp>(op))
-				continue;
-			if (mlir::isa<mlir::rlc::IsOp>(op))
-				continue;
-			if (mlir::isa<mlir::rlc::StorageCast>(op))
-				continue;
-			if (mlir::isa<mlir::rlc::ValueUpcastOp>(op))
-				continue;
-			if (op.hasAttr("synthetic"))
+			if (not isWritten(op))
 				continue;
 			auto casted = mlir::dyn_cast<mlir::rlc::Serializable>(op);
 			if (not casted)
@@ -207,13 +225,12 @@ namespace
 			casted.serialize(OS, ctx);
 			if (not separateObjects)
 				continue;
-			if (op.getNextNode() == nullptr)
-				continue;
-			if (mlir::isa<mlir::rlc::Yield>(op.getNextNode()))
-				continue;
-			if (not areConsecutive(
-							getEndLocation(casted),
-							mlir::rlc::startWithAnnotation(op.getNextNode())))
+			auto* next = op.getNextNode();
+			while (next != nullptr and not isWritten(*next))
+				next = next->getNextNode();
+			if (next != nullptr and
+					not areConsecutive(
+							getEndLocation(&op), mlir::rlc::startWithAnnotation(next)))
 				OS << "\n";
 		}
 	}
@@ -336,6 +353,56 @@ namespace
 			abort();
 		}
 		casted.serialize(OS, ctx);
+	}
+
+	// Writes the requirements between braces, one per line if they do not fit
+	// in one.
+	void serializeRequirements(
+			mlir::Region& precondition,
+			llvm::raw_ostream& OS,
+			mlir::rlc::SerializationContext& ctx)
+	{
+		if (precondition.empty())
+			return;
+		auto terminator =
+				mlir::cast<mlir::rlc::Yield>(precondition.front().back());
+		if (terminator.getArguments().empty())
+			return;
+
+		llvm::SmallVector<std::string, 4> requirements;
+		auto add = [&](mlir::Value requirement) {
+			std::string text;
+			llvm::raw_string_ostream stream(text);
+			serializeExpression(requirement, stream, ctx);
+			requirements.push_back(std::move(text));
+		};
+		auto yielded = [](mlir::Region& region) {
+			return mlir::cast<mlir::rlc::Yield>(region.front().getTerminator())
+					.getArguments()[0];
+		};
+		mlir::Value last = terminator.getArguments()[0];
+		while (auto both = last.getDefiningOp<mlir::rlc::ShortCircuitingAnd>())
+		{
+			add(yielded(both.getLhs()));
+			last = yielded(both.getRhs());
+		}
+		add(last);
+
+		auto line = " { " + llvm::join(requirements, ", ") + " }";
+		constexpr size_t maxLineWidth = 100;
+		// one more for the colon
+		if (requirements.size() == 1 or
+				ctx.columnOf(OS).value_or(0) + line.size() + 1 <= maxLineWidth)
+		{
+			OS << line;
+			return;
+		}
+
+		std::string margin(ctx.getIndentWidth(), ' ');
+		OS << " {\n"
+			 << margin << "    " << llvm::join(requirements, ",\n" + margin + "    ")
+			 << "\n"
+			 << margin << "}";
 	}
 }	 // namespace
 	 //
@@ -1085,36 +1152,6 @@ void mlir::rlc::WhileStatement::serialize(
 	}
 }
 
-mlir::Location mlir::rlc::EnumFieldDeclarationOp::getEndLocation()
-{
-	if (getBody().empty())
-	{
-		return getLoc();
-	}
-	// get end location of the final expression of this field
-	return ::getEndLocation(&getBody().front().back());
-}
-
-mlir::Location mlir::rlc::ActionStatement::getEndLocation()
-{
-	return getPrecondition().front().getTerminator()->getLoc();
-}
-
-mlir::Location mlir::rlc::ForFieldStatement::getEndLocation()
-{
-	return getBody().front().getTerminator()->getLoc();
-}
-
-mlir::Location mlir::rlc::IfStatement::getEndLocation()
-{
-	return getElseBranch().front().getTerminator()->getLoc();
-}
-
-mlir::Location mlir::rlc::WhileStatement::getEndLocation()
-{
-	return getBody().front().getTerminator()->getLoc();
-}
-
 // the text is kept without its margin; the closing """ goes one level deeper
 // than the statement that holds the string
 static void serializeFormatString(
@@ -1357,20 +1394,7 @@ void mlir::rlc::FunctionOp::serialize(
 				OS,
 				ctx);
 	}
-	if (not getPrecondition().empty())
-	{
-		auto terminator =
-				mlir::cast<mlir::rlc::Yield>(getPrecondition().front().back());
-		if (not terminator.getArguments().empty())
-		{
-			auto _ = ctx.startEmittingPrecondition();
-			assert(terminator.getArguments().size() == 1);
-			OS << " { ";
-
-			serializeExpression(terminator.getArguments()[0], OS, ctx);
-			OS << " }";
-		}
-	}
+	serializeRequirements(getPrecondition(), OS, ctx);
 	if (isDeclaration())
 	{
 		serializeCommentOrNewLine(getOperation(), OS);
@@ -1429,8 +1453,8 @@ void mlir::rlc::ActionStatement::serialize(
 	ctx.indent(OS);
 	OS << "act " << getName() << "(";
 	size_t current = 0;
-	for (const auto& [name, type] :
-			 llvm::zip(getDeclaredNames(), getResultTypes()))
+	for (const auto& [argument, type] :
+			 llvm::zip(getInfo().getArguments(), getResultTypes()))
 	{
 		// skip context types obtained from the action function signature
 		auto iteration = current++;
@@ -1439,27 +1463,15 @@ void mlir::rlc::ActionStatement::serialize(
 			continue;
 		}
 
-		serializeType(type, OS, ctx);
-		OS << " " << name;
+		serializeType(writtenType(argument.getShugarizedType(), type), OS, ctx);
+		OS << " " << argument.getName();
 		if (iteration + 1 != getResultTypes().size())
 		{
 			OS << ", ";
 		}
 	}
 	OS << ")";
-	if (not getPrecondition().empty())
-	{
-		auto terminator =
-				mlir::cast<mlir::rlc::Yield>(getPrecondition().front().back());
-		if (not terminator.getArguments().empty())
-		{
-			auto _ = ctx.startEmittingPrecondition();
-			OS << " { ";
-
-			serializeExpression(terminator.getArguments()[0], OS, ctx);
-			OS << " }";
-		}
-	}
+	serializeRequirements(getPrecondition(), OS, ctx);
 
 	serializeCommentOrNewLine(getOperation(), OS);
 }
@@ -1478,8 +1490,13 @@ void mlir::rlc::ActionsStatement::serialize(
 		if (getActions().size() == i + 1)
 			continue;
 		auto& nextBlock = getActions()[i + 1];
-		if (not areConsecutive(
-						block.front().getTerminator()->getLoc(),
+		mlir::Operation* last = nullptr;
+		for (auto& op : block.front())
+			if (isWritten(op))
+				last = &op;
+		if (last == nullptr or
+				not areConsecutive(
+						getEndLocation(last),
 						nextBlock.front().front().getLoc()))
 			OS << "\n";
 	}
@@ -1488,20 +1505,12 @@ void mlir::rlc::ActionsStatement::serialize(
 void mlir::rlc::ShortCircuitingAnd::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
-	bool topLevelAnd = ctx.isInPrecondition();
-
-	{
-		auto _ = ctx.startEmittingPrecondition();
-		serializeExpression(
-				mlir::cast<mlir::rlc::Yield>(getLhs().front().getTerminator())
-						.getArguments()[0],
-				OS,
-				ctx);
-	}
-	if (topLevelAnd)
-		OS << ", ";
-	else
-		OS << " and ";
+	serializeExpression(
+			mlir::cast<mlir::rlc::Yield>(getLhs().front().getTerminator())
+					.getArguments()[0],
+			OS,
+			ctx);
+	OS << " and ";
 	serializeExpression(
 			mlir::cast<mlir::rlc::Yield>(getRhs().front().getTerminator())
 					.getArguments()[0],
@@ -1601,13 +1610,13 @@ void mlir::rlc::ActionFunction::serialize(
 		OS << "@classes\n";
 	OS << "act " << getUnmangledName() << "(";
 	size_t current = 0;
-	for (const auto& [name, type] :
-			 llvm::zip(getArgNames(), getType().getInputs()))
+	for (const auto& [argument, type] :
+			 llvm::zip(getInfo().getArguments(), getType().getInputs()))
 	{
 		auto iteration = current++;
 
-		serializeType(type, OS, ctx);
-		OS << " " << name;
+		serializeType(writtenType(argument.getShugarizedType(), type), OS, ctx);
+		OS << " " << argument.getName();
 		if (iteration + 1 != getArgNames().size())
 		{
 			OS << ", ";
@@ -1617,19 +1626,7 @@ void mlir::rlc::ActionFunction::serialize(
 	OS << " -> ";
 
 	serializeType(getClassType(), OS, ctx);
-	if (not getPrecondition().empty())
-	{
-		auto terminator =
-				mlir::cast<mlir::rlc::Yield>(getPrecondition().front().back());
-		if (not terminator.getArguments().empty())
-		{
-			auto _ = ctx.startEmittingPrecondition();
-			OS << " { ";
-
-			serializeExpression(terminator.getArguments()[0], OS, ctx);
-			OS << " }";
-		}
-	}
+	serializeRequirements(getPrecondition(), OS, ctx);
 	OS << ":";
 
 	serializeCommentOrNewLine(getOperation(), OS);

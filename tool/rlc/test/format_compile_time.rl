@@ -9,21 +9,21 @@
 # RUN: FileCheck %s < %t/log
 # RUN: %t/exec%exeext
 
-# CHECK-DAG: expected.rl:123:3: remark: Point
-# CHECK-DAG: expected.rl:124:3: remark: 16
-# CHECK-DAG: expected.rl:128:3: remark: Int[3][2]
-# CHECK-DAG: expected.rl:129:3: remark: Int[2]
-# CHECK-DAG: expected.rl:130:3: remark: 88
-# CHECK-DAG: expected.rl:131:3: remark: ["points", "shape", "cells"]
-# CHECK-DAG: expected.rl:132:3: remark: shape
-# CHECK-DAG: expected.rl:133:3: remark: Vector<Int>
-# CHECK-DAG: expected.rl:134:3: remark: true
-# CHECK-DAG: expected.rl:135:3: remark: true
-# CHECK-DAG: expected.rl:136:3: remark: 4
-# CHECK-DAG: expected.rl:137:3: remark: 2
-# CHECK-DAG: expected.rl:138:3: remark: 2
-# CHECK-DAG: expected.rl:139:3: remark: Vector<Int>
-# CHECK-DAG: expected.rl:140:3: remark: Visit{count: 2, last: Int, first: Box<type>{content: Int}}
+# CHECK-DAG: expected.rl:118:3: remark: Point
+# CHECK-DAG: expected.rl:119:3: remark: 16
+# CHECK-DAG: expected.rl:123:3: remark: Int[3][2]
+# CHECK-DAG: expected.rl:124:3: remark: Int[2]
+# CHECK-DAG: expected.rl:125:3: remark: 88
+# CHECK-DAG: expected.rl:126:3: remark: ["points", "shape", "cells"]
+# CHECK-DAG: expected.rl:127:3: remark: shape
+# CHECK-DAG: expected.rl:128:3: remark: Vector<Int>
+# CHECK-DAG: expected.rl:129:3: remark: true
+# CHECK-DAG: expected.rl:130:3: remark: true
+# CHECK-DAG: expected.rl:131:3: remark: 4
+# CHECK-DAG: expected.rl:132:3: remark: 2
+# CHECK-DAG: expected.rl:133:3: remark: 2
+# CHECK-DAG: expected.rl:134:3: remark: Vector<Int>
+# CHECK-DAG: expected.rl:135:3: remark: Visit{count: 2, last: Int, first: Box<type>{content: Int}}
 
 #--- input.rl
 import collections.vector
@@ -224,9 +224,7 @@ fun size_of(type T) -> Int:
     let total = 0
     for F in field_types(T): # each field
       total = total + size_of(F)
-
     return total
-
   return 0
 
 fun first_field(type T) -> type:
@@ -242,7 +240,6 @@ fun index_of(type T, StringLiteral wanted) -> Int:
     if name == wanted:
       break
     i = i + 1
-
   return i
 
 fun non_bool_count(type T) -> Int:
@@ -251,7 +248,6 @@ fun non_bool_count(type T) -> Int:
     if F is Bool:
       continue # skip it
     n = n + 1
-
   return n
 
 fun describe(type T) -> StringLiteral:
@@ -280,7 +276,6 @@ fun visit_all(type T) -> Visit:
   let visit : Visit
   for F in field_types(T):
     record(F, visit)
-
   return visit
 
 fun last_visited(type T) -> type:
@@ -316,4 +311,3 @@ fun main() -> Int:
   if twice(p[0]) != 32:
     return 1
   return g[1][2] - 5 + p[0].x - 1
-

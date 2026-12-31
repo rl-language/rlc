@@ -18,6 +18,7 @@ limitations under the License.
 
 #include <optional>
 
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/FormattedStream.h"
 #include "llvm/Support/raw_ostream.h"
 namespace mlir::rlc
@@ -51,27 +52,10 @@ namespace mlir::rlc
 			SerializationContext* ctx;
 		};
 
-		class PreconditionGuard
-		{
-			public:
-			PreconditionGuard(SerializationContext& ctx, int value = 1): ctx(&ctx)
-			{
-				ctx.emittingPrecondition += value;
-			}
-			~PreconditionGuard() { ctx->emittingPrecondition--; }
-
-			private:
-			SerializationContext* ctx;
-		};
-
 		void indent(llvm::raw_ostream& OS) { OS.indent(indentLevel * 2); }
 		bool insideTemplate() const { return isInsideTemplate != 0; }
 		IndentGuard increaseIndent() { return IndentGuard(*this); }
 		TemplateGuard startTemplate() { return TemplateGuard(*this); }
-		PreconditionGuard startEmittingPrecondition()
-		{
-			return PreconditionGuard(*this);
-		}
 
 		ModuleBuilder& getBuilder() { return *builder; }
 		int getIndentWidth() const { return indentLevel * 2; }
@@ -89,13 +73,20 @@ namespace mlir::rlc
 				return std::nullopt;
 			return columnStream->getColumn();
 		}
-		bool isInPrecondition() { return emittingPrecondition == 1; }
+
+		// the names of the classes that take any number of types, which are
+		// written with <> when they are given none
+		void setPackClasses(const llvm::StringSet<>* names) { packClasses = names; }
+		bool isPackClass(llvm::StringRef name) const
+		{
+			return packClasses != nullptr and packClasses->contains(name);
+		}
 
 		private:
 		int indentLevel = 0;
-		int emittingPrecondition = 0;
 		int isInsideTemplate = 0;
 		ModuleBuilder* builder;
 		llvm::formatted_raw_ostream* columnStream = nullptr;
+		const llvm::StringSet<>* packClasses = nullptr;
 	};
 }	 // namespace mlir::rlc

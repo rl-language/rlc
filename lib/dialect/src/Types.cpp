@@ -1382,6 +1382,8 @@ static void serializeLongForm(
 			OS << "...";
 		OS << ">";
 	}
+	else if (ctx.isPackClass(type.getName()))
+		OS << "<>";
 }
 
 // the name of the field a step of a path visits, or null for an index. The
