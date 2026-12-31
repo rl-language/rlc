@@ -282,11 +282,18 @@ namespace mlir::rlc
 		auto none = declareGeneratedClass(
 				rewriter, loc, (frame + "NoValidators").str(), {});
 		function->setAttr(noneAttr, mlir::TypeAttr::get(none));
+		Types any({ none });
 		for (auto [index, type] : llvm::enumerate(actionTypes))
 		{
 			auto returned = returnTypeOf(function, index);
 			declare(type, returned ? returned : none);
+			if (returned)
+				addNew(any, { returned });
 		}
+		function->setAttr(
+				anyValidatorsTypeAttr,
+				mlir::TypeAttr::get(declareGeneratedAlternative(
+						rewriter, loc, ("Any" + frame + "Validators").str(), any)));
 
 		llvm::SmallVector<mlir::Type> members;
 		for (auto [index, classes] : llvm::enumerate(groups))

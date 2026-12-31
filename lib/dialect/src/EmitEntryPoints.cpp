@@ -175,15 +175,19 @@ namespace mlir::rlc
 						.create<CallOp>(loc, start.getResult(), false, mlir::ValueRange())
 						.getResult(0);
 			}));
-			const llvm::StringRef types[] = { anyActionTypeAttr, resumptionTypeAttr };
-			for (auto [index, attribute] : llvm::enumerate(types))
+			const std::pair<llvm::StringRef, llvm::StringRef> types[] = {
+				{ "any", anyActionTypeAttr },
+				{ "groups", resumptionTypeAttr },
+				{ "validators", anyValidatorsTypeAttr }
+			};
+			for (auto [index, named] : llvm::enumerate(types))
 			{
 				if (parameters.size() < index + 2 or parameters[index + 1] == bytes)
 					break;
-				auto type = typeOf(start, attribute, entry.library);
+				auto type = typeOf(start, named.second, entry.library);
 				if (mlir::failed(type))
 					return mlir::failure();
-				arguments.push_back(construct(index == 0 ? "any" : "groups", *type));
+				arguments.push_back(construct(named.first, *type));
 			}
 			if (bytes)
 			{

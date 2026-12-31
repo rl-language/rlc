@@ -54,9 +54,12 @@ namespace mlir::rlc
 	// The function of the program that is there already, or null.
 	FunctionOp findEntryFunction(ModuleOp module, const EntryPoint& entry);
 
-	// Set on actions with @classes, to the alternative of all of their actions
-	// and to the alternative of their groups.
+	// Set on actions with @classes, to the alternative of all of their actions,
+	// to the alternative of their groups and to the alternative of all that
+	// validators_of can return for one of the actions.
 	inline constexpr llvm::StringLiteral anyActionTypeAttr = "any_action_type";
 	inline constexpr llvm::StringLiteral resumptionTypeAttr =
 			"resumption_action_type";
+	inline constexpr llvm::StringLiteral anyValidatorsTypeAttr =
+			"any_validators_type";
 }	 // namespace mlir::rlc

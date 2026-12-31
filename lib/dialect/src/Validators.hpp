@@ -36,7 +36,8 @@ limitations under the License.
 // A frame that forwards the action of a child returns what the child returns,
 // or, when several children give validators to the action, an alternative of
 // their classes. With @classes, validators_of(action, frame) gives access to
-// them, and returns FrameNoValidators for the other actions.
+// them, and returns FrameNoValidators for the other actions. AnyFrameValidators
+// is the alternative of all that it returns, for a template to find which.
 namespace mlir::rlc
 {
 	// Declares the classes and the functions of the actions of a frame, whose
