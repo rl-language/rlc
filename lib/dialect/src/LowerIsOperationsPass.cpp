@@ -103,12 +103,67 @@ namespace mlir::rlc
 		}
 	}
 
+	static bool leavesBlock(mlir::Region& region);
+
+	// True if what follows the statement in its block never runs.
+	static bool neverContinues(mlir::Operation* op)
+	{
+		if (mlir::isa<
+						mlir::rlc::ReturnStatement,
+						mlir::rlc::BreakStatement,
+						mlir::rlc::ContinueStatement>(op))
+			return true;
+		if (auto list = mlir::dyn_cast<mlir::rlc::StatementList>(op))
+			return leavesBlock(list.getBody());
+		if (auto branch = mlir::dyn_cast<mlir::rlc::IfStatement>(op))
+			return leavesBlock(branch.getTrueBranch()) and
+						 leavesBlock(branch.getElseBranch());
+		return false;
+	}
+
+	static bool leavesBlock(mlir::Region& region)
+	{
+		return not region.empty() and
+					 llvm::any_of(region.front(), [](mlir::Operation& op) {
+						 return neverContinues(&op);
+					 });
+	}
+
+	// Programs cannot have statements after a return, but they can end up there
+	// when the branch taken by an if is known:
+	//
+	//   if x is Int:
+	//     return 2
+	//   return other(x)
+	//
+	// They are erased before the templates that they call are instantiated.
+	static void eraseUnreachableStatements(mlir::rlc::FunctionOp fun)
+	{
+		fun.getBody().walk([](mlir::Block* block) {
+			auto last = llvm::find_if(
+					*block, [](mlir::Operation& op) { return neverContinues(&op); });
+			if (last == block->end() or &*last == &block->back() or
+					mlir::isa<mlir::rlc::Yield>(*std::next(last)))
+				return;
+
+			while (&block->back() != &*last)
+				block->back().erase();
+			if (not last->hasTrait<mlir::OpTrait::IsTerminator>())
+			{
+				auto builder = mlir::OpBuilder::atBlockEnd(block);
+				builder.create<mlir::rlc::Yield>(last->getLoc());
+			}
+		});
+	}
+
 	void lowerIsOperations(mlir::Operation* op, mlir::rlc::ValueTable& table)
 	{
 		lowerNonAlternativeIsOperations(op, table);
 		lowerAlternativeIsOperations(op);
 		op->walk(
 				[&](mlir::rlc::IfStatement op) { eraseIfStatementIfConstant(op); });
+		if (auto fun = mlir::dyn_cast<mlir::rlc::FunctionOp>(op))
+			eraseUnreachableStatements(fun);
 	}
 
 	struct LowerIsOperationsPass

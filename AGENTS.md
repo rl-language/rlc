@@ -497,6 +497,11 @@ added, since their template gives the same types. This was checked by doing each
 lookup in a new table too. For the fuzzer above, the pass went from 14 s to
 1.2 s, and most of the build is now the backend.
 
+When `is` is resolved, `eraseUnreachableStatements` (`LowerIsOperationsPass.cpp`)
+drops what follows a `return`, `break` or `continue` in a block, so the templates
+called there are not instantiated. It only does so in functions, not in actions,
+and the graphs of `--dot` and `--graph` are printed before.
+
 ## @never_inline
 
 `@never_inline` on the line before a function keeps LLVM from copying it into its
