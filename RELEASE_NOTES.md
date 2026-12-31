@@ -27,6 +27,8 @@
   `is_valid`. `validators_of` returns the ones of an action, for tools that look
   for legal arguments. See
   [validators](docs/sphinx_doc/language-reference.md#validators).
+* The compiler does not crash any more on a call, in a template, to a function of a
+  trait that returns a type parameter of that trait.
 * A condition of a function that is not a `Bool` is an error. It crashed the
   compiler before.
 * A function `can_f` with the same arguments as a function or an action `f` that

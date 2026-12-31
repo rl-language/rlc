@@ -226,14 +226,10 @@ mlir::Type mlir::rlc::OverloadResolver::deduceTemplateCallSiteType(
 		return mlir::FunctionType::get(
 				possibleCallee.getContext(), callSiteArgumentTypes, mlir::TypeRange());
 
+	// The function of a trait can return a parameter of the template around the
+	// call, as in `if x is Trait<T>`. No argument tells what it is, so it stays.
 	auto resultType = possibleCallee.getResult(0);
-	if (auto casted =
-					mlir::dyn_cast<mlir::rlc::TemplateParameterType>(resultType))
-	{
-		assert(substitutions.find(casted) != substitutions.end());
-		resultType = substitutions[casted];
-	}
-	else if (isTemplateType(resultType).succeeded())
+	if (isTemplateType(resultType).succeeded())
 		resultType = mlir::rlc::TypeSubstitution(substitutions).apply(resultType);
 
 	return mlir::FunctionType::get(
