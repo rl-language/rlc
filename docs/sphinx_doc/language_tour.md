@@ -390,7 +390,7 @@ rlc file.rl -o executable --fuzzer --action=ask_user_data --fuzz-mode=bytes --fu
 
 | Mode | What it does |
 | --- | --- |
-| `legal` | lists all the actions and plays a legal one each time. This is the default |
+| `legal` | lists all the actions and plays a legal one each time. This is the default. The game can [help it to find them](#actions-with-many-values) |
 | `bytes` | reads the actions from random bytes, and skips the illegal ones. Use it when the actions cannot be listed, as here, where an argument is any `Int` |
 | `ui` | clicks on the [interface](game-interfaces.md#look-for-mistakes) of the game |
 
@@ -432,6 +432,48 @@ fun fuzz(Vector<Byte> input):
 To use it in many programs, put a file `entry/fuzz_NAME.rl` in a folder given with
 `-i` and pass `--fuzz-mode=NAME`. [`entry/fuzz_legal.rl`](stdlib/entry/fuzz_legal.md)
 is a short one to start from.
+
+### Actions with many values
+
+The mode `legal` asks about every value of every argument, which is slow when one is a
+place on a large board, and impossible when one is an `Int`. If the action has a
+[validator](language-reference.md#validators), write a function `from_random` that turns
+random bytes into an argument it accepts:
+
+```rlc
+import action
+
+cls Reach:
+    Int start
+
+fun reach_of(Int start) -> Reach:
+    let reach : Reach
+    reach.start = start
+    return reach
+
+fun is_valid(Reach reach, Walk frame, BInt<0, 1000> cell) -> Bool:
+    return cell.value > reach.start and cell.value <= reach.start + 3
+
+fun from_random(Reach reach, BInt<0, 1000> cell, Vector<Byte> random, Int index, Walk walk):
+    cell = reach.start + 1 + parse_choice(3, random, index)
+
+@classes
+act walk() -> Walk:
+    frm position = 0
+    while position < 900:
+        act move_to(BInt<0, 1000> cell) {reach_of(position)}
+        position = cell.value
+```
+
+`cell` is the argument to write, and the last parameter is the game. The fuzzer lists
+one `move_to` instead of 1000, and asks `from_random` for the cell. The other arguments
+of the action are listed as before. It checks each answer with `can apply`, so a wrong
+one is not a mistake. After a few of them it picks another action, and when it finds none
+at all it lists every value. With `--fuzz-print=actions` it then prints
+`no from_random found this action:`, which tells that a `from_random` misses something.
+
+The actions of a list are picked equally often, and one with a `from_random` counts once,
+however many values it has.
 
 ## Finite Interactive Programs
 

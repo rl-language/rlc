@@ -11,6 +11,7 @@
 | [`entry.fuzz_bytes`](entry/fuzz_bytes.md) | The fuzz mode `bytes` |
 | [`entry.fuzz_legal`](entry/fuzz_legal.md) | The fuzz mode `legal`, which is the default |
 | [`entry.fuzz_ui`](entry/fuzz_ui.md) | The fuzz mode `ui` |
+| [`entry.fuzzer_choices`](entry/fuzzer_choices.md) | How a fuzz mode finds a legal action without listing all of them |
 | [`entry.fuzzing`](entry/fuzzing.md) | What the fuzz modes of `rlc` share, which are the files `entry/fuzz_*.rl` |
 | [`entry.learn`](entry/learn.md) | What Python and JavaScript need of a game, to train on it and to show it |
 | [`entry.play_ui`](entry/play_ui.md) | `rlc GAME.rl --interpret=play_ui` plays a game through its interface, as text |

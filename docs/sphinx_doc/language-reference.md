@@ -1300,6 +1300,9 @@ An action function with `@classes` has the function `validators_of`, which takes
 * The type is an alternative, such as `AnyWalkMoveToValidators`, when many frames used by a `subaction` give validators to the same action.
 * It is the empty class `WalkNoValidators` when the action has no validators.
 * `validators_of` also takes an `AnyWalkAction`. It returns a `ResumptionWalkValidators`, an alternative with one member for each group of actions, in the order of `ResumptionWalkAction`.
+* `AnyWalkValidators` is an alternative of all the types that it can return for one action.
+
+The fuzzer uses a validator to find arguments when there is a function `from_random` for it. See [the language tour](language_tour.md#actions-with-many-values).
 
 ### Actions Statements
 
