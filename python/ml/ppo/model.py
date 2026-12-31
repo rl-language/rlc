@@ -178,7 +178,11 @@ class PolicyValueNet(nn.Module):
 
     @staticmethod
     def load(path, spec: GameSpec = None, device="cpu") -> "PolicyValueNet":
-        data = th.load(path, map_location=device, weights_only=False)
+        data = th.load(path, map_location="cpu", weights_only=False)
+        return PolicyValueNet.from_checkpoint(data, path, spec, device)
+
+    @staticmethod
+    def from_checkpoint(data, path, spec, device):
         if not isinstance(data, dict) or data.get("format") != "rlc-ppo-1":
             raise ValueError(
                 f"{path} is not a checkpoint written by this version of rlc-learn"

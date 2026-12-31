@@ -18,12 +18,27 @@ is making and the bytes that it picked so far.
 """
 
 import ctypes
+import hashlib
 import random
+from pathlib import Path
 from dataclasses import dataclass
 
 import numpy as np
 
 from ml.env import current_player_function, get_num_players, score_function
+
+def game_identity(program):
+    """Include both the generated interface and the compiled game logic."""
+    path = getattr(program, "module_path", None)
+    if not path:
+        return None
+    wrapper = Path(path)
+    digest = hashlib.sha256(program.action.encode())
+    for file in [wrapper, *(wrapper.with_name("lib." + ext) for ext in ("so", "dll", "dylib"))]:
+        if file.is_file():
+            digest.update(hashlib.sha256(file.read_bytes()).digest())
+    return digest.hexdigest()
+
 
 CHANCE_PLAYER = -1
 MIN_HIDDEN = 256
@@ -119,13 +134,16 @@ class GameSpec:
 
 
 class GameEnv:
+    # the actions made from bytes, and how many of them were illegal
+    made = 0
+    illegal = 0
+
     def __init__(self, program, seed=None, auto_chance=True):
         self.program = program
         self.auto_chance = auto_chance
         self.module = program.module
         self.spec = GameSpec.from_program(program)
         self.rng = np.random.default_rng(seed)
-        self.byte_rng = random.Random(seed)
         self.state = program.start()
 
         module = self.module
@@ -150,19 +168,32 @@ class GameEnv:
             self._validators = program.types.AnyValidators()
             self._byte_vector = module.VectorTint8_tT()
             self._byte_vector.resize(self.spec.max_bytes)
-        self.made = 0
-        self.illegal = 0
         self.length = 0
         self.reset()
 
     # ---- game status -------------------------------------------------------
 
     def reset(self):
+        self.initial_rng = self.rng.bit_generator.state
+        if self.spec.byte_actions:
+            # drawn from rng, so that initial_rng is enough to replay the game
+            self.byte_rng = random.Random(int(self.rng.integers(1 << 62)))
+        self.moves = []
         self.state.reset()
         self.length = 0
         self._illegal_in_a_row = 0
         self.forget()
         self.resolve_chance()
+
+    def restore(self, initial_rng, moves):
+        # Native states can own pointers. Replay the current episode instead
+        # of persisting raw memory, including chance draws during reset.
+        # The moves include the bytes and the illegal actions.
+        self.rng.bit_generator.state = initial_rng
+        self.reset()
+        for move in moves:
+            self.step(move)
+        self.made = self.illegal = 0
 
     def is_done(self) -> bool:
         return self.state.state.resume_index == -1
@@ -282,6 +313,7 @@ class GameEnv:
         """Takes a decision of the seat, and returns the action to apply, or None
         when the same seat has to decide again: there are more bytes to pick, or
         they made an illegal action."""
+        self.moves.append(int(index))
         self.length += 1
         if self._making is not None:
             self._bytes.append(index)

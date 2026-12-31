@@ -107,7 +107,7 @@ def observe_batch(envs, indices, players):
     return obs, groups, masks
 
 
-def advance(envs, active, agent_for, on_done, stop_agent=None):
+def advance(envs, active, agent_for, on_done, stop_agent=None, max_length=0):
     """
     Play moves in the games listed in `active` until every one of them is
     waiting on a seat controlled by `stop_agent`. Moves of other agents are
@@ -119,8 +119,8 @@ def advance(envs, active, agent_for, on_done, stop_agent=None):
         waiting = defaultdict(list)
         for e in list(active):
             env = envs[e]
-            while env.is_done():
-                if not on_done(e):
+            while env.is_done() or (max_length and env.length >= max_length):
+                if not on_done(e, truncated=not env.is_done()):
                     active.discard(e)
                     break
             if e not in active:

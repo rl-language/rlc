@@ -6,6 +6,7 @@
 # RUN: rlc %t/game.rl --entry=learn -i %stdlib --shared --pylib --pyrlc-lib=%pyrlc_lib -O2 -o %t/lib%sharedext
 # RUN: python %t/check.py %pyscript
 # RUN: python %pyscript/learn.py %t/game.rl --stdlib %stdlib --rlc rlc --total-steps 400 --envs 4 --steps-per-env 25 --lookahead-opponent-ratio 0.5 --eval-interval 2 --eval-games 4 --eval-lookahead --no-tensorboard -o %t/network | FileCheck %s --check-prefix=LEARN
+# RUN: python %pyscript/learn.py %t/game.rl --stdlib %stdlib --rlc rlc --total-steps 600 --envs 4 --steps-per-env 25 --lookahead-opponent-ratio 0.5 --eval-interval 0 --resume %t/network --no-tensorboard -o %t/resumed | FileCheck %s --check-prefix=LEARN
 # RUN: python %pyscript/play.py %t/game.rl --stdlib %stdlib --rlc rlc --print-scores %t/network | FileCheck %s --check-prefix=PLAY
 # RUN: python %pyscript/probs.py %t/game.rl --stdlib %stdlib --rlc rlc %t/network | FileCheck %s --check-prefix=PROBS
 # RUN: not python %pyscript/learn.py %t/unknown.rl --stdlib %stdlib --rlc rlc --no-tensorboard -o %t/unknown 2>/dev/null | FileCheck %s --check-prefix=UNKNOWN
@@ -142,6 +143,27 @@ for game in range(20):
     while not env.is_done():
         env.step(env.random_index())
 assert env.illegal < env.made
+
+# a saved game continues in the same way, also in the middle of an action. The seed
+# is another one, so all that is random comes from what was saved
+def move(env):
+    if env.is_done():
+        env.reset()
+    env.step(env.random_index())
+
+env.reset()
+stops = set()
+for step in range(300):
+    copy = GameEnv(program, seed=99)
+    copy.restore(env.initial_rng, list(env.moves))
+    stops.add(env.is_making())
+    for later in range(12):
+        assert env.moves == copy.moves and str(env.state) == str(copy.state)
+        assert env.is_done() or (env.observe(0) == copy.observe(0)).all()
+        # random_index is not part of a saved game
+        copy.rng.bit_generator.state = env.rng.bit_generator.state
+        move(env), move(copy)
+assert stops == {True, False}
 
 #--- unknown.rl
 import action

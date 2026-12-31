@@ -407,8 +407,15 @@ directory and written as tensorboard logs.  The most useful ones are
   (default `network`).  The file stores the network together with the layout
   of the game it was trained on and can be passed to `rlc-play` and
   `rlc-probs`.
-* `--load <file>` – start from a checkpoint written by `rlc-learn`.  The game
-  must have the same observation size and policy tables.
+* `--load <file>` – initialize a fresh run with saved network weights.
+  The game must have the same observation size and policy tables.
+* `--resume <file>` – restore a full training checkpoint, including Adam,
+  league opponents, pending decisions and random generators. Repeat the
+  original training options and use the same compiled game. The step target
+  includes previous steps. Increasing it changes the learning rate schedule.
+  Active games are replayed from their initial seeds and moves, so exact
+  recovery requires deterministic game logic and device operations.
+  Older weights-only files work with `--load`. Only open trusted checkpoints.
 * `--total-steps <n>` – number of decisions taken by the trained network
   before training stops.
 * `--envs <n>` – games played in parallel (default `32`).
@@ -473,8 +480,9 @@ directory and written as tensorboard logs.  The most useful ones are
   and `0` always plays the most likely one.
 * `--model-save-frequency <n>` – updates between checkpoints (default `20`).
   A checkpoint is also written when training ends.
-* `--max-episode-length <n>` – cut games after this many moves.  `0`
-  disables it.
+* `--max-episode-length <n>` – cut training and evaluation games after
+  this many decisions across all seats, excluding chance draws. Evaluation
+  uses the scores at the cutoff. The default `0` disables the limit.
 * `--seed <n>`, `--device <name>` – random seed and torch device.  The
   default `auto` uses CUDA when torch can find a GPU and the CPU otherwise.
 * `--log-dir <dir>` – where metrics are written.  A new temporary directory
@@ -493,7 +501,7 @@ rlc-search game.rl -p lr=1e-4,2.5e-4,1e-3 -p epochs=4,10 --seeds 2 --workers 4 -
 rlc-search game.rl -p lr=log:1e-4:1e-3 -p layers=int:2:4 -p random_opponent_ratio=0:0.3 --trials 20 --workers 4
 ```
 
-Parameter names are the fields of `ml.ppo.train.Config`, such as `lr`, `envs`, `steps_per_env`, `epochs`, `minibatches`, `ent_coef`, `gamma`, `gae_lambda`, `clip`, `hidden`, `layers`, `random_opponent_ratio` or `lookahead_opponent_ratio`. A list of choices is searched exhaustively; when a range is given, or `--trials` is set, configurations are sampled at random instead. At the end the configurations are listed from best to worst, and the best one is printed as rlc-learn options. Results are appended to `results.jsonl` in the output directory, and running the same command again with the same `--output-dir` skips the runs that already finished.
+Parameter names are the fields of `ml.ppo.train.Config`, such as `lr`, `envs`, `steps_per_env`, `epochs`, `minibatches`, `ent_coef`, `gamma`, `gae_lambda`, `clip`, `hidden`, `layers`, `random_opponent_ratio` or `lookahead_opponent_ratio`. A list of choices is searched exhaustively; when a range is given, or `--trials` is set, configurations are sampled at random instead. At the end the configurations are listed from best to worst, and the best one is printed as rlc-learn options. Results are appended to `results.jsonl` in the output directory, and running the same command again with the same `--output-dir` skips the runs that already finished. The `search.json` manifest records the compiled game, training settings, configurations and scoring options. Choose a new output directory if these change or if an older search has no manifest.
 
 A network can learn to exploit the fixed evaluation opponent without getting stronger in general. Training against the lookahead player, for instance, raises the score against it while making the network weaker against other networks. `--round-robin <games>` plays every final network against every other one and reports the mean win rate next to the score.
 
