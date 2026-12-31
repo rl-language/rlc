@@ -10,7 +10,7 @@ if (WIN32)
     # rlc instead. A visual studio developer shell lists their directories in
     # the LIB environment variable. Define RLC_<NAME> to select another file,
     # relative to the build directory.
-    foreach(name LIBCMT LIBVCRUNTIME LIBUCRT KERNEL32 LIBCPMT)
+    foreach(name LIBCMT LIBVCRUNTIME LIBUCRT KERNEL32 LIBCPMT OLDNAMES)
         string(TOLOWER ${name} library)
         find_file(RLC_${name} NAMES ${library}.lib PATHS ENV LIB NO_DEFAULT_PATH)
         if (NOT RLC_${name})
@@ -18,11 +18,10 @@ if (WIN32)
         endif()
         get_filename_component(path "${RLC_${name}}" ABSOLUTE BASE_DIR ${CMAKE_BINARY_DIR})
         message(STATUS "merging ${path} in the runtime")
-        if (name STREQUAL LIBCPMT)
-            # libFuzzer is written in C++, only the programs that use it need
-            # the static C++ library
-            set(RLC_FUZZER_SYSTEM_LIBS ${RLC_SYSTEM_LIBS} ${path})
-        else()
+        list(APPEND RLC_FUZZER_SYSTEM_LIBS ${path})
+        # libFuzzer is written in C++ and uses names such as putenv, the other
+        # programs need neither of these
+        if (NOT name MATCHES "^(LIBCPMT|OLDNAMES)$")
             list(APPEND RLC_SYSTEM_LIBS ${path})
         endif()
     endforeach()
