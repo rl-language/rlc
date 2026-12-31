@@ -1389,6 +1389,8 @@ fun main() -> Int:
     return 1
 ```
 
+The frames must have different types. Two frames of the same type wait for the same actions, so `state.move()` would not tell which one to advance. Listing them is an error.
+
 ### Context Variables in Subaction Statements
 
 Use `subaction` without the star to forward a single step. This example alternates between two independent balances. The outer frame keeps each machine and its balance across calls.

@@ -214,6 +214,9 @@ another action, one that is type checked later. It depended on the order of
 the actions, and so of the imports: files with actions can now import the
 same file, in any order.
 
+* `subaction*` with two frames of the same type is an error. It compiled, but
+  the first frame received every action, and the program aborted once it ended.
+
 ## Animations
 
 An interface can show something for a moment when an action is made, with the

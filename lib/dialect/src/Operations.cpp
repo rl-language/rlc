@@ -1537,6 +1537,22 @@ mlir::LogicalResult mlir::rlc::SubActionStatement::typeCheck(
 		}
 	}
 
+	// Frames of the same type wait for the same actions, so a call would not
+	// tell which of them it advances.
+	if (not getRunOnce())
+	{
+		llvm::SmallPtrSet<mlir::Type, 2> seen;
+		for (auto frameVar : yield.getArguments())
+		{
+			auto type = decayCtxFrmType(frameVar.getType());
+			if (not seen.insert(type).second)
+				return logError(
+						*this,
+						"subaction* cannot list two frames of the same type " +
+								prettyType(type));
+		}
+	}
+
 	mlir::IRRewriter &rewiter = builder.getRewriter();
 
 	// emit the var decl if the subaction statement is in the form
