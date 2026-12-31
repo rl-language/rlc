@@ -11,6 +11,7 @@ reward overfitting to one fixed evaluation opponent.
 """
 
 import itertools
+from pathlib import Path
 import json
 import math
 import os
@@ -25,7 +26,7 @@ import numpy as np
 from .train import Config
 
 # Config fields a search may not change: they are set by the search itself.
-RESERVED = {"seed", "log_dir", "output", "load", "tensorboard", "device"}
+RESERVED = {"seed", "log_dir", "output", "load", "resume", "tensorboard", "device"}
 
 # rlc-learn flag for each Config field, used to print the best configuration.
 LEARN_FLAGS = {
@@ -209,6 +210,8 @@ def _run_trial(wrapper, action, cfg_dict, threads):
     torch.set_num_threads(threads)
     cfg = Config(**cfg_dict)
     os.makedirs(cfg.log_dir, exist_ok=True)
+    # A retried trial must not score a previous attempt's metrics.
+    Path(cfg.log_dir, "metrics.jsonl").write_text("")
     with open(os.path.join(cfg.log_dir, "train.log"), "w") as log:
         stdout = sys.stdout
         sys.stdout = log
@@ -239,7 +242,7 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
     listed in `output_dir/results.jsonl` are not repeated. With
     `tensorboard`, every run writes TensorBoard logs in its own directory and
     its parameters and score go to the HParams tab."""
-    from .env import GameEnv
+    from .env import GameEnv, game_identity
 
     if not getattr(program, "module_path", None):
         raise ValueError("the search needs a program loaded from a file")
@@ -247,6 +250,19 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
     key = metric_key(metric, spec.num_players)
     os.makedirs(output_dir, exist_ok=True)
     results_path = os.path.join(output_dir, "results.jsonl")
+    configs = configurations(space, trials, search_seed)
+    manifest = Path(output_dir) / "search.json"
+    settings = json.dumps({
+        "game": game_identity(program), "base": asdict(base), "configs": configs,
+        "metric": key, "tail": tail, "evals_per_run": evals_per_run, "threads": threads,
+    }, sort_keys=True, indent=2)
+    if manifest.exists():
+        if manifest.read_text() != settings:
+            raise ValueError("search settings or game changed, choose a new output directory")
+    elif os.path.exists(results_path):
+        raise ValueError("unverified legacy search results, choose a new output directory")
+    else:
+        manifest.write_text(settings)
     done = {}
     if os.path.exists(results_path):
         with open(results_path) as f:
@@ -254,13 +270,15 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
                 r = Result(**json.loads(line))
                 done[(r.name, r.seed)] = r
 
-    configs = configurations(space, trials, search_seed)
     jobs = []
+    results = []
     for index, params in enumerate(configs):
         name = trial_name(index, params)
         for s in range(seeds):
             seed = base.seed + s
-            if (name, seed) in done:
+            cached = done.get((name, seed))
+            if cached and cached.params == params and os.path.isfile(cached.network):
+                results.append(cached)
                 continue
             cfg = Config(**{**asdict(base), **params})
             run_dir = os.path.join(output_dir, f"{name}_s{seed}")
@@ -268,7 +286,7 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
             cfg.log_dir = run_dir
             cfg.output = os.path.join(run_dir, "network")
             cfg.tensorboard = tensorboard
-            cfg.load = ""
+            cfg.load = cfg.resume = ""
             if "vs_lookahead" in key:
                 cfg.eval_lookahead = True
             if cfg.eval_interval <= 0:
@@ -278,7 +296,6 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
 
     print_fn(f"{len(configs)} configurations x {seeds} seeds, {len(jobs)} runs to do, "
              f"scored by {key}")
-    results = list(done.values())
     if jobs:
         ctx = multiprocessing.get_context("spawn")
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool, \
@@ -308,7 +325,7 @@ def run_search(program, space, base, output_dir, trials=0, seeds=1, workers=1,
                 print_fn(f"{name} seed {seed}: {score:.3f} ({result.steps_per_second:.0f} steps/s)")
 
     if round_robin_games > 0 and spec.num_players > 1 and len(results) > 1:
-        round_robin(program, results, round_robin_games, print_fn)
+        round_robin(program, results, round_robin_games, print_fn, base.max_episode_length)
         if tensorboard:
             for result in results:
                 write_hparams(result, key)
@@ -342,7 +359,7 @@ def write_hparams(result, key):
         writer.add_text("search/metric", key)
 
 
-def round_robin(program, results, games, print_fn=print):
+def round_robin(program, results, games, print_fn=print, max_length=0):
     """Play every final network against every other one and store each
     run's mean win rate in `round_robin`."""
     from .agents import ModelAgent
@@ -352,7 +369,7 @@ def round_robin(program, results, games, print_fn=print):
         stdout, sys.stdout = sys.stdout, quiet
         try:
             trainers = [
-                Trainer(program, Config(envs=1, load=r.network, log_dir="", output="",
+                Trainer(program, Config(envs=1, max_episode_length=max_length, load=r.network, log_dir="", output="",
                                         tensorboard=False, device="cpu", seed=i))
                 for i, r in enumerate(results)
             ]

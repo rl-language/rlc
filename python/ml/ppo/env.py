@@ -11,11 +11,26 @@ Actions are indexes into the policy table of the active resumption group.
 """
 
 import ctypes
+import hashlib
+from pathlib import Path
 from dataclasses import dataclass
 
 import numpy as np
 
 from ml.env import current_player_function, get_num_players, score_function
+
+def game_identity(program):
+    """Include both the generated interface and the compiled game logic."""
+    path = getattr(program, "module_path", None)
+    if not path:
+        return None
+    wrapper = Path(path)
+    digest = hashlib.sha256(program.action.encode())
+    for file in [wrapper, *(wrapper.with_name("lib." + ext) for ext in ("so", "dll", "dylib"))]:
+        if file.is_file():
+            digest.update(hashlib.sha256(file.read_bytes()).digest())
+    return digest.hexdigest()
+
 
 CHANCE_PLAYER = -1
 MIN_HIDDEN = 256
@@ -102,9 +117,19 @@ class GameEnv:
     # ---- game status -------------------------------------------------------
 
     def reset(self):
+        self.initial_rng = self.rng.bit_generator.state
+        self.moves = []
         self.state.reset()
         self.length = 0
         self.resolve_chance()
+
+    def restore(self, initial_rng, moves):
+        # Native states can own pointers. Replay the current episode instead
+        # of persisting raw memory, including chance draws during reset.
+        self.rng.bit_generator.state = initial_rng
+        self.reset()
+        for move in moves:
+            self.step(move)
 
     def is_done(self) -> bool:
         return self.state.state.resume_index == -1
@@ -184,6 +209,7 @@ class GameEnv:
             action, self.state.state
         ), f"the policy picked an invalid action: {index}"
         self.module.apply(action, self.state.state)
+        self.moves.append(int(index))
         self.length += 1
         self.resolve_chance()
 

@@ -29,7 +29,7 @@ from torch import nn
 from torch.distributions import Categorical
 
 from .agents import LookaheadAgent, ModelAgent, RandomAgent, advance, observe_batch
-from .env import GameEnv, GameSpec
+from .env import GameEnv, GameSpec, game_identity
 from .model import PolicyValueNet
 
 
@@ -71,6 +71,7 @@ class Config:
     log_dir: str = ""
     output: str = "network"
     load: str = ""
+    resume: str = ""
     tensorboard: bool = True
 
 
@@ -207,6 +208,10 @@ def hide_cuda_for_cpu(device: str):
 
 class Trainer:
     def __init__(self, program, config: Config):
+        if config.load and config.resume:
+            raise ValueError("choose either --load or --resume")
+        if config.max_episode_length < 0:
+            raise ValueError("max_episode_length must be nonnegative")
         self.program = program
         self.cfg = config
         self.device = resolve_device(config.device)
@@ -215,7 +220,10 @@ class Trainer:
         th.manual_seed(config.seed)
 
         self.spec = GameSpec.from_program(program)
-        if config.load:
+        if config.resume:
+            data = th.load(config.resume, map_location="cpu", weights_only=False)
+            self.net = PolicyValueNet.from_checkpoint(data, config.resume, self.spec, self.device)
+        elif config.load:
             self.net = PolicyValueNet.load(config.load, self.spec, self.device)
         else:
             self.net = PolicyValueNet(
@@ -235,6 +243,8 @@ class Trainer:
         self.episodes = []
         self.steps = 0
         self.updates = 0
+        if config.resume:
+            self._restore(data.get("training"))
         self.logger = Logger(config.log_dir, config.tensorboard)
 
     # ---- seats ---------------------------------------------------------------
@@ -304,7 +314,12 @@ class Trainer:
         for p, t in enumerate(self.pending[e]):
             if t is None:
                 continue
-            next_value = t.value if truncated else 0.0
+            next_value = 0.0
+            if truncated:
+                with th.no_grad():
+                    obs = th.as_tensor(env.observe(p)[None], device=self.device)
+                    group = th.tensor([env.group()], device=self.device)
+                    next_value = self.net.value(obs, group).item()
             self._finish(e, p, scores[p] - t.score, not truncated, True, next_value)
         a = self.assignments[e]
         if isinstance(a.opponent, Snapshot):
@@ -327,7 +342,8 @@ class Trainer:
         cfg = self.cfg
         active = set(range(len(self.envs)))
         for _ in range(cfg.steps_per_env):
-            advance(self.envs, active, self._agent_for, self._on_done, self.learner)
+            advance(self.envs, active, self._agent_for, self._on_done, self.learner,
+                    cfg.max_episode_length)
             indices = sorted(active)
             players = [self.envs[e].current_player() for e in indices]
             obs, groups, masks = observe_batch(self.envs, indices, players)
@@ -478,6 +494,23 @@ class Trainer:
         return out
 
     def evaluate(self, opponent, games):
+        # Evaluation must leave training's sampler and opponents untouched.
+        devices = [self.device] if self.device.type == "cuda" else []
+        with th.random.fork_rng(devices=devices):
+            th.random.default_generator.manual_seed(self.cfg.seed + 6)
+            if devices:
+                with th.cuda.device(self.device):
+                    th.cuda.manual_seed(self.cfg.seed + 6)
+            was_training = self.net.training
+            try:
+                self.net.eval()
+                if hasattr(opponent, "rng"):
+                    opponent = copy.deepcopy(opponent)
+                return self._evaluate(opponent, games)
+            finally:
+                self.net.train(was_training)
+
+    def _evaluate(self, opponent, games):
         """Play `games` games with the learner in one seat and `opponent` in
         the others. The learner seat rotates. Returns mean scores and the
         learner's win rate."""
@@ -486,8 +519,8 @@ class Trainer:
             self.net, self.device, name="eval", temperature=self.cfg.eval_temperature
         )
         envs = [
-            GameEnv(self.program, seed=int(self.rng.integers(1 << 31)))
-            for _ in range(min(games, 16))
+            GameEnv(self.program, seed=self.cfg.seed + 10000 + i)
+            for i in range(min(games, 16))
         ]
         seats = {e: e % num_players for e in range(len(envs))}
         started = len(envs)
@@ -496,7 +529,7 @@ class Trainer:
         def agent_for(e, p):
             return learner if p == seats[e] else opponent
 
-        def on_done(e):
+        def on_done(e, truncated=False):
             nonlocal started
             env = envs[e]
             results.append((env.scores(), seats[e]))
@@ -507,9 +540,8 @@ class Trainer:
             env.reset()
             return True
 
-        self.net.eval()
-        advance(envs, set(range(len(envs))), agent_for, on_done)
-        self.net.train()
+        advance(envs, set(range(len(envs))), agent_for, on_done,
+                max_length=self.cfg.max_episode_length)
 
         learner_scores = [s[seat] for s, seat in results]
         out = {"learner_score": float(np.mean(learner_scores))}
@@ -525,7 +557,7 @@ class Trainer:
         metrics = {}
         if cfg.eval_games <= 0:
             return metrics
-        for k, v in self.evaluate(self.random_agent, cfg.eval_games).items():
+        for k, v in self.evaluate(RandomAgent(cfg.seed + 7), cfg.eval_games).items():
             metrics[f"eval/vs_random_{k}"] = v
         if cfg.eval_lookahead and self.spec.num_players > 1:
             evaluator = LookaheadAgent(cfg.seed + 4)
@@ -547,14 +579,15 @@ class Trainer:
             envs = [GameEnv(self.program, seed=self.cfg.seed + 3)]
             scores = []
 
-            def on_done(e):
+            def on_done(e, truncated=False):
                 scores.append(envs[e].score(0))
                 if len(scores) >= games:
                     return False
                 envs[e].reset()
                 return True
 
-            advance(envs, {0}, lambda e, p: agent, on_done)
+            advance(envs, {0}, lambda e, p: agent, on_done,
+                    max_length=self.cfg.max_episode_length)
             self._baseline = float(np.mean(scores))
         return self._baseline
 
@@ -562,12 +595,61 @@ class Trainer:
 
     def save(self):
         if self.cfg.output:
-            self.net.save(self.cfg.output)
+            data = self.net.checkpoint()
+            # Save the pool and assignments together to preserve shared
+            # snapshots, including opponents already evicted from the pool.
+            data["training"] = {
+                "game": game_identity(self.program),
+                "settings": self._settings(),
+                "optimizer": self.opt.state_dict(),
+                "steps": self.steps, "updates": self.updates,
+                "pool": self.pool, "assignments": self.assignments,
+                "pending": self.pending, "streams": self.streams,
+                "episodes": self.episodes,
+                "games": [(env.initial_rng, env.moves) for env in self.envs],
+                "rng": self.rng, "random": self.random_agent.rng,
+                "lookahead": self.lookahead_agent.rng,
+                "torch": th.get_rng_state(),
+                "cuda": th.cuda.get_rng_state(self.device) if self.device.type == "cuda" else None,
+            }
+            path = os.fspath(self.cfg.output)
+            th.save(data, path + ".tmp")
+            os.replace(path + ".tmp", path)
+
+    def _settings(self):
+        ignored = {"resume", "load", "output", "tensorboard", "log_dir", "device",
+                   "save_interval", "total_steps", "eval_interval", "eval_games",
+                   "eval_lookahead", "eval_temperature", "hidden", "layers", "action_head"}
+        return {k: v for k, v in asdict(self.cfg).items() if k not in ignored}
+
+    def _restore(self, state):
+        if state is None:
+            raise ValueError("weights-only checkpoint, use --load instead")
+        if state["game"] != game_identity(self.program) or state["settings"] != self._settings():
+            raise ValueError("resume requires the same game and training settings")
+        self.opt.load_state_dict(state["optimizer"])
+        self.steps, self.updates = state["steps"], state["updates"]
+        self.pool, self.assignments = state["pool"], state["assignments"]
+        for snapshot in [*self.pool, *(a.opponent for a in self.assignments)]:
+            if isinstance(snapshot, Snapshot):
+                snapshot.agent.device = self.device
+                snapshot.agent.net.to(self.device)
+        self.pending, self.streams = state["pending"], state["streams"]
+        self.episodes = state["episodes"]
+        for env, (rng, moves) in zip(self.envs, state["games"]):
+            env.restore(rng, moves)
+        self.rng = state["rng"]
+        self.random_agent.rng = state["random"]
+        self.lookahead_agent.rng = state["lookahead"]
+        th.set_rng_state(state["torch"])
+        if self.device.type == "cuda" and state["cuda"] is not None:
+            th.cuda.set_rng_state(state["cuda"], self.device)
 
     def train(self):
         cfg = self.cfg
         start = time.time()
-        if cfg.league_ratio > 0:
+        start_steps = self.steps
+        if cfg.league_ratio > 0 and not self.pool:
             self._snapshot()
         while self.steps < cfg.total_steps:
             self.collect()
@@ -577,7 +659,7 @@ class Trainer:
             metrics = self.update(batch)
             self.updates += 1
             metrics.update(self.episode_metrics())
-            metrics["train/steps_per_second"] = self.steps / (time.time() - start)
+            metrics["train/steps_per_second"] = (self.steps - start_steps) / (time.time() - start)
             if cfg.league_ratio > 0 and self.updates % cfg.snapshot_interval == 0:
                 self._snapshot()
             if cfg.eval_interval and self.updates % cfg.eval_interval == 0:

@@ -20,7 +20,8 @@ def main():
         help="path where to write the trained network",
         default="network",
     )
-    parser.add_argument("--load", default="", type=str, help="checkpoint to resume from")
+    parser.add_argument("--load", default="", type=str, help="initialize weights from a checkpoint")
+    parser.add_argument("--resume", default="", help="resume a full training checkpoint with matching training settings")
     parser.add_argument(
         "--total-steps",
         default=100_000_000,
@@ -226,6 +227,7 @@ def main():
         log_dir=log_dir,
         output=args.output,
         load=args.load,
+        resume=args.resume,
         tensorboard=not args.no_tensorboard,
     )
 
