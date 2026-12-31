@@ -18,6 +18,7 @@ limitations under the License.
 #include <algorithm>
 #include <set>
 
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/SourceMgr.h"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/parser/Parser.hpp"
@@ -25,6 +26,27 @@ limitations under the License.
 
 namespace rlc
 {
+
+	// Files that were already read. As in clang, a file is told by its identity
+	// on the disk and not by its path, since a path can be written in many ways:
+	// with / and \ on windows, or through a symbolic link.
+	class LoadedFiles
+	{
+		public:
+		// returns false if the file was already there
+		bool insert(llvm::StringRef path)
+		{
+			llvm::sys::fs::UniqueID id;
+			// the text of an editor may not be on the disk
+			if (llvm::sys::fs::getUniqueID(path, id))
+				return names.insert(path.str()).second;
+			return ids.insert(id).second;
+		}
+
+		private:
+		std::set<llvm::sys::fs::UniqueID> ids;
+		std::set<std::string> names;
+	};
 
 	class MultiFileParser
 	{
@@ -66,10 +88,10 @@ namespace rlc
 				llvm::StringRef content, llvm::StringRef fileName)
 		{
 			mlir::IRRewriter rewriter(context);
-			std::set<std::string> alreadyLoaded;
+			LoadedFiles alreadyLoaded;
 			llvm::SmallVector<std::string> fileToLoad;
 
-			alreadyLoaded.insert(fileName.str());
+			alreadyLoaded.insert(fileName);
 			if (llvm::Error error = parseOneFile(content, fileName, fileToLoad))
 			{
 				// if we fail to parse the first file, keep parsing the othe imported
@@ -86,7 +108,7 @@ namespace rlc
 		}
 
 		llvm::Error recursiveParseFile(
-				std::set<std::string>& alreadyLoaded,
+				LoadedFiles& alreadyLoaded,
 				llvm::SmallVector<std::string>& fileToLoad)
 		{
 			mlir::IRRewriter rewriter(context);
@@ -109,12 +131,11 @@ namespace rlc
 				}
 
 				pathOfFile[current] = AbslutePath;
-				if (alreadyLoaded.contains(AbslutePath))
+				if (not alreadyLoaded.insert(AbslutePath))
 					continue;
 
 				includedFiles.push_back(AbslutePath);
 
-				alreadyLoaded.insert(AbslutePath);
 				if (auto error = parseOneFile(
 								sourceManager->getMemoryBuffer(id)->getBuffer().str(),
 								AbslutePath,
@@ -137,8 +158,9 @@ namespace rlc
 		{
 			mlir::IRRewriter rewriter(context);
 			// files can be added to those that an earlier call has read
-			std::set<std::string> alreadyLoaded(
-					includedFiles.begin(), includedFiles.end());
+			LoadedFiles alreadyLoaded;
+			for (const auto& file : includedFiles)
+				alreadyLoaded.insert(file);
 			llvm::SmallVector<std::string> fileToLoad(
 					fileNames.begin(), fileNames.end());
 			std::reverse(fileToLoad.begin(), fileToLoad.end());

@@ -38,6 +38,31 @@ fun<G, Language L, K, H...> add_own_clicks(Emitter<G, L> out, WithEvents<K, H...
     let handlers : Events<H...>
     append_clicks(out, handlers, clicks)
 
+# A widget T that can show a text that is empty. That has no width, so nobody can
+# click it.
+trait<T> CanShowEmptyText:
+    fun shows_empty_text(T widget) -> Bool
+
+fun<StringLiteral Title> shows_empty_text(Caption<Title> widget) -> Bool:
+    return s(Title).size() == 0
+
+fun<Sizes S, K> shows_empty_text(WithSizes<S, K> widget) -> Bool:
+    return any_shows_empty_text(widget)
+
+fun<Kinds...> shows_empty_text(Switch<Kinds...> widget) -> Bool:
+    return any_shows_empty_text(widget)
+
+fun<K, H...> shows_empty_text(WithEvents<K, H...> widget) -> Bool:
+    return any_shows_empty_text(widget)
+
+# Whether a widget in the fields of `widget` can show an empty text.
+fun<K> any_shows_empty_text(K widget) -> Bool:
+    for name, child of widget:
+        if child is CanShowEmptyText:
+            if shows_empty_text(child):
+                return true
+    return false
+
 # Where a widget is: the path C of its value, how the language reads the value,
 # and the events P of simulation_events that no widget around it took. Layout
 # widgets pass it on unchanged. `code` is empty for a value that a click cannot read
@@ -164,6 +189,9 @@ fun<G, Language L, K, V, C, P> emit_shown(Emitter<G, L> out, K widget, V value, 
 fun<G, Language L, K, V, C, P> emit_widget(Emitter<G, L> out, K widget, V value, Cursor<C, P> cursor) -> Emitted:
     let clicks = widget_clicks(out, widget, cursor.handlers)
     record_target(out, type_name(K), clicks)
+    if widget is CanShowEmptyText:
+        if clicks.size() != 0 and shows_empty_text(widget):
+            error_at(out.event_location, "an empty Caption has no width, so it cannot be clicked: use a Square or a Filled, or Unseen if there is nothing to click")
     let rest : Cursor<C, child_events(K, P)>
     rest.code = cursor.code
     let made = emit_inside(out, widget, value, rest)
@@ -181,6 +209,15 @@ fun<G, Language L, K, V, C, P> emit_widget(Emitter<G, L> out, K widget, V value,
 fun<G, Language L, K, V, C, P> emit_inside(Emitter<G, L> out, K widget, V value, Cursor<C, P> cursor) -> Emitted:
     if widget is Emittable<L, V>:
         return emit(out, widget, value, cursor)
+    if out.only_checks:
+        # it can have a `show` and no `emit`, and take the clicks in there
+        let i = 0
+        while i < out.matches.size():
+            out.matches.get(i).found = true
+            i = i + 1
+        let unknown : Emitted
+        unknown.pending = true
+        return unknown
     error_at(out.scene_location, "no widget class for "s + s(type_name(K)) + " showing "s + s(type_name(V)))
     let nothing : Emitted
     return nothing

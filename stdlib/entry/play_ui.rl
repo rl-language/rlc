@@ -11,11 +11,13 @@ import action
 import collections.vector
 import string
 import serialization.print
+import ui.interface
 import ui.play
 
 # Plays until the game is over, or there are no more commands. Returns 1 when one of
 # the commands could not be done.
 fun<G, A> play_ui(G game, A any) -> Int:
+    check_interface(game)
     let session : UISession<A>
     session.moves = every_action(any)
     session.viewer = -1

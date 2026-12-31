@@ -151,6 +151,8 @@ cls<G, Language L> Emitter:
     Vector<SceneTarget> targets
     # whether the widget is shown beside the mouse, where nothing clicks it
     Bool beside
+    # whether only the errors are wanted, and not the classes
+    Bool only_checks
 ```
 
 The interface of the game G, in the language L.

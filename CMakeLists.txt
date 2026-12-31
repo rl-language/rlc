@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.18)
 
+# The libraries that ask for an older cmake select the C runtime of windows as
+# the others do, instead of always the one in a dll.
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+
 # Builds rlc-lsp for WebAssembly, to run it in web pages, and nothing else.
 # Configure with emcmake, an LLVM built with emscripten and RLC_TBLGEN_EXE.
 # build.py does all of it.
@@ -25,9 +29,6 @@ SET(GTEST_INTERNAL_HAS_ANY OFF CACHE INTERNAL "")
 SET(GTEST_LINKED_AS_SHARED_LIBRARY OFF CACHE INTERNAL "")
 SET(gtest_force_shared_crt ON CACHE INTERNAL "")
 
-if (NOT RLC_WASM_LSP)
-	add_subdirectory(googletest)
-endif()
 #set (CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fno-omit-frame-pointer -fsanitize=undefined -fsanitize=memory -fsanitize-ignorelist=/home/massimo/Documents/example_rlc/rlc-infrastructure/rlc-debug/ignorelist.txt -fsanitize-recover=all")
 #set (CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fno-omit-frame-pointer -fsanitize=undefined")
 #set (CMAKE_CXX_FLAGS "-fsanitize=fuzzer-no-link -O0 -g")
@@ -68,7 +69,12 @@ include(CTest)
 set(CMAKE_DEBUG_POSTFIX "-d")
 set(CXX_STANDARD 20)
 
+# Before any library, since on windows it selects the C runtime that LLVM uses,
+# which must be the same in all of a program.
+find_package(LLVM REQUIRED CONFIG)
+
 if (NOT RLC_WASM_LSP)
+add_subdirectory(googletest)
 add_subdirectory(benchmark)
 # clang 23 reports __COUNTER__ in benchmark.h as a C2y extension, which the
 # benchmark library turns into an error through -pedantic-errors.
@@ -103,7 +109,6 @@ set(SHAREDEXT ${CMAKE_SHARED_LIBRARY_SUFFIX})
 set_tests_properties(${noArgsTests} PROPERTIES TIMEOUT 10)
 include(macros.cmake)
 
-find_package(LLVM REQUIRED CONFIG)
 if (NOT RLC_WASM_LSP)
 	find_package(LLD REQUIRED CONFIG)
 endif()
@@ -180,8 +185,12 @@ add_test(NAME pytest
 COMMAND ${Python3_EXECUTABLE} -m pytest ${CMAKE_CURRENT_SOURCE_DIR}/python
 )
 
+if (WIN32 AND CMAKE_CROSSCOMPILING)
+	set(package_env ${CMAKE_COMMAND} -E env RLC_PACKAGE_WINDOWS=1 RLC_INSTALL_DIR=${CMAKE_INSTALL_PREFIX})
+	set(package_args --windows)
+endif()
 add_custom_target(pip_package
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packetize.py --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/python --binary-dir ${CMAKE_CURRENT_BINARY_DIR}
+    COMMAND ${package_env} ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packetize.py --source-dir ${CMAKE_CURRENT_SOURCE_DIR}/python --binary-dir ${CMAKE_CURRENT_BINARY_DIR} ${package_args}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python
     DEPENDS install)
 

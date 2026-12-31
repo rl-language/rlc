@@ -66,6 +66,9 @@ EXPORT void rl_is_alphanumeric__int8_t_r_bool(
 EXPORT void rl_load_file__String_String_r_bool(
 		int8_t* result, String* file_name, String* out);
 
+// fun read_line(String out) -> Bool
+EXPORT void rl_read_line__String_r_bool(int8_t* result, String* out);
+
 // fun my_mutation(Int res, Int ID)
 EXPORT void rl_mutation_check__int64_t_r_int64_t(int64_t* out, int64_t* ID);
 

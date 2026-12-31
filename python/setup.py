@@ -48,53 +48,57 @@ def copy_binaries(source_directory, destination_directory):
             copy_binaries(src_file, dest_file)
 
 
-# Assuming binaries are in /path/to/cmake/install/bin and /path/to/cmake/install/lib
-target_bin_dir = "bin" if os.name != "nt" else "Scripts"
-exec_ext = "" if os.name != "nt" else ".exe"
-lib_ext = ".a" if os.name != "nt" else ".lib"
-lib_prefix = "lib" if os.name != "nt" else ""
+# Set when the package is for windows but this machine is not
+windows = os.name == "nt" or "RLC_PACKAGE_WINDOWS" in os.environ
+install_dir = os.environ.get(
+    "RLC_INSTALL_DIR", os.path.join("..", "..", "rlc-release", "install")
+)
+target_bin_dir = "bin" if not windows else "Scripts"
+exec_ext = "" if not windows else ".exe"
+lib_ext = ".a" if not windows else ".lib"
+lib_prefix = "lib" if not windows else ""
 copy_binaries(
-    os.path.join("..", "..", "rlc-release", "install", "bin", "rlc" + exec_ext),
+    os.path.join(install_dir, "bin", "rlc" + exec_ext),
     target_bin_dir,
 )
 copy_binaries(
-    os.path.join("..", "..", "rlc-release", "install", "bin", "rlc-doc" + exec_ext),
+    os.path.join(install_dir, "bin", "rlc-doc" + exec_ext),
     target_bin_dir,
 )
 copy_binaries(
-    os.path.join("..", "..", "rlc-release", "install", "bin", "rlc-lsp" + exec_ext),
+    os.path.join(install_dir, "bin", "rlc-lsp" + exec_ext),
     target_bin_dir,
 )
 copy_binaries(
     os.path.join(
-        "..", "..", "rlc-release", "install", "lib", lib_prefix + "pyrlc" + lib_ext
+        install_dir, "lib", lib_prefix + "pyrlc" + lib_ext
     ),
     "lib",
 )
 copy_binaries(
     os.path.join(
-        "..", "..", "rlc-release", "install", "lib", lib_prefix + "runtime" + lib_ext
+        install_dir, "lib", lib_prefix + "runtime" + lib_ext
     ),
     "lib",
 )
 copy_binaries(
     os.path.join(
-        "..", "..", "rlc-release", "install", "lib", lib_prefix + "fuzzer" + lib_ext
+        install_dir, "lib", lib_prefix + "fuzzer" + lib_ext
     ),
     "lib",
 )
 copy_binaries(
-    os.path.join("..", "..", "rlc-release", "install", "lib", "rlc"),
+    os.path.join(install_dir, "lib", "rlc"),
     os.path.join("lib", "rlc"),
 )
 # the C headers and Runtime.c, which programs built with another compiler,
 # such as emcc, need
 copy_binaries(
-    os.path.join("..", "..", "rlc-release", "install", "include", "rlc", "runtime"),
+    os.path.join(install_dir, "include", "rlc", "runtime"),
     os.path.join("include", "rlc", "runtime"),
 )
 copy_binaries(
-    os.path.join("..", "..", "rlc-release", "install", "share"),
+    os.path.join(install_dir, "share"),
     os.path.join("share"),
 )
 extra_files_bin = package_files([target_bin_dir], target_bin_dir)
@@ -103,7 +107,7 @@ extra_files_share = package_files(["share"], "share")
 extra_files_include = package_files(["include"], "include")
 
 site_packages_path = (
-    target_bin_dir if os.name != "nt" else os.path.join("Lib", "site-packages")
+    target_bin_dir if not windows else os.path.join("Lib", "site-packages")
 )
 
 version="0.6.4"

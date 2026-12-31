@@ -7,7 +7,7 @@ text, with what each click does.
 import entry.show
 ```
 
-It also imports [`collections.vector`](../collections/vector.md), [`string`](../string.md), [`ui.play`](../ui/play.md).
+It also imports [`collections.vector`](../collections/vector.md), [`string`](../string.md), [`ui.interface`](../ui/interface.md), [`ui.play`](../ui/play.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/entry/show.rl)
 

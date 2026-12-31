@@ -31,10 +31,28 @@ On macOS, add `--no-use-lld`. The script configures, builds, tests and installs 
 
 On macOS, LLVM and RLC are built to run on macOS 11 and later. An LLVM that was built before, or that is passed with `--llvm-dir`, keeps its own minimum version. To build it again, delete `llvm-release`, `llvm-install-release` and `rlc-release`.
 
+On Windows, use `--no-debug-llvm --no-debug-rlc` in a Visual Studio developer shell. LLVM and RLC include the C and C++ runtimes, so the programs run without the Visual C++ redistributable. An LLVM that was built before keeps the runtime it was built with. To build it again, delete `llvm-release`, `llvm-install-release` and `rlc-release`.
+
 - Omit `--no-debug-rlc` to also build `rlc-debug`. Keep `--no-debug-llvm` to use release LLVM for both compilers.
 - Omit both flags to build debug and release versions of LLVM and RLC.
 - Pass `--llvm-dir /path/to/llvm-install` to reuse a compatible LLVM installation containing Clang and MLIR. See `python rlc/build.py --help` for linkage and compiler options.
 - Pass `--no-wasm-lsp` to skip the [language server for web pages](#build-the-language-server-for-web-pages), with the emscripten and the parts of LLVM that only it needs.
+
+### Build for Windows from Linux
+
+After a release build on Linux, install Wine and run
+
+```bash
+python rlc/crossbuild.py
+```
+
+It builds, for Windows on x64, the parts of LLVM that RLC uses in `llvm-windows` and the compiler in `rlc-windows/install`. The headers and libraries of Windows are downloaded in `windows-sdk` from Microsoft, whose [license](https://visualstudio.microsoft.com/license-terms/) applies to them. `--dry-run` prints the commands, and `--llvm-dir` selects an LLVM other than that of `build.py`.
+
+To make the pip package for Windows, in `rlc-windows/dist`, run
+
+```bash
+ninja -C rlc-windows pip_package
+```
 
 ## Rebuild and run tests
 
