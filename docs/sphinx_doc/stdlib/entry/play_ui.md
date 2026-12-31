@@ -13,7 +13,7 @@ prints the screen, and then reads one of these commands:
 import entry.play_ui
 ```
 
-It also imports [`action`](../action.md), [`collections.vector`](../collections/vector.md), [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`ui.play`](../ui/play.md).
+It also imports [`action`](../action.md), [`collections.vector`](../collections/vector.md), [`string`](../string.md), [`serialization.print`](../serialization/print.md), [`ui.interface`](../ui/interface.md), [`ui.play`](../ui/play.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/entry/play_ui.rl)
 

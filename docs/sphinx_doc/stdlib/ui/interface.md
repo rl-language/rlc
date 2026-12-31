@@ -29,6 +29,13 @@ of stdlib/ui/canvas/base.mjs. They read the game through the wrapper that
 rlc --javascript writes.
 
 ```rlc
+fun<T> check_interface(T game)
+```
+
+Finds the mistakes in the interface of a game that `rlc-pygame` finds, such as a rule
+of `simulation_events` without a widget to click. It writes nothing.
+
+```rlc
 fun export_runtime_functions()
 ```
 

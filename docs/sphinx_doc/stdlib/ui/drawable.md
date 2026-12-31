@@ -194,7 +194,7 @@ map to_scene:
     Game -> Column<Caption<"My game">, Field<Game.board>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable).
 
 ### Unseen
 
@@ -491,7 +491,7 @@ map to_scene:
     Game.board[Int][Int] -> Mark
 ```
 
-**Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
+**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Clickable`](#clickable), [`Drawable`](#drawable).
 
 ### CurrentValue
 
@@ -1142,7 +1142,7 @@ map to_scene:
     Game -> WithSizes<Sizes{font: 44, weight: bold}, Field<Game.score>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable).
+**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable).
 
 ### WithButtons
 
@@ -1381,7 +1381,7 @@ map to_scene:
     Game -> WithEvents<Ring<Circle{radius: 20, color: red}>, OnClick<GameWait>>
 ```
 
-**Satisfies:** [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
+**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
 
 ## Buttons made from actions
 
