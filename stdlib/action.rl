@@ -237,13 +237,12 @@ fun<Group, AllActionsVariant> append_group_actions(Group group, Vector<AllAction
   for field of group:
     using Action = type(field)
     let action : Action
-    let values = enumerate(action)
-    let counter = 0
-    while counter < values.size():
-      let choice : AllActionsVariant
-      choice = values.get(counter)
-      out.append(choice)
-      counter = counter + 1
+    # enumerate has a value even for an Int, which is not one of its choices
+    if get_enumeration_errors(action).size() == 0:
+      for value in enumerate(action):
+        let choice : AllActionsVariant
+        choice = value
+        out.append(choice)
 
 # Number of distinct resumption groups of a Resumption*Action alternative.
 fun<Groups> count_action_groups(Groups groups) -> Int:

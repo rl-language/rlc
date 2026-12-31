@@ -10,13 +10,16 @@ def play_game(env, agent, out):
     env.reset()
     while not env.is_done():
         if env.is_chance():
-            index = env.random_index()
+            action = env.random_action()
         else:
             player = env.current_player()
             obs, groups, masks = observe_batch([env], [0], [player])
-            index = int(agent.act(obs, groups, masks)[0][0])
-        out.write(str(env.action(index)) + "\n")
-        env.step(index)
+            action = env.pick(int(agent.act(obs, groups, masks)[0][0]))
+        # the network has to pick the bytes of some actions
+        if action is None:
+            continue
+        out.write(str(action) + "\n")
+        env.apply(action)
 
 
 def main():

@@ -50,8 +50,10 @@ class LookaheadAgent:
     def _choose(self, env, player):
         root = env.state.state
         legal = [int(i) for i in env.legal_indices()]
-        safe = []
-        for index in legal:
+        listed = 0 if env.is_making() else len(env.state.actions)
+        # what a byte leads to is not known, and neither is what is made of them
+        safe = [index for index in legal if index >= listed]
+        for index in legal[: len(legal) - len(safe)]:
             child = env.child(root, env.action(index))
             if self._wins(env, child, player):
                 return index

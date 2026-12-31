@@ -55,8 +55,13 @@ def checkpoint_player(program, path, seed=None):
 
     def choose(state):
         env.state.state = state.state
-        observed = observe_batch([env], [0], [env.current_player()])
-        return env.action(int(agent.act(*observed)[0][0]))
+        env.forget()
+        action = None
+        # the network has to pick the bytes of some actions
+        while action is None:
+            observed = observe_batch([env], [0], [env.current_player()])
+            action = env.pick(int(agent.act(*observed)[0][0]))
+        return action
 
     return choose
 

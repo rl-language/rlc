@@ -27,7 +27,7 @@ def print_probs(net, env):
     for prob, index in zip(ordered, indices):
         if prob == 0:
             break
-        print(f"{len(shown)}: {env.action(index.item())} {prob.item()*100:.2f}%")
+        print(f"{len(shown)}: {env.describe(index.item())} {prob.item()*100:.2f}%")
         shown.append(index.item())
     print("------------------------------")
     return shown, probs
@@ -44,7 +44,7 @@ def main():
 
     args = parser.parse_args()
     with load_program_from_args(args, optimize=True) as program:
-        exit_on_invalid_env(program)
+        exit_on_invalid_env(program, lists_actions=False)
         env = GameEnv(program, seed=args.seed)
         net = PolicyValueNet.load(args.checkpoint, env.spec).eval()
         if args.pretty_print:
@@ -69,7 +69,7 @@ def main():
                         index = shown[int(user_input)]
                 if index is None:
                     index = int(torch.multinomial(probs, 1).item())
-                print(env.action(index))
+                print(env.describe(index))
                 env.step(index)
                 i = i + 1
 

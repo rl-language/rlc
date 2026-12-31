@@ -482,8 +482,15 @@ however many values it has.
 
 `rlc-random` finds actions in the same way. `--fuzz-mode=ui`, `--interpret=show` and
 `--interpret=play_ui` only ask `from_random` when the actions cannot be listed, as with an
-`Int`, and then they look at some of the legal ones. The other tools, such as `rlc-learn`
-and `rlc-pygame`, list all the values, so there an `Int` still has to be a `BInt`.
+`Int`, and then they look at some of the legal ones. The other tools, such as `rlc-pygame`,
+list all the values, so there an `Int` still has to be a `BInt`.
+
+With `rlc-learn` the network picks an action that cannot be listed, and then the bytes that
+`from_random` reads, one at a time. If they make an illegal action it picks again, and after
+eight illegal ones in a row a random legal action is played. The metric
+`episode/illegal_actions` tells how many were illegal, among those made from bytes. It stays
+at 0 if `from_random` only makes legal values. An argument with 256 choices or fewer takes
+one byte, and is easier to learn than one that takes more.
 
 When an argument can be neither listed nor made by a `from_random`, `rlc-random` and the
 modes `legal` and `ui` stop at the start and say which one it is. The mode `bytes` needs

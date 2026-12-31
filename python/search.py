@@ -137,7 +137,7 @@ def main():
             print("tensorboard is not installed, skipping it")
 
     with load_program_from_args(args, optimize=True) as program:
-        exit_on_invalid_env(program)
+        exit_on_invalid_env(program, lists_actions=False)
         if program.module_path is None:
             parser.error("the search needs a program loaded from a file")
         results = run_search(

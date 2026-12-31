@@ -241,28 +241,34 @@ fun<K, G, Any> complete_action(K action, G game, Any any, Vector<Byte> input, In
 fun<S, K, G> _complete_with(S validators, K action, G game, Vector<Byte> input, Int index) -> Bool:
     let tried = 0
     while tried != COMPLETION_TRIES:
-        for argument of action:
-            if _is_missing(validators, argument, game):
-                if tried == 0:
+        if tried == 0:
+            for argument of action:
+                if _is_missing(validators, argument, game):
                     from_byte_vector(argument, input, index)
-                else:
-                    let count = 0
-                    _from_random_of(validators, argument, -1, count, input, index, game)
-                    if count != 0:
-                        let wanted = 0
-                        if count != 1:
-                            wanted = parse_choice(count, input, index)
-                        count = 0
-                        let start = index
-                        _from_random_of(validators, argument, wanted, count, input, index, game)
-                        if index - start > max_byte_size_of(argument):
-                            print("ERROR: from_random read "s + to_string(index - start) + " bytes for an argument that takes at most "s + to_string(max_byte_size_of(argument)) + ", in "s + to_string(action))
-                            assert(false, "from_random read more bytes than its argument has")
+        else:
+            _ask_validators(validators, action, game, input, index)
         if action is ApplicableTo<G>:
             if can apply(action, game):
                 return true
         tried = tried + 1
     return false
+
+# Gives a value to each argument that a validator can produce.
+fun<S, K, G> _ask_validators(S validators, K action, G game, Vector<Byte> input, Int index):
+    for argument of action:
+        if _is_missing(validators, argument, game):
+            let count = 0
+            _from_random_of(validators, argument, -1, count, input, index, game)
+            if count != 0:
+                let wanted = 0
+                if count != 1:
+                    wanted = parse_choice(count, input, index)
+                count = 0
+                let start = index
+                _from_random_of(validators, argument, wanted, count, input, index, game)
+                if index - start > max_byte_size_of(argument):
+                    print("ERROR: from_random read "s + to_string(index - start) + " bytes for an argument that takes at most "s + to_string(max_byte_size_of(argument)) + ", in "s + to_string(action))
+                    assert(false, "from_random read more bytes than its argument has")
 
 # What `enumerate_partially` lists for the actions that can wait together. The ones
 # with nothing to look for are apart, since `can apply` is enough for them.
@@ -460,3 +466,58 @@ fun<G, A, Groups, Any> random_action(G game, RandomActions<Groups, A> picker, An
         return false
     index = 0
     return picker.pick_from_all(game, random, index, chosen)
+
+# The functions below are for a network that chooses the bytes one at a time.
+
+# Returns, for each group of actions that can wait together, those that cannot be listed
+# and that a validator can produce. They are what `enumerate_partially` returns.
+fun<Groups, A, G, Any> actions_made_of_bytes(Groups groups, A variant, G game, Any any) -> Vector<Vector<A>>:
+    let result : Vector<Vector<A>>
+    result.resize(count_action_groups(groups))
+    let i = 0
+    for group of groups:
+        for kind of group:
+            using Kind = type(kind)
+            let action : Kind
+            if is_incomplete(action, game, any) and get_enumeration_errors(action).size() != 0:
+                let values : Vector<Kind>
+                enumerate_partially(action, game, any, values)
+                for value in values:
+                    let choice : A
+                    choice = value
+                    result[i].append(choice)
+        i = i + 1
+    return result
+
+# Returns the most bytes that `make_from_bytes` reads for this kind of action.
+fun<A, G, Any> max_bytes_of_action(A action, G game, Any any) -> Int:
+    let total = 0
+    for kind of action:
+        using Kind = type(kind)
+        if action is Kind:
+            for candidate of any:
+                using Candidate = type(candidate)
+                if action is ValidatedBy<Candidate, G>:
+                    let validators : Candidate
+                    for argument of action:
+                        if _is_missing(validators, argument, game):
+                            # one more to pick a validator, when many produce it
+                            total = total + max_byte_size_of(argument) + 1
+    return total
+
+# Whether `make_from_bytes` has a validator to ask in this state of the game.
+fun<A, G, Any> can_make_from_bytes(A action, G game, Any any) -> Bool:
+    return _can_complete_any(action, game, any)
+
+# Asks the validators, once, for the arguments that `enumerate_partially` left out, and
+# returns how many bytes they read. The action can be illegal.
+fun<A, G, Any> make_from_bytes(A action, G game, Any any, Vector<Byte> input) -> Int:
+    let index = 0
+    for kind of action:
+        using Kind = type(kind)
+        if action is Kind:
+            for candidate of any:
+                using Candidate = type(candidate)
+                if action is ValidatedBy<Candidate, G>:
+                    _ask_validators(validators_of(action, game), action, game, input, index)
+    return index

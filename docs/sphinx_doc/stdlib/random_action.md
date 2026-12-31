@@ -216,3 +216,34 @@ fun<G, A, Groups, Any> random_action(
 
 Writes in `chosen` a legal action of a game, picked by random bytes. When the
 validators do not find any it lists all of them. Returns false if there is none.
+
+```rlc
+fun<Groups, A, G, Any> actions_made_of_bytes(
+    Groups groups,
+    A variant,
+    G game,
+    Any any
+) -> Vector<Vector<A>>
+```
+
+Returns, for each group of actions that can wait together, those that cannot be listed
+and that a validator can produce. They are what `enumerate_partially` returns.
+
+```rlc
+fun<A, G, Any> max_bytes_of_action(A action, G game, Any any) -> Int
+```
+
+Returns the most bytes that `make_from_bytes` reads for this kind of action.
+
+```rlc
+fun<A, G, Any> can_make_from_bytes(A action, G game, Any any) -> Bool
+```
+
+Whether `make_from_bytes` has a validator to ask in this state of the game.
+
+```rlc
+fun<A, G, Any> make_from_bytes(A action, G game, Any any, Vector<Byte> input) -> Int
+```
+
+Asks the validators, once, for the arguments that `enumerate_partially` left out, and
+returns how many bytes they read. The action can be illegal.

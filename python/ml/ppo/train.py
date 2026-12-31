@@ -458,6 +458,12 @@ class Trainer:
             "episode/length": float(np.mean([e["length"] for e in eps])),
             "episode/truncated": float(np.mean([e["truncated"] for e in eps])),
         }
+        made = sum(env.made for env in self.envs)
+        if made:
+            # of the actions made from bytes, by any player
+            out["episode/illegal_actions"] = sum(env.illegal for env in self.envs) / made
+            for env in self.envs:
+                env.made = env.illegal = 0
         for p in range(self.spec.num_players):
             out[f"episode/score_p{p}"] = float(np.mean([e["scores"][p] for e in eps]))
         for kind, name in (

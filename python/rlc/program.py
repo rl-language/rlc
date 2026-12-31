@@ -236,6 +236,21 @@ class Program:
         return tables
 
     @cached_property
+    def byte_actions(self):
+        """For each resumption group, the actions that cannot be listed and that a
+        validator makes from bytes, with nothing in the arguments it makes."""
+        self._byte_action_vectors = self.module.actions_made_of_bytes(
+            self.types.ResumptionAction(), self.types.AnyAction(),
+            self.types.start(), self.types.AnyValidators()
+        )
+        tables = {
+            i: _ActionTable(self._byte_action_vectors.get(i).contents).actions
+            for i in range(self._byte_action_vectors.size())
+        }
+        tables[-1] = []
+        return tables
+
+    @cached_property
     def random_actions(self):
         """What State.random_action keeps from one call to the next."""
         return self.types.RandomActions()

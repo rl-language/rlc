@@ -32,6 +32,10 @@
   [actions with many values](docs/sphinx_doc/language_tour.md#actions-with-many-values).
 * `rlc-random`, `--fuzz-mode=ui`, `--interpret=show` and `--interpret=play_ui` use
   `from_random` too, so they work with an action that takes an `Int`.
+* `rlc-learn`, `rlc-play` and `rlc-probs` work with an action that takes an `Int`, if a
+  validator has `from_random`. The network picks the bytes that it reads.
+* `append_group_actions` and `policy_action_tables` leave out an action that cannot be
+  listed. Before, they had it once, with 0 as the value of an `Int`.
 * `from_random` can read at most as many bytes as its argument takes when it is saved.
   An argument without a maximum size, such as a `Vector` or a `String`, is an error at
   the start: use a `BoundedVector`. `max_byte_size_of` returns the maximum size.

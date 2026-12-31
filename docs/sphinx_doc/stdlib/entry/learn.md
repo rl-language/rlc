@@ -27,4 +27,5 @@ fun<Groups, Any> policy_action_tables(Groups groups, Any variant) -> Vector<Vect
 
 Returns the candidate actions of each resumption group, which are the
 choices that a network has when the game waits there. The actions are those
-that `enumerate` returns for `AnyGameAction`.
+that `enumerate` returns for `AnyGameAction`, without the ones that cannot be
+listed, for which there is `actions_made_of_bytes`.

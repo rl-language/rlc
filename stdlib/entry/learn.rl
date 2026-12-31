@@ -56,10 +56,17 @@ fun<G, A, Groups, Any> learn(G game, A variant, Groups groups, Any validators):
   v_byte.resize(10)
   random_action(game, picker, validators, v_byte, variant)
   print_partial_enumeration_errors(variant, game, validators)
+  let made = actions_made_of_bytes(groups, variant, game, validators)
+  if made.size() > 0:
+    made.get(0)
+  max_bytes_of_action(variant, game, validators)
+  can_make_from_bytes(variant, game, validators)
+  make_from_bytes(variant, game, validators, v_byte)
 
 # Returns the candidate actions of each resumption group, which are the
 # choices that a network has when the game waits there. The actions are those
-# that `enumerate` returns for `AnyGameAction`.
+# that `enumerate` returns for `AnyGameAction`, without the ones that cannot be
+# listed, for which there is `actions_made_of_bytes`.
 fun<Groups, Any> policy_action_tables(Groups groups, Any variant) -> Vector<Vector<Any>>:
   let tables : Vector<Vector<Any>>
   # Size the outer vector up front so growing it never copies full tables.

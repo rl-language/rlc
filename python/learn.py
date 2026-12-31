@@ -230,7 +230,7 @@ def main():
     )
 
     with load_program_from_args(args, optimize=True) as program:
-        exit_on_invalid_env(program)
+        exit_on_invalid_env(program, lists_actions=False)
         train(program, config)
 
 
