@@ -140,7 +140,7 @@ if os.name == "nt":
         llvm_config.with_environment("PATH", os.path.normpath(directory), append_path=True)
 
 # Set the LD_LIBRARY_PATH
-ld_library_path = os.path.pathsep.join((config.environment.get("LD_LIBRARY_PATH", "")))
+ld_library_path = config.environment.get("LD_LIBRARY_PATH", "")
 
 config.environment["LD_LIBRARY_PATH"] = ld_library_path
 config.environment["RLC_PYTHON_LIB_PATH"] = config.rlc_pyrlc_lib
