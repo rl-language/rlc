@@ -28,6 +28,12 @@
   `-g`, and otherwise `can f()` called `can_f`. Every action counts as having a
   precondition.
 
+## Wrappers
+
+* A class without fields takes one byte in the C, Python and Ruby wrappers, as it
+  does in the program. Before, the kind of an alternative made only of such
+  classes was read from the wrong place, and the Ruby wrapper could not be loaded.
+
 ## Standard library
 
 Bytes that were saved before cannot be read: `as_byte_vector` writes enums and

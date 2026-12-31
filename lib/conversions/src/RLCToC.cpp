@@ -600,6 +600,9 @@ static void printTypeDefinition(
 				OS << "typedef union " << name << " {\n";
 
 				OS << "struct _Content" << name << " {\n";
+				// a class without fields takes one byte
+				if (Class.getMembers().empty())
+					OS << "  char _empty;\n";
 				for (auto field : Class.getMembers())
 				{
 					OS.indent(4);

@@ -81,7 +81,8 @@ def same_value(first, second):
     if type(first) is not type(second):
         return False
     if isinstance(first, ctypes.Structure):
-        return all(same_value(getattr(first, name), getattr(second, name)) for name, *_ in first._fields_)
+        return all(same_value(getattr(first, name), getattr(second, name))
+                   for name, *_ in first._fields_ if name != "_empty")
     if isinstance(first, ctypes.Array):
         return all(map(same_value, first, second))
     return first == second

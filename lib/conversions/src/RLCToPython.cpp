@@ -415,6 +415,9 @@ namespace mlir::rlc
 			MemberFunctionsTable& table)
 	{
 		w.write("_fields_ = [");
+		// a class without fields takes one byte
+		if (types.empty())
+			w.write("(\"_empty\", ctypes.c_char)");
 		for (auto [type, name] : llvm::zip(types, memberNames))
 		{
 			w.write("(\"", pythonMember(name), "\", ");

@@ -88,6 +88,9 @@ namespace mlir::rlc
 			writer.write("struct _Content");
 			writer.write(cName(casted.mangledName()));
 			writer.writenl("{");
+			// a class without fields takes one byte
+			if (casted.getMembers().empty())
+				writer.writenl("   char _empty;");
 			for (auto field : (casted.getMembers()))
 			{
 				writer.write("   ");

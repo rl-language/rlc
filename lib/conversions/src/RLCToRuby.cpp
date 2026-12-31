@@ -910,6 +910,9 @@ namespace mlir::rlc
 		w.writenl(" = struct([");
 		{
 			auto _ = w.indent();
+			// a class without fields takes one byte
+			if (type.getMembers().empty())
+				w.writenl("\"char _empty\"");
 			emitMembers(type.getMemberTypes(), type.getMemberNames(), w, table);
 		}
 		w.writenl("])");
