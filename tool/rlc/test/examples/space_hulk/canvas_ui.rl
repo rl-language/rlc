@@ -12,7 +12,7 @@
 # then a turn is refused until a unit is selected, after which it turns
 # the selected unit. Clicking the unit again clears the selection.
 
-# CODE: as_text, as_number, items, call, pixel, resultOf, select, look, selected,
+# CODE: as_text, as_number, items, current_value, ask, call, pixel, resultOf, select, look, selected,
 # CODE: // Game.board.map[i0][i1]: Switch
 # CODE-NEXT: class BoardMapSwitch extends Switch {
 # CODE: static buttons = [1];
