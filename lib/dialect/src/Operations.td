@@ -2335,6 +2335,40 @@ def RLC_NotEqualOp : RLC_RelationalOp<"not_equal"> {
 }
 
 
+def RLC_ConditionOp : RLC_Dialect<"condition", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "a condition in the braces of an action or function";
+
+  let description = [{
+    Holds when its operand does. When the operand is a Bool, type checking replaces the operation with it. In an action statement any other operand is a validator, and the operation becomes a call to is_valid. Elsewhere it is an error.
+  }];
+
+  let arguments = (ins AnyType:$validator);
+  let results = (outs RLC_BoolType:$result);
+
+  let assemblyFormat = [{
+	$validator `:` type($validator) `->` type($result) attr-dict
+  }];
+
+  let builders = [
+        OpBuilder<(ins "mlir::Value":$validator), [{
+            build($_builder, $_state, mlir::rlc::BoolType::get($_builder.getContext()), validator);
+    }]>];
+}
+
+def RLC_CurrentFrameOp : RLC_Dialect<"current_frame"> {
+  let summary = "the frame of the action whose precondition is being checked";
+
+  let description = [{
+    Until actions are lowered, no value stands for the frame of an action inside of its own preconditions. Lowering replaces this operation with the frame passed to the precondition.
+  }];
+
+  let results = (outs AnyType:$result);
+
+  let assemblyFormat = [{
+	`->` type($result) attr-dict
+  }];
+}
+
 def RLC_CurrentActionResumeIndex : RLC_Dialect<"current_action_resume_index"> {
   let summary = "constant.";
 

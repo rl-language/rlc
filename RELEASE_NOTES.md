@@ -23,6 +23,12 @@
 
 ## Preconditions
 
+* A condition of an action can be a validator, a value of any type with a function
+  `is_valid`. `validators_of` returns the ones of an action, for tools that look
+  for legal arguments. See
+  [validators](docs/sphinx_doc/language-reference.md#validators).
+* A condition of a function that is not a `Bool` is an error. It crashed the
+  compiler before.
 * A function `can_f` with the same arguments as a function or an action `f` that
   has a precondition is an error. Before, the program crashed the compiler with
   `-g`, and otherwise `can f()` called `can_f`. Every action counts as having a

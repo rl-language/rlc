@@ -1015,6 +1015,12 @@ distinctActionStatements(
 using NumberedStatements =
 		llvm::SmallVector<std::pair<int, mlir::rlc::ActionStatement>, 4>;
 
+NumberedStatements mlir::rlc::numberedActionStatements(
+		mlir::rlc::ActionFunction function)
+{
+	return distinctActionStatements(function, false);
+}
+
 // Of all the statements of an action, those that distinctActionStatements
 // gives by default: the first with each number. Asking for them again would
 // visit the whole body of the action.

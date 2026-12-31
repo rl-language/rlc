@@ -24,6 +24,7 @@ limitations under the License.
 
 #include "ActionResumptions.hpp"
 #include "GeneratedCode.hpp"
+#include "Validators.hpp"
 #include "TemplateArguments.hpp"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringExtras.h"
@@ -530,6 +531,7 @@ namespace
 			int64_t width;
 			mlir::rlc::ActionFunction child;
 			int64_t group;
+			ActionGroup validators;
 		};
 
 		ResumptionGroups(
@@ -556,6 +558,19 @@ namespace
 		}
 
 		llvm::ArrayRef<ActionGroup> getGroups() const { return groups; }
+
+		// for each group, the classes that validators_of can give there
+		llvm::SmallVector<ActionGroup> getValidators() const
+		{
+			llvm::SmallVector<ActionGroup> validators(groups.size());
+			for (auto &entry : frameSites)
+				for (auto &site : entry.second)
+					for (auto type : site.validators)
+						if (not llvm::is_contained(validators[site.group], type))
+							validators[site.group].push_back(type);
+			return validators;
+		}
+
 		llvm::ArrayRef<mlir::rlc::ActionFunction> getFrames() const
 		{
 			return frames;
@@ -606,7 +621,7 @@ namespace
 					auto action = builder.getActionOf(receiver.getType());
 					auto child = action.getDefiningOp<mlir::rlc::ActionFunction>();
 					visit(child);
-					sites[point] = Site{ point, width, child, -1 };
+					sites[point] = Site{ point, width, child, -1, {} };
 					return;
 				}
 
@@ -616,7 +631,12 @@ namespace
 				auto &group = members[point];
 				if (!llvm::is_contained(group, type))
 					group.push_back(type);
-				sites[point] = Site{ point, 1, nullptr, -1 };
+				auto &site =
+						sites.try_emplace(point, Site{ point, 1, nullptr, -1, {} })
+								.first->second;
+				for (auto type : mlir::rlc::validatorsOfStatement(statement))
+					if (not llvm::is_contained(site.validators, type))
+						site.validators.push_back(type);
 			});
 
 			auto &result = frameSites[function.getOperation()];
@@ -812,6 +832,12 @@ static mlir::LogicalResult declareActionTypes(
 	function->setAttr(mlir::rlc::resumptionTypeAttr, mlir::TypeAttr::get(resumption));
 	builder.getRewriter().setInsertionPoint(function);
 	defineResumptionGroupFunctions(function, builder, groups, resumption);
+	mlir::rlc::declareValidatorsOf(
+			function,
+			builder.getRewriter(),
+			declaredTypes,
+			alternative,
+			groups.getValidators());
 	builder.getRewriter().setInsertionPoint(function);
 
 	defineApplyFunctionAlternative(
@@ -879,6 +905,9 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 	auto newF = deduceActionType(fun);
 	if (not newF)
 		return nullptr;
+
+	mlir::IRRewriter rewriter(newF.getContext());
+	mlir::rlc::declareValidators(newF, rewriter);
 
 	if (emitClasses)
 	{
@@ -2582,6 +2611,24 @@ mlir::LogicalResult mlir::rlc::ConstructOp::typeCheck(
 mlir::LogicalResult mlir::rlc::CastOp::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
+	return mlir::success();
+}
+
+mlir::LogicalResult mlir::rlc::ConditionOp::typeCheck(
+		mlir::rlc::ModuleBuilder &builder)
+{
+	if (mlir::isa<mlir::rlc::BoolType>(getValidator().getType()))
+	{
+		builder.getRewriter().replaceOp(*this, getValidator());
+		return mlir::success();
+	}
+	if (not getOperation()->getParentOfType<ActionStatement>())
+		return logError(
+				*this,
+				"A condition of a function must be a Bool, not " +
+						prettyType(getValidator().getType()));
+	// it waits for defineValidators, since is_valid can use the frame of an
+	// action, whose fields are known when its whole body is type checked
 	return mlir::success();
 }
 

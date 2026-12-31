@@ -152,6 +152,11 @@ namespace mlir::rlc
 
 		for (auto& ins : ops)
 		{
+			if (auto current = mlir::dyn_cast<CurrentFrameOp>(ins))
+			{
+				rewiter.replaceOp(current, action.getPrecondition().getArgument(0));
+				continue;
+			}
 			for (auto& operand : ins->getOpOperands())
 			{
 				if (root.getBody().front().getArgument(0) == operand.get())

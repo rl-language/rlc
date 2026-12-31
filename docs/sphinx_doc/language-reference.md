@@ -1253,6 +1253,54 @@ fun f():
     print(can state.callme(1))  # true
 ```
 
+#### Validators
+
+A condition of an action statement can also be a value of another type, called a validator. It holds when a function `is_valid` accepts the arguments of the action. A tool that looks for legal arguments can use the validator, instead of trying each value they can have.
+```rlc
+import serialization.print
+import action
+
+cls Reach:
+    Int start
+    Int steps
+
+fun is_valid(Reach reach, Walk frame, Int cell) -> Bool:
+    return cell > reach.start and cell <= reach.start + reach.steps
+
+fun reach_of(Int start, Int steps) -> Reach:
+    let result : Reach
+    result.start = start
+    result.steps = steps
+    return result
+
+@classes
+act walk() -> Walk:
+    frm position = 0
+    while position != 10:
+        act move_to(Int cell) {position != 9, reach_of(position, 3)}
+        position = cell
+
+fun main() -> Int:
+    let state = walk()
+    print(can state.move_to(4))  # false
+    print(can state.move_to(3))  # true
+
+    let action : WalkMoveTo
+    let validators = validators_of(action, state)
+    let reach = validators.first
+    if reach is Reach:
+        print(reach.steps)  # 3
+    return 0
+```
+
+`is_valid` receives the validator, the frame of the action function that declares the action, the `ctx` variables of that action function, and the arguments of the action. It can be a template of the frame, to serve many action functions. It is an error if there is none for the type of the validator.
+
+An action function with `@classes` has the function `validators_of`, which takes an action and what `can apply` takes after it, and returns the validators of that action. They are the ones of the action function that declares the action, also when it is reached by a `subaction`. They are in a class named after both, such as `WalkMoveToValidators`, with the fields `first`, `second`, up to `tenth`, and then `validator_11`. The type of each field is an alternative, as `Bool | Reach`: it holds `false` when the action cannot be made now, or when a condition written before the first validator is false. Conditions written after a validator do not matter to `validators_of`, so a condition that reads the arguments being looked for goes after it.
+
+* The type is an alternative, such as `AnyWalkMoveToValidators`, when many frames used by a `subaction` give validators to the same action.
+* It is the empty class `WalkNoValidators` when the action has no validators.
+* `validators_of` also takes an `AnyWalkAction`. It returns a `ResumptionWalkValidators`, an alternative with one member for each group of actions, in the order of `ResumptionWalkAction`.
+
 ### Actions Statements
 
 Actions statements are used to express alternative actions, meaning actions that can be performed in any order. For example:

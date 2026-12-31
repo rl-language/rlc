@@ -16,6 +16,7 @@ limitations under the License.
 
 #include <functional>
 
+#include "Validators.hpp"
 #include "TemplateArguments.hpp"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
@@ -1934,6 +1935,7 @@ namespace mlir::rlc
 				checkSignaturesHaveNoDependentCalls,
 				deduceRemainingGlobalTypes,
 				deduceOperationTypes,
+				mlir::rlc::defineValidators,
 				checkTypeRequirements,
 				deduceEnumFieldTypes,
 				checkGlobalInitializationCycles,

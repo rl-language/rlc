@@ -653,6 +653,11 @@ void mlir::rlc::CallOp::serialize(
 		OS << "]";
 		return;
 	}
+	if (getOperation()->hasAttr("validator_syntax"))
+	{
+		serializeExpression(getArgs()[0], OS, ctx);
+		return;
+	}
 	if (getOperation()->hasAttr("post_fix_call"))
 	{
 		serializeExpression(getArgs()[0], OS, ctx);
@@ -1522,6 +1527,12 @@ void mlir::rlc::ShortCircuitingAnd::serialize(
 					.getArguments()[0],
 			OS,
 			ctx);
+}
+
+void mlir::rlc::ConditionOp::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	serializeExpression(getValidator(), OS, ctx);
 }
 
 void mlir::rlc::UsingTypeOp::serialize(

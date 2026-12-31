@@ -140,6 +140,14 @@ namespace mlir::rlc
 
 namespace mlir::rlc
 {
+	// The action statements of an action function, each with the index of its
+	// action in getActions(). Statements with the same name share one.
+	llvm::SmallVector<std::pair<int, ActionStatement>, 4>
+	numberedActionStatements(ActionFunction function);
+}	 // namespace mlir::rlc
+
+namespace mlir::rlc
+{
 
 	template<typename T>
 	inline std::string builtinOperatorName()

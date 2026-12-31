@@ -1146,7 +1146,10 @@ llvm::Expected<bool> Parser::requirementList()
 		auto lhs = builder.createBlock(&lastAnd.getLhs());
 
 		TRY(rest, expression(), onExit());
-		builder.create<mlir::rlc::Yield>(getCurrentSourcePos(), *rest);
+		auto condition = builder.create<mlir::rlc::ConditionOp>(
+				(*rest).getLoc(), *rest);
+		builder.create<mlir::rlc::Yield>(
+				getCurrentSourcePos(), mlir::ValueRange{ condition });
 
 		auto rhs = builder.createBlock(&lastAnd.getRhs());
 

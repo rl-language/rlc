@@ -1655,6 +1655,10 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 						op.getResult(), CtValue::precondition((*callee)->getFunction()));
 				return mlir::success();
 			})
+			.Case([&](CurrentFrameOp op) -> Result {
+				evaluator.bind(op.getResult(), evaluator.getActionFrame());
+				return mlir::success();
+			})
 			.Case([&](IsDoneOp op) -> Result {
 				auto frame = evaluator.getSlot(op.getCoroFrame());
 				if (mlir::failed(frame))
