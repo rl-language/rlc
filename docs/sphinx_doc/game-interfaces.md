@@ -703,6 +703,10 @@ legal, but nothing to click:
 This means that a button is missing. The rolls of the dice are listed too, since
 chance makes them and not a player.
 
+A click rule that can never work is an error, here and in the window: nothing can take a
+click on a value that is shown only as text, or as a `Caption<"">`, which has no width.
+Show it with a `Square`, a `Filled`, a `Picture` or a `Button`.
+
 ### Look for mistakes
 
 ```bash

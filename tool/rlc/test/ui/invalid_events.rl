@@ -22,6 +22,15 @@
 # RUN: not rlc %t/switch.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=SWITCH
 # RUN: not rlc %t/switch_int.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=SWITCH-INT
 # RUN: not rlc %t/stacked.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=STACKED
+# RUN: not rlc %t/text.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=NO-TARGET
+# RUN: not rlc %t/text.rl -i %stdlib --interpret=show 2>&1 | FileCheck %s --check-prefix=NO-TARGET
+# RUN: not rlc %t/text.rl -i %stdlib --interpret=play_ui 2>&1 | FileCheck %s --check-prefix=NO-TARGET
+# RUN: not rlc %t/empty.rl -i %stdlib --interpret=pygame -o %t.py 2>&1 | FileCheck %s --check-prefix=EMPTY
+# RUN: not rlc %t/empty.rl -i %stdlib --interpret=canvas -o %t.mjs 2>&1 | FileCheck %s --check-prefix=EMPTY
+# RUN: not rlc %t/empty.rl -i %stdlib --interpret=show 2>&1 | FileCheck %s --check-prefix=EMPTY
+# RUN: not rlc %t/empty.rl -i %stdlib --interpret=play_ui 2>&1 | FileCheck %s --check-prefix=EMPTY
+# RUN: rlc %t/unseen.rl -i %stdlib --interpret=show | FileCheck %s --check-prefix=UNSEEN
+# RUN: rlc %t/only_show.rl -i %stdlib --interpret=show | FileCheck %s --check-prefix=ONLY-SHOW
 # UNSUPPORTED: interpret
 
 # Mistakes in the events of a scene.
@@ -47,6 +56,10 @@
 # HOVER: hover.rl:3:5: error: GamePick is not a Select, so it cannot be an argument of OnHover
 # INDEX: index.rl:5:5: error: Position is not a PathIndex, so it cannot be an argument of Get
 # STACKED: stacked.rl:3:5: error: Label<Text{}> is not a Placement, so it cannot be an argument of Stacked
+# NO-TARGET: text.rl:6:30: error: no clickable target for simulation events on Int
+# EMPTY: empty.rl:9:19: error: an empty Caption has no width, so it cannot be clicked
+# UNSEEN: Switch > Square "X"{{.*}}target 0: GamePick
+# ONLY-SHOW: Knob {{.*}}target 0: GamePick
 # SWITCH: error: this Switch has 1 widget, but BInt<0, 2> has 2 values
 # SWITCH-INT: error: Switch needs a BInt or an enum to choose a widget, not Int
 
@@ -217,3 +230,60 @@ map to_scene:
 import base
 map to_scene:
     Game -> Field<Game.values, List<Switch<Caption<"zero">>>>
+
+#--- text.rl
+import base
+map to_scene:
+    Game -> Field<Game.values, Grid<3>>
+    Game.values[Int] -> Item
+map simulation_events:
+    for<X> Game.values[X] -> OnClick<GamePick, X>
+
+#--- empty.rl
+import ui.scene
+@classes
+act play() -> Game:
+    frm few : BInt<0, 2>
+    few = 1
+    act pick(BInt<0, 2> position)
+map to_scene:
+    Game -> Field<Game.few>
+    BInt<0, 2> -> WithSizes<Sizes{font: 30}, Switch<Caption<"">, Square<Style{text: "X"}>>>
+map simulation_events:
+    Game.few -> OnClick<GamePick, Constant<1>>
+
+#--- unseen.rl
+import ui.scene
+@classes
+act play() -> Game:
+    frm few : BInt<0, 2>
+    few = 1
+    act pick(BInt<0, 2> position)
+map to_scene:
+    Game -> Field<Game.few>
+    BInt<0, 2> -> WithSizes<Sizes{font: 30}, Switch<Unseen, Square<Style{text: "X"}>>>
+map simulation_events:
+    Game.few -> OnClick<GamePick, Constant<1>>
+
+#--- only_show.rl
+import ui.scene
+import ui.screen
+cls Knob:
+    Bool unused
+fun is_drawable(Knob kind):
+    return
+fun is_clickable(Knob kind):
+    return
+fun<G, A, V, C, P> show(Screen<A> screen, G game, Knob widget, V value, C path, P pending) -> Bool:
+    screen.size(20, 20)
+    return true
+@classes
+act play() -> Game:
+    frm few : BInt<0, 2>
+    few = 1
+    act pick(BInt<0, 2> position)
+map to_scene:
+    Game -> Field<Game.few>
+    BInt<0, 2> -> Knob
+map simulation_events:
+    Game.few -> OnClick<GamePick, Constant<1>>

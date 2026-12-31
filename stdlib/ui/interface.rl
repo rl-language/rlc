@@ -20,6 +20,13 @@ fun<T> javascript_classes(T game) -> String:
     let out : Emitter<T, Language::javascript>
     return write_interface(out, game)
 
+# Finds the mistakes in the interface of a game that `rlc-pygame` finds, such as a rule
+# of `simulation_events` without a widget to click. It writes nothing.
+fun<T> check_interface(T game):
+    let out : Emitter<T, Language::python>
+    out.only_checks = true
+    emit_game(out, game)
+
 # Keeps the functions that stdlib/ui/canvas/base.mjs and the wrapper call in
 # every game, if the game has them. A call that is added there needs its name
 # here.
