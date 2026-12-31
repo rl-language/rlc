@@ -10,7 +10,7 @@ if (WIN32)
     # rlc instead. A visual studio developer shell lists their directories in
     # the LIB environment variable. Define RLC_<NAME> to select another file,
     # relative to the build directory.
-    foreach(name LIBCMT LIBVCRUNTIME LIBUCRT KERNEL32)
+    foreach(name LIBCMT LIBVCRUNTIME LIBUCRT KERNEL32 LIBCPMT)
         string(TOLOWER ${name} library)
         find_file(RLC_${name} NAMES ${library}.lib PATHS ENV LIB NO_DEFAULT_PATH)
         if (NOT RLC_${name})
@@ -18,7 +18,13 @@ if (WIN32)
         endif()
         get_filename_component(path "${RLC_${name}}" ABSOLUTE BASE_DIR ${CMAKE_BINARY_DIR})
         message(STATUS "merging ${path} in the runtime")
-        list(APPEND RLC_SYSTEM_LIBS ${path})
+        if (name STREQUAL LIBCPMT)
+            # libFuzzer is written in C++, only the programs that use it need
+            # the static C++ library
+            set(RLC_FUZZER_SYSTEM_LIBS ${RLC_SYSTEM_LIBS} ${path})
+        else()
+            list(APPEND RLC_SYSTEM_LIBS ${path})
+        endif()
     endforeach()
 
     # python3.lib is the stable abi, so that wrappers work with every python
@@ -33,7 +39,7 @@ if (WIN32)
 endif()
 
 rlcRuntime(runtime ${CMAKE_CURRENT_SOURCE_DIR}/src/Runtime.c MERGE ${RLC_SYSTEM_LIBS})
-rlcRuntime(fuzzer ${CMAKE_CURRENT_SOURCE_DIR}/src/fuzz_target.c MERGE ${RLC_SYSTEM_LIBS})
+rlcRuntime(fuzzer ${CMAKE_CURRENT_SOURCE_DIR}/src/fuzz_target.c MERGE ${RLC_FUZZER_SYSTEM_LIBS})
 rlcRuntime(pyrlc ${CMAKE_SOURCE_DIR}/python/native/call_python.c -I ${Python3_INCLUDE_DIRS} MERGE ${RLC_PYTHON3})
 
 INSTALL(FILES src/Runtime.c DESTINATION include/rlc/runtime)
