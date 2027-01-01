@@ -2136,10 +2136,14 @@ class WithActionList(Row):
 
 def draw_child(child, surface, value, ctx):
     """Draws child, then marks it if a click on it is legal now."""
-    if ctx.inspectable is not None and hasattr(child, "ui_source"):
+    inspect = ctx.inspectable is not None and hasattr(child, "ui_source")
+    if inspect and not isinstance(child, ContentButton):
         ctx.inspectable.append(child)
     child.frame = ctx.frame
     child.draw(surface, value, ctx)
+    # The whole face of an action button, including its caption, is one target.
+    if inspect and isinstance(child, ContentButton):
+        ctx.inspectable.append(child)
     child.after = len(ctx.blockers)
     if ctx.state is not None and child.is_selected(ctx.state):
         child.outline(surface, ctx.theme.selected, 3)

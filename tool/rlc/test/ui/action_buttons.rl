@@ -1,3 +1,4 @@
+# RUN: python %S/editor_buttons_test.py %pyscript %s %stdlib
 # RUN: rlc %s -i %stdlib --interpret=pygame -o %t.py
 # RUN: FileCheck %s --input-file %t.py
 # RUN: python %S/classes_drive.py %pyscript %s %stdlib . --random 200 --coverage 40 | FileCheck %s --check-prefix=PLAY

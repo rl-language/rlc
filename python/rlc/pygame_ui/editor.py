@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -24,6 +25,42 @@ def located(make, path, scene, *events):
         return node
 
     return build
+
+
+class ButtonLocations:
+    """Resolve the button list inside a scene rule or a named layout."""
+    def __init__(self):
+        # Each generated module gets a fresh index, including on hot reload.
+        self.files = {}
+
+    @staticmethod
+    def index(file):
+        try:
+            text = Path(file).read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return {}
+        # Preserve offsets while ignoring captions and commented-out buttons.
+        text = re.sub(r'"(?:\\.|[^"\\])*"|#[^\n]*',
+                      lambda m: re.sub(r'[^\n]', ' ', m.group()), text)
+        entries = {}
+        for match in re.finditer(r'\b(ActionButtons|LegalButtons)\s*<([^<>]*)>', text):
+            line = text.count("\n", 0, match.start()) + 1
+            column = match.start() - text.rfind("\n", 0, match.start())
+            for action in match[2].split(","):
+                entries.setdefault((match[1], action.strip()), []).append((line, column))
+        return entries
+
+    def __call__(self, make, kind, action, scene):
+        file, line, column = scene.rsplit(":", 2)
+        if file not in self.files:
+            self.files[file] = self.index(file)
+        matches = self.files[file].get((kind, action), [])
+        if matches:
+            start = (int(line), int(column))
+            row, col = next((pos for pos in matches if pos >= start), matches[0])
+            scene = f"{file}:{row}:{col}"
+        # The list supplies both the visual button and its implicit click.
+        return located(make, action, scene, (1, scene))
 
 
 # Terminal Vim often has timers but no +clientserver. Each game owns a
@@ -188,7 +225,7 @@ def highlight(surface, ctx, pos):
         path = path.replace(f"[i{i}]", f"[{index}]")
     labels = [type(node).__name__, path, os.path.basename(location)]
     _, event = target(ctx, pos, True)
-    if event:
+    if event and event != location:
         labels.append("Event  " + os.path.basename(event))
     images = tooltip_lines(ctx, labels, surface.get_width() - 12)
     box = pygame.Rect(pos[0] + 12, pos[1] + 12, max(i.get_width() for i in images) + 12,

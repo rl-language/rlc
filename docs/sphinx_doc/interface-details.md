@@ -29,7 +29,10 @@ Use `--no-watch` to disable reloading. Video recording always uses one interface
 Run `rlc-pygame game_ui.rl --editor` and hold Ctrl over a widget. The outline
 and tooltip identify the widget, its path and its source location. Ctrl+left-click
 opens the matching scene rule. Ctrl+right-click opens the event rule, preferring
-the left button, then the right button, then hover. These clicks never play a move.
+the left button, then the right button, then hover. For generated action buttons,
+both clicks open the `ActionButtons` or `LegalButtons` list that supplies the click.
+If the list cannot be located in the scene rule's file, the editor opens the
+scene rule. Inspection clicks never play a move.
 
 For example, to open Vim in a terminal and jump to the rule, run
 

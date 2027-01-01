@@ -161,7 +161,18 @@ fun<G, Language L, A> action_button(Emitter<G, L> out, A action, ResolvedClick c
 fun<G, Language L, K> add_buttons(Emitter<G, L> out, Emitted made, K widget):
     let widgets : Vector<Emitted>
     for name, action of widget:
+        using ActionType = type(action)
+        let first = widgets.size()
         append_buttons(out, action, widgets)
+        if out.editor:
+            let kind = "ActionButtons"s
+            if made.base == "LegalRow":
+                kind = "LegalButtons"s
+            while first < widgets.size():
+                let child = widgets.get(first).child
+                child.name = "_action_button("s + child.name + ", "s + quoted(out, kind) + ", "s + quoted(out, type_name(ActionType)) + ", "s + quoted(out, out.scene_location) + ")"s
+                widgets.get(first).child = child
+                first = first + 1
     add_children(out, made, children_of(out, widgets))
 
 fun<G, Language L, V, C, P, Actions...> emit(Emitter<G, L> out, ActionButtons<Actions...> widget, V value, Cursor<C, P> cursor) -> Emitted:
