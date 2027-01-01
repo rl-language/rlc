@@ -152,6 +152,13 @@ This writes the interface as a JavaScript module:
 rlc game_ui.rl --interpret=canvas -o ui.mjs
 ```
 
+`--interpret=canvas_editor` writes the same module with the source position of
+the rules behind each widget. Set `sources = []` on the `Context` before the first
+frame, and `sourceAt(ctx, [x, y])` of `base.mjs` answers with the scene rule of
+the innermost widget there, or with the event rule if its last argument is
+`true`. For a generated button, `list` names the `ActionButtons` or
+`LegalButtons` that it comes from, and `path` its action.
+
 The page also needs the game itself and its wrapper. `module.mjs` is the program
 compiled with emcc, `game.js` is what `rlc --javascript` writes, and `base.mjs` is
 in `stdlib/ui/canvas`.

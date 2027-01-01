@@ -211,7 +211,10 @@ fun<G, Language L, K, V, C, P> emit_widget(Emitter<G, L> out, K widget, V value,
         let code = "_located("s + result.child.name + ", "s + quoted(out, path) + ", "s + quoted(out, out.scene_location)
         for click in clicks:
             if !click.alternative:
-                code.append(", ("s + to_string(click.button) + ", "s + quoted(out, click.location) + ")"s)
+                let rule : Vector<String>
+                rule.append(to_string(click.button))
+                rule.append(quoted(out, click.location))
+                code.append(", "s + tuple_code(out, rule))
         result.child.name = code + ")"s
     return result
 

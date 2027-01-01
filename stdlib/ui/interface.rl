@@ -20,6 +20,14 @@ fun<T> javascript_classes(T game) -> String:
     let out : Emitter<T, Language::javascript>
     return write_interface(out, game)
 
+# The same classes, which also say where the rules behind each widget are:
+# see sourceAt of stdlib/ui/canvas/base.mjs.
+fun<T> javascript_classes_with_sources(T game) -> String:
+    export_runtime_functions()
+    let out : Emitter<T, Language::javascript>
+    out.editor = true
+    return "import { located as _located, locatedButton as _action_button } from \"./base.mjs\";\n"s + write_interface(out, game)
+
 # Finds the mistakes in the interface of a game that `rlc-pygame` finds, such as a rule
 # of `simulation_events` without a widget to click. It writes nothing.
 fun<T> check_interface(T game):

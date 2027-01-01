@@ -103,6 +103,9 @@ export class Context {
     this.viewer = viewer;
     this.pictures = pictures ?? new Pictures();
     this.targets = [];
+    // the widgets of the frame that know their rules, the topmost last, or null
+    // when nobody asks for them: see sourceAt
+    this.sources = null;
     // the Tooltips of the frame, with the value and the context of each
     this.tooltips = new Map();
     // the WithTooltips of the frame, the topmost last, with the value and the
@@ -150,6 +153,7 @@ export class Context {
     styled.state = this.state;
     styled.viewer = this.viewer;
     styled.targets = this.targets;
+    styled.sources = this.sources;
     styled.tooltips = this.tooltips;
     styled.hints = this.hints;
     styled.views = this.views;
@@ -1159,14 +1163,14 @@ function showBeside(size, room, position, ctx, draw) {
     const start = after + length > room[a] ? position[a] - distance - length : after;
     return Math.round(Math.max(0, Math.min(start, room[a] - length)));
   });
-  const { targets, marks, hints, views, blockers, frame, g } = ctx;
-  Object.assign(ctx, { targets: [], marks: false, hints: [], views: [], blockers: [], frame: null });
+  const { targets, sources, marks, hints, views, blockers, frame, g } = ctx;
+  Object.assign(ctx, { targets: [], sources: null, marks: false, hints: [], views: [], blockers: [], frame: null });
   g.save();
   g.translate(x, y);
   g.scale(scale, scale);
   draw({ x: 0, y: 0, w: size[0], h: size[1] });
   g.restore();
-  Object.assign(ctx, { targets, marks, hints, views, blockers, frame });
+  Object.assign(ctx, { targets, sources, marks, hints, views, blockers, frame });
 }
 
 // The first child, and the second beside the mouse while it rests on the
@@ -1535,12 +1539,14 @@ export class Animation extends Node {
   }
 
   draw(value, ctx) {
-    const { targets, blockers, marks } = ctx;
+    const { targets, sources, blockers, marks } = ctx;
     ctx.targets = [];
+    ctx.sources = null;
     ctx.blockers = [];
     ctx.marks = false;
     for (const [node, shown] of this.shown) node.draw(shown, ctx);
     ctx.targets = targets;
+    ctx.sources = sources;
     ctx.blockers = blockers;
     ctx.marks = marks;
   }
@@ -2070,8 +2076,13 @@ class WithActionList extends Row {
 
 // Draws child, then marks it if a click on it is legal now.
 export function drawChild(child, value, ctx) {
+  const known = ctx.sources !== null && child.constructor.source !== undefined;
+  // The whole face of an action button, including its caption, is one target.
+  const whole = child instanceof ContentButton;
+  if (known && !whole) ctx.sources.push(child);
   child.frame = ctx.frame;
   child.draw(value, ctx);
+  if (known && whole) ctx.sources.push(child);
   child.after = ctx.blockers.length;
   if (ctx.state !== null && child.is_selected(ctx.state)) child.outline(ctx, ctx.theme.selected, 3);
   if (child.buttons.length === 0) return;
@@ -2153,6 +2164,42 @@ export function dispatch(ctx, state, position, button) {
     state.version++;
   } else state.step(effect);
   return true;
+}
+
+// ---- the rules behind the widgets
+
+// A class with the source of one of its uses: what it shows, as
+// "Game.board[i0]", the position of its scene rule, as "ui.rl:12:5", and those
+// of its events by mouse button, where 0 is the mouse over it. Two uses of one
+// class can have different rules.
+export function located(type, path, scene, ...events) {
+  const known = class extends type {};
+  Object.defineProperty(known, "name", { value: type.name });
+  known.source = { path, scene, events: Object.fromEntries(events) };
+  return known;
+}
+
+// The class of a generated button of action. Its source also names the list
+// that it comes from, ActionButtons or LegalButtons, which is somewhere after
+// the start of the scene rule.
+export function locatedButton(type, list, action, scene) {
+  const known = located(type, action, scene, [1, scene]);
+  known.source.list = list;
+  return known;
+}
+
+// The innermost widget at position with the place of its scene rule, or with
+// event, of the rule for a click on it. Needs a list in ctx.sources before the
+// frame is drawn, and classes of javascript_classes_with_sources. Answers
+// { node, location, path, list }, with the indices in the path, or null.
+export function sourceAt(ctx, position, event = false) {
+  for (const node of (ctx.sources ?? []).toReversed()) {
+    const { path, scene, events, list = null } = node.constructor.source;
+    const location = event ? events[1] || events[3] || events[0] : scene;
+    if (!location || !reaches(ctx, node, position)) continue;
+    return { node, location, list, path: path.replace(/\[i(\d+)\]/g, (whole, i) => (i in node.indices ? `[${node.indices[i]}]` : whole)) };
+  }
+  return null;
 }
 
 // ---- frames
@@ -2343,6 +2390,7 @@ export function draw(root, value, ctx, state = null) {
   const [w, h] = root.measure(value, ctx) ?? [0, 0];
   root.place({ x: pad, y: pad, w, h });
   ctx.targets.length = 0;
+  if (ctx.sources !== null) ctx.sources.length = 0;
   ctx.hints.length = 0;
   ctx.views.length = 0;
   ctx.blockers.length = 0;
