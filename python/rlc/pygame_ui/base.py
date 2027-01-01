@@ -2446,6 +2446,7 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 handoff.ctx = ctx
             if animations:
                 animate(ctx, state)
+            return True
 
         def size():
             if handoff:
@@ -2459,7 +2460,15 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             else:
                 draw(surface, shown(), state.state, ctx, state)
 
-        surface = pygame.display.set_mode(size())
+        requested = size()
+        surface = pygame.display.set_mode(requested)
+        # Repeating set_mode can raise and reposition the window on every
+        # change of text width or number of legal actions.
+        try:
+            from pygame._sdl2 import Window
+            window = Window.from_display_module()
+        except (ImportError, AttributeError):
+            window = None
         pygame.display.set_caption(title)
         clock = pygame.time.Clock()
         mouse = Mouse(ctx)
@@ -2469,7 +2478,8 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             events = pygame.event.get()
             if any(event.type == pygame.QUIT for event in events):
                 break
-            if any(event.type == pygame.KEYDOWN and event.key == pygame.K_a for event in events):
+            refit = any(event.type == pygame.KEYDOWN and event.key == pygame.K_a for event in events)
+            if refit:
                 actions = not actions
             inspecting = editor_mode and pygame.key.get_mods() & pygame.KMOD_CTRL
             if inspecting and not (handoff and handoff.covered):
@@ -2482,12 +2492,24 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 step()
             if reload_ui and not (handoff and handoff.covered):
                 try:
-                    reload_if_ready()
+                    refit = reload_if_ready() or refit
                 except Exception as error:
                     print(f"rlc-pygame: UI reload failed: {error}", file=sys.stderr)
             wanted = size()
-            if wanted != surface.get_size():
-                surface = pygame.display.set_mode(wanted)
+            # Keep space for transient content between moves. A new layout
+            # or an explicit action-list toggle can shrink the window again.
+            if not refit:
+                wanted = tuple(max(old, new) for old, new in zip(requested, wanted))
+            if wanted != requested:
+                requested = wanted
+                if window is not None:
+                    window.size = wanted
+                    pygame.event.pump()
+                    surface = pygame.display.get_surface()
+                elif pygame.key.get_focused():
+                    surface = pygame.display.set_mode(wanted)
+                else:
+                    requested = surface.get_size()
             pos = pygame.mouse.get_pos() if pygame.mouse.get_focused() else None
             mouse.glide.step()
             if not inspecting:
