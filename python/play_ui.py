@@ -12,25 +12,85 @@ stdlib/ui/interface.rl writes, with clicks or random legal actions."""
 from concurrent.futures import ThreadPoolExecutor
 import os
 import random
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic
+from types import ModuleType
 
 from command_line import load_program_from_args, make_rlc_argparse
-from rlc import generate_module, load_generated_module
+from rlc import generate, generate_module, load_generated_module, stdlib_file
 
 
-def build_module(args):
-    """The module of the classes of the interface of the game: the file of
-    --ui, or what the generators of the game write, run with the interpreter."""
+def build_module(args, dependencies=None):
+    """Load the UI and optionally collect the files used to generate it."""
     if getattr(args, "ui", None) is not None:
-        return load_generated_module("ui_tree", args.ui)
-    return generate_module(
-        "ui_tree",
-        [args.source_file],
-        "pygame",
-        rlc_compiler=args.rlc,
-        rlc_includes=list(args.include),
-        stdlib=args.stdlib,
-        extra_rlc_args=[f"--action={args.action}"],
-    )
+        if dependencies is None:
+            return load_generated_module("ui_tree", args.ui)
+        path = Path(args.ui).absolute()
+        dependencies.add(path)
+        # A same-size edit within one second can hit stale Python bytecode.
+        source = path.read_bytes()
+    else:
+        options = dict(sources=[args.source_file], entry="pygame", rlc_compiler=args.rlc,
+                       rlc_includes=list(args.include), stdlib=args.stdlib,
+                       extra_rlc_args=[f"--action={args.action}"])
+        if dependencies is None:
+            return generate_module("ui_tree", **options)
+        options["extra_rlc_args"].append("--MD")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ui_tree.py"
+            source = generate(output=path, **options)
+            stdlib = stdlib_file(".", args.rlc, args.stdlib).resolve()
+            # MultiFileParser writes one absolute path per continuation line.
+            files = Path(str(path) + ".dep").read_text()[len(str(path)) + 1:]
+            for line in files.splitlines():
+                name = line.rstrip(" \\").strip()
+                if name and stdlib not in Path(name).parents:
+                    dependencies.add(Path(name))
+
+    module = ModuleType("ui_tree")
+    module.__file__ = str(path)
+    exec(compile(source, str(path), "exec"), vars(module))
+    return module
+
+
+def modified(path):
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+class WatchUI:
+    """Compile one replacement at a time, keeping edits made during a build."""
+    def __init__(self, args, pool):
+        self.args = args
+        self.pool = pool
+        self.pending = None
+        self.next_check = 0
+        self.times = {}
+
+    def build(self):
+        files = set()
+        module = build_module(self.args, files)
+        self.times = {path: self.times[path] if path in self.times else modified(path)
+                      for path in files}
+        return module
+
+    def poll(self):
+        if self.pending is not None:
+            if self.pending.done():
+                future, self.pending = self.pending, None
+                return future.result().build()
+            return None
+        now = monotonic()
+        if now >= self.next_check:
+            self.next_check = now + 0.25
+            times = {path: modified(path) for path in self.times}
+            if times != self.times:
+                self.times = times
+                self.pending = self.pool.submit(self.build)
+        return None
 
 
 def build_ui(args):
@@ -221,6 +281,8 @@ def main():
         default=None,
         help="the directory of the pictures (default that of the source file)",
     )
+    parser.add_argument("--no-watch", dest="watch", action="store_false",
+                        help="disable automatic UI reload when source files change")
     args = parser.parse_args()
     if args.source_file.endswith(".py") and args.ui is None:
         parser.error("a python wrapper does not contain the interface, give the one of the same game with --ui FILE.py")
@@ -237,6 +299,11 @@ def main():
     if args.video is not None and args.fps < 1:
         parser.error("a --video needs an --fps of at least 1")
 
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        play(args, parser, players, pool)
+
+
+def play(args, parser, players, pool):
     # pygame is not a dependency of the rlc packages
     try:
         from rlc.pygame_ui import Players, run
@@ -253,10 +320,10 @@ def main():
         except RuntimeError as error:
             parser.exit(1, f"rlc-pygame: {error}\n")
 
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        scene = pool.submit(build_module, args)
-        program = load_program_from_args(args, optimize=True, parallel=True)
-        interface = scene.result()
+    watch = WatchUI(args, pool) if args.watch and args.video is None else None
+    scene = pool.submit(watch.build) if watch else pool.submit(build_module, args)
+    program = load_program_from_args(args, optimize=True, parallel=True)
+    interface = scene.result()
     with program:
         state = program.start()
         viewer = args.viewer
@@ -301,6 +368,7 @@ def main():
             assets=assets,
             players=turns,
             hotseat=args.hotseat,
+            reload_ui=watch.poll if watch else None,
             animations=not args.no_animations,
         )
         save_screenshot(surface, args.screenshot)

@@ -15,6 +15,7 @@ import ctypes
 import os
 import random
 import time
+import sys
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
@@ -2384,7 +2385,7 @@ def draw(surface, root, value, ctx, state=None):
 
 
 def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False,
-        viewer=None, assets=".", players=None, hotseat=False, animations=True):
+        viewer=None, assets=".", players=None, hotseat=False, animations=True, reload_ui=None):
     """Shows state until the window is closed or, when given, for frames
     frames, calling step before each frame without a move. With actions,
     the list of legal actions is shown beside the game. The A key shows or
@@ -2392,11 +2393,10 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
     directory of the pictures, and players a Players, called before each
     frame. Without animations, nothing of an Animation is
     shown, and nothing glides."""
-    theme = theme or theme_of(root)
     pygame.display.init()
     pygame.font.init()
     try:
-        ctx = Context(theme, state, viewer, Pictures(assets))
+        ctx = Context(theme or theme_of(root), state, viewer, Pictures(assets))
         if animations:
             animate(ctx, state)
         else:
@@ -2411,6 +2411,25 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
             return listed
         from .hotseat import Hotseat
         handoff = Hotseat(state, ctx, players) if hotseat else None
+
+        def reload_if_ready():
+            nonlocal root, listed, ctx, mouse
+            candidate = reload_ui()
+            if candidate is None:
+                return
+            # Validate layout and drawing before replacing any live widgets.
+            fresh = Context(theme or theme_of(candidate), state, ctx.viewer, Pictures(assets))
+            fresh.clock.moving = animations
+            panel = WithActionList(candidate, state) if actions else None
+            tree = panel if actions else candidate
+            preview = pygame.Surface(window_size(tree, state.state, fresh, state))
+            draw(preview, tree, state.state, fresh, state)
+            mouse = Mouse(fresh)
+            root, listed, ctx = candidate, panel, fresh
+            if handoff:
+                handoff.ctx = ctx
+            if animations:
+                animate(ctx, state)
 
         def size():
             if handoff:
@@ -2442,6 +2461,11 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 players()
             if step and not moved:
                 step()
+            if reload_ui and not (handoff and handoff.covered):
+                try:
+                    reload_if_ready()
+                except Exception as error:
+                    print(f"rlc-pygame: UI reload failed: {error}", file=sys.stderr)
             wanted = size()
             if wanted != surface.get_size():
                 surface = pygame.display.set_mode(wanted)

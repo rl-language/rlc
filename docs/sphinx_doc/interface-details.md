@@ -14,6 +14,16 @@ to read it from top to bottom.
   [tests](#test-an-interface-without-a-window)
 * **Example:** [Space Hulk](#a-large-example)
 
+## Editing a running interface
+
+Save `game_ui.rl` or one of its imports to refresh the window while you play.
+`rlc-pygame` keeps the current game position and skips the standard library.
+With `--ui ui.py`, it watches only `ui.py`. If an edit fails to build or draw,
+the window keeps the previous interface and the terminal shows the error.
+
+Restart to pick up changes to game logic, native functions or data types.
+Use `--no-watch` to disable reloading. Video recording always uses one interface.
+
 ## Start faster
 
 `rlc-pygame game_ui.rl` compiles the game every time. To compile it only once,
