@@ -129,3 +129,20 @@
 .rst-content table.docutils td img {
     max-width: none;
 }
+
+/* Keep each comparison on one line and preserve the relative scale of
+   small widgets. Let large screens shrink to the available column width. */
+.rst-content table.docutils:has(img[src$="_before.png"]) {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.rst-content table.docutils:has(img[src$="_before.png"]) :is(td, th) {
+    text-align: center;
+    vertical-align: middle;
+}
+
+.rst-content table.docutils:has(img[src$="_before.png"]) td img {
+    max-width: 100%;
+    height: auto;
+}

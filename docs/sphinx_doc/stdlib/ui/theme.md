@@ -30,6 +30,12 @@ enum Palette:
 The colors that have a name. `none` is the usual color of the interface, and
 `tint` is the color that the `Tinted` around a widget gives.
 
+Change the named color from red to blue.
+
+| Before | After |
+| --- | --- |
+| ![Palette before](../../imgs/ui/reference/Palette_before.png) | ![Palette after](../../imgs/ui/reference/Palette_after.png) |
+
 **Satisfies:** [`BoundedInBytes`](../serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](../serialization/to_byte_vector.md#bytevectorserializable), [`Enum`](../enum_utils.md#enum), [`Enumerable`](../enumeration.md#enumerable), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable).
 
 ### Rgb
@@ -51,6 +57,12 @@ map to_scene:
     Game -> Filled<Rectangle{width: 90, height: 40, color: Rgb{r: 47, g: 56, b: 73}}>
 ```
 
+Replace green with a custom slate color.
+
+| Before | After |
+| --- | --- |
+| ![Rgb before](../../imgs/ui/reference/Rgb_before.png) | ![Rgb after](../../imgs/ui/reference/Rgb_after.png) |
+
 `transparency` is how much you see of what is behind, from 0 for nothing to 100
 for everything.
 
@@ -61,6 +73,12 @@ using Color = Palette | Rgb
 ```
 
 A color: a name such as `red`, or an `Rgb`.
+
+Replace green with a custom slate color.
+
+| Before | After |
+| --- | --- |
+| ![Color before](../../imgs/ui/reference/Color_before.png) | ![Color after](../../imgs/ui/reference/Color_after.png) |
 
 ### Functions
 
@@ -79,6 +97,12 @@ fun owner_color(Unit unit) -> Rgb:
     return rgb(190, 62, 70)
 ```
 
+Tint the symbol and number by owner.
+
+| Before | After |
+| --- | --- |
+| ![rgb before](../../imgs/ui/reference/rgb_function_before.png) | ![rgb after](../../imgs/ui/reference/rgb_function_after.png) |
+
 ```rlc
 fun rgb(Int r, Int g, Int b, Int transparency) -> Rgb
 ```
@@ -96,6 +120,12 @@ enum Inherit:
 
 What a size is when you do not write it: the usual one.
 
+Change the color and inherit the outer font size.
+
+| Before | After |
+| --- | --- |
+| ![Inherit before](../../imgs/ui/reference/Inherit_before.png) | ![Inherit after](../../imgs/ui/reference/Inherit_after.png) |
+
 **Satisfies:** [`BoundedInBytes`](../serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](../serialization/to_byte_vector.md#bytevectorserializable), [`Enum`](../enum_utils.md#enum), [`Enumerable`](../enumeration.md#enumerable), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable).
 
 ### Size
@@ -105,6 +135,12 @@ using Size = Inherit | Int
 ```
 
 A size in pixels, or the usual one.
+
+Increase the font size while using the default font.
+
+| Before | After |
+| --- | --- |
+| ![Size before](../../imgs/ui/reference/Size_before.png) | ![Size after](../../imgs/ui/reference/Size_after.png) |
 
 ### Weight
 
@@ -116,6 +152,12 @@ enum Weight:
 ```
 
 How thick a text is. `theme` is the usual thickness.
+
+Enlarge the score and make it bold.
+
+| Before | After |
+| --- | --- |
+| ![Weight before](../../imgs/ui/reference/Weight_before.png) | ![Weight after](../../imgs/ui/reference/Weight_after.png) |
 
 **Satisfies:** [`BoundedInBytes`](../serialization/to_byte_vector.md#boundedinbytes), [`ByteVectorParsable`](../serialization/to_byte_vector.md#bytevectorparsable), [`ByteVectorSerializable`](../serialization/to_byte_vector.md#bytevectorserializable), [`Enum`](../enum_utils.md#enum), [`Enumerable`](../enumeration.md#enumerable), [`StringParsable`](../string.md#stringparsable), [`StringSerializable`](../string.md#stringserializable).
 
@@ -147,6 +189,12 @@ map to_scene:
     Game -> WithSizes<Sizes{font: 32, font_name: "fonts/map.ttf"}, Field<Game.score>>
 ```
 
+Increase the font size while using the default font.
+
+| Before | After |
+| --- | --- |
+| ![Sizes before](../../imgs/ui/reference/Sizes_before.png) | ![Sizes after](../../imgs/ui/reference/Sizes_after.png) |
+
 ### Buttons
 
 ```rlc
@@ -172,6 +220,12 @@ map to_scene:
     Game -> WithButtons<Buttons{color: orange, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
 ```
 
+Round the corners and add a shadow.
+
+| Before | After |
+| --- | --- |
+| ![Buttons before](../../imgs/ui/reference/Buttons_before.png) | ![Buttons after](../../imgs/ui/reference/Buttons_after.png) |
+
 ## Themes
 
 ### Colors
@@ -195,6 +249,12 @@ cls Colors:
 
 The colors of the whole interface. What you leave out keeps its usual color.
 
+Switch the game to light text on a dark background.
+
+| Before | After |
+| --- | --- |
+| ![Colors before](../../imgs/ui/reference/Colors_before.png) | ![Colors after](../../imgs/ui/reference/Colors_after.png) |
+
 ### Theme
 
 ```rlc
@@ -203,6 +263,12 @@ cls<Colors C> Theme:
 ```
 
 What a rule of `to_theme` gives: the colors of a game.
+
+Switch the game to light text on a dark background.
+
+| Before | After |
+| --- | --- |
+| ![Theme before](../../imgs/ui/reference/Theme_before.png) | ![Theme after](../../imgs/ui/reference/Theme_after.png) |
 
 #### Methods of Theme
 
@@ -225,3 +291,9 @@ The colors of a game.
 map to_theme:
     Game -> Theme<Colors{background: black, text: white}>
 ```
+
+Switch the game to light text on a dark background.
+
+| Before | After |
+| --- | --- |
+| ![to_theme before](../../imgs/ui/reference/to_theme_before.png) | ![to_theme after](../../imgs/ui/reference/to_theme_after.png) |

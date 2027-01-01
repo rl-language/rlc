@@ -16,6 +16,8 @@
 # What the module is <about>.
 #
 #     let example = 1
+#
+# ![Example image](../images/example.png)
 
 import string
 import collections.vector
@@ -96,6 +98,7 @@ CHECK-EMPTY:
 CHECK-NEXT: ```rl
 CHECK-NEXT: let example = 1
 CHECK-NEXT: ```
+CHECK: ![Example image](../images/example.png)
 CHECK: import games.documentation
 CHECK: It also imports `string`, `collections.vector`.
 CHECK: [Source](https://example.com/a.rl)

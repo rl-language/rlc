@@ -11,7 +11,7 @@ to read it from top to bottom.
   [buttons](#buttons), [functions](#functions), [positions](#positions),
   [places](#places)
 * **Extending:** [your own widget](#your-own-widget), [errors](#report-an-error),
-  [tests](#test-an-interface-without-a-window)
+  [tests](game-interfaces.md#check-it-without-a-window)
 * **Example:** [Space Hulk](#a-large-example)
 
 ## Editing a running interface

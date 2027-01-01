@@ -18,6 +18,12 @@
 #     map simulation_events:
 #         for<X, Y> Game.board[Y][X] -> OnClick<GameMark, X, Y>
 #
+# Draw the marks and outline playable squares.
+#
+# | Before | After |
+# | --- | --- |
+# | ![scene before](../../imgs/ui/reference/scene_before.png) | ![scene after](../../imgs/ui/reference/scene_after.png) |
+#
 # This module imports four others:
 #
 # - `ui.drawable` has what you can draw, for the rules of `to_scene`

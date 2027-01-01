@@ -8,6 +8,12 @@
 #     let made = widget_class("Ring"s, "ring"s)
 #     add_field(out, made, "radius", to_string(C.radius))
 #
+# Change the generated radius from 10 to 20 pixels.
+#
+# | Before | After |
+# | --- | --- |
+# | ![emitter before](../../imgs/ui/reference/emitter_before.png) | ![emitter after](../../imgs/ui/reference/emitter_after.png) |
+#
 # This is `radius = 20` in Python and `static radius = 20;` in JavaScript.
 
 import string

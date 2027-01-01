@@ -64,6 +64,12 @@ fun needs_no_click(AnyGameAction action) -> Bool:
     return action is GameSkipToEnd
 ```
 
+The game can leave an automated action off the screen. The rule only affects the coverage check.
+
+| Before | After |
+| --- | --- |
+| ![SaysWhatNeedsNoClick before](../../imgs/ui/reference/SaysWhatNeedsNoClick_before.png) | ![SaysWhatNeedsNoClick after](../../imgs/ui/reference/SaysWhatNeedsNoClick_after.png) |
+
 ## HasPlayers
 
 ```rlc

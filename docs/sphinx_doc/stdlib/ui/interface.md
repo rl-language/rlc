@@ -29,6 +29,13 @@ of stdlib/ui/canvas/base.mjs. They read the game through the wrapper that
 rlc --javascript writes.
 
 ```rlc
+fun<T> javascript_classes_with_sources(T game) -> String
+```
+
+The same classes, which also say where the rules behind each widget are:
+see sourceAt of stdlib/ui/canvas/base.mjs.
+
+```rlc
 fun<T> check_interface(T game)
 ```
 

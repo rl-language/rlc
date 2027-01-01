@@ -32,6 +32,12 @@ fun is_drawable(HealthBar kind):
     return
 ```
 
+Example output for a custom health display, built here with boxed labels.
+
+| Before | After |
+| --- | --- |
+| ![Drawable before](../../imgs/ui/reference/Drawable_before.png) | ![Drawable after](../../imgs/ui/reference/Drawable_after.png) |
+
 **Satisfied by:** [`ActionButtons`](#actionbuttons), [`ActionSpots`](#actionspots), [`ActionSpotsAt`](#actionspotsat), [`ActionTitle`](#actiontitle), [`Animation`](#animation), [`Boxed`](#boxed), [`Button`](#button), [`Caption`](#caption), [`Centered`](#centered), [`Column`](#column), [`Computed`](#computed), [`ComputedFor`](#computedfor), [`CurrentValue`](#currentvalue), [`Delayed`](#delayed), [`Disc`](#disc), [`EnumLabel`](#enumlabel), [`EveryIndex`](#everyindex), [`Expands`](#expands), [`Field`](#field), [`Fields`](#fields), [`Filled`](#filled), [`Follows`](#follows), [`Framed`](#framed), [`Glides`](#glides), [`Grid`](#grid), [`Grid2D`](#grid2d), [`InputBlocking`](#inputblocking), [`Label`](#label), [`Lasts`](#lasts), [`Layers`](#layers), [`LegalButtons`](#legalbuttons), [`List`](#list), [`NamedFields`](#namedfields), [`OwnerOnly`](#owneronly), [`Paragraph`](#paragraph), [`Picture`](#picture), [`PictureOf`](#pictureof), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Polygon`](#polygon), [`Ring`](#ring), [`Rises`](#rises), [`Row`](#row), [`Scaled`](#scaled), [`Scatter`](#scatter), [`Square`](#square), [`Stacked`](#stacked), [`Switch`](#switch), [`Tinted`](#tinted), [`Titled`](#titled), [`Tooltip`](#tooltip), [`Travels`](#travels), [`Unmarked`](#unmarked), [`Unnamed`](#unnamed), [`Unseen`](#unseen), [`Viewport`](#viewport), [`When`](#when), [`WithButtons`](#withbuttons), [`WithEvents`](#withevents), [`WithSizes`](#withsizes), [`WithTooltip`](#withtooltip), [`Wrap`](#wrap).
 
 ## Clickable
@@ -56,6 +62,12 @@ using Score = Label<Text{prefix: "Score "}>
 fun is_clickable(Score kind):
     return
 ```
+
+A score label becomes an available click.
+
+| Before | After |
+| --- | --- |
+| ![Clickable before](../../imgs/ui/reference/Clickable_before.png) | ![Clickable after](../../imgs/ui/reference/Clickable_after.png) |
 
 **Satisfied by:** [`Button`](#button), [`CurrentValue`](#currentvalue), [`Disc`](#disc), [`Filled`](#filled), [`Framed`](#framed), [`PictureOf`](#pictureof), [`Ring`](#ring), [`Square`](#square), [`Switch`](#switch).
 
@@ -86,6 +98,12 @@ map to_scene:
     Game.turn -> Label<Text{prefix: "Turn ", suffix: " of 10"}>
 ```
 
+Give the turn number a prefix and suffix.
+
+| Before | After |
+| --- | --- |
+| ![Text before](../../imgs/ui/reference/Text_before.png) | ![Text after](../../imgs/ui/reference/Text_after.png) |
+
 ### Label
 
 ```rlc
@@ -105,6 +123,12 @@ map to_scene:
     >
 ```
 
+Label both numbers.
+
+| Before | After |
+| --- | --- |
+| ![Label before](../../imgs/ui/reference/Label_before.png) | ![Label after](../../imgs/ui/reference/Label_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`Unclickable`](../ui/show.md#unclickable).
 
 ### Paragraph
@@ -121,6 +145,12 @@ Writes a text on several lines. A new line starts after `Width` pixels.
 map to_scene:
     Game -> Field<Game.story, Paragraph<220>>
 ```
+
+Wrap the story at 220 pixels.
+
+| Before | After |
+| --- | --- |
+| ![Paragraph before](../../imgs/ui/reference/Paragraph_before.png) | ![Paragraph after](../../imgs/ui/reference/Paragraph_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable), [`Unclickable`](../ui/show.md#unclickable).
 
@@ -139,6 +169,12 @@ Writes a variable whose type is an enum, by its name. In the example, when
 map to_scene:
     Game -> Field<Game.color, EnumLabel>
 ```
+
+Show the name of the second color.
+
+| Before | After |
+| --- | --- |
+| ![EnumLabel before](../../imgs/ui/reference/EnumLabel_before.png) | ![EnumLabel after](../../imgs/ui/reference/EnumLabel_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable), [`Unclickable`](../ui/show.md#unclickable).
 
@@ -160,6 +196,12 @@ map to_scene:
     Game -> Row<Square<Style{text: "X", color: red}>, Field<Game.turn>>
 ```
 
+Give the empty square a red background and an X.
+
+| Before | After |
+| --- | --- |
+| ![Style before](../../imgs/ui/reference/Style_before.png) | ![Style after](../../imgs/ui/reference/Style_after.png) |
+
 ### Square
 
 ```rlc
@@ -176,6 +218,12 @@ you see.
 map to_scene:
     Game -> Row<Square<Style{text: "X", color: red}>, Field<Game.turn>>
 ```
+
+Add a square beside the turn.
+
+| Before | After |
+| --- | --- |
+| ![Square before](../../imgs/ui/reference/Square_before.png) | ![Square after](../../imgs/ui/reference/Square_after.png) |
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
@@ -194,6 +242,12 @@ map to_scene:
     Game -> Column<Caption<"My game">, Field<Game.board>>
 ```
 
+Put a fixed heading above the board.
+
+| Before | After |
+| --- | --- |
+| ![Caption before](../../imgs/ui/reference/Caption_before.png) | ![Caption after](../../imgs/ui/reference/Caption_after.png) |
+
 **Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable).
 
 ### Unseen
@@ -211,6 +265,12 @@ leaves the empty box.
 map to_scene:
     Unit.id -> Unseen
 ```
+
+Hide the ID values. The enclosing layout keeps their titles.
+
+| Before | After |
+| --- | --- |
+| ![Unseen before](../../imgs/ui/reference/Unseen_before.png) | ![Unseen after](../../imgs/ui/reference/Unseen_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -239,6 +299,12 @@ map to_scene:
     >
 ```
 
+Compare a solid circle with a four-pixel outline.
+
+| Before | After |
+| --- | --- |
+| ![Circle before](../../imgs/ui/reference/Circle_before.png) | ![Circle after](../../imgs/ui/reference/Circle_after.png) |
+
 ### Ring
 
 ```rlc
@@ -253,6 +319,12 @@ Draws a circle. It is always the same, and shows no variable of the game.
 map to_scene:
     Game -> Row<Ring<Circle{radius: 20, width: 4, color: orange}>, Field<Game.turn>>
 ```
+
+Place an orange ring beside the turn.
+
+| Before | After |
+| --- | --- |
+| ![Ring before](../../imgs/ui/reference/Ring_before.png) | ![Ring after](../../imgs/ui/reference/Ring_after.png) |
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
@@ -282,6 +354,12 @@ map to_scene:
     Game -> Filled<Rectangle{width: 90, height: 40, color: green}>
 ```
 
+Widen the green area to 90 pixels.
+
+| Before | After |
+| --- | --- |
+| ![Rectangle before](../../imgs/ui/reference/Rectangle_before.png) | ![Rectangle after](../../imgs/ui/reference/Rectangle_after.png) |
+
 ### Filled
 
 ```rlc
@@ -301,6 +379,12 @@ map to_scene:
     >
 ```
 
+Fill the area behind the board.
+
+| Before | After |
+| --- | --- |
+| ![Filled before](../../imgs/ui/reference/Filled_before.png) | ![Filled after](../../imgs/ui/reference/Filled_after.png) |
+
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
 ### Picture
@@ -318,6 +402,12 @@ missing, you see a box with its name.
 map to_scene:
     Game -> Layers<Picture<"map.png", 880, 600>, Field<Game.board>>
 ```
+
+Put a map behind the pieces.
+
+| Before | After |
+| --- | --- |
+| ![Picture before](../../imgs/ui/reference/Picture_before.png) | ![Picture after](../../imgs/ui/reference/Picture_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -340,6 +430,12 @@ used.
 map to_scene:
     Game -> Field<Game.card, PictureOf<"cards/{}.png", 120, 190>>
 ```
+
+Use the card number to choose a ship picture.
+
+| Before | After |
+| --- | --- |
+| ![PictureOf before](../../imgs/ui/reference/PictureOf_before.png) | ![PictureOf after](../../imgs/ui/reference/PictureOf_after.png) |
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
@@ -366,6 +462,12 @@ map to_scene:
     >
 ```
 
+Show only the board and turn.
+
+| Before | After |
+| --- | --- |
+| ![Field before](../../imgs/ui/reference/Field_before.png) | ![Field after](../../imgs/ui/reference/Field_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### NamedFields
@@ -385,6 +487,12 @@ map to_scene:
     Game -> NamedFields<Game.turn, Game.score>
 ```
 
+Keep two named fields.
+
+| Before | After |
+| --- | --- |
+| ![NamedFields before](../../imgs/ui/reference/NamedFields_before.png) | ![NamedFields after](../../imgs/ui/reference/NamedFields_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Unnamed
@@ -395,7 +503,7 @@ cls Unnamed
 
 Shows all the fields of a class without their names, one under the other. Each
 one looks as its rule says. A class with one field and no rule looks like this.
-On a `Bool`, `Int`, `Float` or `String` field, shows the value without its title.
+On a Bool, Int, Float or String field, shows the value without its title.
 To show only some of the fields, use `Field`.
 
 **Example:**
@@ -405,6 +513,12 @@ map to_scene:
     # the board, and then the score
     Game -> Unnamed
 ```
+
+Remove the board and score titles.
+
+| Before | After |
+| --- | --- |
+| ![Unnamed before](../../imgs/ui/reference/Unnamed_before.png) | ![Unnamed after](../../imgs/ui/reference/Unnamed_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -425,6 +539,12 @@ as its rule says.
 map to_scene:
     Player -> Fields<>
 ```
+
+Show the field names for each player.
+
+| Before | After |
+| --- | --- |
+| ![Fields before](../../imgs/ui/reference/Fields_before.png) | ![Fields after](../../imgs/ui/reference/Fields_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -461,6 +581,12 @@ map to_scene:
     Game -> When<is_last, Caption<"Last turn">, Field<Game.turn>>
 ```
 
+Advance from turn seven to the last turn.
+
+| Before | After |
+| --- | --- |
+| ![When before](../../imgs/ui/reference/When_before.png) | ![When after](../../imgs/ui/reference/When_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Switch
@@ -492,6 +618,12 @@ map to_scene:
     Game.board[Int][Int] -> Mark
 ```
 
+Replace the values 0, 1 and 2 with empty, X and O squares.
+
+| Before | After |
+| --- | --- |
+| ![Switch before](../../imgs/ui/reference/Switch_before.png) | ![Switch after](../../imgs/ui/reference/Switch_after.png) |
+
 **Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Clickable`](#clickable), [`Drawable`](#drawable).
 
 ### CurrentValue
@@ -514,6 +646,12 @@ map to_scene:
     Door -> Picture<"door.png", 40, 40>
 ```
 
+Frame the picture for the active alternative.
+
+| Before | After |
+| --- | --- |
+| ![CurrentValue before](../../imgs/ui/reference/CurrentValue_before.png) | ![CurrentValue after](../../imgs/ui/reference/CurrentValue_after.png) |
+
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
 ### Computed
@@ -535,6 +673,12 @@ fun turns_left(Game game) -> Int:
 map to_scene:
     Game -> Computed<turns_left, Label<Text{suffix: " turns left"}>>
 ```
+
+Calculate the number of turns remaining.
+
+| Before | After |
+| --- | --- |
+| ![Computed before](../../imgs/ui/reference/Computed_before.png) | ![Computed after](../../imgs/ui/reference/Computed_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -567,6 +711,12 @@ map to_scene:
     Game -> ComputedFor<health_of, Label<Text{prefix: "Health "}>, Selected<"unit">>
 ```
 
+Select the middle unit to read its health.
+
+| Before | After |
+| --- | --- |
+| ![ComputedFor before](../../imgs/ui/reference/ComputedFor_before.png) | ![ComputedFor after](../../imgs/ui/reference/ComputedFor_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Disc
@@ -591,6 +741,12 @@ fun size_of(Unit unit) -> Int:
 map to_scene:
     Unit -> Disc<size_of, Circle{color: blue}, Field<Unit.health>>
 ```
+
+Size the discs by health.
+
+| Before | After |
+| --- | --- |
+| ![Disc before](../../imgs/ui/reference/Disc_before.png) | ![Disc after](../../imgs/ui/reference/Disc_after.png) |
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
@@ -624,6 +780,12 @@ map to_scene:
     >>
 ```
 
+Tint the symbol and number by owner.
+
+| Before | After |
+| --- | --- |
+| ![Tinted before](../../imgs/ui/reference/Tinted_before.png) | ![Tinted after](../../imgs/ui/reference/Tinted_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Stroke
@@ -636,6 +798,12 @@ cls Stroke:
 
 How to draw a `Polygon`. `width` is how thick the line is: with 0, the shape
 is filled.
+
+Join the three shoreline points in blue.
+
+| Before | After |
+| --- | --- |
+| ![Stroke before](../../imgs/ui/reference/Stroke_before.png) | ![Stroke after](../../imgs/ui/reference/Stroke_after.png) |
 
 ### Polygon
 
@@ -664,6 +832,12 @@ map to_scene:
     Game -> Layers<Field<Game.board>, Polygon<shore, Stroke{color: blue}>>
 ```
 
+Join the three shoreline points in blue.
+
+| Before | After |
+| --- | --- |
+| ![Polygon before](../../imgs/ui/reference/Polygon_before.png) | ![Polygon after](../../imgs/ui/reference/Polygon_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### OwnerOnly
@@ -688,6 +862,12 @@ map to_scene:
     HiddenInformation<Card> -> OwnerOnly<Field<HiddenInformation<Card>.value>, Caption<"a card">>
 ```
 
+Compare the opponent’s view with the owner’s view.
+
+| Before | After |
+| --- | --- |
+| ![OwnerOnly before](../../imgs/ui/reference/OwnerOnly_before.png) | ![OwnerOnly after](../../imgs/ui/reference/OwnerOnly_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ## Layout
@@ -708,6 +888,12 @@ map to_scene:
     Game -> Column<Caption<"My game">, Field<Game.board>, Field<Game.score>>
 ```
 
+Stack the heading, board and score.
+
+| Before | After |
+| --- | --- |
+| ![Column before](../../imgs/ui/reference/Column_before.png) | ![Column after](../../imgs/ui/reference/Column_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
 ### Row
@@ -725,6 +911,12 @@ Puts widgets side by side.
 map to_scene:
     Game -> Row<Field<Game.board>, Field<Game.score>>
 ```
+
+Move the score to the right of the board.
+
+| Before | After |
+| --- | --- |
+| ![Row before](../../imgs/ui/reference/Row_before.png) | ![Row after](../../imgs/ui/reference/Row_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
@@ -745,6 +937,12 @@ map to_scene:
     Game -> Wrap<300, LegalButtons<GameWait, GamePaint>>
 ```
 
+Wrap the legal actions in a narrow window.
+
+| Before | After |
+| --- | --- |
+| ![Wrap before](../../imgs/ui/reference/Wrap_before.png) | ![Wrap after](../../imgs/ui/reference/Wrap_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Layers
@@ -762,6 +960,12 @@ Draws widgets on top of each other. The first is at the bottom.
 map to_scene:
     Game -> Layers<Picture<"map.png", 880, 600>, Field<Game.score>>
 ```
+
+Draw the score over the map.
+
+| Before | After |
+| --- | --- |
+| ![Layers before](../../imgs/ui/reference/Layers_before.png) | ![Layers after](../../imgs/ui/reference/Layers_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -783,6 +987,12 @@ map to_scene:
     Game.hand -> Grid<3, Label<Text{}>>
 ```
 
+Arrange six cards in two rows of three.
+
+| Before | After |
+| --- | --- |
+| ![Grid before](../../imgs/ui/reference/Grid_before.png) | ![Grid after](../../imgs/ui/reference/Grid_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Grid2D
@@ -802,6 +1012,12 @@ map to_scene:
     Game.board[Int][Int] -> Label<Text{}>
 ```
 
+Keep each row of the board on its own line.
+
+| Before | After |
+| --- | --- |
+| ![Grid2D before](../../imgs/ui/reference/Grid2D_before.png) | ![Grid2D after](../../imgs/ui/reference/Grid2D_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### List
@@ -820,6 +1036,12 @@ says, or as the widget that you write here.
 map to_scene:
     Game -> Field<Game.units, List<Field<Unit.health>>>
 ```
+
+List the health of each unit vertically.
+
+| Before | After |
+| --- | --- |
+| ![List before](../../imgs/ui/reference/List_before.png) | ![List after](../../imgs/ui/reference/List_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
@@ -845,6 +1067,12 @@ map to_scene:
         Field<Game.units, Scatter<Unit.x, Unit.y, Field<Unit.health>>>
     >
 ```
+
+Place each health value in its grid cell.
+
+| Before | After |
+| --- | --- |
+| ![Scatter before](../../imgs/ui/reference/Scatter_before.png) | ![Scatter after](../../imgs/ui/reference/Scatter_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable).
 
@@ -879,6 +1107,12 @@ map to_scene:
     >
 ```
 
+Place unit health at the map coordinates.
+
+| Before | After |
+| --- | --- |
+| ![Placed before](../../imgs/ui/reference/Placed_before.png) | ![Placed after](../../imgs/ui/reference/Placed_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels), [`Movable`](#movable), [`Placement`](#placement).
 
 ### PlacedAt
@@ -911,6 +1145,12 @@ map to_scene:
     >
 ```
 
+Place unit health at the map coordinates.
+
+| Before | After |
+| --- | --- |
+| ![PlacedAt before](../../imgs/ui/reference/PlacedAt_before.png) | ![PlacedAt after](../../imgs/ui/reference/PlacedAt_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels), [`Movable`](#movable), [`Placement`](#placement).
 
 ### Placement
@@ -923,6 +1163,12 @@ trait<T> Placement:
 What you can put in a `Stacked` or in an `EveryIndex`: a `Placed`, a `PlacedAt`,
 or the other of the two.
 
+At the same position, the front unit covers the one behind it.
+
+| Before | After |
+| --- | --- |
+| ![Placement before](../../imgs/ui/reference/Placement_before.png) | ![Placement after](../../imgs/ui/reference/Placement_after.png) |
+
 **Satisfied by:** [`EveryIndex`](#everyindex), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Stacked`](#stacked).
 
 ### Lined
@@ -933,6 +1179,12 @@ trait<T> Lined:
 ```
 
 What you can put in a `Centered`: a `Row`, a `Column`, a `List` or a `Titled`.
+
+Align the coin count with the center of the disc.
+
+| Before | After |
+| --- | --- |
+| ![Lined before](../../imgs/ui/reference/Lined_before.png) | ![Lined after](../../imgs/ui/reference/Lined_after.png) |
 
 **Satisfied by:** [`Column`](#column), [`List`](#list), [`Row`](#row), [`Titled`](#titled).
 
@@ -953,6 +1205,12 @@ map to_scene:
     Game -> Centered<Row<Picture<"coin.png", 40, 40>, Field<Game.coins>>>
 ```
 
+Align the coin count with the center of the disc.
+
+| Before | After |
+| --- | --- |
+| ![Centered before](../../imgs/ui/reference/Centered_before.png) | ![Centered after](../../imgs/ui/reference/Centered_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Stacked
@@ -972,6 +1230,12 @@ function in the example of `PlacedAt`.
 map to_scene:
     Game.units -> Stacked<PlacedAt<unit_at, Field<Unit.health>>>
 ```
+
+At the same position, the front unit covers the one behind it.
+
+| Before | After |
+| --- | --- |
+| ![Stacked before](../../imgs/ui/reference/Stacked_before.png) | ![Stacked after](../../imgs/ui/reference/Stacked_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
 
@@ -1001,6 +1265,12 @@ map to_scene:
     Game.players[Int].cards -> EveryIndex<PlacedAt<card_at, Label<Text{}>>>
 ```
 
+Use both player and card indices to place the hands.
+
+| Before | After |
+| --- | --- |
+| ![EveryIndex before](../../imgs/ui/reference/EveryIndex_before.png) | ![EveryIndex after](../../imgs/ui/reference/EveryIndex_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`Movable`](#movable), [`Placement`](#placement).
 
 ### Movable
@@ -1011,6 +1281,12 @@ trait<T> Movable:
 ```
 
 What you can put in a `Glides`: a `Scatter` or a `Placement`.
+
+Catch the left ship halfway through its 300 ms move.
+
+| Before | After |
+| --- | --- |
+| ![Movable before](../../imgs/ui/reference/Movable_before.png) | ![Movable after](../../imgs/ui/reference/Movable_after.png) |
 
 **Satisfied by:** [`EveryIndex`](#everyindex), [`Placed`](#placed), [`PlacedAt`](#placedat), [`Scatter`](#scatter), [`Stacked`](#stacked).
 
@@ -1037,6 +1313,12 @@ that was not shown before appears at its place.
 map to_scene:
     Game.units -> Glides<300, PlacedAt<unit_at, Field<Unit.health>>>
 ```
+
+Catch the left ship halfway through its 300 ms move.
+
+| Before | After |
+| --- | --- |
+| ![Glides before](../../imgs/ui/reference/Glides_before.png) | ![Glides after](../../imgs/ui/reference/Glides_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1069,6 +1351,12 @@ map to_scene:
     Game -> Titled<"Turn ", Field<Game.turn>>
 ```
 
+Add a title to the turn.
+
+| Before | After |
+| --- | --- |
+| ![Titled before](../../imgs/ui/reference/Titled_before.png) | ![Titled after](../../imgs/ui/reference/Titled_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`Lined`](#lined).
 
 ### Area
@@ -1098,6 +1386,12 @@ cls Area:
 
 The box of a `Boxed`, in pixels.
 
+Give the score padding and a rounded yellow background.
+
+| Before | After |
+| --- | --- |
+| ![Area before](../../imgs/ui/reference/Area_before.png) | ![Area after](../../imgs/ui/reference/Area_after.png) |
+
 ### Boxed
 
 ```rlc
@@ -1114,6 +1408,12 @@ map to_scene:
     Game -> Boxed<Area{padding: 10, radius: 8, color: yellow}, Field<Game.score>>
 ```
 
+Give the score padding and a rounded yellow background.
+
+| Before | After |
+| --- | --- |
+| ![Boxed before](../../imgs/ui/reference/Boxed_before.png) | ![Boxed after](../../imgs/ui/reference/Boxed_after.png) |
+
 The box hides together with what is inside, as with a `When`. Only a box around
 `Unseen` itself stays, with the size of its `Area`: an empty place that can still
 be clicked. In the example, 0 is an empty square of a board that is a picture.
@@ -1124,6 +1424,12 @@ be clicked. In the example, 0 is an empty square of a board that is a picture.
 map to_scene:
     Game.board[Int] -> Switch<Boxed<Area{width: 60, height: 60}, Unseen>, Picture<"cross.png", 60, 60>>
 ```
+
+Reserve space for an empty cell beside the mark.
+
+| Before | After |
+| --- | --- |
+| ![Boxed before](../../imgs/ui/reference/Boxed2_before.png) | ![Boxed after](../../imgs/ui/reference/Boxed2_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1142,6 +1448,12 @@ Changes the sizes, the font or the text color of the widgets inside.
 map to_scene:
     Game -> WithSizes<Sizes{font: 44, weight: bold}, Field<Game.score>>
 ```
+
+Enlarge the score and make it bold.
+
+| Before | After |
+| --- | --- |
+| ![WithSizes before](../../imgs/ui/reference/WithSizes_before.png) | ![WithSizes after](../../imgs/ui/reference/WithSizes_after.png) |
 
 **Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable).
 
@@ -1162,6 +1474,12 @@ map to_scene:
     Game -> WithButtons<Buttons{color: orange, fade: red, radius: 12, shadow: 6}, Button<"Wait", OnClick<GameWait>>>
 ```
 
+Apply a gradient, rounded corners and a shadow.
+
+| Before | After |
+| --- | --- |
+| ![WithButtons before](../../imgs/ui/reference/WithButtons_before.png) | ![WithButtons after](../../imgs/ui/reference/WithButtons_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Framed
@@ -1180,6 +1498,12 @@ you get a button that shows anything, not only a text.
 map to_scene:
     Game -> WithEvents<Framed<Field<Game.score>>, OnClick<GameWait>>
 ```
+
+Make the score look and act like a button.
+
+| Before | After |
+| --- | --- |
+| ![Framed before](../../imgs/ui/reference/Framed_before.png) | ![Framed after](../../imgs/ui/reference/Framed_after.png) |
 
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable).
 
@@ -1200,6 +1524,12 @@ mouse stay.
 map to_scene:
     Game -> Unmarked<Field<Game.board>>
 ```
+
+Keep the clicks but hide the legal move outlines.
+
+| Before | After |
+| --- | --- |
+| ![Unmarked before](../../imgs/ui/reference/Unmarked_before.png) | ![Unmarked after](../../imgs/ui/reference/Unmarked_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1227,6 +1557,12 @@ using Menu = Boxed<Area{width: 300, height: 200, color: white}, Field<Game.offer
 map to_scene:
     Game -> Layers<Field<Game.board>, When<is_trading, InputBlocking<Menu>>>
 ```
+
+Open a menu that blocks clicks on the cells it covers.
+
+| Before | After |
+| --- | --- |
+| ![InputBlocking before](../../imgs/ui/reference/InputBlocking_before.png) | ![InputBlocking after](../../imgs/ui/reference/InputBlocking_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1258,6 +1594,12 @@ map simulation_events:
     for<I> Game.units[I] -> OnHover<Select<"looked">, I>
 ```
 
+Hover over the first unit to reveal its health.
+
+| Before | After |
+| --- | --- |
+| ![Tooltip before](../../imgs/ui/reference/Tooltip_before.png) | ![Tooltip after](../../imgs/ui/reference/Tooltip_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### WithTooltip
@@ -1285,6 +1627,12 @@ map to_scene:
     Card -> WithTooltip<Look, Column<Scaled<300, Look>, Titled<"Price ", Field<Card.price>>>>
 ```
 
+Rest the pointer on the ship to see its price.
+
+| Before | After |
+| --- | --- |
+| ![WithTooltip before](../../imgs/ui/reference/WithTooltip_before.png) | ![WithTooltip after](../../imgs/ui/reference/WithTooltip_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Scaled
@@ -1304,6 +1652,12 @@ map to_scene:
     Game -> Row<Field<Game.map>, Scaled<50, Field<Game.discarded>>>
 ```
 
+Draw the second map at half size.
+
+| Before | After |
+| --- | --- |
+| ![Scaled before](../../imgs/ui/reference/Scaled_before.png) | ![Scaled after](../../imgs/ui/reference/Scaled_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### View
@@ -1320,6 +1674,12 @@ cls View:
 ```
 
 The window of a `Viewport`.
+
+Zoom in while keeping a fixed viewing area.
+
+| Before | After |
+| --- | --- |
+| ![View before](../../imgs/ui/reference/View_before.png) | ![View after](../../imgs/ui/reference/View_after.png) |
 
 ### Viewport
 
@@ -1342,6 +1702,12 @@ map to_scene:
     Game -> Row<Viewport<View{width: 600, height: 400}, Field<Game.map>>, Field<Game.hand>>
 ```
 
+Zoom in while keeping a fixed viewing area.
+
+| Before | After |
+| --- | --- |
+| ![Viewport before](../../imgs/ui/reference/Viewport_before.png) | ![Viewport after](../../imgs/ui/reference/Viewport_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ## Clicks
@@ -1362,6 +1728,12 @@ map to_scene:
     Game -> Column<Field<Game.board>, Button<"I am done", OnClick<GameWait>>>
 ```
 
+Add an action below the board.
+
+| Before | After |
+| --- | --- |
+| ![Button before](../../imgs/ui/reference/Button_before.png) | ![Button after](../../imgs/ui/reference/Button_after.png) |
+
 **Satisfies:** [`Clickable`](#clickable), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
 
 ### WithEvents
@@ -1381,6 +1753,12 @@ game. For a part of the game, write a rule of `simulation_events` instead.
 map to_scene:
     Game -> WithEvents<Ring<Circle{radius: 20, color: red}>, OnClick<GameWait>>
 ```
+
+The green outline marks an available click.
+
+| Before | After |
+| --- | --- |
+| ![WithEvents before](../../imgs/ui/reference/WithEvents_before.png) | ![WithEvents after](../../imgs/ui/reference/WithEvents_after.png) |
 
 **Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
 
@@ -1407,6 +1785,12 @@ map to_scene:
     Game -> Column<Field<Game.board>, ActionButtons<GameEndMove, GamePaint>>
 ```
 
+Add a button for each action and paint color.
+
+| Before | After |
+| --- | --- |
+| ![ActionButtons before](../../imgs/ui/reference/ActionButtons_before.png) | ![ActionButtons after](../../imgs/ui/reference/ActionButtons_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### LegalButtons
@@ -1425,6 +1809,12 @@ legal now.
 map to_scene:
     Game -> Column<Field<Game.board>, LegalButtons<GameEndMove, GamePaint>>
 ```
+
+Leave out the unavailable blue paint action.
+
+| Before | After |
+| --- | --- |
+| ![LegalButtons before](../../imgs/ui/reference/LegalButtons_before.png) | ![LegalButtons after](../../imgs/ui/reference/LegalButtons_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1461,6 +1851,12 @@ map to_scene:
     >
 ```
 
+Only empty cells offer a move.
+
+| Before | After |
+| --- | --- |
+| ![ActionSpots before](../../imgs/ui/reference/ActionSpots_before.png) | ![ActionSpots after](../../imgs/ui/reference/ActionSpots_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels).
 
 ### ActionSpotsAt
@@ -1491,6 +1887,12 @@ map to_scene:
     >
 ```
 
+Only empty cells offer a move.
+
+| Before | After |
+| --- | --- |
+| ![ActionSpotsAt before](../../imgs/ui/reference/ActionSpotsAt_before.png) | ![ActionSpotsAt after](../../imgs/ui/reference/ActionSpotsAt_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable), [`GivesPixels`](../ui/show.md#givespixels).
 
 ### ActionTitle
@@ -1508,6 +1910,12 @@ in `button_content` and in `ActionSpots`, which show actions.
 map button_content:
     GameEndMove -> Row<Picture<"flag.png", 20, 20>, ActionTitle>
 ```
+
+Keep the action name next to an icon.
+
+| Before | After |
+| --- | --- |
+| ![ActionTitle before](../../imgs/ui/reference/ActionTitle_before.png) | ![ActionTitle after](../../imgs/ui/reference/ActionTitle_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1529,6 +1937,12 @@ map button_content:
     GameWait -> Caption<"Stay in the harbor">
     GamePaint -> Row<Caption<"Use">, Field<GamePaint.color>>
 ```
+
+Customize the face of each action button.
+
+| Before | After |
+| --- | --- |
+| ![button_content before](../../imgs/ui/reference/button_content_before.png) | ![button_content after](../../imgs/ui/reference/button_content_after.png) |
 
 ## Animations
 
@@ -1581,6 +1995,12 @@ map to_scene:
     >
 ```
 
+The shot travels first, then expands at the target.
+
+| Before | After |
+| --- | --- |
+| ![Animation before](../../imgs/ui/reference/Animation_before.png) | ![Animation after](../../imgs/ui/reference/Animation_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### animated_value
@@ -1595,6 +2015,12 @@ map animated_value:
 
 What an `Animation` draws: what its function returns or, if that is a list, each
 of its elements.
+
+The shot travels first, then expands at the target.
+
+| Before | After |
+| --- | --- |
+| ![animated_value before](../../imgs/ui/reference/animated_value_before.png) | ![animated_value after](../../imgs/ui/reference/animated_value_after.png) |
 
 ### Lasts
 
@@ -1613,6 +2039,12 @@ the example of `Animation`.
 map to_scene:
     Shot -> Lasts<400, Travels<Shot.start, Shot.end, Ring<Circle{radius: 4, color: yellow}>>>
 ```
+
+The yellow shot disappears after 400 ms.
+
+| Before | After |
+| --- | --- |
+| ![Lasts before](../../imgs/ui/reference/Lasts_before.png) | ![Lasts after](../../imgs/ui/reference/Lasts_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1636,6 +2068,12 @@ map to_scene:
     >
 ```
 
+Start the impact 400 ms after firing.
+
+| Before | After |
+| --- | --- |
+| ![Delayed before](../../imgs/ui/reference/Delayed_before.png) | ![Delayed after](../../imgs/ui/reference/Delayed_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Travels
@@ -1656,6 +2094,12 @@ map to_scene:
     Shot -> Lasts<400, Travels<Shot.start, Shot.end, Picture<"arrow.png", 30, 30>>>
 ```
 
+A ship icon travels between the two positions.
+
+| Before | After |
+| --- | --- |
+| ![Travels before](../../imgs/ui/reference/Travels_before.png) | ![Travels after](../../imgs/ui/reference/Travels_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Rises
@@ -1675,6 +2119,12 @@ the field `end` of a `Shot`.
 map to_scene:
     Shot -> Lasts<800, Rises<Shot.end, 30, Caption<"Hit!">>>
 ```
+
+The hit message rises over the target.
+
+| Before | After |
+| --- | --- |
+| ![Rises before](../../imgs/ui/reference/Rises_before.png) | ![Rises after](../../imgs/ui/reference/Rises_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1702,6 +2152,12 @@ map to_scene:
     Shot -> Lasts<600, Follows<falls, Ring<Circle{radius: 6}>>>
 ```
 
+Follow the falling path at 40 and 540 ms.
+
+| Before | After |
+| --- | --- |
+| ![Follows before](../../imgs/ui/reference/Follows_before.png) | ![Follows after](../../imgs/ui/reference/Follows_after.png) |
+
 **Satisfies:** [`Drawable`](#drawable).
 
 ### Expands
@@ -1720,6 +2176,12 @@ path to the field that holds the center. In the example it is the field
 map to_scene:
     Shot -> Lasts<250, Expands<Shot.end, Circle{radius: 20, width: 3, color: orange}>>
 ```
+
+The orange impact ring grows over a quarter of a second.
+
+| Before | After |
+| --- | --- |
+| ![Expands before](../../imgs/ui/reference/Expands_before.png) | ![Expands after](../../imgs/ui/reference/Expands_after.png) |
 
 **Satisfies:** [`Drawable`](#drawable).
 
@@ -1751,6 +2213,12 @@ map to_scene:
     Game.turn -> Label<Text{prefix: "Turn "}>
 ```
 
+Label the turn above the board.
+
+| Before | After |
+| --- | --- |
+| ![to_scene before](../../imgs/ui/reference/to_scene_before.png) | ![to_scene after](../../imgs/ui/reference/to_scene_after.png) |
+
 ### scene_element
 
 ```rlc
@@ -1763,6 +2231,12 @@ map scene_element:
 The type of the elements of a list. If you wrote a list class of your own, with
 the methods `get` and `size`, add a rule for it, so that `List` and the others
 can show it.
+
+List the health of each unit vertically.
+
+| Before | After |
+| --- | --- |
+| ![scene_element before](../../imgs/ui/reference/scene_element_before.png) | ![scene_element after](../../imgs/ui/reference/scene_element_after.png) |
 
 ### Functions
 
@@ -1780,3 +2254,14 @@ fun default_scene(type T) -> type
 Returns the widget for a type without a rule: the name for an enum, what it
 holds now for a type such as `Unit | Door`, the field of a class that has only
 one, and all of the fields with their names for the other classes.
+
+```rlc
+fun untitled_scalar(type V, type C) -> Bool
+```
+
+An unnamed scalar keeps its label but omits the title added by Fields.
+An unnamed class still controls the names of its own children.
+
+```rlc
+fun value_widget(type V, type C) -> type
+```

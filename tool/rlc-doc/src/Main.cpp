@@ -143,6 +143,21 @@ static std::string escapeProse(llvm::StringRef line)
 	bool inCode = false;
 	for (size_t i = 0; i < line.size(); i++)
 	{
+		// Keep Markdown images in the prose of a library example.
+		if (not inCode and line.drop_front(i).starts_with("!["))
+		{
+			auto link = line.find("](", i + 2);
+			if (link != llvm::StringRef::npos)
+			{
+				auto end = line.find(')', link + 2);
+				if (end != llvm::StringRef::npos)
+				{
+					out += line.slice(i, end + 1).str();
+					i = end;
+					continue;
+				}
+			}
+		}
 		char c = line[i];
 		if (c == '`')
 			inCode = not inCode;

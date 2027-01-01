@@ -11,6 +11,12 @@ import ui.targets
 # `add_clicks` adds the clicks to a list, from which the interface is generated.
 # `add_targets` adds what they do now to the current widget, for `ui.show`. You never
 # call them.
+#
+# The green outline marks an available click.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Event before](../../imgs/ui/reference/Event_before.png) | ![Event after](../../imgs/ui/reference/Event_after.png) |
 trait<T> Event:
     fun<G, Language L> add_clicks(Emitter<G, L> out, T event, Vector<ResolvedClick> clicks)
     fun<G, A> add_targets(Screen<A> screen, G game, T event)
@@ -20,6 +26,12 @@ trait<T> Event:
 #
 #     map simulation_events:
 #         for<X, Y> Game.board[Y][X] -> OnClick<GameMark, X, Y>
+#
+# Click the upper right square to mark column 2, row 0.
+#
+# | Before | After |
+# | --- | --- |
+# | ![OnClick before](../../imgs/ui/reference/OnClick_before.png) | ![OnClick after](../../imgs/ui/reference/OnClick_after.png) |
 cls<Action, UIValue... Args> OnClick:
     Args args...
 
@@ -40,6 +52,12 @@ fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnClick<Action,
 #             OnClick<Select<"unit">, I>,
 #             OnRightClick<GameShoot, Selected<"unit">, I>
 #         >
+#
+# Select the first unit and right-click the second to shoot.
+#
+# | Before | After |
+# | --- | --- |
+# | ![OnRightClick before](../../imgs/ui/reference/OnRightClick_before.png) | ![OnRightClick after](../../imgs/ui/reference/OnRightClick_after.png) |
 cls<Action, UIValue... Args> OnRightClick:
     Args args...
 
@@ -60,6 +78,12 @@ fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnRightClick<Ac
 #
 #     map argument:
 #         GameHeal.unit -> Selected<"unit">
+#
+# Click the second unit to select it.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Select before](../../imgs/ui/reference/Select_before.png) | ![Select after](../../imgs/ui/reference/Select_after.png) |
 cls<StringLiteral Name> Select:
     Bool unused
 
@@ -71,6 +95,12 @@ fun<StringLiteral Name> selection_name(Select<Name> select) -> StringLiteral:
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnHover<Select<"looked">, I>
+#
+# Hover over the first unit to reveal its health.
+#
+# | Before | After |
+# | --- | --- |
+# | ![OnHover before](../../imgs/ui/reference/OnHover_before.png) | ![OnHover after](../../imgs/ui/reference/OnHover_after.png) |
 cls<Exactly<Select> S, UIValue... Args> OnHover:
     Args args...
 
@@ -97,6 +127,12 @@ fun<G, A, S, Args...> add_targets(Screen<A> screen, G game, OnHover<S, Args...> 
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnClick<ActionFrom<heal_fully>, I>
+#
+# Click the first unit to restore full health.
+#
+# | Before | After |
+# | --- | --- |
+# | ![ActionFrom before](../../imgs/ui/reference/ActionFrom_before.png) | ![ActionFrom after](../../imgs/ui/reference/ActionFrom_after.png) |
 cls<Function F> ActionFrom:
     Bool unused
 
@@ -127,6 +163,12 @@ fun<G, A, Function F> returned_action(Screen<A> screen, G game, ActionFrom<F> ac
 #             OnClick<Select<"unit">, I>,
 #             OnRightClick<GameHeal, I, Constant<1>>
 #         >
+#
+# Select the first unit and right-click the second to heal it.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Events before](../../imgs/ui/reference/Events_before.png) | ![Events after](../../imgs/ui/reference/Events_after.png) |
 cls<Event... Handlers> Events:
     Handlers handlers...
 
@@ -149,6 +191,12 @@ fun<G, A, Handlers...> add_targets(Screen<A> screen, G game, Events<Handlers...>
 #             OnClick<GameShoot, Selected<"unit">, I>,
 #             OnClick<GameHeal, I, Constant<1>>
 #         >
+#
+# With no shooter selected, the first legal click heals instead.
+#
+# | Before | After |
+# | --- | --- |
+# | ![FirstLegal before](../../imgs/ui/reference/FirstLegal_before.png) | ![FirstLegal after](../../imgs/ui/reference/FirstLegal_after.png) |
 cls<Event... Handlers> FirstLegal:
     Handlers handlers...
 
@@ -197,6 +245,12 @@ fun<A> keep_first_legal(Screen<A> screen, Int start, Int added):
 
 # What a click does on every widget of a type, wherever it is. Most games use
 # `simulation_events` instead.
+#
+# The green outline marks an available click.
+#
+# | Before | After |
+# | --- | --- |
+# | ![events before](../../imgs/ui/reference/events_function_before.png) | ![events after](../../imgs/ui/reference/events_function_after.png) |
 map events -> Event:
     for<T> T -> Events<>
 
@@ -205,6 +259,12 @@ map events -> Event:
 #
 #     map simulation_events:
 #         for<X, Y> Game.board[Y][X] -> OnClick<GameMark, X, Y>
+#
+# Click the upper right square to mark column 2, row 0.
+#
+# | Before | After |
+# | --- | --- |
+# | ![simulation_events before](../../imgs/ui/reference/simulation_events_before.png) | ![simulation_events after](../../imgs/ui/reference/simulation_events_after.png) |
 #
 # The click goes to the widget that draws that part of the game. See
 # `Clickable`.

@@ -8,6 +8,11 @@ For a working example, start with the :doc:`game interface guide <../../game-int
 * The other modules generate the interface: :doc:`interface` calls them.
 * Import ``ui.show`` to write how a widget of your own looks as text.
 
+The before and after pictures isolate each feature in a small game. Some pairs
+show a change to the layout. Others show the same screen before and after an
+action or at two points in an animation. The examples use artwork from the
+guide and sometimes smaller dimensions to fit both views on the page.
+
 .. toctree::
    :maxdepth: 1
 
@@ -30,5 +35,6 @@ For a working example, start with the :doc:`game interface guide <../../game-int
    pending_events
    play
    screen
+   screen_layout
    show
    targets

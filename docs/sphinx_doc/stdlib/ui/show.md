@@ -14,6 +14,12 @@ walk 1: show the widgets inside, then choose the size of this one
 walk 2: give a place in the window to each box, from the outermost
 ```
 
+Changing the container rearranges the same child boxes.
+
+| Before | After |
+| --- | --- |
+| ![show before](../../imgs/ui/reference/show_before.png) | ![show after](../../imgs/ui/reference/show_after.png) |
+
 The text of a `Screen` has a line for each widget, with its place, its size, and
 what a click does:
 
@@ -25,6 +31,12 @@ slots: Grid2D  8,34 204x204    (ui.rl:17:5)
     [0]: Switch > Square "X" red  8,34 64x64  target 0: GameMark {x: 0, y: 0} (not legal)
     [1]: Switch > Square  78,34 64x64  target 1: GameMark {x: 1, y: 0}
 ```
+
+Legal targets gain a green outline. Occupied cells stay unmarked.
+
+| Before | After |
+| --- | --- |
+| ![show before](../../imgs/ui/reference/show2_before.png) | ![show after](../../imgs/ui/reference/show2_after.png) |
 
 ```rlc
 import ui.show
@@ -56,6 +68,12 @@ fun<G, A, V, C, P, Int Max, Int Width> show(Screen<A> screen, G game, Bar<Max, W
     screen.describe("Bar "s + value_text(value) + " of "s + to_string(Max))
     return true
 ```
+
+A bar with a value of seven out of ten, illustrated with two rectangles.
+
+| Before | After |
+| --- | --- |
+| ![Showable before](../../imgs/ui/reference/Showable_before.png) | ![Showable after](../../imgs/ui/reference/Showable_after.png) |
 
 ## Texts
 

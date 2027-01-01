@@ -14,3 +14,12 @@ These notes include proposals and historical examples. Check the [language refer
 - [Constraint analysis](constraints_analysis.md) and [format strings](format_strings_design.md)
 - [Variadic types](variadic_types.md) and [value template arguments](value_template_arguments.md)
 - [Space Hulk level design](space_hulk_level_design.md)
+
+### UI reference screenshots
+
+Run `python docs/reference_pictures.py --rlc rlc` from the repository root
+with the Python UI dependencies installed. Add `--only Grid OnClick` to
+redraw just those comparisons. The scenes use the sample game in
+`docs/sphinx_doc/examples/interfaces/reference.rl`. Keep the scenes in
+sync with the examples and captions in `stdlib/ui/*.rl`, then regenerate
+the reference pages with the `update_stdlibdoc` build target.

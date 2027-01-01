@@ -8,6 +8,7 @@
 | [`collections.vector`](collections/vector.md) | Sequences of elements whose size can change |
 | [`diagnostics`](diagnostics.md) | Errors that generators report about the program they read |
 | [`entry.canvas`](entry/canvas.md) | The generator of the interface of a game for a browser, as JavaScript classes that draw on a canvas: `rlc GAME.rl --interpret=canvas -o FILE.mjs` |
+| [`entry.canvas_editor`](entry/canvas_editor.md) | The canvas interface with the source positions of its rules, for an editor that opens them: `rlc GAME.rl --interpret=canvas_editor -o FILE.mjs` |
 | [`entry.fuzz_bytes`](entry/fuzz_bytes.md) | The fuzz mode `bytes` |
 | [`entry.fuzz_legal`](entry/fuzz_legal.md) | The fuzz mode `legal`, which is the default |
 | [`entry.fuzz_ui`](entry/fuzz_ui.md) | The fuzz mode `ui` |
@@ -15,6 +16,7 @@
 | [`entry.learn`](entry/learn.md) | What Python and JavaScript need of a game, to train on it and to show it |
 | [`entry.play_ui`](entry/play_ui.md) | `rlc GAME.rl --interpret=play_ui` plays a game through its interface, as text |
 | [`entry.pygame`](entry/pygame.md) | The generator that `rlc-pygame` runs, which writes the interface of a game as Python classes for pygame: `rlc GAME.rl --interpret=pygame -o FILE.py` |
+| [`entry.pygame_editor`](entry/pygame_editor.md) | The pygame interface with source positions for rlc-pygame --editor |
 | [`entry.show`](entry/show.md) | `rlc GAME.rl --interpret=show` prints the first screen of the interface of a game as text, with what each click does |
 | [`enum_utils`](enum_utils.md) | What all the enums have in common, and loops over their members |
 | [`enumeration`](enumeration.md) | Listing every value of a type, as all the moves that an action allows |

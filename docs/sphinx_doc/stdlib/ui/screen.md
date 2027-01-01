@@ -478,6 +478,12 @@ is legal. They take a single line:
 [0..12]: Switch > Square gray  8,8 to 844,8, each 64x64    targets 0..12 (not legal)
 ```
 
+A mark breaks a run of identical cells in the screen description.
+
+| Before | After |
+| --- | --- |
+| ![EqualLines before](../../imgs/ui/reference/EqualLines_before.png) | ![EqualLines after](../../imgs/ui/reference/EqualLines_after.png) |
+
 ### Methods of EqualLines
 
 ```rlc

@@ -13,8 +13,11 @@ To write a fuzz mode of your own, start with :doc:`fuzz_legal` and :doc:`../rand
    fuzz_legal
    fuzz_bytes
    fuzz_ui
+   fuzzing
    show
    play_ui
    pygame
+   pygame_editor
    canvas
+   canvas_editor
    learn

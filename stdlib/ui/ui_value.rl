@@ -37,6 +37,12 @@ import ui.signatures
 #         let given = any_value_now(screen, game, value.number)
 #         given.number = 2 * given.number
 #         return given
+#
+# Pass twice one as the amount to heal.
+#
+# | Before | After |
+# | --- | --- |
+# | ![UIValue before](../../imgs/ui/reference/UIValue_before.png) | ![UIValue after](../../imgs/ui/reference/UIValue_after.png) |
 trait<T> UIValue:
     fun<G, Language L> value_code(Emitter<G, L> out, T value) -> ValueCode
     fun<G, S> value_now(Screen<S> screen, G game, T value) -> GivenNumber
@@ -80,6 +86,12 @@ fun<G, S, V> any_value_now(Screen<S> screen, G game, V value) -> GivenNumber:
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnClick<GameHeal, I, Constant<1>>
+#
+# Heal the clicked unit by one.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Constant before](../../imgs/ui/reference/Constant_before.png) | ![Constant after](../../imgs/ui/reference/Constant_after.png) |
 cls<Int N> Constant:
     Bool unused
 
@@ -95,6 +107,12 @@ fun<G, S, Int N> value_now(Screen<S> screen, G game, Constant<N> value) -> Given
 #
 #     map simulation_events:
 #         for<X, Y> Game.board[Y][X] -> OnClick<GameMark, X, Y>
+#
+# Click the upper right square to mark column 2, row 0.
+#
+# | Before | After |
+# | --- | --- |
+# | ![PathIndex before](../../imgs/ui/reference/PathIndex_before.png) | ![PathIndex after](../../imgs/ui/reference/PathIndex_after.png) |
 cls<T, Int N> PathIndex:
     Bool unused
 
@@ -112,6 +130,12 @@ fun<G, S, Int N> value_now(Screen<S> screen, G game, PathIndex<Int, N> value) ->
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnClick<GamePick, Get<I, Unit.id>>
+#
+# Click the second unit to read its ID, 8.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Get before](../../imgs/ui/reference/Get_before.png) | ![Get after](../../imgs/ui/reference/Get_after.png) |
 cls<Exactly<PathIndex> I, Q> Get:
     I index
 
@@ -139,6 +163,12 @@ fun<G, S, Int N, Q> value_now(Screen<S> screen, G game, Get<PathIndex<Int, N>, Q
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnClick<GamePick, Add<I, Constant<1>>>
+#
+# Click the second unit to add one to index 1.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Add before](../../imgs/ui/reference/Add_before.png) | ![Add after](../../imgs/ui/reference/Add_after.png) |
 cls<UIValue A, UIValue B> Add:
     A left
     B right
@@ -166,6 +196,12 @@ fun<G, S, A, B> value_now(Screen<S> screen, G game, Add<A, B> value) -> GivenNum
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnClick<Select<"unit">, I>
+#
+# Click the second unit to select it.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Selected before](../../imgs/ui/reference/Selected_before.png) | ![Selected after](../../imgs/ui/reference/Selected_after.png) |
 cls<StringLiteral Name> Selected:
     Bool unused
 
@@ -176,6 +212,12 @@ fun<G, S, StringLiteral Name> value_now(Screen<S> screen, G game, Selected<Name>
     return screen.selected(Name)
 
 # A value that is what is selected, and nothing else.
+#
+# Click the second unit to select it.
+#
+# | Before | After |
+# | --- | --- |
+# | ![NamesSelection before](../../imgs/ui/reference/NamesSelection_before.png) | ![NamesSelection after](../../imgs/ui/reference/NamesSelection_after.png) |
 trait<T> NamesSelection:
     fun selected_name(T value) -> StringLiteral
 
@@ -194,6 +236,12 @@ fun<StringLiteral Name> selected_name(Selected<Name> value) -> StringLiteral:
 #
 #     map simulation_events:
 #         for<I> Game.units[I] -> OnClick<GameHeal, I, Call<missing_health, I>>
+#
+# Calculate how much health the middle unit needs.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Call before](../../imgs/ui/reference/Call_before.png) | ![Call after](../../imgs/ui/reference/Call_after.png) |
 cls<Function F, UIValue... Args> Call:
     Args args...
 
@@ -230,6 +278,12 @@ fun<G, S, Function F, Args...> value_now(Screen<S> screen, G game, Call<F, Args.
 #     map argument:
 #         Paint -> Constant<0>
 #         GamePaint.color -> OwnValue
+#
+# Give each paint color its own button.
+#
+# | Before | After |
+# | --- | --- |
+# | ![OwnValue before](../../imgs/ui/reference/OwnValue_before.png) | ![OwnValue after](../../imgs/ui/reference/OwnValue_after.png) |
 cls OwnValue:
     Bool unused
 
@@ -252,6 +306,12 @@ fun<G, S> value_now(Screen<S> screen, G game, OwnValue value) -> GivenNumber:
 #         GameHeal.unit -> Selected<"unit">
 #         GameHeal.amount -> Constant<1>
 #
+# Selecting a unit supplies the missing argument and enables Heal.
+#
+# | Before | After |
+# | --- | --- |
+# | ![argument before](../../imgs/ui/reference/argument_before.png) | ![argument after](../../imgs/ui/reference/argument_after.png) |
+#
 # If an argument is a class, write a rule for each of its fields, such as
 # `GameMove.position.x`.
 map argument -> UIValue:
@@ -259,6 +319,12 @@ map argument -> UIValue:
 
 # Names for the values of an argument, starting from the smallest. The rules
 # of `value_titles` give them.
+#
+# Replace the enum names with custom button titles.
+#
+# | Before | After |
+# | --- | --- |
+# | ![Titles before](../../imgs/ui/reference/Titles_before.png) | ![Titles after](../../imgs/ui/reference/Titles_after.png) |
 cls<Int Count, StringLiteral[Count] Names> Titles:
     Vector<String> names
 
@@ -275,5 +341,11 @@ cls<Int Count, StringLiteral[Count] Names> Titles:
 #
 #     map value_titles:
 #         GamePaint.color -> Titles<["warm", "cold"]>
+#
+# Replace the enum names with custom button titles.
+#
+# | Before | After |
+# | --- | --- |
+# | ![value_titles before](../../imgs/ui/reference/value_titles_before.png) | ![value_titles after](../../imgs/ui/reference/value_titles_after.png) |
 map value_titles -> Exactly<Titles>:
     for<T> T -> Titles<[]>

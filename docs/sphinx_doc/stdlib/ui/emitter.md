@@ -14,6 +14,12 @@ let made = widget_class("Ring"s, "ring"s)
 add_field(out, made, "radius", to_string(C.radius))
 ```
 
+Change the generated radius from 10 to 20 pixels.
+
+| Before | After |
+| --- | --- |
+| ![emitter before](../../imgs/ui/reference/emitter_before.png) | ![emitter after](../../imgs/ui/reference/emitter_after.png) |
+
 This is `radius = 20` in Python and `static radius = 20;` in JavaScript.
 
 ```rlc
@@ -83,6 +89,7 @@ How the interface computes a number, as `value_code` returns it.
 
 ```rlc
 cls ResolvedClick:
+    StringLiteral location
     Int button
     # the action, or the function that returns it, or the selection
     StringLiteral name
@@ -153,6 +160,7 @@ cls<G, Language L> Emitter:
     Bool beside
     # whether only the errors are wanted, and not the classes
     Bool only_checks
+    Bool editor
 ```
 
 The interface of the game G, in the language L.
