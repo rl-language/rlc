@@ -17,6 +17,7 @@ limitations under the License.
 
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "rlc/dialect/Paths.hpp"
 
@@ -577,4 +578,170 @@ std::vector<std::pair<std::string, mlir::Type>> TypeMentions::fieldsAfterPath(
 	auto type = scanner.type();
 	return scanner.atEnd() ? fieldsOf(type)
 												 : std::vector<std::pair<std::string, mlir::Type>>();
+}
+
+bool TypeMentions::addValuesOf(
+		mlir::Type type, std::vector<LiteralSuggestion>& values)
+{
+	using Kind = LiteralSuggestion::Kind;
+	type = strip(type);
+	// a type that was not checked, because the program has errors
+	if (auto use = mlir::dyn_cast_if_present<mlir::rlc::ScalarUseType>(type))
+	{
+		auto name = use.getReadType();
+		if (name == "StringLiteral")
+			return true;
+		type = name.empty() ? mlir::Type() : typeNamed(name);
+	}
+	if (not type)
+		return false;
+
+	if (auto alternative = mlir::dyn_cast<mlir::rlc::AlternativeType>(type))
+	{
+		bool known = true;
+		for (auto option : alternative.getUnderlying())
+			known &= addValuesOf(option, values);
+		return known;
+	}
+	if (mlir::isa<mlir::rlc::BoolType>(type))
+	{
+		values.push_back({ "true", Kind::keyword, type });
+		values.push_back({ "false", Kind::keyword, type });
+		return true;
+	}
+	auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+	if (not cls)
+		return mlir::isa<
+				mlir::rlc::IntegerType,
+				mlir::rlc::FloatType,
+				mlir::rlc::StringLiteralType,
+				mlir::rlc::ArrayType>(type);
+	for (auto declaration : module.getOps<mlir::rlc::EnumDeclarationOp>())
+		if (declaration.getName() == cls.getName())
+		{
+			for (auto member : declaration.getBody()
+														 .getOps<mlir::rlc::EnumFieldDeclarationOp>())
+				values.push_back({ member.getName().str(), Kind::enumMember, type });
+			return true;
+		}
+	values.push_back({ cls.getName().str(), Kind::type, nullptr });
+	return true;
+}
+
+// The code with spaces in the place of its strings and comments, which can
+// have any bracket in them.
+static std::string withoutStringsAndComments(llvm::StringRef text)
+{
+	auto code = text.str();
+	for (size_t i = 0; i < code.size(); i++)
+	{
+		if (code[i] == '#')
+			while (i < code.size() and code[i] != '\n')
+				code[i++] = ' ';
+		else if (code[i] == '"')
+		{
+			// one that is being written may have no end, so it ends with the line
+			code[i++] = ' ';
+			while (i < code.size() and code[i] != '"' and code[i] != '\n')
+			{
+				bool escapes = code[i] == '\\';
+				code[i++] = ' ';
+				if (escapes and i < code.size() and code[i] != '\n')
+					code[i++] = ' ';
+			}
+			// what is left of a string is a value
+			if (i < code.size() and code[i] == '"')
+				code[i] = '0';
+		}
+	}
+	return code;
+}
+
+std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
+		llvm::StringRef text)
+{
+	auto code = withoutStringsAndComments(text);
+
+	// from the cursor back to the brace that is open there
+	llvm::SmallVector<size_t> commas;
+	std::optional<size_t> brace;
+	int depth = 0;
+	for (size_t i = code.size(); i != 0 and not brace; i--)
+	{
+		char c = code[i - 1];
+		if (c == '>' and i > 1 and code[i - 2] == '-')
+			continue;
+		if (c == '>' or c == ']' or c == ')' or c == '}')
+			depth++;
+		else if (c == '<' or c == '[' or c == '(' or c == '{')
+		{
+			if (depth != 0)
+				depth--;
+			else if (c == '{')
+				brace = i - 1;
+			else
+				return std::nullopt;
+		}
+		else if (c == ',' and depth == 0)
+			commas.push_back(i - 1);
+	}
+	if (not brace)
+		return std::nullopt;
+
+	auto before = llvm::StringRef(code).take_front(*brace).rtrim();
+	auto owner = typeNamed(before.take_back(
+			before.size() - (before.find_last_not_of("abcdefghijklmnopqrstuvwxyz"
+																							 "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+																							 "0123456789_") +
+											 1)));
+	auto fields = fieldsOf(owner);
+	if (fields.empty())
+		return std::nullopt;
+
+	// the name before the : of an element, and what comes after it
+	auto split = [](llvm::StringRef element)
+			-> std::pair<llvm::StringRef, llvm::StringRef> {
+		element = element.trim();
+		auto name = element.take_while(isIdentifier);
+		auto rest = element.drop_front(name.size()).ltrim();
+		if (name.empty() or rest.starts_with("::") or not rest.consume_front(":"))
+			return { "", element };
+		return { name, rest.ltrim() };
+	};
+	llvm::StringSet<> given;
+	bool positional = false;
+	size_t begin = *brace + 1;
+	for (auto comma : llvm::reverse(commas))
+	{
+		auto name = split(llvm::StringRef(code).slice(begin, comma)).first;
+		positional |= name.empty();
+		given.insert(name);
+		begin = comma + 1;
+	}
+	auto [name, value] = split(llvm::StringRef(code).drop_front(begin));
+	// only the start of a name can be completed
+	if (not llvm::all_of(value, isIdentifier))
+		return std::nullopt;
+
+	std::vector<LiteralSuggestion> result;
+	if (name.empty() and not positional)
+	{
+		for (const auto& [field, type] : fields)
+			if (not given.contains(field))
+				result.push_back({ field, LiteralSuggestion::Kind::field, type });
+		return result;
+	}
+
+	mlir::Type expected;
+	if (not name.empty())
+	{
+		for (const auto& [field, type] : fields)
+			if (field == name)
+				expected = type;
+	}
+	else if (commas.size() < fields.size())
+		expected = fields[commas.size()].second;
+	if (not addValuesOf(expected, result))
+		return std::nullopt;
+	return result;
 }

@@ -582,6 +582,51 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return currentLine.substr(current_pos, end - current_pos);
 	}
 
+	// the fields of a class and their values, between its braces
+	mlir::LogicalResult getCompleteLiteral(
+			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
+	{
+		llvm::StringRef text = currentFileContent;
+		size_t lineStart = 0;
+		for (int line = 0; line != completePos.line; line++)
+		{
+			lineStart = text.find('\n', lineStart);
+			if (lineStart == llvm::StringRef::npos)
+				return mlir::failure();
+			lineStart++;
+		}
+		auto suggestions = getMentions().insideLiteral(
+				text.take_front(lineStart + completePos.character));
+		if (not suggestions)
+			return mlir::failure();
+
+		using Kind = LiteralSuggestion::Kind;
+		for (const auto &suggestion : *suggestions)
+		{
+			llvm::lsp::CompletionItem item;
+			item.label = suggestion.name;
+			item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
+			item.detail = writtenType(suggestion.type);
+			switch (suggestion.kind)
+			{
+				case Kind::field:
+					item.kind = llvm::lsp::CompletionItemKind::Field;
+					break;
+				case Kind::enumMember:
+					item.kind = llvm::lsp::CompletionItemKind::EnumMember;
+					break;
+				case Kind::type:
+					item.kind = llvm::lsp::CompletionItemKind::Class;
+					break;
+				case Kind::keyword:
+					item.kind = llvm::lsp::CompletionItemKind::Keyword;
+					break;
+			}
+			list.items.push_back(item);
+		}
+		return mlir::success();
+	}
+
 	mlir::LogicalResult getCompleteType(
 			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
@@ -599,6 +644,9 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			list.items.push_back(item);
 		}
 		if (not fields.empty())
+			return mlir::success();
+
+		if (getCompleteLiteral(completePos, list).succeeded())
 			return mlir::success();
 
 		mlir::Operation *construct = nullptr;

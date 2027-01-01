@@ -70,7 +70,7 @@ namespace mlir::rlc::lsp
 									"=",
 							} },
 						{ "resolveProvider", false },
-						{ "triggerCharacters", { "." } },
+						{ "triggerCharacters", { ".", "{" } },
 				} },
 			{ "definitionProvider", true },
 			{ "referencesProvider", true },

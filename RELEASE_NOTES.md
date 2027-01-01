@@ -6,6 +6,9 @@
 * Definition, hover, references, rename and completion work on the names
   written in types: classes, aliases, maps and the fields of paths, as in
   `let x : kinds(Board.one.health)`.
+* Completion between the braces of a class, as in `Boxed<Area{padding: 15}, ...>`,
+  gives its fields that have no value yet, and after `field:` the values that
+  have a name: members of enums, classes, `true` and `false`.
 * Renaming a type changes the patterns of maps too, and never a type of an
   imported file that is declared at the same line and column.
 * Opening a file does not write a copy of it to `/tmp/last.rl`.

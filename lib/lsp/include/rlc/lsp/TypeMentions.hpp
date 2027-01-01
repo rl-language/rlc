@@ -15,7 +15,9 @@ limitations under the License.
 */
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/LSP/Protocol.h"
@@ -34,6 +36,22 @@ namespace mlir::rlc::lsp
 		mlir::Operation* target;
 		// what a call to a map or a compile time function gives, if known
 		mlir::Type result;
+	};
+
+	// A name that fits where somebody writes a value such as Area{padding: 15}.
+	struct LiteralSuggestion
+	{
+		enum class Kind
+		{
+			field,
+			enumMember,
+			type,
+			keyword
+		};
+		std::string name;
+		Kind kind;
+		// the type of a field, or the enum of a member
+		mlir::Type type;
 	};
 
 	// Finds what the names written in the types of a program refer to. It reads
@@ -66,6 +84,13 @@ namespace mlir::rlc::lsp
 		std::vector<std::pair<std::string, mlir::Type>> fieldsAfterPath(
 				llvm::StringRef text);
 
+		// what fits at the end of text, if that is between the braces of a class,
+		// as in `Boxed<Area{padding: 15, `. These are the fields without a value,
+		// or the values of a field after its name. There are none where only a
+		// number or a string fits. Nothing if it is another place.
+		std::optional<std::vector<LiteralSuggestion>> insideLiteral(
+				llvm::StringRef text);
+
 		private:
 		class Scanner;
 		struct Site;
@@ -75,6 +100,8 @@ namespace mlir::rlc::lsp
 		mlir::Type typeNamed(llvm::StringRef name);
 		mlir::Type elementOf(mlir::Type owner);
 		std::vector<std::pair<std::string, mlir::Type>> fieldsOf(mlir::Type owner);
+		// adds the values of a type that have a name. False if it is not known.
+		bool addValuesOf(mlir::Type type, std::vector<LiteralSuggestion>& values);
 
 		mlir::ModuleOp module;
 		std::string contents;
