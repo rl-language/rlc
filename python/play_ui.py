@@ -31,7 +31,8 @@ def build_module(args, dependencies=None):
         # A same-size edit within one second can hit stale Python bytecode.
         source = path.read_bytes()
     else:
-        options = dict(sources=[args.source_file], entry="pygame", rlc_compiler=args.rlc,
+        entry = "pygame_editor" if getattr(args, "editor", False) else "pygame"
+        options = dict(sources=[args.source_file], entry=entry, rlc_compiler=args.rlc,
                        rlc_includes=list(args.include), stdlib=args.stdlib,
                        extra_rlc_args=[f"--action={args.action}"])
         if dependencies is None:
@@ -281,9 +282,13 @@ def main():
         default=None,
         help="the directory of the pictures (default that of the source file)",
     )
+    parser.add_argument("--editor", action="store_true",
+                        help="hold Ctrl to inspect widgets and click to open their RLC rules")
     parser.add_argument("--no-watch", dest="watch", action="store_false",
                         help="disable automatic UI reload when source files change")
     args = parser.parse_args()
+    if args.editor and (args.video is not None or args.ui is not None):
+        parser.error("--editor requires an interactive window generated from RLC source")
     if args.source_file.endswith(".py") and args.ui is None:
         parser.error("a python wrapper does not contain the interface, give the one of the same game with --ui FILE.py")
     players = parse_players(parser, args.player)
@@ -368,6 +373,7 @@ def play(args, parser, players, pool):
             assets=assets,
             players=turns,
             hotseat=args.hotseat,
+            editor_mode=args.editor,
             reload_ui=watch.poll if watch else None,
             animations=not args.no_animations,
         )

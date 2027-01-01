@@ -2,6 +2,7 @@
 # RUN: rlc %t.rl -i %stdlib -i %S/.. --format | diff %t.rl -
 # RUN: python %S/click_test.py %pyscript %s %stdlib %S/..
 # RUN: python %S/watch_test.py %pyscript %s %stdlib %S/..
+# RUN: python %S/editor_test.py %pyscript %s %stdlib %S/..
 # REQUIRES: has_pygame
 # UNSUPPORTED: interpret
 

@@ -54,6 +54,7 @@ cls ValueCode:
 # A click on a widget, checked: the button of the mouse, where 0 is the mouse
 # over the widget, and what it does.
 cls ResolvedClick:
+    StringLiteral location
     Int button
     # the action, or the function that returns it, or the selection
     StringLiteral name
@@ -108,6 +109,7 @@ cls<G, Language L> Emitter:
     Bool beside
     # whether only the errors are wanted, and not the classes
     Bool only_checks
+    Bool editor
 
 # Whether the interface is written in Python.
 fun<G, Language L> is_python(Emitter<G, L> out) -> Bool:

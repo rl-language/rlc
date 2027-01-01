@@ -3,7 +3,7 @@
 This page is for when the [guide](game-interfaces.md) isn't enough. You don't need
 to read it from top to bottom.
 
-* **Playing:** [start faster](#start-faster), [chance and other
+* **Playing:** [edit a running interface](#editing-a-running-interface), [start faster](#start-faster), [chance and other
   players](#chance-and-other-players), [one screen for
   everyone](#one-screen-for-everyone), [make a video](#make-a-video),
   [the browser](#the-browser)
@@ -23,6 +23,27 @@ the window keeps the previous interface and the terminal shows the error.
 
 Restart to pick up changes to game logic, native functions or data types.
 Use `--no-watch` to disable reloading. Video recording always uses one interface.
+
+### Jump to a rule
+
+Run `rlc-pygame game_ui.rl --editor` and hold Ctrl over a widget. The outline
+and tooltip identify the widget, its path and its source location. Ctrl+left-click
+opens the matching scene rule. Ctrl+right-click opens the event rule, preferring
+the left button, then the right button, then hover. These clicks never play a move.
+
+For example, to open Vim in a terminal and jump to the rule, run
+
+```bash
+RLC_EDITOR=vim rlc-pygame game_ui.rl --editor
+```
+
+The runner checks `RLC_EDITOR`, `VISUAL` and `EDITOR` in order. Vim, Neovim,
+GVim and VS Code support line and column navigation. Other editors and the
+system default application receive the file path only.
+
+Only `--editor` loads the `pygame_editor` generator with source locations.
+It works with `--no-watch` and requires RLC source rather than a prebuilt
+`--ui` file or a `--video` recording.
 
 ## Start faster
 

@@ -128,6 +128,7 @@ fun<G, Language L, E> append_clicks(Emitter<G, L> out, E event, Vector<ResolvedC
     if event is Event:
         add_clicks(out, event, clicks)
     while i < clicks.size():
+        clicks.get(i).location = out.event_location
         let j = 0
         while j < i:
             if clicks.get(j).button == clicks.get(i).button and !clicks.get(i).alternative:
@@ -203,7 +204,16 @@ fun<G, Language L, K, V, C, P> emit_widget(Emitter<G, L> out, K widget, V value,
     let name = path_name(out, cursor.path)
     if made.caption.size() != 0:
         name = camel_case(out, made.caption)
-    return declare(out, made, name + short_name(out, type_name(K)), path_text(cursor.path) + ": "s + short_name(out, type_name(K)))
+    let path = path_text(cursor.path)
+    let result = declare(out, made, name + short_name(out, type_name(K)), path + ": "s + short_name(out, type_name(K)))
+    if out.editor:
+        # Attach the rule to this use, even when declare reused a class.
+        let code = "_located("s + result.child.name + ", "s + quoted(out, path) + ", "s + quoted(out, out.scene_location)
+        for click in clicks:
+            if !click.alternative:
+                code.append(", ("s + to_string(click.button) + ", "s + quoted(out, click.location) + ")"s)
+        result.child.name = code + ")"s
+    return result
 
 # Writes the class of a widget without its clicks.
 fun<G, Language L, K, V, C, P> emit_inside(Emitter<G, L> out, K widget, V value, Cursor<C, P> cursor) -> Emitted:

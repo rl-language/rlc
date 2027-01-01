@@ -333,6 +333,7 @@ class Context:
         self.viewer = viewer
         self.pictures = pictures or Pictures()
         self.targets = []
+        self.inspectable = None
         # the Tooltips of the frame, with the value and the context of each
         self.tooltips = {}
         # the WithTooltips of the frame, the topmost last, with the value and
@@ -381,6 +382,7 @@ class Context:
             self.styles[key] = Context(replace(self.theme, **sizes), pictures=self.pictures)
         styled = self.styles[key]
         styled.state, styled.targets, styled.viewer = self.state, self.targets, self.viewer
+        styled.inspectable = self.inspectable
         styled.marks, styled.tooltips = self.marks, self.tooltips
         styled.hints, styled.views, styled.blockers = self.hints, self.views, self.blockers
         styled.frame = self.frame
@@ -2134,6 +2136,8 @@ class WithActionList(Row):
 
 def draw_child(child, surface, value, ctx):
     """Draws child, then marks it if a click on it is legal now."""
+    if ctx.inspectable is not None and hasattr(child, "ui_source"):
+        ctx.inspectable.append(child)
     child.frame = ctx.frame
     child.draw(surface, value, ctx)
     child.after = len(ctx.blockers)
@@ -2376,6 +2380,8 @@ def draw(surface, root, value, ctx, state=None):
     ctx.animations.clear()
     root.place(pygame.Rect((pad, pad), root.measure(value, ctx) or (0, 0)))
     ctx.targets.clear()
+    if ctx.inspectable is not None:
+        ctx.inspectable.clear()
     ctx.hints.clear()
     ctx.views.clear()
     ctx.blockers.clear()
@@ -2385,7 +2391,7 @@ def draw(surface, root, value, ctx, state=None):
 
 
 def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, actions=False,
-        viewer=None, assets=".", players=None, hotseat=False, animations=True, reload_ui=None):
+        viewer=None, assets=".", players=None, hotseat=False, animations=True, reload_ui=None, editor_mode=False):
     """Shows state until the window is closed or, when given, for frames
     frames, calling step before each frame without a move. With actions,
     the list of legal actions is shown beside the game. The A key shows or
@@ -2397,6 +2403,9 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
     pygame.font.init()
     try:
         ctx = Context(theme or theme_of(root), state, viewer, Pictures(assets))
+        if editor_mode:
+            from . import editor
+            ctx.inspectable = []
         if animations:
             animate(ctx, state)
         else:
@@ -2419,6 +2428,8 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 return
             # Validate layout and drawing before replacing any live widgets.
             fresh = Context(theme or theme_of(candidate), state, ctx.viewer, Pictures(assets))
+            if editor_mode:
+                fresh.inspectable = []
             fresh.clock.moving = animations
             panel = WithActionList(candidate, state) if actions else None
             tree = panel if actions else candidate
@@ -2455,6 +2466,9 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 break
             if any(event.type == pygame.KEYDOWN and event.key == pygame.K_a for event in events):
                 actions = not actions
+            inspecting = editor_mode and pygame.key.get_mods() & pygame.KMOD_CTRL
+            if inspecting and not (handoff and handoff.covered):
+                events = [event for event in events if not editor.consume(ctx, event)]
             clicks = filter(None, map(mouse.click, events))
             moved = any((handoff.click(event) if handoff else dispatch(ctx, state, event)) for event in clicks)
             if players:
@@ -2471,9 +2485,12 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 surface = pygame.display.set_mode(wanted)
             pos = pygame.mouse.get_pos() if pygame.mouse.get_focused() else None
             mouse.glide.step()
-            look_at(ctx, state, pos)
+            if not inspecting:
+                look_at(ctx, state, pos)
             paint()
-            if pos is not None:
+            if inspecting and pos is not None and not (handoff and handoff.covered):
+                editor.highlight(surface, ctx, pos)
+            elif pos is not None:
                 hover(surface, ctx, pos)
                 draw_tooltips(surface, ctx, pos)
             pygame.display.flip()
