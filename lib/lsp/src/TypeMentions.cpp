@@ -20,6 +20,7 @@ limitations under the License.
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "rlc/dialect/Paths.hpp"
+#include "rlc/dialect/TypeRequirements.hpp"
 
 using namespace mlir::rlc::lsp;
 
@@ -657,16 +658,24 @@ static std::string withoutStringsAndComments(llvm::StringRef text)
 	return code;
 }
 
-std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
-		llvm::StringRef text)
+namespace
 {
-	auto code = withoutStringsAndComments(text);
+	struct OpenBracket
+	{
+		size_t position;
+		// what is written before it
+		llvm::StringRef name;
+		// the commas after it, from the last one, that are not in other brackets
+		llvm::SmallVector<size_t> commas;
+	};
+}	 // namespace
 
-	// from the cursor back to the brace that is open there
-	llvm::SmallVector<size_t> commas;
-	std::optional<size_t> brace;
+// the innermost bracket that is not closed at the end of code
+static std::optional<OpenBracket> openBracket(llvm::StringRef code)
+{
+	OpenBracket result;
 	int depth = 0;
-	for (size_t i = code.size(); i != 0 and not brace; i--)
+	for (size_t i = code.size(); i != 0; i--)
 	{
 		char c = code[i - 1];
 		if (c == '>' and i > 1 and code[i - 2] == '-')
@@ -675,26 +684,31 @@ std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
 			depth++;
 		else if (c == '<' or c == '[' or c == '(' or c == '{')
 		{
-			if (depth != 0)
-				depth--;
-			else if (c == '{')
-				brace = i - 1;
-			else
-				return std::nullopt;
+			if (depth-- != 0)
+				continue;
+			auto before = code.take_front(i - 1).rtrim();
+			auto name = before;
+			while (not name.empty() and isIdentifier(name.back()))
+				name = name.drop_back();
+			result.position = i - 1;
+			result.name = before.drop_front(name.size());
+			return result;
 		}
 		else if (c == ',' and depth == 0)
-			commas.push_back(i - 1);
+			result.commas.push_back(i - 1);
 	}
-	if (not brace)
-		return std::nullopt;
+	return std::nullopt;
+}
 
-	auto before = llvm::StringRef(code).take_front(*brace).rtrim();
-	auto owner = typeNamed(before.take_back(
-			before.size() - (before.find_last_not_of("abcdefghijklmnopqrstuvwxyz"
-																							 "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-																							 "0123456789_") +
-											 1)));
-	auto fields = fieldsOf(owner);
+std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
+		llvm::StringRef text)
+{
+	auto code = withoutStringsAndComments(text);
+	auto open = openBracket(code);
+	if (not open or code[open->position] != '{')
+		return std::nullopt;
+	const auto& commas = open->commas;
+	auto fields = fieldsOf(typeNamed(open->name));
 	if (fields.empty())
 		return std::nullopt;
 
@@ -710,7 +724,7 @@ std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
 	};
 	llvm::StringSet<> given;
 	bool positional = false;
-	size_t begin = *brace + 1;
+	size_t begin = open->position + 1;
 	for (auto comma : llvm::reverse(commas))
 	{
 		auto name = split(llvm::StringRef(code).slice(begin, comma)).first;
@@ -744,4 +758,345 @@ std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
 	if (not addValuesOf(expected, result))
 		return std::nullopt;
 	return result;
+}
+
+std::optional<TemplateArgument> TypeMentions::templateArgumentAfter(
+		llvm::StringRef text)
+{
+	using Kind = TemplateArgument::Kind;
+	auto code = withoutStringsAndComments(text);
+	auto open = openBracket(code);
+	if (not open or code[open->position] != '<')
+		return std::nullopt;
+	// only the start of a name can be completed
+	size_t begin = open->commas.empty() ? open->position : open->commas.front();
+	if (not llvm::all_of(
+					llvm::StringRef(code).drop_front(begin + 1).ltrim(), isIdentifier))
+		return std::nullopt;
+
+	auto cls =
+			mlir::dyn_cast_if_present<mlir::rlc::ClassDeclaration>(named(open->name));
+	if (not cls or cls.getTemplateParameters().empty())
+		return std::nullopt;
+	auto parameters = cls.getTemplateParameters();
+	auto at = [&](size_t index) {
+		return mlir::cast<mlir::TypeAttr>(parameters[index]).getValue();
+	};
+	auto isPack = [](mlir::Type type) {
+		if (auto casted =
+						mlir::dyn_cast<mlir::rlc::UncheckedTemplateParameterType>(type))
+			return casted.getIsPack();
+		auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
+		return casted and casted.getIsPack();
+	};
+	size_t index = open->commas.size();
+	if (index >= parameters.size())
+	{
+		index = parameters.size() - 1;
+		if (not isPack(at(index)))
+			return std::nullopt;
+	}
+
+	std::string trait;
+	mlir::Type valueType;
+	if (auto checked =
+					mlir::dyn_cast<mlir::rlc::TemplateParameterType>(at(index)))
+	{
+		valueType = checked.getValueType();
+		if (mlir::isa_and_present<mlir::FunctionType>(valueType))
+			return TemplateArgument{ Kind::function, "", nullptr };
+		if (checked.getTrait())
+			trait = checked.getTrait().getName().str();
+		else
+			trait = mlir::rlc::requiredTrait(cls.getDeclaredType(), checked).str();
+	}
+	else if (
+			auto written =
+					mlir::dyn_cast<mlir::rlc::UncheckedTemplateParameterType>(at(index)))
+	{
+		valueType = written.getValueType();
+		if (written.getTrait())
+			trait = written.getTrait().getValue().str();
+		if (trait == "Function")
+			return TemplateArgument{ Kind::function, "", nullptr };
+		// a type in the place of a trait is the type of a value
+		if (not valueType and not trait.empty())
+			valueType = trait == "StringLiteral"
+											? mlir::rlc::StringLiteralType::get(module.getContext())
+											: typeNamed(trait);
+	}
+	if (valueType)
+		return TemplateArgument{ Kind::value, "", valueType };
+	collectSignatures();
+	if (mlir::rlc::exactlyClass(trait).empty() and not traits.contains(trait))
+		return std::nullopt;
+	return TemplateArgument{ Kind::type, trait, nullptr };
+}
+
+void TypeMentions::collectSignatures()
+{
+	if (std::exchange(hasSignatures, true))
+		return;
+	collectUnreadFunctions();
+	module.walk([&](mlir::rlc::FunctionOp function) {
+		Signature signature;
+		signature.templateParameters = function.getTemplateParameters();
+		llvm::append_range(
+				signature.inputs, function.getFunctionType().getInputs());
+		if (auto trait = mlir::dyn_cast<mlir::rlc::UncheckedTraitDefinition>(
+						function->getParentOp()))
+			traits[trait.getName()].functions.emplace_back(
+					function.getUnmangledName().str(), std::move(signature));
+		// those of a class do not implement a trait
+		else if (not function.getIsMemberFunction())
+			signatures[function.getUnmangledName()].push_back(std::move(signature));
+	});
+	module.walk([&](mlir::rlc::UncheckedTraitDefinition trait) {
+		auto parameters = trait.getTemplateParameters();
+		if (not parameters.empty())
+			traits[trait.getName()].parameter = headOf(
+					mlir::cast<mlir::TypeAttr>(*std::prev(parameters.end())).getValue());
+	});
+	for (auto definition : module.getOps<mlir::rlc::TraitDefinition>())
+	{
+		auto type = definition.getMetaType();
+		auto& trait = traits[type.getName()];
+		trait.parameter = headOf(type.getTemplateParameters().back());
+		for (auto [name, requested] : llvm::zip(
+						 type.getRequestedFunctionNames(),
+						 type.getRequestedFunctionTypes()))
+			trait.functions.emplace_back(
+					name.getValue().str(),
+					Signature{
+							{ requested.getInputs().begin(), requested.getInputs().end() },
+							nullptr });
+	}
+	actionMembers.insert("is_done");
+	for (auto action : module.getOps<mlir::rlc::ActionFunction>())
+	{
+		if (action.getMainActionType().getNumResults() != 1)
+			continue;
+		actionTypes.insert(headOf(action.getMainActionType().getResult(0)));
+		action.walk([&](mlir::rlc::ActionStatement statement) {
+			actionMembers.insert(statement.getName());
+			actionMembers.insert(("can_" + statement.getName()).str());
+		});
+	}
+}
+
+void TypeMentions::collectUnreadFunctions()
+{
+	auto file = mlir::cast<mlir::FileLineColLoc>(module.getLoc()).getFilename();
+	unsigned lastRead = 0;
+	module.walk([&](mlir::Operation* op) {
+		auto location = mlir::dyn_cast<mlir::FileLineColLoc>(op->getLoc());
+		if (location and op != module and location.getFilename() == file)
+			lastRead = std::max(lastRead, location.getLine());
+	});
+
+	auto code = withoutStringsAndComments(contents);
+	llvm::StringRef rest = code;
+	auto identifier = [](llvm::StringRef text) {
+		return text.ltrim().take_while(isIdentifier);
+	};
+	// reads from after an opening bracket to after the one that closes it, and
+	// calls onPart with what is between its commas
+	auto readParts = [](llvm::StringRef text, auto onPart) {
+		int depth = 0;
+		size_t begin = 0;
+		for (size_t i = 0; i != text.size(); i++)
+		{
+			char c = text[i];
+			if (c == '>' and i != 0 and text[i - 1] == '-')
+				continue;
+			bool closes = c == '>' or c == ')' or c == ']' or c == '}';
+			if (depth == 0 and (closes or c == ','))
+			{
+				onPart(text.slice(begin, i).trim());
+				begin = i + 1;
+				if (closes)
+					return text.drop_front(i + 1);
+			}
+			else if (closes)
+				depth--;
+			else if (c == '<' or c == '(' or c == '[' or c == '{')
+				depth++;
+		}
+		return llvm::StringRef();
+	};
+	for (unsigned line = 1; not rest.empty(); line++)
+	{
+		auto text = rest;
+		rest = rest.split('\n').second;
+		if (line <= lastRead)
+			continue;
+		text.consume_front("ext ");
+		if (not text.consume_front("fun") or text.empty() or
+				isIdentifier(text.front()))
+			continue;
+		llvm::StringSet<> parameters;
+		text = text.ltrim();
+		if (text.consume_front("<"))
+			text = readParts(text, [&](llvm::StringRef part) {
+				auto name = part;
+				while (not name.empty() and isIdentifier(name.back()))
+					name = name.drop_back();
+				parameters.insert(part.drop_front(name.size()));
+			});
+		auto name = identifier(text);
+		text = text.ltrim().drop_front(name.size()).ltrim();
+		if (name.empty() or not text.consume_front("("))
+			continue;
+		auto& types = unreadFunctions[name];
+		readParts(text, [&](llvm::StringRef part) {
+			auto type = identifier(part);
+			if (not part.empty())
+				types.insert(parameters.contains(type) ? "" : type);
+		});
+	}
+}
+
+std::string TypeMentions::headOf(mlir::Type type)
+{
+	// an alias can lead to itself while it is being written
+	for (int i = 0; i != 10; i++)
+	{
+		type = strip(type);
+		auto use = mlir::dyn_cast_if_present<mlir::rlc::ScalarUseType>(type);
+		if (not use)
+			break;
+		if (use.getUnderlying())
+		{
+			auto size = mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(use.getSize());
+			if (not size or size.getValue() != 0)
+				return "[]";
+			type = use.getUnderlying();
+			continue;
+		}
+		auto alias = mlir::dyn_cast_if_present<mlir::rlc::TypeAliasOp>(
+				named(use.getReadType()));
+		if (not alias)
+			return use.getReadType().str();
+		type = alias.getAliased();
+	}
+	if (not type)
+		return "";
+	if (auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(type))
+		return cls.getName().str();
+	if (auto parameter = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type))
+		return parameter.getName().str();
+	if (auto parameter =
+					mlir::dyn_cast<mlir::rlc::UncheckedTemplateParameterType>(type))
+		return parameter.getName().str();
+	if (mlir::isa<mlir::rlc::AlternativeType>(type))
+		return "|";
+	if (mlir::isa<mlir::rlc::ArrayType>(type))
+		return "[]";
+	if (mlir::isa<
+					mlir::rlc::IntegerType,
+					mlir::rlc::FloatType,
+					mlir::rlc::BoolType>(type))
+		return mlir::rlc::prettyType(type);
+	// such as what a map gives
+	return "";
+}
+
+bool TypeMentions::mayGive(
+		llvm::StringRef map, const TemplateArgument& argument)
+{
+	bool isKnown = false;
+	bool fits = false;
+	for (auto rule : module.getOps<mlir::rlc::CompileTimeFunctionOp>())
+		if (rule.getUnmangledName() == map)
+			rule.walk([&](mlir::rlc::ReturnTypeStatement statement) {
+				isKnown = true;
+				auto head = headOf(statement.getReturned());
+				fits = fits or head.empty() or mayImplement(head, argument);
+			});
+	return fits or not isKnown;
+}
+
+bool TypeMentions::mayImplement(
+		llvm::StringRef type, const TemplateArgument& argument)
+{
+	collectSignatures();
+	return mayImplement(type, argument.trait, 0);
+}
+
+bool TypeMentions::mayImplement(
+		llvm::StringRef type, llvm::StringRef trait, int depth)
+{
+	auto head = headOf(mlir::rlc::ScalarUseType::get(module.getContext(), type));
+	if (head.empty())
+		return true;
+	if (auto exact = mlir::rlc::exactlyClass(trait); not exact.empty())
+		return head == exact;
+	auto found = traits.find(trait);
+	// traits can ask for each other
+	if (found == traits.end() or depth == 5)
+		return true;
+
+	bool isEnum = llvm::any_of(
+			module.getOps<mlir::rlc::EnumDeclarationOp>(),
+			[&](auto declaration) { return declaration.getName() == head; });
+	const auto& parameter = found->second.parameter;
+	for (const auto& [name, requested] : found->second.functions)
+	{
+		// the compiler writes these
+		if (llvm::is_contained({ "init", "drop", "assign", "equal" }, name))
+			continue;
+		if (isEnum and
+				llvm::is_contained(
+						{ "as_int", "from_int", "max", "is_enum", "as_string_literal" },
+						name))
+			continue;
+		if (actionTypes.contains(head) and actionMembers.contains(name))
+			continue;
+
+		auto accepts = [&](const Signature& signature) {
+			if (signature.inputs.size() != requested.inputs.size())
+				return false;
+			for (auto [asked, given] : llvm::zip(requested.inputs, signature.inputs))
+			{
+				if (headOf(asked) != parameter)
+					continue;
+				auto name = headOf(given);
+				if (name.empty() or name == head)
+					continue;
+				bool fits = false;
+				for (auto attribute : signature.templateParameters)
+				{
+					auto declared = mlir::cast<mlir::TypeAttr>(attribute).getValue();
+					if (headOf(declared) != name)
+						continue;
+					std::string needed;
+					if (auto checked =
+									mlir::dyn_cast<mlir::rlc::TemplateParameterType>(declared))
+						needed =
+								checked.getTrait() ? checked.getTrait().getName().str() : "";
+					else if (auto written = mlir::dyn_cast<
+											 mlir::rlc::UncheckedTemplateParameterType>(declared);
+									 written and written.getTrait())
+						needed = written.getTrait().getValue().str();
+					fits = needed.empty() or mayImplement(type, needed, depth + 1);
+				}
+				if (not fits)
+					return false;
+			}
+			return true;
+		};
+		auto candidates = signatures.find(name);
+		if (candidates != signatures.end() and
+				llvm::any_of(candidates->second, accepts))
+			continue;
+
+		auto unread = unreadFunctions.find(name);
+		if (unread == unreadFunctions.end())
+			return false;
+		const auto& types = unread->second;
+		if (not types.contains("") and not types.contains(type) and
+				not types.contains(head))
+			return false;
+	}
+	return true;
 }

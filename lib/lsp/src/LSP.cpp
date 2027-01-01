@@ -487,10 +487,50 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return mlir::success();
 	}
 
-	void getTypes(llvm::lsp::CompletionList &list)
+	// the functions that can be an argument of a Function parameter
+	void getFunctions(llvm::lsp::CompletionList &list)
 	{
-		for (auto name : { "Int", "Byte", "Float", "Bool" })
+		llvm::StringSet<> emitted;
+		module.walk([&](mlir::rlc::FunctionOp op) {
+			if (mlir::isa<mlir::rlc::UncheckedTraitDefinition>(op->getParentOp()))
+				return;
+			auto name = op.getUnmangledName().str();
+			if (op.getIsMemberFunction())
+			{
+				std::string owner;
+				if (auto cls =
+								mlir::dyn_cast<mlir::rlc::ClassDeclaration>(op->getParentOp()))
+					owner = cls.getName().str();
+				else if (op.getFunctionType().getNumInputs() != 0)
+					owner = getMentions().headOf(op.getFunctionType().getInput(0));
+				if (owner.empty())
+					return;
+				name = owner + "::" + name;
+			}
+			if (not emitted.insert(name).second)
+				return;
+			llvm::lsp::CompletionItem item;
+			item.label = name;
+			item.kind = llvm::lsp::CompletionItemKind::Function;
+			item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
+			item.detail = prettyPrintFunctionTypeWithNameArgs(
+					op.getFunctionType(), op.getInfo());
+			list.items.push_back(item);
+		});
+	}
+
+	// with an argument, only those that it may accept
+	void getTypes(
+			llvm::lsp::CompletionList &list,
+			const TemplateArgument *argument = nullptr)
+	{
+		auto fits = [&](llvm::StringRef name) {
+			return argument == nullptr or getMentions().mayImplement(name, *argument);
+		};
+		for (llvm::StringRef name : { "Int", "Byte", "Float", "Bool" })
 		{
+			if (not fits(name))
+				continue;
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = name;
@@ -500,6 +540,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		for (mlir::rlc::ClassDeclaration op :
 				 module.getOps<mlir::rlc::ClassDeclaration>())
 		{
+			if (not fits(op.getName()))
+				continue;
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = op.getName().str();
@@ -519,6 +561,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 		for (mlir::rlc::TypeAliasOp op : module.getOps<mlir::rlc::TypeAliasOp>())
 		{
+			if (not fits(op.getName()))
+				continue;
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
 			toReturn.label = op.getName();
@@ -531,12 +575,21 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			if ((op->hasAttr("map_row") or op->hasAttr("map_extra")) and
 					not maps.insert(op.getUnmangledName()).second)
 				continue;
+			if (argument and
+					not getMentions().mayGive(op.getUnmangledName(), *argument))
+				continue;
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::Function;
 			toReturn.label = op.getUnmangledName().str();
 			toReturn.detail = prettyType(op.getFunctionType());
 			list.items.push_back(toReturn);
 		}
+		if (argument == nullptr)
+			getIntConstants(list);
+	}
+
+	void getIntConstants(llvm::lsp::CompletionList &list)
+	{
 		for (mlir::rlc::ConstantGlobalOp op :
 				 module.getOps<mlir::rlc::ConstantGlobalOp>())
 		{
@@ -582,7 +635,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return currentLine.substr(current_pos, end - current_pos);
 	}
 
-	// the fields of a class and their values, between its braces
+	// the fields of a class and their values, between its braces, and what a
+	// class accepts as template argument
 	mlir::LogicalResult getCompleteLiteral(
 			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
@@ -595,10 +649,38 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				return mlir::failure();
 			lineStart++;
 		}
-		auto suggestions = getMentions().insideLiteral(
-				text.take_front(lineStart + completePos.character));
+		text = text.take_front(lineStart + completePos.character);
+		auto suggestions = getMentions().insideLiteral(text);
 		if (not suggestions)
-			return mlir::failure();
+		{
+			auto argument = getMentions().templateArgumentAfter(text);
+			if (not argument)
+				return mlir::failure();
+			if (argument->kind == TemplateArgument::Kind::type)
+			{
+				getTypes(list, &*argument);
+				return mlir::success();
+			}
+			if (argument->kind == TemplateArgument::Kind::function)
+			{
+				getFunctions(list);
+				return mlir::success();
+			}
+			suggestions.emplace();
+			if (not getMentions().addValuesOf(argument->valueType, *suggestions))
+				return mlir::failure();
+			if (mlir::isa<mlir::rlc::IntegerType>(argument->valueType))
+				getIntConstants(list);
+			// a member can be written after the name of its enum too
+			std::vector<LiteralSuggestion> enums;
+			for (const auto &member : *suggestions)
+				if (member.kind == LiteralSuggestion::Kind::enumMember and
+						(enums.empty() or enums.back().type != member.type))
+					enums.push_back({ getMentions().headOf(member.type),
+														LiteralSuggestion::Kind::type,
+														member.type });
+			llvm::append_range(*suggestions, enums);
+		}
 
 		using Kind = LiteralSuggestion::Kind;
 		for (const auto &suggestion : *suggestions)

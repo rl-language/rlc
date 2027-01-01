@@ -9,6 +9,10 @@
 * Completion between the braces of a class, as in `Boxed<Area{padding: 15}, ...>`,
   gives its fields that have no value yet, and after `field:` the values that
   have a name: members of enums, classes, `true` and `false`.
+* Completion of a template argument gives what its parameter accepts: the types
+  that may implement its trait, as the widgets in `Boxed<Area{}, ...>`, the
+  values of its type, or functions. It works while the file has an error too,
+  and shows a type when it cannot tell.
 * Renaming a type changes the patterns of maps too, and never a type of an
   imported file that is declared at the same line and column.
 * Opening a file does not write a copy of it to `/tmp/last.rl`.

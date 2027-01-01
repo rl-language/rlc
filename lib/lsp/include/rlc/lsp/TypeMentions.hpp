@@ -20,6 +20,7 @@ limitations under the License.
 #include <vector>
 
 #include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/LSP/Protocol.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "rlc/dialect/Operations.hpp"
@@ -52,6 +53,24 @@ namespace mlir::rlc::lsp
 		Kind kind;
 		// the type of a field, or the enum of a member
 		mlir::Type type;
+	};
+
+	// What a class accepts as one of its template arguments.
+	struct TemplateArgument
+	{
+		enum class Kind
+		{
+			// a type that implements the trait
+			type,
+			// a value of valueType
+			value,
+			// a function
+			function
+		};
+		Kind kind;
+		// the name of a trait, or Exactly<Name>
+		std::string trait;
+		mlir::Type valueType;
 	};
 
 	// Finds what the names written in the types of a program refer to. It reads
@@ -91,6 +110,25 @@ namespace mlir::rlc::lsp
 		std::optional<std::vector<LiteralSuggestion>> insideLiteral(
 				llvm::StringRef text);
 
+		// what fits at the end of text, if that is a template argument of a class,
+		// as in `Boxed<Area{padding: 15}, `. Nothing if it is another place, or if
+		// the class accepts any type there.
+		std::optional<TemplateArgument> templateArgumentAfter(llvm::StringRef text);
+
+		// Whether a class or alias may implement the trait of argument. This only
+		// reads what is written, since a program that is being edited often has
+		// an error and is not checked. It is true when that does not tell.
+		bool mayImplement(llvm::StringRef type, const TemplateArgument& argument);
+
+		// The same for what a map or a compile time function gives.
+		bool mayGive(llvm::StringRef map, const TemplateArgument& argument);
+
+		// the name at the start of a type, without its aliases, or an empty string
+		std::string headOf(mlir::Type type);
+
+		// adds the values of a type that have a name. False if it is not known.
+		bool addValuesOf(mlir::Type type, std::vector<LiteralSuggestion>& values);
+
 		private:
 		class Scanner;
 		struct Site;
@@ -100,14 +138,37 @@ namespace mlir::rlc::lsp
 		mlir::Type typeNamed(llvm::StringRef name);
 		mlir::Type elementOf(mlir::Type owner);
 		std::vector<std::pair<std::string, mlir::Type>> fieldsOf(mlir::Type owner);
-		// adds the values of a type that have a name. False if it is not known.
-		bool addValuesOf(mlir::Type type, std::vector<LiteralSuggestion>& values);
+		bool mayImplement(llvm::StringRef type, llvm::StringRef trait, int depth);
+
+		// a function of a trait, or one that may implement it
+		struct Signature
+		{
+			std::vector<mlir::Type> inputs;
+			mlir::ArrayAttr templateParameters;
+		};
+		void collectSignatures();
+		void collectUnreadFunctions();
 
 		mlir::ModuleOp module;
 		std::string contents;
 		std::unique_ptr<mlir::rlc::ModuleBuilder> builder;
 		llvm::StringMap<mlir::Operation*> names;
 		llvm::StringMap<mlir::Operation*> compileTimeFunctions;
+		llvm::StringMap<std::vector<Signature>> signatures;
+		// The parser stops at the first error. These are the functions written
+		// after it, with the types of their arguments. An empty name is any type.
+		llvm::StringMap<llvm::StringSet<>> unreadFunctions;
+		// trait to its functions. The last template parameter is the type.
+		struct Trait
+		{
+			std::string parameter;
+			std::vector<std::pair<std::string, Signature>> functions;
+		};
+		llvm::StringMap<Trait> traits;
+		llvm::StringSet<> actionTypes;
+		// the functions that those have
+		llvm::StringSet<> actionMembers;
+		bool hasSignatures = false;
 		llvm::StringMap<std::vector<Site>> sites;
 		llvm::StringMap<std::vector<TypeMention>> mentions;
 	};
