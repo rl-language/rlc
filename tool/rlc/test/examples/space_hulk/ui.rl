@@ -30,22 +30,22 @@ using Tile = Switch<
 
 # The number play gives to the spawn point on a square of the map, or -1.
 fun spawn_index(Game game, Int x, Int y) -> Int:
-    if !game.board.is_spawn_point(x, y):
-        return -1
-    let i = 0
-    while i < 6:
-        let sx = -1
-        let sy = -1
-        game.board.get_spawn_point(i, sx, sy)
-        if sx == x and sy == y:
-            return i
-        i = i + 1
+  if !game.board.is_spawn_point(x, y):
     return -1
+  let i = 0
+  while i < 6:
+    let sx = -1
+    let sy = -1
+    game.board.get_spawn_point(i, sx, sy)
+    if sx == x and sy == y:
+      return i
+    i = i + 1
+  return -1
 
 # a unit, by its kind: genestealer, marine or blip
 using Piece = Switch<
     Square<Style{text: "G", color: Rgb{190, 120, 220}}>,
-    Square<Style{text: "M", color: Rgb{110, 150, 240}}>,
+    Square<Style{text: "X", color: Rgb{110, 150, 240}}>,
     Square<Style{text: "?", color: Rgb{240, 170, 90}}>
 >
 
@@ -60,12 +60,17 @@ using Map = WithSizes<
 # only shows the last one.
 using AllUnits = WithSizes<
     Sizes{square: 22, font: 20, gap: 1},
-    Wrap<500, Field<Board.units, List>>
+    Wrap<500, Field<Board.units, List<>>>
 >
 
 # the state of the game and the orders for the selected unit
 using Controls = Column<
-    NamedFields<Board.turn_count, Board.current_player, Board.marine_killed, Board.gsc_killed>,
+    NamedFields<
+        Board.turn_count,
+        Board.current_player,
+        Board.marine_killed,
+        Board.gsc_killed
+    >,
     AllUnits,
     ActionButtons<GameBeginMove, GameAssault, GameOverwatch, GameGuard>,
     ActionButtons<GameToggleDoor, GameClearJamming>,
@@ -77,17 +82,20 @@ using Controls = Column<
 >
 
 map argument:
-    UnitArgType -> Selected<"unit">
+  UnitArgType -> Selected<"unit">
 
 map to_scene:
-    Game -> Field<Game.board>
-    Board -> Row<Map, Controls>
-    Board.map -> Grid2D
-    Board.map[Int][Int] -> Tile
-    Board.units -> Scatter<Unit.x, Unit.y>
-    Unit -> Field<Unit.kind>
-    UnitKind -> Piece
+  Game -> Field<Game.board>
+  Board -> Row<Map, Controls>
+  Board.map -> Grid2D
+  Board.map[Int][Int] -> Tile
+  Board.units -> Scatter<Unit.x, Unit.y>
+  Unit -> Field<Unit.kind>
+  UnitKind -> Piece
 
 map simulation_events:
-    for<X, Y> Board.map[Y][X] -> OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>
-    for<I> Game.board.units[I] -> Events<OnClick<Select<"unit">, I>, OnRightClick<GameShoot, Selected<"unit">, I>>
+  for<X, Y> Board.map[Y][X] -> OnClick<GamePlaceBlip, Call<spawn_index, X, Y>>
+  for<I> Game.board.units[I] -> Events<
+      OnClick<Select<"unit">, I>,
+      OnRightClick<GameShoot, Selected<"unit">, I>
+  >
