@@ -2405,6 +2405,7 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
         ctx = Context(theme or theme_of(root), state, viewer, Pictures(assets))
         if editor_mode:
             from . import editor
+            session = editor.VimSession()
             ctx.inspectable = []
         if animations:
             animate(ctx, state)
@@ -2468,7 +2469,7 @@ def run(root, state, step=None, title="rlc", theme=None, fps=30, frames=None, ac
                 actions = not actions
             inspecting = editor_mode and pygame.key.get_mods() & pygame.KMOD_CTRL
             if inspecting and not (handoff and handoff.covered):
-                events = [event for event in events if not editor.consume(ctx, event)]
+                events = [event for event in events if not editor.consume(ctx, event, session)]
             clicks = filter(None, map(mouse.click, events))
             moved = any((handoff.click(event) if handoff else dispatch(ctx, state, event)) for event in clicks)
             if players:

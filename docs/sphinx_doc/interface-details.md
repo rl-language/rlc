@@ -41,6 +41,12 @@ The runner checks `RLC_EDITOR`, `VISUAL` and `EDITOR` in order. Vim, Neovim,
 GVim and VS Code support line and column navigation. Other editors and the
 system default application receive the file path only.
 
+Vim and Neovim with timer and JSON support reuse the session launched by this
+game, including across UI reloads. Return to normal mode to follow a pending
+jump. Unsaved buffers remain open. After you quit Vim, the next click starts a
+new session. VS Code uses its most recently active window. The tooltip uses
+the regular UI font size and wraps long paths.
+
 Only `--editor` loads the `pygame_editor` generator with source locations.
 It works with `--no-watch` and requires RLC source rather than a prebuilt
 `--ui` file or a `--video` recording.

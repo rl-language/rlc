@@ -1,10 +1,13 @@
 """Source navigation for the optional pygame_editor generator."""
+import json
 import os
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from time import monotonic
 
 import pygame
 
@@ -23,7 +26,74 @@ def located(make, path, scene, *events):
     return build
 
 
-def editor_command(location):
+# Terminal Vim often has timers but no +clientserver. Each game owns a
+# private directory. Only the latest jump matters while the editor is busy.
+_VIM_SCRIPT = r"""
+if !exists('*timer_start') || !exists('*json_decode')
+    finish
+endif
+let s:dir = expand('<sfile>:p:h')
+let s:request = s:dir . '/jump'
+function! s:Jump(timer) abort
+    if !isdirectory(s:dir)
+        call timer_stop(a:timer)
+        return
+    endif
+    if !filereadable(s:request) || mode() !=# 'n'
+        return
+    endif
+    let message = s:dir . '/reading'
+    if rename(s:request, message) != 0
+        return
+    endif
+    let [file, lnum, col] = json_decode(readfile(message)[0])
+    call delete(message)
+    if file !=# expand('%:p')
+        execute 'hide edit ' . fnameescape(file)
+    endif
+    call cursor(lnum, col)
+    normal! zvzz
+endfunction
+call writefile([string(getpid())], s:dir . '/pid')
+call delete(s:dir . '/starting')
+autocmd VimLeavePre * call delete(s:dir . '/pid')
+call timer_start(100, function('s:Jump'), {'repeat': -1})
+"""
+
+
+class VimSession:
+    def __init__(self):
+        self.directory = None
+        self.starting_until = 0
+
+    def active(self, folder):
+        try:
+            pid = int((folder / "pid").read_text())
+            if os.name == "posix":
+                os.kill(pid, 0)  # Check that Vim survived even if the terminal detached.
+            return True
+        except (OSError, ValueError):
+            return monotonic() < self.starting_until and (folder / "starting").exists()
+
+    def send(self, file, line, column):
+        """Return a startup script for a new editor, or queue a jump."""
+        if self.directory:
+            folder = Path(self.directory.name)
+            if self.active(folder):
+                pending = folder / "pending"
+                pending.write_text(json.dumps([file, line, column]), encoding="utf-8")
+                pending.replace(folder / "jump")
+                return None
+            self.directory.cleanup()
+        self.directory = TemporaryDirectory(prefix="rlc-vim-")
+        script = Path(self.directory.name) / "start.vim"
+        (script.parent / "starting").touch()
+        script.write_text(_VIM_SCRIPT, encoding="utf-8")
+        self.starting_until = monotonic() + 3
+        return str(script)
+
+
+def editor_command(location, session=None):
     """Build the platform-specific launcher arguments for an RLC source position."""
     file, line, column = location.rsplit(":", 2)
     file = str(Path(file).resolve())
@@ -38,8 +108,13 @@ def editor_command(location):
         raise ValueError("empty editor command")
     name = Path(command[0]).stem.lower()
     if name in ("code", "code-insiders", "codium"):
-        return command + ["--goto", f"{file}:{line}:{column}"]
+        return command + ["--reuse-window", "--goto", f"{file}:{line}:{column}"]
     if name in ("vi", "vim", "nvim", "gvim", "mvim"):
+        if session is not None and name != "vi":
+            script = session.send(file, line, column)
+            if script is None:
+                return None
+            command += ["-S", script]
         command += [f"+normal! {line}G{column}|", "--", file]
         if name in ("gvim", "mvim"):
             return command
@@ -69,16 +144,38 @@ def target(ctx, pos, event=False):
     return None, None
 
 
-def consume(ctx, event):
+def consume(ctx, event, session):
     if event.type != pygame.MOUSEBUTTONDOWN or event.button not in (1, 3):
         return False
     _, location = target(ctx, event.pos, event.button == 3)
     if location:
         try:
-            subprocess.Popen(editor_command(location))
+            command = editor_command(location, session)
+            if command:
+                subprocess.Popen(command)
         except (OSError, ValueError) as error:
             print(f"rlc-pygame: cannot open {location}: {error}", file=sys.stderr)
     return True
+
+
+def tooltip_lines(ctx, labels, width):
+    """Wrap even unbroken paths at the normal UI font size."""
+    images = []
+    for label in labels:
+        if ctx.text_size(label)[0] <= width:
+            images.append(ctx.render(label))
+            continue
+        while label:
+            low, high = 1, len(label)
+            while low < high:
+                mid = (low + high + 1) // 2
+                if ctx.text_size(label[:mid])[0] <= width:
+                    low = mid
+                else:
+                    high = mid - 1
+            images.append(ctx.render(label[:low]))
+            label = label[low:]
+    return images
 
 
 def highlight(surface, ctx, pos):
@@ -93,12 +190,7 @@ def highlight(surface, ctx, pos):
     _, event = target(ctx, pos, True)
     if event:
         labels.append("Event  " + os.path.basename(event))
-    images = [ctx.render(label, 0.65) for label in labels]
-    scale = min(1, max(1, surface.get_width() - 12) / max(i.get_width() for i in images),
-                max(1, surface.get_height() - 12) / sum(i.get_height() for i in images))
-    if scale < 1:
-        images = [pygame.transform.smoothscale(i, (max(1, int(i.get_width() * scale)),
-                                                   max(1, int(i.get_height() * scale)))) for i in images]
+    images = tooltip_lines(ctx, labels, surface.get_width() - 12)
     box = pygame.Rect(pos[0] + 12, pos[1] + 12, max(i.get_width() for i in images) + 12,
                       sum(i.get_height() for i in images) + 12)
     box.clamp_ip(surface.get_rect())
