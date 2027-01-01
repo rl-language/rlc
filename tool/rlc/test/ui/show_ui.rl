@@ -15,11 +15,11 @@
 # The interface of a game as text, see show.rl, play_ui.rl and fuzz_ui.rl in stdlib/entry.
 
 # FIRST: Game: Fields 8,8 288x254
-# FIRST-NEXT: board: Titled "board: " 8,8 288x229 > Column 92,8 204x229 (tic_tac_toe_ui.rl:18:19)
+# FIRST-NEXT: board: Titled "board: " 8,8 288x229 > Column 92,8 204x229 (tic_tac_toe_ui.rl:[[#RULE:]]:19)
 # FIRST-NEXT: Computed<Board::current_player> > Label "player 1" 92,8
-# FIRST-NEXT: slots: Grid2D 92,33 204x204 (tic_tac_toe_ui.rl:19:25)
+# FIRST-NEXT: slots: Grid2D 92,33 204x204 (tic_tac_toe_ui.rl:[[#RULE+1]]:25)
 # FIRST-NEXT: [0]: Grid<3> 92,33 204x64
-# FIRST-NEXT: [0]: Switch > Square 92,33 64x64 target 0: GameMark {x: 0, y: 0} {{.*}}(tic_tac_toe_ui.rl:20:35)
+# FIRST-NEXT: [0]: Switch > Square 92,33 64x64 target 0: GameMark {x: 0, y: 0} {{.*}}(tic_tac_toe_ui.rl:[[#RULE+2]]:35)
 # FIRST-NEXT: [1]: Switch > Square 162,33 64x64 target 1: GameMark {x: 1, y: 0}
 # FIRST-NOT: not legal
 
