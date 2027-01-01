@@ -375,6 +375,8 @@ def RLCBackEndPass : Pass<"rlc-backend-pass", "mlir::ModuleOp"> {
            "link against libfuzzer">,
      Option<"rpaths", "rpath entries", "const std::vector<std::string>*", /*default=*/"nullptr",
           "rpath entries">,
+    Option<"installName", "install name", "std::string", /*default=*/"\"\"",
+           "name that a shared library for macOS has inside, its path if empty">,
     Option<"targetInfo", "info about the target", "const mlir::rlc::TargetInfo*", /*default=*/"nullptr",
            "info about the target">,
     Option<"verbose", "print sub commands invoked", "bool", /*default=*/"false",

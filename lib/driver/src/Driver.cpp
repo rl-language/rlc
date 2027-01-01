@@ -244,6 +244,7 @@ namespace mlir::rlc
 																							emitSanitizer,
 																							emitFuzzer,
 																							&rPath,
+																							installName,
 																							targetInfo,
 																							verbose,
 																							jobsCount }));

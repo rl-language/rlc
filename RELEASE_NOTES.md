@@ -109,6 +109,8 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 `rlc`, `rlc-learn`, `rlc-play`, `rlc-pygame` and the others. In CMake,
 `rlc_add_fuzzer`, `rlc_add_pygame` and `rlc` have the same options.
 
+On macOS `rlc-learn --resume` no longer refuses the network of the same game.
+
 ## Interfaces
 
 * `--fuzz-mode=ui`, `show` and `play_ui` check the clicks on squares several times

@@ -55,6 +55,7 @@ namespace mlir::rlc
 			extraObjectFiles = newExtraObjectFiles;
 		}
 		void setRPath(std::vector<std::string> newRPath) { rPath = newRPath; }
+		void setInstallName(std::string newName) { installName = newName; }
 
 		void setEmitFuzzer(bool newEmitFuzzer) { emitFuzzer = newEmitFuzzer; }
 
@@ -173,6 +174,7 @@ namespace mlir::rlc
 
 		std::vector<std::string> extraObjectFiles = {};
 		std::vector<std::string> rPath = {};
+		std::string installName = "";
 		llvm::SmallVector<std::string, 4> includeDirs = {};
 		llvm::raw_ostream *OS;
 		bool dumpIR = false;

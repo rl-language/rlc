@@ -510,6 +510,7 @@ static int linkLibraries(
 		bool linkAgainstFuzzer,
 		const std::vector<std::string> &extraObjectFiles,
 		const std::vector<std::string> &rpaths,
+		llvm::StringRef installName,
 		const mlir::rlc::TargetInfo &info,
 		bool verbose)
 {
@@ -575,6 +576,11 @@ static int linkLibraries(
 				argSource.push_back("-fPIE");
 		}
 		argSource.push_back("--shared");
+		if (info.isMacOS() and not installName.empty())
+		{
+			argSource.push_back("-install_name");
+			argSource.push_back(installName.str());
+		}
 	}
 	else
 	{
@@ -785,6 +791,7 @@ namespace mlir::rlc
 							emitFuzzer,
 							*extraObjectFiles,
 							*rpaths,
+							installName,
 							*targetInfo,
 							verbose) != 0)
 				signalPassFailure();

@@ -682,6 +682,13 @@ static mlir::rlc::Driver configureDriver(
 	driver.setIncludeDirs(includes);
 	driver.setExtraObjectFile(objectFiles);
 	driver.setRPath(RPath);
+	// Python opens the library by its path and does not read this name. Without
+	// it the library holds the path it was written to, so the same game built in
+	// two directories is two different files, and rlc-learn --resume takes them
+	// for different games.
+	if (pylib)
+		driver.setInstallName(
+				("@rpath/" + llvm::sys::path::filename(outputFile)).str());
 	driver.setEmitFuzzer(emitFuzzer);
 	driver.setEmitSanitizer(sanitize);
 	driver.setTargetInfo(&info);
