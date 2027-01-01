@@ -366,6 +366,11 @@ fun<G, Language L, V, C, P, Paths...> emit(Emitter<G, L> out, NamedFields<Paths.
 fun<G, Language L, F, C, P> titled_field(Emitter<G, L> out, F field, String name, Cursor<C, P> cursor) -> Emitted:
     let child = emit_value(out, field, cursor).child
     child.access = joined(out, member_name(out, name), child.access)
+    if untitled_scalar(type F, type C):
+        let plain : Emitted
+        plain.child = child
+        plain.child.attribute = name
+        return plain
     let row = titled_class(out, name + ": "s, child)
     row = declare(out, row, path_name(out, cursor.path) + "Titled"s, path_text(cursor.path) + ": Titled"s)
     row.child.attribute = name

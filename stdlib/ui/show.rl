@@ -300,7 +300,7 @@ fun<G, A> show_game(Screen<A> screen, G game):
 
 # Shows a value with the widget that `to_scene` gives it.
 fun<G, A, V, C, P> show_value(Screen<A> screen, G game, V value, C path, P pending) -> Bool:
-    let widget : to_scene(C)
+    let widget : value_widget(V, C)
     if !screen.described:
         return show_part(screen, game, widget, value, path, pending)
     screen.next.rule = rule_text(screen, source_location(to_scene(C)))
@@ -853,6 +853,9 @@ fun<G, A, K, T, C, P> show_element(Screen<A> screen, G game, K widget, T element
 
 # Shows a field after its name, in a box of its own.
 fun<G, A, T, C, P> show_named(Screen<A> screen, G game, String name, T field, C path, P pending):
+    if untitled_scalar(type T, type C):
+        show_value(screen, game, field, path, pending)
+        return
     let before = screen.mark()
     let around = screen.boxes.current
     let position = screen.open_box()

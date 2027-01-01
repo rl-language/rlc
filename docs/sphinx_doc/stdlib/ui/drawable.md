@@ -395,6 +395,7 @@ cls Unnamed
 
 Shows all the fields of a class without their names, one under the other. Each
 one looks as its rule says. A class with one field and no rule looks like this.
+On a `Bool`, `Int`, `Float` or `String` field, shows the value without its title.
 To show only some of the fields, use `Field`.
 
 **Example:**

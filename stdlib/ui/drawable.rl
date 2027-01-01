@@ -256,6 +256,7 @@ fun<Paths...> is_drawable(NamedFields<Paths...> kind):
 
 # Shows all the fields of a class without their names, one under the other. Each
 # one looks as its rule says. A class with one field and no rule looks like this.
+# On a Bool, Int, Float or String field, shows the value without its title.
 # To show only some of the fields, use `Field`.
 #
 #     map to_scene:
@@ -1223,6 +1224,18 @@ map to_scene -> Drawable:
     Nothing -> Unseen
     for<T> HiddenInformation<T> -> OwnerOnly<Field<HiddenInformation<T>.value>>
     Int, Float, Bool, String -> Label<Text{}>
+
+# An unnamed scalar keeps its label but omits the title added by Fields.
+# An unnamed class still controls the names of its own children.
+fun untitled_scalar(type V, type C) -> Bool:
+    if V is Bool or V is Int or V is Float or V is String:
+        return to_scene(C) is Unnamed
+    return false
+
+fun value_widget(type V, type C) -> type:
+    if untitled_scalar(V, C):
+        return Label<Text{}>
+    return to_scene(C)
 
 # The type of the elements of a list. If you wrote a list class of your own, with
 # the methods `get` and `size`, add a rule for it, so that `List` and the others

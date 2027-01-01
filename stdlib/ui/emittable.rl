@@ -167,7 +167,7 @@ fun<G, Language L, K, P> widget_clicks(Emitter<G, L> out, K widget, P pending) -
 
 # Writes the class of the widget that to_scene gives to a value.
 fun<G, Language L, T, C, P> emit_value(Emitter<G, L> out, T value, Cursor<C, P> cursor) -> Emitted:
-    let widget : to_scene(C)
+    let widget : value_widget(T, C)
     let previous = out.scene_location
     out.scene_location = source_location(to_scene(C))
     let made = emit_shown(out, widget, value, cursor)
