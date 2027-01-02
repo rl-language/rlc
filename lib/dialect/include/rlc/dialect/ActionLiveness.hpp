@@ -20,5 +20,7 @@ limitations under the License.
 
 namespace mlir::rlc
 {
-
+	// Reports the local variables of fun that are used after an action
+	// statement that follows them, which must be declared as frm.
+	mlir::LogicalResult validateStorageQualifiers(ActionFunction fun);
 }	 // namespace mlir::rlc

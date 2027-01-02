@@ -35,6 +35,7 @@ limitations under the License.
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Interfaces.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
 #include "rlc/utils/IRange.hpp"
 #define GET_OP_CLASSES
@@ -91,7 +92,7 @@ static mlir::LogicalResult getFunctionsTypesGeneratedByAction(
 		llvm::SmallVector<mlir::Type, 3> &out)
 {
 	auto funType = builder.typeOfAction(fun);
-	llvm::StringMap<mlir::Type> added;
+	llvm::StringMap<std::pair<mlir::Type, mlir::Operation *>> added;
 	// for each subaction invoked by this action, add it to generatedFunctions
 	for (const auto &op : builder.actionStatementsOfAction(fun))
 	{
@@ -108,16 +109,16 @@ static mlir::LogicalResult getFunctionsTypesGeneratedByAction(
 		auto overloadKey = llvm::cast<mlir::rlc::ActionStatement>(op).getName();
 		if (added.contains(overloadKey))
 		{
-			if (added[overloadKey] != ftype)
+			auto [previousType, previous] = added[overloadKey];
+			if (previousType != ftype)
 			{
 				auto _ = mlir::rlc::logError(
 						op,
 						"Multiple definitions of actions with same name but different "
 						"argument types");
-				added[overloadKey].dump();
 				auto _2 = mlir::rlc::logRemark(
-						op,
-						"previous type was " + mlir::rlc::prettyType(added[overloadKey]));
+						previous,
+						"previous type was " + mlir::rlc::prettyType(previousType));
 				return mlir::rlc::logRemark(
 						op, "current type is " + mlir::rlc::prettyType(ftype));
 			}
@@ -125,7 +126,7 @@ static mlir::LogicalResult getFunctionsTypesGeneratedByAction(
 		}
 
 		out.emplace_back(ftype);
-		added[overloadKey] = ftype;
+		added[overloadKey] = { ftype, op };
 	}
 	return mlir::success();
 }
@@ -218,6 +219,10 @@ static mlir::LogicalResult setFramesBody(mlir::rlc::ActionFunction fun)
 	auto res = fun.getClassType().setBody(fields);
 	assert(res.succeeded());
 
+	// only what runs needs the members that are not visible
+	if (mlir::rlc::getActionTemplate(fun))
+		return mlir::success();
+
 	auto res2 = mlir::rlc::ClassType::getIdentified(
 			fun.getContext(), (fun.getClassType().getName() + "_shadow").str(), {});
 	auto isOk = res2.setBody(hiddenMembers).succeeded();
@@ -240,6 +245,8 @@ static mlir::rlc::ActionFunction deduceActionType(mlir::rlc::ActionFunction fun)
 {
 	auto op = fun->getParentOfType<mlir::ModuleOp>();
 	mlir::rlc::ModuleBuilder builder(op);
+	if (mlir::rlc::getActionTemplate(fun))
+		builder.registerAction(fun);
 	if (assignActionIndices(fun, builder).failed())
 		return nullptr;
 	mlir::IRRewriter &rewriter = builder.getRewriter();
@@ -846,9 +853,70 @@ static mlir::LogicalResult declareActionTypes(
 	return mlir::success();
 }
 
+// A loop that waited in the template can have nothing to wait for in a copy.
+static void warnLoopsWithoutActions(
+		mlir::rlc::ActionFunction copy, mlir::rlc::ActionInstance instance)
+{
+	copy.walk([&](mlir::Operation *loop) {
+		if (not loop->hasAttr(mlir::rlc::droppedSubActionAttr))
+			return;
+		loop->removeAttr(mlir::rlc::droppedSubActionAttr);
+		bool waits = false;
+		loop->walk([&](mlir::rlc::ActionStatement) { waits = true; });
+		if (waits)
+			return;
+		mlir::emitWarning(loop->getLoc())
+				<< "this loop has no actions in " << instance.getName();
+		mlir::emitRemark(instance.getLoc())
+				<< instance.getName() << " is declared here";
+	});
+}
+
+static bool hasSubActions(mlir::rlc::ActionFunction fun)
+{
+	return fun
+			.walk([](mlir::rlc::SubActionStatement) {
+				return mlir::WalkResult::interrupt();
+			})
+			.wasInterrupted();
+}
+
+static mlir::rlc::ActionFunction typeCheckActionBody(
+		mlir::rlc::ActionFunction fun, mlir::rlc::ValueTable *parentSymbolTable);
+
 mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 		mlir::rlc::ActionFunction fun, mlir::rlc::ValueTable *parentSymbolTable)
 {
+	auto instance = getActionInstance(fun);
+	auto checked = typeCheckActionBody(fun, parentSymbolTable);
+	if (not instance)
+		return checked;
+	if (not checked)
+	{
+		auto remark = mlir::emitRemark(instance.getLoc())
+									<< "in " << instance.getName() << ", declared here";
+		if (auto unmet = unmetTraitOf(instance))
+			remark << ", because " << *unmet;
+		return checked;
+	}
+	if (checked.getActions().empty())
+	{
+		auto _ = logError(
+				instance,
+				instance.getName().str() +
+						" has no actions: " + instance.getTemplateName().str() +
+						" has none of its own, and neither do its arguments");
+		return nullptr;
+	}
+	warnLoopsWithoutActions(checked, instance);
+	return checked;
+}
+
+static mlir::rlc::ActionFunction typeCheckActionBody(
+		mlir::rlc::ActionFunction fun, mlir::rlc::ValueTable *parentSymbolTable)
+{
+	using namespace mlir::rlc;
+	bool isTemplate = static_cast<bool>(getActionTemplate(fun));
 	bool emitClasses = fun->hasAttr("emit_classes");
 	if (fun.getUnmangledName() == "init")
 	{
@@ -882,6 +950,8 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 
 	mlir::rlc::ModuleBuilder builder(
 			fun->getParentOfType<mlir::ModuleOp>(), parentSymbolTable);
+	if (isTemplate)
+		builder.registerAction(fun);
 
 	builder.getRewriter().setInsertionPointToStart(&fun.getBody().front());
 	if (mlir::isa<mlir::rlc::UnderTypeCheckMarker>(fun.getBody().front().front()))
@@ -896,6 +966,7 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 	builder.getRewriter().create<mlir::rlc::UnderTypeCheckMarker>(fun.getLoc());
 
 	auto _ = builder.addSymbolTable();
+	bindActionTemplateParameters(fun, builder);
 	if (mlir::rlc::typeCheck(*fun.getOperation(), builder).failed())
 		return nullptr;
 
@@ -906,8 +977,13 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 	if (not newF)
 		return nullptr;
 
+	// what runs are the copies, which have the actions of its parameters too
+	if (isTemplate and hasSubActions(newF))
+		return newF;
+
 	mlir::IRRewriter rewriter(newF.getContext());
-	mlir::rlc::declareValidators(newF, rewriter);
+	if (not isTemplate)
+		mlir::rlc::declareValidators(newF, rewriter);
 
 	if (emitClasses)
 	{
@@ -917,7 +993,8 @@ mlir::rlc::ActionFunction mlir::rlc::detail::typeCheckAction(
 			return nullptr;
 	}
 
-	if (newF.getActions().empty())
+	// the caller reports it for a copy
+	if (newF.getActions().empty() and not getActionInstance(newF))
 	{
 		auto _ = logError(
 				newF, "Actions cannot have 0 actions, turn it into a function instead");
@@ -1386,6 +1463,54 @@ namespace mlir::rlc
 		return mlir::success();
 	}
 
+	// Whether subaction waits for the moves of a value of this type.
+	static bool waitsForActions(ModuleBuilder &builder, mlir::Type type)
+	{
+		if (auto alternative = mlir::dyn_cast<AlternativeType>(type))
+			return llvm::all_of(alternative.getUnderlying(), [&](mlir::Type member) {
+				return builder.isClassOfAction(member);
+			});
+		return builder.isClassOfAction(type);
+	}
+
+	static bool isPartlyAction(ModuleBuilder &builder, mlir::Type type)
+	{
+		auto alternative = mlir::dyn_cast<AlternativeType>(type);
+		return alternative and
+					 llvm::any_of(alternative.getUnderlying(), [&](mlir::Type member) {
+						 return builder.isClassOfAction(member);
+					 });
+	}
+
+	// Emits before the statement those of its expressions that are not
+	// actions, without what only the others need.
+	static void evaluateOnce(
+			mlir::IRRewriter &rewriter,
+			SubActionStatement statement,
+			llvm::ArrayRef<mlir::Value> values)
+	{
+		llvm::SetVector<mlir::Operation *> needed;
+		for (auto value : values)
+			if (auto *op = value.getDefiningOp())
+				needed.insert(op);
+		for (size_t i = 0; i < needed.size(); i++)
+			needed[i]->walk([&](mlir::Operation *inner) {
+				for (auto operand : inner->getOperands())
+					if (auto *op = operand.getDefiningOp();
+							op and op->getBlock() == &statement.getBody().front())
+						needed.insert(op);
+			});
+
+		rewriter.setInsertionPoint(statement);
+		auto expression = ExpressionStatement::create(rewriter, statement.getLoc());
+		rewriter.createBlock(&expression.getBody());
+		mlir::IRMapping mapping;
+		for (auto &op : statement.getBody().front())
+			if (needed.contains(&op))
+				rewriter.clone(op, mapping);
+		Yield::create(rewriter, statement.getLoc());
+	}
+
 	static mlir::Value emitVarDecl(
 			mlir::IRRewriter &rewiter,
 			mlir::rlc::ModuleBuilder &builder,
@@ -1430,11 +1555,23 @@ mlir::LogicalResult mlir::rlc::SubActionStatement::typeCheck(
 
 	mlir::rlc::Yield yield =
 			mlir::cast<mlir::rlc::Yield>(getBody().front().getTerminator());
+	bool isInTemplate = static_cast<bool>(getActionTemplate(parent));
+	bool isInCopy = static_cast<bool>(getActionInstance(parent));
+	bool dependsOnParameters = false;
+	llvm::SmallVector<mlir::Value, 2> frames;
+	llvm::SmallVector<mlir::Value, 2> notActions;
 	for (auto frameVar : yield.getArguments())
 	{
-		if ((not mlir::isa<mlir::rlc::ClassType>(frameVar.getType()) or
-				 not builder.isClassOfAction(frameVar.getType())) and
-				not mlir::isa<mlir::rlc::AlternativeType>(frameVar.getType()))
+		if (isInTemplate and isTemplateType(frameVar.getType()).succeeded())
+		{
+			dependsOnParameters = true;
+			continue;
+		}
+		if (waitsForActions(builder, frameVar.getType()))
+			frames.push_back(frameVar);
+		else if (isInCopy and not isPartlyAction(builder, frameVar.getType()))
+			notActions.push_back(frameVar);
+		else
 		{
 			return logError(
 					*this,
@@ -1460,6 +1597,34 @@ mlir::LogicalResult mlir::rlc::SubActionStatement::typeCheck(
 	}
 
 	mlir::IRRewriter &rewiter = builder.getRewriter();
+
+	// what its parameters are is known in the copies of the template
+	if (dependsOnParameters)
+	{
+		emitVarDecl(
+				rewiter, builder, *this, yield.getArguments().front().getType());
+		return mlir::success();
+	}
+
+	if (not notActions.empty())
+	{
+		for (auto *loop = getOperation()->getParentOp(); loop != parent;
+				 loop = loop->getParentOp())
+			if (mlir::isa<WhileStatement, ForLoopStatement, ForFieldStatement>(loop))
+				loop->setAttr(droppedSubActionAttr, rewiter.getUnitAttr());
+		if (getName().empty())
+			evaluateOnce(rewiter, *this, notActions);
+		if (frames.empty())
+		{
+			emitVarDecl(rewiter, builder, *this, notActions.front().getType());
+			erase();
+			return mlir::success();
+		}
+		rewiter.setInsertionPoint(yield);
+		auto newYield = Yield::create(rewiter, yield.getLoc(), frames);
+		yield.erase();
+		yield = newYield;
+	}
 
 	// emit the var decl if the subaction statement is in the form
 	// subaction name = exp
@@ -2346,6 +2511,9 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 			auto call = mlir::cast<mlir::rlc::CallOp>(newCall);
 			call.setWrittenTemplateArgumentsAttr(checkedTemplateArguments(
 					builder, call.getCallee(), templateArguments));
+			// round<Draft>(x) calls draft_round
+			if (call.getCallee().getDefiningOp<mlir::rlc::ActionFunction>())
+				call->setAttr(writtenCalleeAttr, unresolvedCallee.getNameAttr());
 		}
 	}
 	else
@@ -2464,6 +2632,16 @@ mlir::LogicalResult mlir::rlc::ActionsStatement::typeCheck(
 
 	for (auto &region : getActions())
 	{
+		// the program stops at it, and it is what tells the options apart
+		auto written = llvm::find_if(region.getOps(), [](mlir::Operation &op) {
+			return not mlir::isa<mlir::rlc::Comment>(op);
+		});
+		if (written == region.op_end() or
+				not mlir::isa<mlir::rlc::ActionStatement>(*written))
+			return logError(
+					written == region.op_end() ? getOperation() : &*written,
+					"each option of an actions statement must start with an act");
+
 		auto _ = builder.addSymbolTable();
 		for (auto *op : ops(region))
 			if (mlir::rlc::typeCheck(*op, builder).failed())
@@ -2479,18 +2657,23 @@ mlir::LogicalResult mlir::rlc::ActionsStatement::typeCheck(
 	return mlir::success();
 }
 
+static mlir::LogicalResult checkHasNoActions(mlir::rlc::ForLoopStatement loop)
+{
+	bool foundOne = false;
+	loop.walk([&](mlir::rlc::ActionStatement statement) { foundOne = true; });
+	if (not foundOne)
+		return mlir::success();
+	return logError(
+			loop,
+			"At the moment actions inside for loops are not allowed, rewrite it as "
+			"a while loop. In the future they will be supported");
+}
+
 mlir::LogicalResult mlir::rlc::ForLoopStatement::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
-	bool foundOne = false;
-	walk([&](ActionStatement statement) { foundOne = true; });
-	if (foundOne)
-	{
-		return logError(
-				*this,
-				"At the moment actions inside for loops are not allowed, rewrite it as "
-				"a while loop. In the future they will be supported");
-	}
+	if (checkHasNoActions(*this).failed())
+		return mlir::failure();
 
 	for (auto *op : ops(getRangeExpression()))
 		if (mlir::rlc::typeCheck(*op, builder).failed())
@@ -2561,7 +2744,8 @@ mlir::LogicalResult mlir::rlc::ForLoopStatement::typeCheck(
 		if (mlir::rlc::typeCheck(*op, builder).failed())
 			return mlir::failure();
 
-	return mlir::success();
+	// the subactions are replaced with their actions when they are checked
+	return checkHasNoActions(*this);
 }
 
 mlir::LogicalResult mlir::rlc::ForLoopVarDeclOp::typeCheck(
@@ -2936,6 +3120,13 @@ mlir::rlc::ActionFunction::getShugarizedTypes()
 		if (parameter.getShugarizedType() != nullptr)
 			toReturn.push_back(parameter.getShugarizedType());
 	return toReturn;
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::ActionInstance::getShugarizedTypes()
+{
+	return llvm::to_vector<2>(
+			getTemplateArguments().getAsRange<mlir::rlc::ShugarizedTypeAttr>());
 }
 
 llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>

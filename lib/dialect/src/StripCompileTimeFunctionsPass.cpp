@@ -26,8 +26,8 @@ namespace mlir::rlc
 	// calls with constants and erases static prints and type arguments, except
 	// in template functions, where they depend on the template parameters and
 	// are evaluated when templates are instantiated, and erases the classes
-	// that hold types. Once templates have been instantiated it erases the
-	// compile time functions too.
+	// that hold types, and template action functions. Once templates have been
+	// instantiated it erases the compile time functions too.
 	struct StripCompileTimeFunctionsPass
 			: impl::StripCompileTimeFunctionsPassBase<StripCompileTimeFunctionsPass>
 	{
@@ -54,8 +54,23 @@ namespace mlir::rlc
 			return found;
 		}
 
+		// What runs are the copies of template action functions. The declaration
+		// of their frame stays, as those of template classes.
+		void eraseActionTemplates()
+		{
+			llvm::SmallVector<mlir::Operation*, 4> erased;
+			for (auto& op : *getOperation().getBody())
+				if (mlir::isa<mlir::rlc::ActionTemplate, mlir::rlc::ActionInstance>(op))
+					erased.push_back(&op);
+			for (auto* op : erased)
+				op->erase();
+		}
+
 		void runOnOperation() override
 		{
+			if (not after_templates)
+				eraseActionTemplates();
+
 			for (auto print : collect<mlir::rlc::StaticPrintOp>())
 				print.erase();
 

@@ -2027,27 +2027,21 @@ Expected<mlir::ArrayAttr> Parser::callTemplateArguments()
 	return builder.getArrayAttr(arguments);
 }
 
-/**
- * Reads the template arguments of a call, if the name just read has any. In
- * f<Int>(x) they are those of f, while in a < b they are not: the < starts them
- * only when what follows can be read as such and the > is followed by a (.
- * Otherwise returns null, without consuming anything.
- */
-mlir::ArrayAttr Parser::tryCallTemplateArguments()
+// Returns what brings the parser back to the current token, after having read
+// some of those that follow.
+std::function<void()> Parser::savePosition()
 {
-	if (current != Token::LAng)
-		return nullptr;
-	auto restore = [=,
-									this,
-									lexer = lexer,
-									current = current,
-									pos = pos,
-									lastTokenEndpos = lastTokenEndpos,
-									lInt64 = lInt64,
-									lDouble = lDouble,
-									lIdent = lIdent,
-									lString = lString,
-									lFormatString = lFormatString]() {
+	return [=,
+					this,
+					lexer = lexer,
+					current = current,
+					pos = pos,
+					lastTokenEndpos = lastTokenEndpos,
+					lInt64 = lInt64,
+					lDouble = lDouble,
+					lIdent = lIdent,
+					lString = lString,
+					lFormatString = lFormatString]() {
 		this->lexer = lexer;
 		this->current = current;
 		this->pos = pos;
@@ -2059,6 +2053,19 @@ mlir::ArrayAttr Parser::tryCallTemplateArguments()
 		this->lFormatString = lFormatString;
 		valueLiteralAllowed = false;
 	};
+}
+
+/**
+ * Reads the template arguments of a call, if the name just read has any. In
+ * f<Int>(x) they are those of f, while in a < b they are not: the < starts them
+ * only when what follows can be read as such and the > is followed by a (.
+ * Otherwise returns null, without consuming anything.
+ */
+mlir::ArrayAttr Parser::tryCallTemplateArguments()
+{
+	if (current != Token::LAng)
+		return nullptr;
+	auto restore = savePosition();
 	auto arguments = callTemplateArguments();
 	if (arguments and current == Token::LPar)
 		return *arguments;
@@ -2701,6 +2708,12 @@ Expected<mlir::Operation*> Parser::actionDeclaration(bool actionFunction)
 	auto location = getCurrentSourcePos();
 
 	EXPECT(Token::KeywordAction);
+	return actionSignature(actionFunction, location);
+}
+
+Expected<mlir::Operation*> Parser::actionSignature(
+		bool actionFunction, mlir::Location location)
+{
 	EXPECT(Token::Identifier);
 	auto nm = lIdent;
 
@@ -2773,11 +2786,119 @@ Expected<mlir::Operation*> Parser::actionDeclaration(bool actionFunction)
 }
 
 /**
- * actionDefinition : actionDeclaration ":\n" statementList
+ * topLevelAction : "act" templateArguments? actionDefinition
+ *                | "act" actionInstance
  */
-Expected<mlir::rlc::ActionFunction> Parser::actionDefinition()
+Expected<mlir::Operation*> Parser::topLevelAction(bool emitClasses)
 {
-	TRY(op, actionDeclaration(true));
+	auto location = getCurrentSourcePos();
+	auto error = [&](llvm::StringRef message, mlir::Location position) {
+		return make_error<RlcError>(
+				message.str(),
+				RlcErrorCategory::errorCode(RlcErrorCode::unexpectedToken),
+				position);
+	};
+	EXPECT(Token::KeywordAction);
+
+	if (current != Token::LAng)
+	{
+		// peek after the name
+		bool isInstance = false;
+		if (current == Token::Identifier)
+		{
+			auto restore = savePosition();
+			next();
+			isInstance = current == Token::Arrow;
+			restore();
+		}
+		mlir::Operation* action;
+		if (isInstance)
+		{
+			TRY(instance, actionInstance(location));
+			action = *instance;
+		}
+		else
+		{
+			TRY(definition, actionDefinition(location));
+			action = *definition;
+		}
+		if (emitClasses)
+			action->setAttr("emit_classes", builder.getBoolAttr(true));
+		return action;
+	}
+
+	if (emitClasses)
+		return error(
+				"@classes cannot be on a template action function, write it before "
+				"each act NAME -> Type = template<...> that needs them",
+				location);
+	TRY(parameters, templateArguments());
+	llvm::SmallVector<mlir::Type, 2> types(
+			parameters->begin(), parameters->end());
+	for (auto parameter : *parameters)
+		if (parameter.getValueType() or parameter.getIsPack())
+			return error(
+					"the template parameters of an action function can only be types",
+					location);
+
+	auto position = builder.saveInsertionPoint();
+	auto holder = builder.create<mlir::rlc::ActionTemplate>(
+			location, builder.getTypeArrayAttr(types));
+	holder->setAttr(
+			"template_type_ranges", builder.getArrayAttr(templateTypeRanges));
+	builder.createBlock(&holder.getBody());
+	auto definition = actionDefinition(location);
+	builder.restoreInsertionPoint(position);
+	if (not definition)
+		return definition.takeError();
+	return holder.getOperation();
+}
+
+/**
+ * actionInstance : identifier "->" identifier "=" identifier
+ *                  callTemplateArguments
+ *
+ * The act was already read.
+ */
+Expected<mlir::rlc::ActionInstance> Parser::actionInstance(
+		mlir::Location location)
+{
+	auto name =
+			[&]() -> Expected<std::pair<std::string, mlir::rlc::SourceRangeAttr>> {
+		auto begin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+		EXPECT(Token::Identifier);
+		return std::pair(
+				lIdent,
+				mlir::rlc::SourceRangeAttr::get(
+						begin, mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos())));
+	};
+	TRY(function, name());
+	EXPECT(Token::Arrow);
+	TRY(frame, name());
+	EXPECT(Token::Equal);
+	TRY(action, name());
+	TRY(arguments, callTemplateArguments());
+	TRY(comment, endOfLine());
+	auto instance = builder.create<mlir::rlc::ActionInstance>(
+			location,
+			function->first,
+			frame->first,
+			action->first,
+			*arguments,
+			function->second,
+			frame->second,
+			action->second);
+	mlir::rlc::setInlineComment(instance, *comment);
+	return instance;
+}
+
+/**
+ * actionDefinition : actionSignature ":\n" statementList
+ */
+Expected<mlir::rlc::ActionFunction> Parser::actionDefinition(
+		mlir::Location location)
+{
+	TRY(op, actionSignature(true, location));
 	auto decl = llvm::dyn_cast<mlir::rlc::ActionFunction>(*op);
 
 	auto pos = builder.saveInsertionPoint();
@@ -3217,9 +3338,7 @@ Expected<mlir::ModuleOp> Parser::system(mlir::ModuleOp destination)
 		}
 		if (current == Token::KeywordAction)
 		{
-			TRY(f, actionDefinition());
-			if (emitClasses)
-				f->getOperation()->setAttr("emit_classes", builder.getBoolAttr(true));
+			TRY(f, topLevelAction(emitClasses));
 			continue;
 		}
 

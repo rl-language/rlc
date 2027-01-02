@@ -28,6 +28,7 @@ limitations under the License.
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/OverloadResolver.hpp"
 #include "rlc/dialect/SymbolTable.h"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/TypeStorage.hpp"
 #include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/utils/IRange.hpp"
@@ -156,15 +157,25 @@ mlir::AttrTypeSubElementHandler<StructTypeStorage::Key>::rebuild(
 	return StructTypeStorage::Key(name, arguments, fields);
 }
 
-mlir::Type ClassType::replaceImmediateSubElements(
-		ArrayRef<Attribute> replAttrs, ArrayRef<Type> replTypes) const
+ClassType ClassType::get(
+		MLIRContext *context, const StructTypeStorage::Key &key)
 {
-	auto key = mlir::AttrTypeSubElementHandler<StructTypeStorage::Key>::rebuild(
-			getName(), replTypes, replAttrs);
+	auto &templates = context->getLoadedDialect<RLCDialect>()->actionTemplates;
+	if (not templates.functions.contains(key.name))
+		return Base::get(context, key);
+
+	// Round<Draft> is DraftRound once act draft_round -> DraftRound =
+	// round<Draft> declares it
 	auto type = ClassType::getIdentified(
-			getContext(), getName(), key.getExplicitTemplateParameters());
-	auto result = type.setBody(key.getFields());
-	assert(result.succeeded());
+			context, key.name, key.explicitTemplateParameters);
+	if (auto copy = actionTemplateCopy(type))
+		return mlir::cast<ClassType>(copy);
+	if (type.isInitialized())
+		return type;
+	if (not key.isInitialized())
+		templates.withoutMembers.push_back(type);
+	else if (type.setBody(key.getFields()).failed())
+		llvm_unreachable("the frame already has other members");
 	return type;
 }
 

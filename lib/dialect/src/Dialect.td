@@ -75,6 +75,22 @@ def RLC_Dialect : Dialect {
 	llvm::DenseSet<mlir::Type> satisfiedRequirements;
 	// The types already reported because their requirements do not hold.
 	llvm::DenseSet<mlir::Type> reportedRequirements;
+
+	// The frames of template action functions and those of their copies, as
+	// act draft_round -> DraftRound = round<Draft> declares them.
+	struct ActionTemplates
+	{
+		// the name of the function, round, by the name of its frame, Round
+		llvm::StringMap<std::string> functions;
+		// Round<Draft> to DraftRound
+		llvm::DenseMap<mlir::Type, mlir::Type> copies;
+		// DraftRound to Round<Draft>
+		llvm::DenseMap<mlir::Type, mlir::Type> originals;
+		// those as Round<U>, written in other templates before the members of
+		// Round<T> were known
+		llvm::SmallVector<mlir::Type> withoutMembers;
+	};
+	ActionTemplates actionTemplates;
   }];
 }
 #endif

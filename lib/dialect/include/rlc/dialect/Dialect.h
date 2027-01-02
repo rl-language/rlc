@@ -10,5 +10,5 @@ namespace mlir::rlc
 {
 	mlir::LogicalResult logRemark(mlir::Operation *op, llvm::Twine twine);
 	mlir::LogicalResult logError(mlir::Operation *op, llvm::Twine twine);
-	void moveCastsNearUses(mlir::ModuleOp module);
+	void moveCastsNearUses(mlir::Operation *root);
 }	 // namespace mlir::rlc

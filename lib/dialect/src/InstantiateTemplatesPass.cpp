@@ -29,6 +29,7 @@ limitations under the License.
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/TypeRequirements.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
 namespace mlir::rlc
@@ -390,6 +391,19 @@ namespace mlir::rlc
 					continue;
 
 				auto input = op.getInputTemplate();
+				if (input.getDefiningOp()->hasAttr(actionTemplatePartAttr))
+				{
+					auto copy = resolveActionTemplatePart(
+							mlir::cast<FunctionOp>(input.getDefiningOp()), op.getType());
+					if (not copy)
+					{
+						emitMissingActionTemplateCopy(op.getLoc(), op.getType());
+						return signalPassFailure();
+					}
+					op.replaceAllUsesWith(copy);
+					op.erase();
+					continue;
+				}
 				if (isTemplateType(input.getType()).failed() and
 						op.getTemplateArguments().empty())
 				{
@@ -414,6 +428,17 @@ namespace mlir::rlc
 
 			if (compileTimeEvaluationFailed)
 				return signalPassFailure();
+
+			// types as Round<T>, in what was just instantiated
+			for (auto& [key, instance] : alreadyReplaced)
+				if (checkActionTemplateCopies(instance.getDefiningOp()).failed())
+				{
+					mlir::emitRemark(instance.getDefiningOp()->getLoc())
+							<< "in the instantiation of "
+							<< mlir::cast<FunctionOp>(instance.getDefiningOp())
+										 .getUnmangledName();
+					return signalPassFailure();
+				}
 
 			llvm::SmallVector<mlir::rlc::FunctionOp> templates;
 			for (auto op : getOperation().getOps<mlir::rlc::FunctionOp>())

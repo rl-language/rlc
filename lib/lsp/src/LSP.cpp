@@ -24,6 +24,7 @@ limitations under the License.
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
 #include "rlc/dialect/Types.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/lsp/TypeMentions.hpp"
 #include "rlc/parser/MultiFileParser.hpp"
 #include "rlc/utils/Error.hpp"
@@ -167,14 +168,14 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		context.appendDialectRegistry(Registry);
 		context.loadAllAvailableDialects();
 		loadFile(path, contents, lspContext);
-		module.walk([this](mlir::rlc::DeclarationStatement decl) {
+		walkWritten([this](mlir::rlc::DeclarationStatement decl) {
 			auto yieldLoc = mlir::cast<mlir::FileLineColLoc>(
 					decl.getBody().back().getTerminator()->getLoc());
 			auto loc = mlir::cast<mlir::FileLineColLoc>(decl.getLoc());
 			declarations.emplace_back(
 					locsToRange(loc, yieldLoc), decl.getOperation());
 		});
-		module.walk([this](mlir::rlc::FunctionOp decl) {
+		walkWritten([this](mlir::rlc::FunctionOp decl) {
 			if (decl.getBody().empty())
 				return;
 			auto firstInstructionLoc = mlir::cast<mlir::FileLineColLoc>(
@@ -191,7 +192,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			// it belongs to the function
 			functionAndActionFunctions.back().first.end.line++;
 		});
-		module.walk([this](mlir::rlc::CompileTimeFunctionOp decl) {
+		walkWritten([this](mlir::rlc::CompileTimeFunctionOp decl) {
 			auto &body = decl.getBody();
 			if (body.empty() or body.front().empty())
 				return;
@@ -206,7 +207,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 					locsToRange(loc, lastLoc), decl.getOperation());
 			functionAndActionFunctions.back().first.end.line++;
 		});
-		module.walk([this](mlir::rlc::ActionFunction decl) {
+		walkWritten([this](mlir::rlc::ActionFunction decl) {
 			if (decl.getBody().empty())
 				return;
 			auto firstInstructionLoc = mlir::cast<mlir::FileLineColLoc>(
@@ -219,7 +220,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			functionAndActionFunctions.emplace_back(
 					locsToRange(loc, yieldLoc), decl.getOperation());
 		});
-		module.walk([this](mlir::rlc::ActionStatement decl) {
+		walkWritten([this](mlir::rlc::ActionStatement decl) {
 			if (decl->getNextNode() == nullptr)
 				return;
 			auto firstInstructionLoc =
@@ -229,7 +230,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			declarations.emplace_back(
 					locsToRange(loc, firstInstructionLoc), decl.getOperation());
 		});
-		module.walk([this](mlir::rlc::UncheckedEnumUse enumUse) {
+		walkWritten([this](mlir::rlc::UncheckedEnumUse enumUse) {
 			if (enumUse->getNextNode() == nullptr)
 				return;
 			auto firstInstructionLoc =
@@ -238,7 +239,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			enumUses.emplace_back(locsToRange(loc, firstInstructionLoc), enumUse);
 			enumUses.back().first.end.character++;
 		});
-		module.walk([this](mlir::rlc::CallOp decl) {
+		walkWritten([this](mlir::rlc::CallOp decl) {
 			if (decl->getNextNode() == nullptr)
 				return;
 			auto nextInst =
@@ -248,7 +249,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 					locsToRange(loc, nextInst), decl.getOperation());
 		});
 
-		module.walk([this](mlir::rlc::UnresolvedMemberAccess decl) {
+		walkWritten([this](mlir::rlc::UnresolvedMemberAccess decl) {
 			if (decl->getNextNode() == nullptr)
 				return;
 			auto nextInst =
@@ -260,7 +261,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			memberAcceses.back().first.end.character++;
 		});
 
-		module.walk([this](mlir::rlc::MemberAccess decl) {
+		walkWritten([this](mlir::rlc::MemberAccess decl) {
 			if (decl->getNextNode() == nullptr)
 				return;
 			auto nextInst =
@@ -269,6 +270,21 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			memberAcceses.emplace_back(
 					locsToRange(loc, nextInst), decl.getOperation());
 			memberAcceses.back().first.end.character++;
+		});
+	}
+
+	// Visits the operations that are in the source. Copies of template action
+	// functions are where their template is, which is visited.
+	template<typename Visit>
+	void walkWritten(Visit visit)
+	{
+		using Op = typename llvm::function_traits<Visit>::template arg_t<0>;
+		module.walk([&](Op op) {
+			auto action = op->template getParentOfType<mlir::rlc::ActionFunction>();
+			if constexpr (std::is_same_v<Op, mlir::rlc::ActionFunction>)
+				action = op;
+			if (not action or not mlir::rlc::getActionInstance(action))
+				visit(op);
 		});
 	}
 
@@ -330,7 +346,23 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		if (found)
 			return found;
 
-		module.walk([&](mlir::rlc::MemberAccess access) {
+		for (auto instance : module.getOps<mlir::rlc::ActionInstance>())
+		{
+			auto isAt = [&](std::optional<mlir::rlc::SourceRangeAttr> range) {
+				return range and opIsInSameFile(instance) and
+							 llvm::lsp::Range(
+									 locToPos(range->getStart()), locToPos(range->getEnd()))
+									 .contains(pos);
+			};
+			if (isAt(instance.getNameLocation()) or isAt(instance.getFrameLocation()))
+				return instance;
+			if (isAt(instance.getTemplateLocation()))
+				if (auto action = mlir::rlc::findActionTemplate(
+								module, instance.getTemplateName()))
+					return action.getFunction();
+		}
+
+		walkWritten([&](mlir::rlc::MemberAccess access) {
 			// the access is where its dot is
 			int start = locToPos(access.getLoc()).character + 1;
 			if (sameLineAsOp(pos, access) and memberName(access) == name and
@@ -412,6 +444,15 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return nullptr;
 	}
 
+	// Whether function is a move of a template action function, or its is_done,
+	// which are called on its frame.
+	bool isMoveOfTemplate(mlir::rlc::FunctionOp function)
+	{
+		return function->hasAttr(mlir::rlc::actionTemplatePartAttr) and
+					 not mlir::rlc::findActionTemplate(
+							 module, function.getUnmangledName());
+	}
+
 	mlir::LogicalResult getCompleteFunction(
 			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
@@ -478,7 +519,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			registerArgument(op.getUnmangledName(), op.getType(), nullptr);
 
 		for (auto op : module.getOps<mlir::rlc::FunctionOp>())
-			if (not op.getIsMemberFunction())
+			if (not op.getIsMemberFunction() and not isMoveOfTemplate(op))
 				registerArgument(op.getUnmangledName(), op.getType(), op.getInfo());
 
 		for (auto op : module.getOps<mlir::rlc::ConstantGlobalOp>())
@@ -750,11 +791,15 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				}
 
 			if (auto op = llvm::dyn_cast<mlir::rlc::ActionFunction>(current))
+			{
+				if (mlir::rlc::getActionInstance(op))
+					return mlir::WalkResult::skip();
 				if (sameLineAsOp(completePos, op))
 				{
 					construct = op;
 					return mlir::WalkResult::interrupt();
 				}
+			}
 
 			if (auto op = llvm::dyn_cast<mlir::rlc::ActionStatement>(current))
 				if (sameLineAsOp(completePos, op))
@@ -929,7 +974,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 									fun.getType().getInput(0),
 									type)
 							.succeeded() and
-					fun.getIsMemberFunction())
+					(fun.getIsMemberFunction() or isMoveOfTemplate(fun)))
 			{
 				llvm::lsp::CompletionItem item;
 				item.label = fun.getUnmangledName();
@@ -980,7 +1025,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	{
 		mlir::Operation *nearest = nullptr;
 		int column = 0;
-		module.walk([&](mlir::Operation *op) {
+		walkWritten([&](mlir::Operation *op) {
 			if (not op->hasTrait<trait>())
 				return;
 			mlir::Location loc = op->getLoc();
@@ -1066,6 +1111,9 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 		for (auto *op : casted.getUsedOperations())
 		{
+			auto action = mlir::dyn_cast<mlir::rlc::ActionFunction>(op);
+			if (action and mlir::rlc::getActionInstance(action))
+				op = mlir::rlc::getActionInstance(action);
 			auto maybeLoc = locToLoc(op->getLoc());
 			if (maybeLoc)
 				locations.push_back(*maybeLoc);
@@ -1102,6 +1150,25 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return found;
 	}
 
+	// The operations the calls to what op declares refer to.
+	llvm::SmallVector<mlir::Operation *, 2> whatRepresents(mlir::Operation *op)
+	{
+		llvm::SmallVector<mlir::Operation *, 2> result{ op };
+		if (auto instance = mlir::dyn_cast<mlir::rlc::ActionInstance>(op))
+		{
+			if (auto copy = mlir::rlc::getActionTemplateCopy(instance))
+				result.push_back(copy);
+			return result;
+		}
+		auto action = mlir::dyn_cast<mlir::rlc::ActionFunction>(op);
+		if (action and mlir::rlc::getActionTemplate(action))
+			for (auto function : module.getOps<mlir::rlc::FunctionOp>())
+				if (function->hasAttr(mlir::rlc::actionTemplatePartAttr) and
+						function.getUnmangledName() == action.getUnmangledName())
+					result.push_back(function);
+		return result;
+	}
+
 	void findReferencesOf(
 			const llvm::lsp::Position &pos,
 			std::vector<llvm::lsp::Location> &references)
@@ -1124,9 +1191,19 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			range.start.character++;
 			range.end.character = range.start.character + memberName(access).size();
 		});
-		for (auto result : nearestDecl->getResults())
-			for (const auto &use : result.getUsers())
-				addLocation(use->getLoc(), references);
+		for (auto *declaration : whatRepresents(nearestDecl))
+			for (auto result : declaration->getResults())
+				for (const auto &use : result.getUsers())
+					addLocation(use->getLoc(), references);
+		if (auto action = mlir::dyn_cast<mlir::rlc::ActionFunction>(nearestDecl);
+				action and mlir::rlc::getActionTemplate(action))
+			for (auto instance : module.getOps<mlir::rlc::ActionInstance>())
+				if (auto range = instance.getTemplateLocation();
+						range and instance.getTemplateName() == action.getUnmangledName())
+				{
+					addLocation(range->getStart(), references);
+					references.back().range.end = locToPos(range->getEnd());
+				}
 
 		// instantiating a template copies what it contains
 		llvm::sort(references);
@@ -1433,6 +1510,17 @@ static std::string hoverText(mlir::Operation *op)
 
 	if (auto cls = llvm::dyn_cast<mlir::rlc::ClassDeclaration>(op))
 		return "cls " + mlir::rlc::prettyType(cls.getDeclaredType());
+
+	if (auto instance = llvm::dyn_cast<mlir::rlc::ActionInstance>(op))
+	{
+		std::vector<std::string> arguments;
+		for (auto argument : instance.getShugarizedTypes())
+			arguments.push_back(writtenType(argument.getType()));
+		return ("act " + instance.getName() + " -> " + instance.getFrameName() +
+						" = " + instance.getTemplateName() + "<" +
+						llvm::join(arguments, ", ") + ">")
+				.str();
+	}
 
 	if (auto alias = llvm::dyn_cast<mlir::rlc::TypeAliasOp>(op))
 		return ("using " + alias.getName() + " = " +

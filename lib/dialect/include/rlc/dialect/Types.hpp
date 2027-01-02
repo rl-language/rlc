@@ -113,6 +113,11 @@ namespace mlir::rlc
 				StringRef name,
 				ArrayRef<Type> explicitTemplateParameters);
 
+		/// Gets the class that results from replacing types in another one. MLIR
+		/// calls it.
+		static ClassType get(
+				MLIRContext *context, const StructTypeStorage::Key &key);
+
 		/// Gets a new identified struct with the given body. The body _cannot_ be
 		/// changed later. If a struct with the given name already exists, renames
 		/// the struct by appending a `.` followed by a number to the name. Renaming
@@ -151,8 +156,6 @@ namespace mlir::rlc
 		void walkImmediateSubElements(
 				function_ref<void(Attribute)> walkAttrsFn,
 				function_ref<void(Type)> walkTypesFn) const;
-		Type replaceImmediateSubElements(
-				ArrayRef<Attribute> replAttrs, ArrayRef<Type> replTypes) const;
 
 		static Type parse(AsmParser &parser);
 

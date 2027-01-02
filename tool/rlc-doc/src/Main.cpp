@@ -470,6 +470,22 @@ static bool readDeclaration(
 		if (not line.starts_with("map "))
 			add(Kind::function, function.getUnmangledName());
 	}
+	// a template action function, and the lines that declare its copies
+	else if (auto action = mlir::dyn_cast<ActionTemplate>(op))
+		return readDeclaration(source, *action.getFunction(), out);
+	else if (auto instance = mlir::dyn_cast<ActionInstance>(op))
+	{
+		if (auto *shown = add(Kind::type, instance.getName()))
+		{
+			shown->typeName = instance.getFrameName().str();
+			if (instance->hasAttr("emit_classes"))
+			{
+				shown->code.insert(shown->code.begin(), "@classes");
+				shown->generated.push_back("Any" + shown->typeName + "Action");
+				shown->generated.push_back("Resumption" + shown->typeName + "Action");
+			}
+		}
+	}
 	else if (auto action = mlir::dyn_cast<ActionFunction>(op))
 	{
 		auto *shown = add(Kind::type, action.getUnmangledName());

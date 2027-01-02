@@ -29,6 +29,7 @@ limitations under the License.
 #include "rlc/dialect/IRBuilder.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Paths.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/ValueLiterals.hpp"
 #include "rlc/dialect/conversion/TypeConverter.h"
 
@@ -122,6 +123,129 @@ static void collectClassUsedTyepNames(
 	llvm_unreachable("unrechable");
 }
 
+// Finds the lines act draft_round -> DraftRound = round<Draft> that types
+// written in the source need, before any of them is resolved.
+class ActionInstancesFinder
+{
+	public:
+	explicit ActionInstancesFinder(mlir::ModuleOp op)
+	{
+		for (auto action : op.getOps<mlir::rlc::ActionTemplate>())
+			frames[action.getFunction().getUnmangledName()] =
+					action.getFunction().getClassType().getName();
+		if (frames.empty())
+			return;
+		for (auto alias : op.getOps<mlir::rlc::TypeAliasOp>())
+			aliases[alias.getName()] = alias;
+		for (auto cls : op.getOps<mlir::rlc::ClassDeclaration>())
+			if (not cls.getTemplateParameters().empty())
+				templates[cls.getName()] = cls;
+		for (auto instance : op.getOps<mlir::rlc::ActionInstance>())
+		{
+			llvm::SmallVector<mlir::Type, 2> arguments;
+			for (auto argument : instance.getShugarizedTypes())
+				arguments.push_back(withoutAliases(argument.getType(), {}));
+			instances[mlir::rlc::ScalarUseType::get(
+					op.getContext(), frameOf(instance), 0, arguments)] = instance;
+		}
+	}
+
+	// Round, in act draft_round -> DraftRound = round<Draft>
+	llvm::StringRef frameOf(mlir::rlc::ActionInstance instance) const
+	{
+		return frames.lookup(instance.getTemplateName());
+	}
+
+	llvm::SmallVector<mlir::Operation*, 2> usedBy(mlir::Type written)
+	{
+		llvm::SmallVector<mlir::Operation*, 2> found;
+		if (instances.empty())
+			return found;
+		llvm::DenseSet<mlir::Type> visited;
+		collect(withoutAliases(written, {}), visited, found);
+		return found;
+	}
+
+	private:
+	using Arguments = llvm::StringMap<mlir::Type>;
+
+	// Replaces the names of aliases, and those of the given template
+	// parameters, with what they stand for.
+	mlir::Type withoutAliases(mlir::Type type, const Arguments& parameters)
+	{
+		auto zero = mlir::rlc::IntegerLiteralType::get(type.getContext(), 0);
+		mlir::AttrTypeReplacer replacer;
+		replacer.addReplacement(
+				[&](mlir::rlc::ScalarUseType use)
+						-> std::optional<std::pair<mlir::Type, mlir::WalkResult>> {
+					auto name = use.getReadType();
+					mlir::Type meaning;
+					if (use.getUnderlying() and use.getSize() == zero)
+						meaning = withoutAliases(use.getUnderlying(), parameters);
+					else if (auto found = parameters.find(name);
+									 found != parameters.end())
+						meaning = found->second;
+					else if (auto found = aliases.find(name);
+									 found != aliases.end() and expanded.insert(name).second)
+					{
+						meaning = withoutAliases(found->second.getAliased(), {});
+						expanded.erase(name);
+					}
+					if (not meaning)
+						return std::nullopt;
+					// Name[3] is an array of what Name stands for
+					if (use.getSize() != zero)
+						meaning = mlir::rlc::ScalarUseType::get(
+								type.getContext(), meaning, "", use.getSize(), {});
+					return std::pair{ meaning, mlir::WalkResult::skip() };
+				});
+		return replacer.replace(type);
+	}
+
+	void collect(
+			mlir::Type type,
+			llvm::DenseSet<mlir::Type>& visited,
+			llvm::SmallVector<mlir::Operation*, 2>& found)
+	{
+		type.walk([&](mlir::rlc::ScalarUseType use) {
+			// the size of an array does not matter
+			use = mlir::rlc::ScalarUseType::get(
+					use.getContext(),
+					use.getReadType(),
+					0,
+					use.getExplicitTemplateParameters());
+			if (auto instance = instances.lookup(use))
+				found.push_back(instance);
+			auto cls = templates.lookup(use.getReadType());
+			auto written = use.getExplicitTemplateParameters();
+			// one that contains itself is reported later
+			if (not cls or visited.size() > 1000 or
+					cls.getTemplateParameters().size() != written.size() or
+					not visited.insert(use).second)
+				return;
+			Arguments arguments;
+			for (auto [parameter, argument] : llvm::zip(
+							 cls.getTemplateParameters().getAsValueRange<mlir::TypeAttr>(),
+							 written))
+				if (auto unchecked =
+								mlir::dyn_cast<mlir::rlc::UncheckedTemplateParameterType>(
+										parameter))
+					arguments[unchecked.getName()] = argument;
+			for (auto field : cls.getMemberFields())
+				collect(
+						withoutAliases(field.getDeshugarizedType(), arguments),
+						visited,
+						found);
+		});
+	}
+
+	llvm::StringMap<llvm::StringRef> frames;
+	llvm::StringMap<mlir::rlc::TypeAliasOp> aliases;
+	llvm::StringMap<mlir::rlc::ClassDeclaration> templates;
+	llvm::DenseMap<mlir::Type, mlir::Operation*> instances;
+	llvm::StringSet<> expanded;
+};
+
 static mlir::LogicalResult getClassDeclarationSortedByDependencies(
 		mlir::ModuleOp op, llvm::SmallVector<mlir::Operation*, 2>& out)
 {
@@ -171,6 +295,30 @@ static mlir::LogicalResult getClassDeclarationSortedByDependencies(
 		}
 	}
 
+	// Round<Draft> can only be used after act draft_round -> DraftRound =
+	// round<Draft>, which makes it DraftRound
+	ActionInstancesFinder instances(op);
+	auto addInstances = [&](mlir::Operation* entity, mlir::Type written) {
+		llvm::append_range(ClassToUsedEntities[entity], instances.usedBy(written));
+	};
+	for (auto instance : op.getOps<mlir::rlc::ActionInstance>())
+	{
+		llvm::SmallVector<mlir::StringRef, 2> names(
+				{ instances.frameOf(instance) });
+		for (auto argument : instance.getShugarizedTypes())
+		{
+			collectClassUsedTyepNames(argument.getType(), names);
+			addInstances(instance, argument.getType());
+		}
+		for (auto name : names)
+			if (auto iter = nameToClassDeclaration.find(name);
+					iter != nameToClassDeclaration.end())
+				ClassToUsedEntities[instance].push_back(iter->second);
+	}
+	for (auto classDecl : op.getOps<mlir::rlc::ClassDeclaration>())
+		for (auto field : classDecl.getMemberFields())
+			addInstances(classDecl, field.getDeshugarizedType());
+
 	for (auto alias : op.getOps<mlir::rlc::TypeAliasOp>())
 	{
 		llvm::SmallVector<mlir::StringRef, 2> names;
@@ -185,6 +333,7 @@ static mlir::LogicalResult getClassDeclarationSortedByDependencies(
 				ClassToUsedEntities[alias].push_back(iter->second);
 			}
 		}
+		addInstances(alias, alias.getAliased());
 	}
 
 	while (not ClassToUsedEntities.empty())
@@ -345,6 +494,12 @@ static mlir::LogicalResult deduceClassBody(
 		checkedTemplateParameters.push_back(checkedParameterType);
 		auto actualType =
 				mlir::cast<mlir::rlc::TemplateParameterType>(checkedParameterType);
+		if (decl->hasAttr(mlir::rlc::actionTemplateFrameAttr) and
+				(actualType.isValueParameter() or actualType.getIsPack()))
+			return mlir::rlc::logError(
+					decl,
+					"template parameters of action functions can only be types, " +
+							actualType.getName() + " is not");
 		scopedConverter.registerType(actualType.getName(), actualType);
 	}
 
@@ -408,7 +563,9 @@ static mlir::LogicalResult deduceClassBody(
 	auto finalType = mlir::rlc::ClassType::getIdentified(
 			decl.getContext(), decl.getName(), checkedTemplateParameters);
 
-	if (finalType.setBody(newFields).failed())
+	// the frame of a template action has members once it is type checked
+	if (not decl->hasAttr(mlir::rlc::actionTemplateFrameAttr) and
+			finalType.setBody(newFields).failed())
 	{
 		assert(false && "unrechable");
 		return mlir::failure();
@@ -501,6 +658,11 @@ static mlir::LogicalResult deduceEntitiesBodies(mlir::ModuleOp op)
 		else if (auto casted = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(decl))
 		{
 			if (resolveOrDeferAlias(op, casted).failed())
+				return mlir::failure();
+		}
+		else if (auto casted = mlir::dyn_cast<mlir::rlc::ActionInstance>(decl))
+		{
+			if (mlir::rlc::deduceActionInstance(op, casted).failed())
 				return mlir::failure();
 		}
 	}
@@ -904,9 +1066,21 @@ static mlir::LogicalResult deduceActionsMainFunctionType(mlir::ModuleOp op)
 	mlir::rlc::ModuleBuilder builder(op);
 	llvm::SmallVector<mlir::rlc::ActionFunction, 4> funs(
 			op.getOps<mlir::rlc::ActionFunction>());
+	for (auto action : op.getOps<mlir::rlc::ActionTemplate>())
+		funs.push_back(action.getFunction());
 
 	for (auto fun : funs)
 	{
+		auto scope = builder.addSymbolTable();
+		auto action = mlir::rlc::getActionTemplate(fun);
+		if (action)
+		{
+			if (mlir::rlc::deduceActionTemplateParameters(action, builder).failed())
+				return mlir::failure();
+			builder.registerAction(fun);
+		}
+		mlir::rlc::bindActionTemplateParameters(fun, builder);
+
 		builder.getConverter().setErrorLocation(fun.getLoc());
 		auto funType = builder.typeOfAction(fun);
 		if (funType == nullptr)
@@ -956,6 +1130,8 @@ static mlir::LogicalResult deduceActionsMainFunctionType(mlir::ModuleOp op)
 		fun.setInfoAttr(
 				fun.getInfo().replaceTypes(mlir::cast<mlir::FunctionType>(shugarized)));
 		fun.getIsDoneFunction().setType(isDoneType);
+		if (action)
+			mlir::rlc::declareActionTemplateFunction(action);
 	}
 	return mlir::success();
 }
@@ -1869,6 +2045,7 @@ namespace mlir::rlc
 		{
 			using Stage = mlir::LogicalResult (*)(mlir::ModuleOp);
 			const Stage stages[] = {
+				mlir::rlc::declareActionTemplates,
 				promoteCompileTimeFunctions,
 				declareEntities,
 				declareActionEntities,
@@ -1914,6 +2091,11 @@ namespace mlir::rlc
 		return mlir::success();
 	}
 
+	static mlir::LogicalResult checkCopiesOfActionTemplates(mlir::ModuleOp module)
+	{
+		return checkActionTemplateCopies(module);
+	}
+
 	struct TypeCheckPass: impl::TypeCheckPassBase<TypeCheckPass>
 	{
 		using impl::TypeCheckPassBase<TypeCheckPass>::TypeCheckPassBase;
@@ -1927,6 +2109,7 @@ namespace mlir::rlc
 				resolveSignaturesBeforeActions,
 				deduceActionsMainFunctionType,
 				deduceGlobalTypesBeforeActions,
+				mlir::rlc::typeCheckActionTemplates,
 				typeCheckActions,
 				resolveRemainingAliases,
 				resolveRemainingTypePatterns,
@@ -1937,10 +2120,12 @@ namespace mlir::rlc
 				deduceOperationTypes,
 				mlir::rlc::defineValidators,
 				checkTypeRequirements,
+				mlir::rlc::checkActionInstanceTraits,
 				deduceEnumFieldTypes,
 				checkGlobalInitializationCycles,
 				checkNoUnevaluatedCompileTimeCalls,
 				checkNoCompileTimeValuesAtRunTime,
+				checkCopiesOfActionTemplates,
 				nameValueTypesAfterAliases,
 			};
 			for (auto stage : stages)

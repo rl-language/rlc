@@ -44,6 +44,7 @@ limitations under the License.
 #include "rlc/dialect/CompileTimeEvaluator.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Passes.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 
 using namespace mlir::rlc;
 
@@ -1117,6 +1118,19 @@ namespace
 			return mlir::failure();
 		auto signature = mlir::cast<mlir::FunctionType>(*instance);
 		auto input = op.getInputTemplate();
+		if (input.getDefiningOp()->hasAttr(actionTemplatePartAttr))
+		{
+			auto copy = resolveActionTemplatePart(
+					mlir::cast<FunctionOp>(input.getDefiningOp()), signature);
+			if (not copy)
+			{
+				emitMissingActionTemplateCopy(op.getLoc(), signature);
+				return mlir::failure();
+			}
+			if (auto* slot = interpretModuleValue(copy, evaluator))
+				evaluator.setValue(op.getResult(), CtValue(*slot));
+			return mlir::success();
+		}
 		auto trait = input.getDefiningOp<TraitDefinition>();
 		if (not trait)
 		{
@@ -1599,6 +1613,12 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 						typeOf(evaluator, op.getResult()), op.getLoc());
 				if (mlir::failed(type))
 					return mlir::failure();
+				if (lacksActionTemplateCopy(*type))
+				{
+					emitMissingActionTemplateCopy(
+							op.getLoc(), mlir::cast<ClassType>(*type));
+					return mlir::failure();
+				}
 				evaluator.setValue(op.getResult(), CtValue());
 				return initializeValue(
 						evaluator,

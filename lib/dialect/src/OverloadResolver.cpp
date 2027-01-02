@@ -19,6 +19,7 @@ limitations under the License.
 #include "TemplateArguments.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Operations.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
 
 mlir::rlc::TypeSubstitution mlir::rlc::OverloadResolver::deduceInstantiation(
@@ -95,6 +96,8 @@ mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 										 mlir::dyn_cast<mlir::rlc::ClassType>(callSiteArgument) };
 			pair.first and pair.second)
 	{
+		// DraftRound is an argument of fun<T> f(Round<T> x)
+		pair.second = actionTemplateOriginal(pair.second);
 		if (pair.first.getName() != pair.second.getName())
 			return mlir::failure();
 
@@ -127,6 +130,9 @@ mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 		// The concrete members of a pack need not have the same indices as
 		// their patterns. All deductions came from the explicit arguments.
 		if (!parameters.empty() && isPackParameter(parameters.back()))
+			return mlir::success();
+		// the same is true of a frame, whose members are not always known yet
+		if (isActionTemplateFrame(pair.first))
 			return mlir::success();
 
 		for (auto [callee, callsite] :
@@ -417,7 +423,8 @@ static int argScore(mlir::Type calleArgType, mlir::Type callsiteArgType)
 
 	if (auto calleCasted = mlir::dyn_cast<mlir::rlc::ClassType>(calleArgType))
 	{
-		auto callsiteCasted = mlir::dyn_cast<mlir::rlc::ClassType>(callsiteArgType);
+		auto callsiteCasted = mlir::rlc::actionTemplateOriginal(
+				mlir::cast<mlir::rlc::ClassType>(callsiteArgType));
 		if (calleCasted.getName() == callsiteCasted.getName())
 			return 1;
 	}
@@ -625,7 +632,8 @@ static bool cannotMatch(mlir::Type parameter, mlir::Type argument)
 	if (auto expected = mlir::dyn_cast<mlir::rlc::ClassType>(parameter))
 	{
 		auto given = mlir::dyn_cast<mlir::rlc::ClassType>(argument);
-		return not given or expected.getName() != given.getName();
+		return not given or expected.getName() !=
+														mlir::rlc::actionTemplateOriginal(given).getName();
 	}
 	if (mlir::isa<mlir::rlc::ArrayType>(parameter))
 		return not mlir::isa<mlir::rlc::ArrayType>(argument);
@@ -664,9 +672,11 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 
 		if (auto casted = candidate.getDefiningOp<mlir::rlc::FunctionOp>())
 		{
-			// the functions the compiler declares for enums are called either way
+			// the functions the compiler declares for enums and for template
+			// actions are called either way
 			if (casted.getIsMemberFunction() != isMemberCall and
-					not casted->hasAttr("enum_method"))
+					not casted->hasAttr("enum_method") and
+					not casted->hasAttr(actionTemplatePartAttr))
 				continue;
 		}
 
@@ -701,5 +711,17 @@ mlir::rlc::OverloadResolver::resolveInstance(
 	auto overload = findOverload(loc, isMemberCall, name, arguments);
 	if (not overload)
 		return {};
-	return match(loc, overload, arguments);
+	auto instance = match(loc, overload, arguments);
+	auto part = overload.getDefiningOp<mlir::rlc::FunctionOp>();
+	if (not part or not part->hasAttr(actionTemplatePartAttr) or
+			isTemplateType(instance.signature).succeeded())
+		return instance;
+	// every template parameter is known, so this is the function of a copy
+	auto function = resolveActionTemplatePart(part, instance.signature);
+	if (function)
+		return { function, instance.signature, {} };
+	if (errorEmitter)
+		emitMissingActionTemplateCopy(
+				loc, mlir::cast<mlir::FunctionType>(instance.signature));
+	return {};
 }

@@ -22,6 +22,12 @@ limitations under the License.
 
 namespace mlir::rlc
 {
+	// What depends on the parameters of a template is still a subaction.
+	static bool suspends(mlir::Operation* op)
+	{
+		return mlir::isa<ActionStatement, SubActionStatement>(op);
+	}
+
 	namespace detail
 	{
 		class ActionValueLivenessLattice
@@ -195,7 +201,7 @@ namespace mlir::rlc
 				// the precondition of action statements are evaluated after the
 				// suspension, but they get inserted in the before lattice because you
 				// cannot write if your output
-				if (mlir::isa<mlir::rlc::ActionStatement>(op))
+				if (suspends(op))
 				{
 					auto* lattice = getLattice(LatticeAnchor(getProgramPointBefore(op)));
 					return not lattice->isAlive(val);
@@ -241,22 +247,18 @@ namespace mlir::rlc
 				return analysis->isDeadAfter(statement.getResult(), after);
 			}
 
-			bool isDeadAfter(
-					mlir::Value value, mlir::rlc::ActionStatement after) const
-			{
-				return analysis->isDeadAfter(value, after);
-			}
-
 			bool isUsedAcrossActions(mlir::rlc::ActionFunction fun, mlir::Value val)
 			{
 				bool isUsedAcrossActions = false;
-				fun.walk([&](mlir::rlc::ActionStatement subAction) {
+				fun.walk([&](mlir::Operation* subAction) {
+					if (not suspends(subAction))
+						return;
 					// the action defining the value is allowed have uses after it, of
 					// course
 					if (val.getDefiningOp() == subAction)
 						return;
 
-					if (not isDeadAfter(val, subAction))
+					if (not analysis->isDeadAfter(val, subAction))
 						isUsedAcrossActions = true;
 				});
 
@@ -286,10 +288,10 @@ namespace mlir::rlc
 		{
 			moveCastsNearUses(getOperation());
 			for (auto fun : getOperation().getOps<mlir::rlc::ActionFunction>())
-				validate(fun);
+				if (validate(fun).failed())
+					signalPassFailure();
 		}
 
-		private:
 		static bool isLocal(mlir::Value value)
 		{
 			return not mlir::isa<mlir::rlc::FrameType>(value.getType()) and
@@ -301,9 +303,10 @@ namespace mlir::rlc
 				mlir::rlc::ActionFunction fun)
 		{
 			llvm::DenseSet<mlir::Operation*> out;
-			fun.walk([&](mlir::rlc::ActionStatement statement) {
-				for (mlir::Operation* op = statement; op != fun;
-						 op = op->getParentOp())
+			fun.walk([&](mlir::Operation* statement) {
+				if (not suspends(statement))
+					return;
+				for (auto* op = statement; op != fun; op = op->getParentOp())
 					if (not out.insert(op).second)
 						return;
 			});
@@ -336,8 +339,9 @@ namespace mlir::rlc
 			});
 		}
 
-		void validate(mlir::rlc::ActionFunction fun)
+		static mlir::LogicalResult validate(mlir::rlc::ActionFunction fun)
 		{
+			bool isValid = true;
 			auto withActions = operationsWithActions(fun);
 			llvm::DenseSet<mlir::Value> candidates;
 			auto addCandidate = [&](mlir::Value value) {
@@ -355,7 +359,7 @@ namespace mlir::rlc
 			});
 
 			if (candidates.empty())
-				return;
+				return mlir::success();
 
 			detail::ActionLiveness liveness(fun, candidates);
 			auto isInvalid = [&](mlir::Value value) {
@@ -373,10 +377,10 @@ namespace mlir::rlc
 						"is "
 						"used in different actions. Rewrite it as frm <name> if this "
 						"was intended, this will move it to the action frame.");
-				signalPassFailure();
+				isValid = false;
 			}
 
-			fun.walk([&, this](mlir::rlc::DeclarationStatement statement) {
+			fun.walk([&](mlir::rlc::DeclarationStatement statement) {
 				if (not isInvalid(statement))
 					return;
 				auto _ = mlir::rlc::logError(
@@ -384,10 +388,10 @@ namespace mlir::rlc
 						"Declaration statement declared as a local variable, but it is "
 						"used in different actions. Rewrite it as frm <name> if this "
 						"was intended, this will move it to the action frame.");
-				signalPassFailure();
+				isValid = false;
 			});
 
-			fun.walk([&, this](mlir::rlc::ActionStatement statement) {
+			fun.walk([&](mlir::rlc::ActionStatement statement) {
 				for (auto result : statement.getResults())
 				{
 					if (not isInvalid(result))
@@ -398,10 +402,16 @@ namespace mlir::rlc
 							"is "
 							"used in different actions. Rewrite it as frm <name> if this "
 							"was intended, this will move it to the action frame.");
-					signalPassFailure();
+					isValid = false;
 				}
 			});
+			return mlir::success(isValid);
 		}
 	};
 
+	mlir::LogicalResult validateStorageQualifiers(ActionFunction fun)
+	{
+		moveCastsNearUses(fun);
+		return ValidateStorageQualifiersPass::validate(fun);
+	}
 }	 // namespace mlir::rlc

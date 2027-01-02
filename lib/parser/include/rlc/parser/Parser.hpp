@@ -15,6 +15,7 @@ limitations under the License.
 */
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "llvm/Support/Error.h"
@@ -117,6 +118,7 @@ namespace rlc
 		llvm::Expected<mlir::Type> templateArgument(bool allowExpansion);
 		llvm::Expected<mlir::ArrayAttr> callTemplateArguments();
 		mlir::ArrayAttr tryCallTemplateArguments();
+		std::function<void()> savePosition();
 		llvm::Expected<mlir::Attribute> valueLiteral();
 		llvm::Expected<mlir::Attribute> valueLiteralAfterName(std::string name);
 		// set while parsing a template argument, which may be a value starting
@@ -142,8 +144,15 @@ namespace rlc
 				bool templateFunction = true, bool isMemberFunction = false);
 		llvm::Expected<mlir::rlc::FunctionOp> externFunctionDeclaration();
 		llvm::Expected<mlir::Operation*> actionDeclaration(bool actionFunction);
+		// the same, after the word act was read at location
+		llvm::Expected<mlir::Operation*> actionSignature(
+				bool actionFunction, mlir::Location location);
 		llvm::Expected<mlir::rlc::ConstantGlobalOp> globalConstant();
-		llvm::Expected<mlir::rlc::ActionFunction> actionDefinition();
+		llvm::Expected<mlir::rlc::ActionFunction> actionDefinition(
+				mlir::Location location);
+		llvm::Expected<mlir::Operation*> topLevelAction(bool emitClasses);
+		llvm::Expected<mlir::rlc::ActionInstance> actionInstance(
+				mlir::Location location);
 		llvm::Expected<mlir::rlc::UncheckedTraitDefinition> traitDefinition();
 		llvm::Expected<mlir::rlc::Comment> endOfLine();
 

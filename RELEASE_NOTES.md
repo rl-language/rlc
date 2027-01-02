@@ -28,6 +28,18 @@
 * An error in an imported file is shown at its `import`, with the file and the
   line it is in. Before, it was shown at that line of the open file.
 
+## Template action functions
+
+* Action functions can have template parameters, as in
+  `act<T> round(frm T phase) -> Round:`. The line
+  `act pick_round -> PickRound = round<Pick>` declares a copy, and the names that
+  wrappers see. See
+  [template action functions](docs/sphinx_doc/language-reference.md#template-action-functions).
+* In them, `subaction` on a value that depends on a template parameter only
+  evaluates it when it is not an action.
+* An option of `actions:` that does not start with an `act`, and a `subaction`
+  in a `for` loop, are errors. Before, they crashed the compiler or the program.
+
 ## Template arguments in calls
 
 * The template arguments of a function can be written in a call, as in

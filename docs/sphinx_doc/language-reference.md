@@ -1359,6 +1359,8 @@ fun main() -> Int:
     return 0
 ```
 
+Each option must start with an `act`.
+
 ### Subaction Statements
 
 Subaction statements allow for the composition of actions. Just like regular functions can call other functions, subaction statements specify that the computation of the current action function must be suspended until the user invokes an action of the specified subaction. For example:
@@ -1475,6 +1477,43 @@ fun main() -> Int:
 ```
 
 The frames must have different types. Two frames of the same type wait for the same actions, so `state.move()` would not tell which one to advance. Listing them is an error.
+
+### Template Action Functions
+
+An action function can have template parameters, which can only be types. Each copy of it is declared by a line that gives a name to the action function, and one to its frame:
+
+```rlc
+act pick() -> Pick:
+    act choose(Int card)
+
+act<T> round(frm T phase) -> Round:
+    subaction* phase
+    act skip()
+
+act pick_round -> PickRound = round<Pick>
+
+act test_round -> TestRound = round<Int>
+
+fun<T> finish(Round<T> round):
+    round.skip()
+
+fun main() -> Int:
+    let real = pick_round(pick())
+    real.choose(3)
+    finish(real)
+    let test = test_round(0)
+    finish(test)
+    if real.is_done() and test.is_done():
+        return 0
+    return 1
+```
+
+`pick_round(x)` and `round<Pick>(x)` call the same function, and `PickRound` and `Round<Pick>` are the same type. Wrappers, and the classes declared by `@classes`, only use the names of the line: `PickRound`, `PickRoundSkip`, `AnyPickRoundAction`. `@classes` is written before that line, not before the template.
+
+* Using `round<Bool>` or `Round<Bool>` without a line that declares it is an error, also when a template does it. Declaring it twice is an error too.
+* The template is checked once for every `T`, even if it has no copies. It cannot name its own classes, such as `PickRoundSkip`.
+* In a template, `subaction` and `subaction*` accept any expression whose type depends on a template parameter. If in a copy it is not an action, as the `Int` of `test_round`, it is evaluated once and execution carries on. This way a test can replace a part of a game with nothing.
+* What depends on the arguments is checked at the line of each copy. It is an error if two actions clash, if the frames of a `subaction*` have the same type, if the forwarded context does not fit, or if the copy has no actions at all. There is a warning if a loop of the copy has lost all its actions, since it may never end.
 
 ### Context Variables in Subaction Statements
 

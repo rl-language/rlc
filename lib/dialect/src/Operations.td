@@ -976,7 +976,7 @@ def RLC_SubActionInfo : RLC_Dialect<"subaction_info", [NoTerminator, NoRegionArg
   );
 }
 
-def RLC_SubActionStatement : RLC_Dialect<"subaction", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
+def RLC_SubActionStatement : RLC_Dialect<"subaction", [DeclareOpInterfaceMethods<Serializable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<RegionBranchOpInterface, ["getRegionInvocationBounds", "getSuccessorInputs"]>]> {
   let summary = "subaction.";
 
   let arguments = (ins DefaultValuedAttr<StrAttr, "\"\"">:$name, BoolAttr:$run_once);
@@ -1273,6 +1273,48 @@ def RLC_ActionFunction : RLC_FunctionBase<"action_fun"> {
 		}
 	}];
 
+}
+
+def RLC_ActionTemplate : RLC_Dialect<"action_template", [NoRegionArguments, NoTerminator, HasOnlyGraphRegion, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "an action function with template parameters";
+
+  let description = [{
+	act<T> round(frm T phase) -> Round: ...
+
+	It holds the function as it was written, which is type checked once with its
+	parameters unknown. What runs are its copies, one for each ActionInstance,
+	which are ordinary action functions. It is erased once every check is done.
+  }];
+
+  let arguments = (ins TypeArrayAttr:$template_parameters);
+
+  let regions = (region
+	SizedRegion<1>:$body
+  );
+
+  let assemblyFormat = [{
+	`<`$template_parameters `>` $body attr-dict
+  }];
+
+  let extraClassDeclaration = [{
+	mlir::rlc::ActionFunction getFunction() {
+		return *getBody().getOps<mlir::rlc::ActionFunction>().begin();
+	}
+  }];
+}
+
+def RLC_ActionInstance : RLC_Dialect<"action_instance", [DeclareOpInterfaceMethods<TypeUser>, DeclareOpInterfaceMethods<Serializable>]> {
+  let summary = "the declaration of the copy of a template action function";
+
+  let description = [{
+	act draft_round -> DraftRound = round<Draft>
+  }];
+
+  let arguments = (ins StrAttr:$name, StrAttr:$frame_name, StrAttr:$template_name, TypedArrayAttrBase<RLC_ShugarizedTypeAttr, "template arguments">:$template_arguments, OptionalAttr<RLC_SourceRangeAttr>:$name_location, OptionalAttr<RLC_SourceRangeAttr>:$frame_location, OptionalAttr<RLC_SourceRangeAttr>:$template_location);
+
+  let assemblyFormat = [{
+	$name $frame_name `=` $template_name $template_arguments attr-dict
+  }];
 }
 
 def RLC_ArrayCallOp : RLC_Dialect<"array_call",

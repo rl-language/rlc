@@ -24,6 +24,7 @@ limitations under the License.
 #include "mlir/IR/OpDefinition.h"
 #include "rlc/dialect/TypeRequirements.hpp"
 #include "rlc/dialect/ActionLiveness.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/Dialect.h"
 #include "rlc/dialect/Interfaces.hpp"
 #include "rlc/dialect/Operations.hpp"
@@ -86,6 +87,18 @@ namespace
 		if (mlir::isa<mlir::rlc::VoidType>(type))
 		{
 			OS << "Void";
+			return;
+		}
+		if (auto frame = mlir::dyn_cast<mlir::rlc::FrameType>(type))
+		{
+			OS << "frm ";
+			serializeTypeOnOneLine(frame.getUnderlying(), OS, ctx);
+			return;
+		}
+		if (auto context = mlir::dyn_cast<mlir::rlc::ContextType>(type))
+		{
+			OS << "ctx ";
+			serializeTypeOnOneLine(context.getUnderlying(), OS, ctx);
 			return;
 		}
 		if (auto casted = dyn_cast<mlir::rlc::TemplateParameterType>(type))
@@ -643,6 +656,26 @@ void mlir::rlc::TraitDefinition::serialize(
 	}
 }
 
+// those written in a call or in the declaration of a copy of an action
+static void serializeTemplateArguments(
+		llvm::ArrayRef<mlir::rlc::ShugarizedTypeAttr> arguments,
+		llvm::raw_ostream& OS,
+		mlir::rlc::SerializationContext& ctx)
+{
+	OS << "<";
+	llvm::interleaveComma(
+			arguments, OS, [&](mlir::rlc::ShugarizedTypeAttr argument) {
+				auto type = argument.getDisplayType();
+				// the empty pack of f<>()
+				if (mlir::isa<mlir::rlc::TypePackType>(type))
+					return;
+				serializeType(type, OS, ctx);
+				if (mlir::rlc::isPackParameter(type))
+					OS << "...";
+			});
+	OS << ">";
+}
+
 void mlir::rlc::CallOp::serialize(
 		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
 {
@@ -690,22 +723,13 @@ void mlir::rlc::CallOp::serialize(
 		OS << ".";
 	}
 
-	serializeExpression(callee, OS, ctx);
+	if (auto written =
+					getOperation()->getAttrOfType<mlir::StringAttr>(writtenCalleeAttr))
+		OS << written.getValue();
+	else
+		serializeExpression(callee, OS, ctx);
 	if (auto arguments = getShugarizedTypes(); not arguments.empty())
-	{
-		OS << "<";
-		llvm::interleaveComma(
-				arguments, OS, [&](mlir::rlc::ShugarizedTypeAttr argument) {
-					auto type = argument.getDisplayType();
-					// the empty pack of f<>()
-					if (mlir::isa<mlir::rlc::TypePackType>(type))
-						return;
-					serializeType(type, OS, ctx);
-					if (mlir::rlc::isPackParameter(type))
-						OS << "...";
-				});
-		OS << ">";
-	}
+		serializeTemplateArguments(arguments, OS, ctx);
 	OS << "(";
 	size_t i = getIsMemberCall();
 	for (auto arg : llvm::drop_begin(getArgs(), getIsMemberCall()))
@@ -1582,17 +1606,23 @@ void mlir::rlc::ShortCircuitingOr::serialize(
 			ctx);
 }
 
-void mlir::rlc::SubActionInfo::serialize(
-		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+static void serializeSubAction(
+		mlir::Operation* op,
+		bool runOnce,
+		bool declaresVar,
+		mlir::Region& forwardedArgs,
+		mlir::Region& frames,
+		llvm::raw_ostream& OS,
+		mlir::rlc::SerializationContext& ctx)
 {
 	ctx.indent(OS);
 
 	OS << "subaction";
-	if (not getRunOnce())
+	if (not runOnce)
 		OS << "*";
 
 	auto yield =
-			mlir::cast<mlir::rlc::Yield>(getForwardedArgs().front().getTerminator());
+			mlir::cast<mlir::rlc::Yield>(forwardedArgs.front().getTerminator());
 
 	if (not yield.getArguments().empty())
 	{
@@ -1606,8 +1636,8 @@ void mlir::rlc::SubActionInfo::serialize(
 		OS << ")";
 	}
 
-	yield = mlir::cast<mlir::rlc::Yield>(getArguments().front().getTerminator());
-	if (getDeclaresVar())
+	yield = mlir::cast<mlir::rlc::Yield>(frames.front().getTerminator());
+	if (declaresVar)
 	{
 		auto stmt = mlir::dyn_cast<mlir::rlc::DeclarationStatement>(
 				yield.getArguments()[0].getDefiningOp());
@@ -1620,7 +1650,7 @@ void mlir::rlc::SubActionInfo::serialize(
 				OS,
 				ctx);
 
-		serializeCommentOrNewLine(getOperation(), OS);
+		serializeCommentOrNewLine(op, OS);
 		return;
 	}
 	OS << " ";
@@ -1632,6 +1662,50 @@ void mlir::rlc::SubActionInfo::serialize(
 	}
 	serializeExpression(yield.getArguments().back(), OS, ctx);
 
+	serializeCommentOrNewLine(op, OS);
+}
+
+void mlir::rlc::SubActionInfo::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	serializeSubAction(
+			getOperation(),
+			getRunOnce(),
+			getDeclaresVar(),
+			getForwardedArgs(),
+			getArguments(),
+			OS,
+			ctx);
+}
+
+// a template action function keeps those that depend on its parameters
+void mlir::rlc::SubActionStatement::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	serializeSubAction(
+			getOperation(),
+			getRunOnce(),
+			not getName().empty(),
+			getForwardedArgs(),
+			getBody(),
+			OS,
+			ctx);
+}
+
+void mlir::rlc::ActionTemplate::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	getFunction().serialize(OS, ctx);
+}
+
+void mlir::rlc::ActionInstance::serialize(
+		llvm::raw_ostream& OS, mlir::rlc::SerializationContext& ctx)
+{
+	if (getOperation()->hasAttr("emit_classes"))
+		OS << "@classes\n";
+	OS << "act " << getName() << " -> " << getFrameName() << " = "
+		 << getTemplateName();
+	serializeTemplateArguments(getShugarizedTypes(), OS, ctx);
 	serializeCommentOrNewLine(getOperation(), OS);
 }
 
@@ -1641,7 +1715,17 @@ void mlir::rlc::ActionFunction::serialize(
 	ctx.indent(OS);
 	if (getOperation()->hasAttr("emit_classes"))
 		OS << "@classes\n";
-	OS << "act " << getUnmangledName() << "(";
+	OS << "act";
+	if (auto holder = getOperation()->getParentOfType<ActionTemplate>())
+	{
+		OS << "<";
+		llvm::interleaveComma(
+				holder.getTemplateParameters().getAsValueRange<mlir::TypeAttr>(),
+				OS,
+				[&](mlir::Type type) { serializeTypeDecl(type, OS, ctx); });
+		OS << ">";
+	}
+	OS << " " << getUnmangledName() << "(";
 	size_t current = 0;
 	for (const auto& [argument, type] :
 			 llvm::zip(getInfo().getArguments(), getType().getInputs()))
@@ -1658,7 +1742,7 @@ void mlir::rlc::ActionFunction::serialize(
 	OS << ")";
 	OS << " -> ";
 
-	serializeType(getClassType(), OS, ctx);
+	OS << getClassType().getName();
 	serializeRequirements(getPrecondition(), OS, ctx);
 	OS << ":";
 

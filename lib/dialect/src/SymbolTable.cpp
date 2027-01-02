@@ -23,6 +23,7 @@ limitations under the License.
 #include "FunctionReferences.hpp"
 #include "rlc/dialect/Operations.hpp"
 #include "rlc/dialect/Paths.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 #include "rlc/dialect/TypeSubstitution.hpp"
 #include "rlc/dialect/ValueLiterals.hpp"
 
@@ -461,7 +462,14 @@ static mlir::Type instantiateTemplate(
 		return nullptr;
 
 	mlir::rlc::TypeSubstitution substitution(parameters, bindings);
-	return substitution.apply(cls);
+	auto result = substitution.apply(cls);
+	if (mlir::rlc::lacksActionTemplateCopy(result))
+	{
+		mlir::rlc::emitMissingActionTemplateCopy(
+				errorPoint, mlir::cast<mlir::rlc::ClassType>(result));
+		return nullptr;
+	}
+	return result;
 }
 
 static void emitUnknownTypeName(
@@ -733,6 +741,13 @@ static void registerConversions(
 						not use.getExplicitTemplateParameters().empty() and
 						mlir::rlc::hasRequirements(maybeType))
 					pendingRequirements.emplace_back(errorPoint, maybeType);
+				// Round<Draft> is DraftRound, but it must be printed as written
+				if (not deshugarizeAliases and
+						not use.getExplicitTemplateParameters().empty() and
+						mlir::cast<mlir::rlc::ClassType>(maybeType).getName() !=
+								use.getReadType())
+					maybeType = mlir::rlc::AliasType::get(
+							use.getReadType(), maybeType, explicitTemplateParameters);
 
 				if (auto casted =
 								mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(use.getSize()))
@@ -1212,8 +1227,10 @@ void mlir::rlc::ModuleBuilder::registerAction(mlir::Operation* op)
 {
 	auto action = mlir::cast<mlir::rlc::ActionFunction>(op);
 
-	auto type = getConverter().getTypes().getOne(
-			mlir::cast<mlir::rlc::ClassType>(action.getResultTypes()[0]).getName());
+	// the type found by name for a template has other parameters
+	mlir::Type type = action.getClassType();
+	if (not getActionTemplate(action))
+		type = getConverter().getTypes().getOne(action.getClassType().getName());
 	actionToActionType[action.getResult()] = type;
 	actionTypeToAction[type] = action.getResult();
 
@@ -1469,6 +1486,15 @@ mlir::Value mlir::rlc::ModuleBuilder::resolveFunctionCall(
 			getSymbolTable(), logErrors ? callSite : nullptr);
 	if (not templateArguments.empty())
 		resolver.setTemplateArguments(templateArguments, getConverter());
+	// In a template x.f() can call the function f a trait asks for, which its
+	// check already allowed. It is not a method of the type that replaces T.
+	if (isMemberCall)
+		if (auto fun = callSite->getParentOfType<mlir::rlc::ActionFunction>();
+				fun and getActionInstance(fun) and
+				resolver
+						.findOverloads(callSite->getLoc(), true, name, arguments.getTypes())
+						.empty())
+			isMemberCall = false;
 	return resolver.instantiateOverload(
 			rewriter, isMemberCall, callSite->getLoc(), name, arguments);
 }

@@ -21,6 +21,7 @@ limitations under the License.
 #include "llvm/Support/MemoryBuffer.h"
 #include "rlc/dialect/Paths.hpp"
 #include "rlc/dialect/TypeRequirements.hpp"
+#include "rlc/dialect/TemplateActions.hpp"
 
 using namespace mlir::rlc::lsp;
 
@@ -323,6 +324,8 @@ TypeMentions::TypeMentions(mlir::ModuleOp module, llvm::StringRef contents)
 		add(op, op.getName());
 	for (auto op : module.getOps<mlir::rlc::TraitDefinition>())
 		add(op, op.getMetaType().getName());
+	for (auto op : module.getOps<mlir::rlc::ActionInstance>())
+		add(op, op.getFrameName());
 	for (auto op : module.getOps<mlir::rlc::FunctionOp>())
 		if (not op.getIsMemberFunction())
 			add(op, op.getUnmangledName());
@@ -473,6 +476,9 @@ mlir::Type TypeMentions::typeNamed(llvm::StringRef name)
 		return strip(cls.getDeclaredType());
 	if (auto alias = mlir::dyn_cast_if_present<mlir::rlc::TypeAliasOp>(op))
 		return strip(alias.getAliased());
+	if (auto instance = mlir::dyn_cast_if_present<mlir::rlc::ActionInstance>(op))
+		if (auto copy = mlir::rlc::getActionTemplateCopy(instance))
+			return strip(copy.getClassType());
 	return nullptr;
 }
 
@@ -514,13 +520,21 @@ mlir::Operation* TypeMentions::fieldOf(mlir::Type owner, llvm::StringRef name)
 
 	// what an action keeps in its frame is a field of the type it returns
 	mlir::Operation* variable = nullptr;
-	for (auto action : module.getOps<mlir::rlc::ActionFunction>())
-		if (action.getMainActionType().getNumResults() == 1 and
-				action.getMainActionType().getResult(0) == cls)
-			action.walk([&](mlir::rlc::DeclarationStatement statement) {
-				if (not variable and statement.getSymName() == name)
-					variable = statement;
-			});
+	module.walk([&](mlir::rlc::ActionFunction action) {
+		if (action.getMainActionType().getNumResults() != 1)
+			return;
+		auto frame = mlir::dyn_cast<mlir::rlc::ClassType>(
+				action.getMainActionType().getResult(0));
+		// a copy of a template is written in the template
+		if (not frame or mlir::rlc::getActionInstance(action) or
+				(frame != cls and
+				 frame.getName() != mlir::rlc::actionTemplateOriginal(cls).getName()))
+			return;
+		action.walk([&](mlir::rlc::DeclarationStatement statement) {
+			if (not variable and statement.getSymName() == name)
+				variable = statement;
+		});
+	});
 	return variable;
 }
 
@@ -916,16 +930,15 @@ void TypeMentions::collectSignatures()
 							nullptr });
 	}
 	actionMembers.insert("is_done");
-	for (auto action : module.getOps<mlir::rlc::ActionFunction>())
-	{
+	module.walk([&](mlir::rlc::ActionFunction action) {
 		if (action.getMainActionType().getNumResults() != 1)
-			continue;
+			return;
 		actionTypes.insert(headOf(action.getMainActionType().getResult(0)));
 		action.walk([&](mlir::rlc::ActionStatement statement) {
 			actionMembers.insert(statement.getName());
 			actionMembers.insert(("can_" + statement.getName()).str());
 		});
-	}
+	});
 }
 
 void TypeMentions::collectUnreadFunctions()

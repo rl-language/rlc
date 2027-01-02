@@ -44,6 +44,16 @@ act play(frm Int players) -> Game:
   # takes a card
   act take(Int card) { card > 0 }
 
+# Plays a phase, then can be closed.
+act<T> played(frm T phase) -> Played:
+  subaction* phase
+  # ends it
+  act close()
+
+# A game and its end.
+@classes
+act played_game -> PlayedGame = played<Game>
+
 # Doubles `x`.
 fun twice(Int x) -> Int:
   return x * 2
@@ -124,6 +134,16 @@ CHECK-NEXT: act play(frm Int players) -> Game:
 CHECK-NEXT: # takes a card
 CHECK-NEXT: act take(Int card) { card > 0 }
 CHECK: `@classes` also declares `GameTake`, `AnyGameAction`, `ResumptionGameAction`.
+CHECK: ## played
+CHECK: act<T> played(frm T phase) -> Played:
+CHECK-NEXT: # ends it
+CHECK-NEXT: act close()
+CHECK: ## played_game
+CHECK: @classes
+CHECK-NEXT: act played_game -> PlayedGame = played<Game>
+CHECK-NEXT: ```
+CHECK: A game and its end.
+CHECK: `@classes` also declares `AnyPlayedGameAction`, `ResumptionPlayedGameAction`.
 CHECK: ## Functions
 CHECK: fun twice(Int x) -> Int
 CHECK-NEXT: fun twice(Float x) -> Float

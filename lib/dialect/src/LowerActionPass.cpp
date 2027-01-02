@@ -722,13 +722,13 @@ namespace mlir::rlc
 		});
 	}
 
-	void moveCastsNearUses(mlir::ModuleOp module)
+	void moveCastsNearUses(mlir::Operation* root)
 	{
 		llvm::SmallVector<mlir::rlc::StorageCast, 4> casts;
-		module.walk([&](mlir::rlc::StorageCast cast) { casts.push_back(cast); });
+		root->walk([&](mlir::rlc::StorageCast cast) { casts.push_back(cast); });
 		for (auto cast : casts)
 		{
-			mlir::IRRewriter rewriter(module.getContext());
+			mlir::IRRewriter rewriter(root->getContext());
 			if (cast.getResult().getUses().empty())
 			{
 				cast.erase();
