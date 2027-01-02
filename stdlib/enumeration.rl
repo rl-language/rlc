@@ -138,6 +138,26 @@ fun<T> get_enumeration_errors(T obj) -> String:
 
   return to_return
 
+# Whether the compiler knows that `get_enumeration_errors` returns an empty string for
+# `T`. When this is false it can still return one, since an `enumeration_error` of the
+# program is only called when the program runs.
+fun is_surely_enumerable(type T) -> Bool:
+  if T is CustomEnumerationError:
+    return false
+  if T is Enumerable:
+    return true
+  if is_alternative(T):
+    for Kind in alternative_types(T):
+      if !is_surely_enumerable(Kind):
+        return false
+    return true
+  if is_class(T):
+    for Field in field_types(T):
+      if !is_surely_enumerable(Field):
+        return false
+    return true
+  return false
+
 # Prints what `get_enumeration_errors` returns. Returns true if there was
 # nothing to print.
 fun<T> print_enumeration_errors(T obj) -> Bool:

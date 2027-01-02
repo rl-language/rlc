@@ -116,6 +116,10 @@ The action no longer has to be called `play`: `--action=NAME` names another one,
 `rlc`, `rlc-learn`, `rlc-play`, `rlc-pygame` and the others. In CMake,
 `rlc_add_fuzzer`, `rlc_add_pygame` and `rlc` have the same options.
 
+The functions that use `from_random` are compiled only for the actions whose validators
+have it. Before, `--entry=learn` compiled them for all of the actions of every game,
+which made the library larger and slower to compile.
+
 On macOS `rlc-learn --resume` no longer refuses the network of the same game.
 
 ## Interfaces

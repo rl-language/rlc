@@ -79,6 +79,14 @@ Returns the fields of a type that prevent it from being enumerated, and why,
 or an empty string if there are none.
 
 ```rlc
+fun is_surely_enumerable(type T) -> Bool
+```
+
+Whether the compiler knows that `get_enumeration_errors` returns an empty string for
+`T`. When this is false it can still return one, since an `enumeration_error` of the
+program is only called when the program runs.
+
+```rlc
 fun<T> print_enumeration_errors(T obj) -> Bool
 ```
 

@@ -72,52 +72,60 @@ fun<S, Arg, G> _from_random_of(S validators, Arg argument, Int wanted, Int count
         for validator of validators:
             _from_random(validator, argument, wanted, count, input, index, game)
 
+# The functions with `type` parameters are evaluated by the compiler, which then drops
+# the branches that are not taken. So the functions that look for arguments are compiled
+# only for the actions that need them.
+
 # Whether a value of type V, or of one of its alternatives, has from_random.
-fun<V, Arg, G> _has_from_random(V value, Arg argument, G game) -> Bool:
-    if value is Alternative:
-        for kind of value:
-            using Kind = type(kind)
-            let other : Kind
-            if _has_from_random(other, argument, game):
+fun _has_from_random(type V, type Arg, type G) -> Bool:
+    if is_alternative(V):
+        for Kind in alternative_types(V):
+            if _has_from_random(Kind, Arg, G):
                 return true
         return false
-    else:
-        return value is FromRandom<Arg, G>
+    return V is FromRandom<Arg, G>
 
-# Whether one of the validators can produce the argument. It looks only at types.
-fun<S, Arg, G> _is_missing(S validators, Arg argument, G game) -> Bool:
-    if validators is Alternative:
-        for kind of validators:
-            using Kind = type(kind)
-            let other : Kind
-            if _is_missing(other, argument, game):
+# Whether one of the validators can produce the argument. S is what validators_of
+# returns.
+fun _is_missing(type S, type Arg, type G) -> Bool:
+    if is_alternative(S):
+        for Kind in alternative_types(S):
+            if _is_missing(Kind, Arg, G):
                 return true
         return false
-    else:
-        for validator of validators:
-            if _has_from_random(validator, argument, game):
-                return true
-        return false
-
-fun<S, K, G> _is_incomplete_with(S validators, K action, G game) -> Bool:
-    for argument of action:
-        if _is_missing(validators, argument, game):
+    for V in field_types(S):
+        if _has_from_random(V, Arg, G):
             return true
     return false
+
+# Whether a validator can produce one of the arguments of an action of type K.
+fun _has_missing(type K, type G, type Any) -> Bool:
+    for S in alternative_types(Any):
+        if K is ValidatedBy<S, G>:
+            for Arg in field_types(K):
+                if _is_missing(S, Arg, G):
+                    return true
+            return false
+    return false
+
+# Whether that is false for all the actions in A, which is an alternative. It is not
+# written with a `!` where it is used, since the compiler would keep both branches.
+fun _none_has_missing(type A, type G, type Any) -> Bool:
+    for K in alternative_types(A):
+        if _has_missing(K, G, Any):
+            return false
+    return true
 
 # Whether `enumerate_partially` leaves out some arguments of the action. `any` is an
 # `AnyGameValidators`, here and below, and only its type matters.
 fun<K, G, Any> is_incomplete(K action, G game, Any any) -> Bool:
-    for kind of any:
-        using Kind = type(kind)
-        if action is ValidatedBy<Kind, G>:
-            let validators : Kind
-            return _is_incomplete_with(validators, action, game)
-    return false
+    return _has_missing(K, G, Any)
 
 # What `get_enumeration_errors` returns, without the arguments that a validator can
 # produce. `action` is an `AnyGameAction`.
 fun<A, G, Any> partial_enumeration_errors(A action, G game, Any any) -> String:
+    if _none_has_missing(A, G, Any):
+        return get_enumeration_errors(action)
     let out : String
     for kind of action:
         using Kind = type(kind)
@@ -143,7 +151,7 @@ fun<A, G, Any> _errors_of(A action, G game, Any any) -> String:
     for name, kind of action:
         using Kind = type(kind)
         if action is Kind:
-            if is_incomplete(action, game, any):
+            if _has_missing(Kind, G, Any):
                 _missing_errors(action, game, any, out, s(name))
             else:
                 let context : Vector<String>
@@ -155,9 +163,9 @@ fun<K, G, Any> _missing_errors(K action, G game, Any any, String out, String act
     for kind of any:
         using Kind = type(kind)
         if action is ValidatedBy<Kind, G>:
-            let validators : Kind
             for name, argument of action:
-                if !_is_missing(validators, argument, game):
+                using Arg = type(argument)
+                if !_is_missing(Kind, Arg, G):
                     let context : Vector<String>
                     context.append(action_name)
                     context.append(s(name))
@@ -180,7 +188,8 @@ fun<S, K, G> _enumerate_with(S validators, K action, G game, Vector<K> out):
     combined.append(action)
     let position = 0
     for argument of action:
-        if !_is_missing(validators, argument, game):
+        using Arg = type(argument)
+        if !_is_missing(S, Arg, G):
             let empty = argument
             let values = enumerate(empty)
             let next : Vector<K>
@@ -243,7 +252,8 @@ fun<S, K, G> _complete_with(S validators, K action, G game, Vector<Byte> input, 
     while tried != COMPLETION_TRIES:
         if tried == 0:
             for argument of action:
-                if _is_missing(validators, argument, game):
+                using Arg = type(argument)
+                if _is_missing(S, Arg, G):
                     from_byte_vector(argument, input, index)
         else:
             _ask_validators(validators, action, game, input, index)
@@ -256,7 +266,8 @@ fun<S, K, G> _complete_with(S validators, K action, G game, Vector<Byte> input, 
 # Gives a value to each argument that a validator can produce.
 fun<S, K, G> _ask_validators(S validators, K action, G game, Vector<Byte> input, Int index):
     for argument of action:
-        if _is_missing(validators, argument, game):
+        using Arg = type(argument)
+        if _is_missing(S, Arg, G):
             let count = 0
             _from_random_of(validators, argument, -1, count, input, index, game)
             if count != 0:
@@ -290,23 +301,30 @@ fun<Groups, A, G, Any> fill_partial_choices(PartialChoices<A> choices, Groups gr
         current = current + 1
 
 fun<Group, A, G, Any> _fill_from_group(PartialChoices<A> choices, Group group, G game, Any any):
+    if _none_has_missing(Group, G, Any):
+        append_group_actions(group, choices.complete)
+        if is_surely_enumerable(Group):
+            return
+        choices.errors.append(get_enumeration_errors(group))
+        return
     for kind of group:
         using Kind = type(kind)
         let action : Kind
         let choice : A
         choice = action
-        let is_missing = is_incomplete(action, game, any)
         let errors = _errors_of(choice, game, any)
         if errors.size() != 0:
             choices.errors.append(errors)
         else:
-            let values : Vector<Kind>
-            enumerate_partially(action, game, any, values)
-            for value in values:
-                choice = value
-                if is_missing:
+            if _has_missing(Kind, G, Any):
+                let values : Vector<Kind>
+                enumerate_partially(action, game, any, values)
+                for value in values:
+                    choice = value
                     choices.incomplete.append(choice)
-                else:
+            else:
+                for value in enumerate(action):
+                    choice = value
                     choices.complete.append(choice)
 
 # The positions of the actions that are legal.
@@ -345,17 +363,21 @@ fun<G, A, Any> _pick_from(PartialChoices<A> choices, G game, Any validators, Vec
     return false
 
 fun<G, A, Any> _can_complete_any(A action, G game, Any validators) -> Bool:
+    if _none_has_missing(A, G, Any):
+        return false
     for kind of action:
         using Kind = type(kind)
         if action is Kind:
-            return can_complete(action, game, validators)
+            if _has_missing(Kind, G, Any):
+                return can_complete(action, game, validators)
     return false
 
 fun<G, A, Any> _complete_any(A action, G game, Any validators, Vector<Byte> input, Int position) -> Bool:
     for kind of action:
         using Kind = type(kind)
         if action is Kind:
-            return complete_action(action, game, validators, input, position)
+            if _has_missing(Kind, G, Any):
+                return complete_action(action, game, validators, input, position)
     return false
 
 # Picks legal actions of a game, listing as few of them as it can. `Groups` is a
@@ -460,6 +482,9 @@ fun<A> _is_in(Vector<A> all, Int first, A wanted) -> Bool:
 # validators do not find any it lists all of them. Returns false if there is none.
 fun<G, A, Groups, Any> random_action(G game, RandomActions<Groups, A> picker, Any any, Vector<Byte> random, A chosen) -> Bool:
     let index = 0
+    if _none_has_missing(A, G, Any):
+        # both ways list the same actions
+        return picker.pick_from_all(game, random, index, chosen)
     if picker.pick(game, any, random, index, chosen):
         return true
     if !picker.misses_some(game, any):
@@ -474,23 +499,28 @@ fun<G, A, Groups, Any> random_action(G game, RandomActions<Groups, A> picker, An
 fun<Groups, A, G, Any> actions_made_of_bytes(Groups groups, A variant, G game, Any any) -> Vector<Vector<A>>:
     let result : Vector<Vector<A>>
     result.resize(count_action_groups(groups))
+    if _none_has_missing(A, G, Any):
+        return result
     let i = 0
     for group of groups:
         for kind of group:
             using Kind = type(kind)
             let action : Kind
-            if is_incomplete(action, game, any) and get_enumeration_errors(action).size() != 0:
-                let values : Vector<Kind>
-                enumerate_partially(action, game, any, values)
-                for value in values:
-                    let choice : A
-                    choice = value
-                    result[i].append(choice)
+            if _has_missing(Kind, G, Any):
+                if get_enumeration_errors(action).size() != 0:
+                    let values : Vector<Kind>
+                    enumerate_partially(action, game, any, values)
+                    for value in values:
+                        let choice : A
+                        choice = value
+                        result[i].append(choice)
         i = i + 1
     return result
 
 # Returns the most bytes that `make_from_bytes` reads for this kind of action.
 fun<A, G, Any> max_bytes_of_action(A action, G game, Any any) -> Int:
+    if _none_has_missing(A, G, Any):
+        return 0
     let total = 0
     for kind of action:
         using Kind = type(kind)
@@ -498,9 +528,9 @@ fun<A, G, Any> max_bytes_of_action(A action, G game, Any any) -> Int:
             for candidate of any:
                 using Candidate = type(candidate)
                 if action is ValidatedBy<Candidate, G>:
-                    let validators : Candidate
                     for argument of action:
-                        if _is_missing(validators, argument, game):
+                        using Arg = type(argument)
+                        if _is_missing(Candidate, Arg, G):
                             # one more to pick a validator, when many produce it
                             total = total + max_byte_size_of(argument) + 1
     return total
@@ -512,12 +542,15 @@ fun<A, G, Any> can_make_from_bytes(A action, G game, Any any) -> Bool:
 # Asks the validators, once, for the arguments that `enumerate_partially` left out, and
 # returns how many bytes they read. The action can be illegal.
 fun<A, G, Any> make_from_bytes(A action, G game, Any any, Vector<Byte> input) -> Int:
+    if _none_has_missing(A, G, Any):
+        return 0
     let index = 0
     for kind of action:
         using Kind = type(kind)
         if action is Kind:
-            for candidate of any:
-                using Candidate = type(candidate)
-                if action is ValidatedBy<Candidate, G>:
-                    _ask_validators(validators_of(action, game), action, game, input, index)
+            if _has_missing(Kind, G, Any):
+                for candidate of any:
+                    using Candidate = type(candidate)
+                    if action is ValidatedBy<Candidate, G>:
+                        _ask_validators(validators_of(action, game), action, game, input, index)
     return index
