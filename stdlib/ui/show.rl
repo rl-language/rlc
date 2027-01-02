@@ -796,16 +796,7 @@ fun can_have_targets(type K) -> Bool:
 
 # A widget where nothing can be clicked, whatever the rules say.
 trait<T> Unclickable:
-    fun is_unclickable(T widget)
-
-fun<Text T> is_unclickable(Label<T> widget):
-    return
-
-fun<Int Width> is_unclickable(Paragraph<Width> widget):
-    return
-
-fun is_unclickable(EnumLabel widget):
-    return
+    fun _is_unclickable(T widget)
 
 # The circle is there also when nothing is inside of it.
 fun<G, A, V, C, P, Function F, Circle Drawn, K> show(Screen<A> screen, G game, Disc<F, Drawn, K> widget, V value, C path, P pending) -> Bool:

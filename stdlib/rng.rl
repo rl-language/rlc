@@ -56,6 +56,14 @@ cls RNG:
     s[3] = self._rotl(s[3], 45)
     return result
 
+  # Generators are not observed.
+  fun size_as_observation_tensor() -> Int:
+    return 0
+
+  # Writes nothing: knowing the generator would be knowing the future.
+  fun write_in_observation_tensor(Int observer_id, Vector<Float> output, Int counter):
+    return
+
 # Returns a generator that starts from a seed.
 fun make_rng(Int seed) -> RNG:
   let rng : RNG
@@ -77,19 +85,10 @@ act configure_rng() -> ConfigureRNG:
     i = i + 1
   rng.set_seed(seed)
 
-# Generators are not observed.
-fun size_as_observation_tensor(RNG obj) -> Int:
-  return 0
-
 # It is not observed.
 fun size_as_observation_tensor(ConfigureRNG obj) -> Int:
   return 0
 
-# Writes nothing: knowing the generator would be knowing the future.
-fun write_in_observation_tensor(RNG obj, Int observer_id, Vector<Float> output, Int counter):
-  return
-
 # Writes nothing.
 fun write_in_observation_tensor(ConfigureRNG obj, Int observer_id, Vector<Float> output, Int counter):
   return
-

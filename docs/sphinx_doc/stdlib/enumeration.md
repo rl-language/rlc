@@ -82,9 +82,19 @@ or an empty string if there are none.
 fun is_surely_enumerable(type T) -> Bool
 ```
 
-Whether the compiler knows that `get_enumeration_errors` returns an empty string for
-`T`. When this is false it can still return one, since an `enumeration_error` of the
-program is only called when the program runs.
+Whether the compiler knows that `get_enumeration_errors` returns an empty string.
+
+```rlc
+fun needs_enumeration_check(type T) -> Bool
+```
+
+Whether a diagnostic can be produced for T. Used to skip whole field paths.
+
+```rlc
+fun<T> can_enumerate(T obj) -> Bool
+```
+
+Whether a list can be made. Only undecided cases need to run custom hooks.
 
 ```rlc
 fun<T> print_enumeration_errors(T obj) -> Bool

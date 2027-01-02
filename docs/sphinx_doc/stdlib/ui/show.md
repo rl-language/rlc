@@ -758,7 +758,7 @@ fun<G, A, K, V, C, P> show_moving(
 
 ```rlc
 trait<T> Unclickable:
-    fun is_unclickable(T widget)
+    fun _is_unclickable(T widget)
 ```
 
 A widget where nothing can be clicked, whatever the rules say.

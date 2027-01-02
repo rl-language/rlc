@@ -6,9 +6,17 @@
 # RUN: rlc %t/one.rl --entry=learn -i %stdlib --ir -o %t/one.ll
 # RUN: FileCheck %s --check-prefix=ONE < %t/one.ll
 # RUN: FileCheck %s --check-prefix=OTHERS < %t/one.ll
-# RUN: rlc %t/none.rl --entry=learn -i %stdlib --ir -o - | FileCheck %s --check-prefix=NONE
+# RUN: rlc %t/none.rl --entry=learn -i %stdlib --ir -o %t/none.ll
+# RUN: FileCheck %s --check-prefix=NONE < %t/none.ll
+# RUN: FileCheck %s --check-prefix=CLEAN --implicit-check-not=rl_get_enumeration_errors --implicit-check-not=rl__observation_tensor_warnings --implicit-check-not=rl_partial_enumeration_errors < %t/none.ll
 # UNSUPPORTED: interpret
 #
+# Python still calls these even when there are no diagnostics to produce.
+# CLEAN-DAG: define {{.*}}@rl_emit_observation_tensor_warnings__Game
+# CLEAN-DAG: define {{.*}}@rl_print_enumeration_errors__AnyGameAction
+# CLEAN-DAG: define {{.*}}@rl_print_partial_enumeration_errors__AnyGameAction
+# OTHERS-NOT: define {{.*}}@rl_get_enumeration_errors_impl__Game{{Rest|Walk}}_
+# OTHERS-NOT: define {{.*}}@rl_partial_enumeration_errors__
 # ONE-DAG: define {{.*}}@rl__ask_validators__{{.*}}GameJump_
 # ONE-DAG: define {{.*}}@rl_enumerate_partially__GameJump_
 # ONE-DAG: define {{.*}}@rl_complete_action__GameJump_

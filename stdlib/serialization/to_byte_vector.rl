@@ -17,7 +17,6 @@
 
 import collections.vector
 import enum_utils
-import string
 
 # A type that chooses how it is written as bytes. The others are written
 # through their fields.
@@ -186,21 +185,6 @@ fun<T, Int max_size> parse_from_vector(BoundedVector<T, max_size> output, Vector
     output.clear()
     for element in elements:
         output.append(element)
-    return true
-
-# Reads a string. Fails if the null terminator is missing.
-fun parse_from_vector(String output, Vector<Byte> input, Int index) -> Bool:
-    let characters : Vector<Byte>
-    if !parse_from_vector(characters, input, index):
-        return false
-    if characters.empty():
-        return false
-    if characters.back() != '\0':
-        return false
-    characters.pop()
-    output = ""s
-    for character in characters:
-        output.append(character)
     return true
 
 # Reads what _append_choice writes. Any number gives one of the choices.

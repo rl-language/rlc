@@ -7,7 +7,7 @@ sent, this way.
 import serialization.to_byte_vector
 ```
 
-It also imports [`collections.vector`](../collections/vector.md), [`enum_utils`](../enum_utils.md), [`string`](../string.md).
+It also imports [`collections.vector`](../collections/vector.md), [`enum_utils`](../enum_utils.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/serialization/to_byte_vector.rl)
 
@@ -138,12 +138,6 @@ fun<T, Int max_size> parse_from_vector(
 ```
 
 Reads the elements. Fails if there are more than `max_size`.
-
-```rlc
-fun parse_from_vector(String output, Vector<Byte> input, Int index) -> Bool
-```
-
-Reads a string. Fails if the null terminator is missing.
 
 ```rlc
 fun<Enum X> parse_from_vector(X to_add, Vector<Byte> input, Int index) -> Bool

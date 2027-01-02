@@ -89,7 +89,7 @@ namespace mlir::rlc
 			if (not trait)
 				return op;
 
-			mlir::rlc::OverloadResolver resolver(symbolTable);
+			auto resolver = mlir::rlc::OverloadResolver::forTrait(symbolTable);
 			rewriter.setInsertionPoint(op);
 			size_t index = 0;
 			for (auto result : trait.getResults())

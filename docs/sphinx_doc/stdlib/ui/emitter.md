@@ -569,10 +569,10 @@ A field step of a path, as path_steps gives it.
 
 **Satisfies:** [`FieldStep`](#fieldstep).
 
-#### Functions on PathField
+#### Methods of PathField
 
 ```rlc
-fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral
+fun step_name() -> StringLiteral
 ```
 
 ### FieldStep

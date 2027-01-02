@@ -220,7 +220,7 @@ the same, but some names in the rules changed:
 | `GamePaint.color -> Choice<["red", "blue"]>` in `map input` | `GamePaint.color -> Titles<["red", "blue"]>` in `map value_titles` |
 | `Placed<x, y, StackAtPoint, widget>` | `Stacked<Placed<x, y, widget>>` |
 | `PlacedAt<at, EveryIndex, widget>` | `EveryIndex<PlacedAt<at, widget>>` |
-| `Portrait -> ClickTarget` in `map behaviours` | `fun is_clickable(Portrait kind)` |
+| `Portrait -> ClickTarget` in `map behaviours` | `fun _is_clickable(Portrait kind)` |
 | `Cell<[Face{}, Face{text: "X"}]>` | `Switch<Square<Style{}>, Square<Style{text: "X"}>>` |
 | `Style<Sizes{font: 20}, widget>` | `WithSizes<Sizes{font: 20}, widget>` |
 | `map button_face` | `map button_content` |
@@ -292,7 +292,7 @@ The widgets of interfaces use this. A widget of your own needs two more lines
 to go inside the others:
 
 ```rlc
-fun is_drawable(HealthBar kind):
+fun _is_drawable(HealthBar kind):
     return
 ```
 

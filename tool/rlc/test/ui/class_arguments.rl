@@ -109,7 +109,7 @@ fun unit_at(Game game, Int unit) -> Pixel:
 using Wounds = Label<Text{prefix: "w "}>
 using Labelled = Field<Unit.models, EveryIndex<PlacedAt<wound_at, Wounds>>>
 
-fun is_clickable(Wounds kind):
+fun _is_clickable(Wounds kind):
     return
 
 map simulation_events:

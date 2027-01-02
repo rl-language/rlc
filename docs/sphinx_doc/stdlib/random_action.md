@@ -158,6 +158,13 @@ Whether `enumerate_partially` leaves out some arguments of the action. `any` is 
 `AnyGameValidators`, here and below, and only its type matters.
 
 ```rlc
+fun is_surely_partially_enumerable(type A, type G, type Any) -> Bool
+```
+
+Whether all the arguments can be listed or supplied by validators
+without checking any values at run time.
+
+```rlc
 fun<A, G, Any> partial_enumeration_errors(A action, G game, Any any) -> String
 ```
 

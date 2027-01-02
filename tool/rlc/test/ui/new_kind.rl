@@ -26,7 +26,7 @@ act play() -> Game:
 cls<Int Max, Int Width> Bar:
     Bool unused
 
-fun<Int Max, Int Width> is_drawable(Bar<Max, Width> kind):
+fun<Int Max, Int Width> _is_drawable(Bar<Max, Width> kind):
     return
 
 gen python_bar(Int most, Int width):
@@ -63,7 +63,7 @@ fun<G, Language L, V, C, P, Int Max, Int Width> emit(Emitter<G, L> out, Bar<Max,
         add_text(out, made, javascript_bar(Max, Width))
     return made
 
-fun<Int Max, Int Width> is_clickable(Bar<Max, Width> kind):
+fun<Int Max, Int Width> _is_clickable(Bar<Max, Width> kind):
     return
 
 map to_scene:

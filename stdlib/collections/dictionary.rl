@@ -241,50 +241,99 @@ cls<KeyType, ValueType> Dict:
         self.drop()
         self._allocate(4)
 
-# Whether two dictionaries have the same keys with equal values, in whatever
-# order they were inserted.
-fun<KeyType, ValueType> custom_equal(Dict<KeyType, ValueType> lhs, Dict<KeyType, ValueType> rhs) -> Bool:
-    if lhs.size() != rhs.size():
+    # Whether two dictionaries have the same keys with equal values, in whatever
+    # order they were inserted.
+    fun custom_equal(Dict<KeyType, ValueType> rhs) -> Bool:
+        if self.size() != rhs.size():
+            return false
+        let index = 0
+        while index < self._capacity:
+            ref entry = self._entries[index]
+            if entry.occupied:
+                let found = rhs._find(entry.key, entry.hash)
+                if found == -1:
+                    return false
+                if !equal(entry.value, rhs._entries[found].value):
+                    return false
+            index = index + 1
+        return true
+
+    # Considers the keys and the values, and not their order.
+    fun compute_hash() -> Int:
+        let hash = self.size()
+        let index = 0
+        while index < self._capacity:
+            ref entry = self._entries[index]
+            if entry.occupied:
+                hash = hash + compute_hash_of(entry.hash * 31 + compute_hash_of(entry.value))
+            index = index + 1
+        return hash & 9223372036854775807
+
+    # Appends the keys and the values, as `{1: 10, 2: 20}`, in no particular order.
+    fun append_to_string(String output):
+        output.append('{')
+        let written = 0
+        let index = 0
+        while index < self._capacity:
+            ref entry = self._entries[index]
+            if entry.occupied:
+                if written != 0:
+                    output.append(", ")
+                to_string(entry.key, output)
+                output.append(": ")
+                to_string(entry.value, output)
+                written = written + 1
+            index = index + 1
+        output.append('}')
+
+    # Reads the keys and the values, as `{1: 10, 2: 20}`, in place of those that
+    # the dictionary has.
+    fun parse_string(String buffer, Int index) -> Bool:
+        self.clear()
+        if !_skip(buffer, index, '{'):
+            return false
+        if _skip(buffer, index, '}'):
+            return true
+        while true:
+            let key : KeyType
+            let value : ValueType
+            if !from_string(key, buffer, index) or !_skip(buffer, index, ':'):
+                return false
+            if !from_string(value, buffer, index):
+                return false
+            self.insert(key, value)
+            if !_skip(buffer, index, ','):
+                return _skip(buffer, index, '}')
         return false
-    let index = 0
-    while index < lhs._capacity:
-        ref entry = lhs._entries[index]
-        if entry.occupied:
-            let found = rhs._find(entry.key, entry.hash)
-            if found == -1:
-                return false
-            if !equal(entry.value, rhs._entries[found].value):
-                return false
-        index = index + 1
-    return true
 
-# Considers the keys and the values, and not their order.
-fun<KeyType, ValueType> compute_hash(Dict<KeyType, ValueType> dict) -> Int:
-    let hash = dict.size()
-    let index = 0
-    while index < dict._capacity:
-        ref entry = dict._entries[index]
-        if entry.occupied:
-            hash = hash + compute_hash_of(entry.hash * 31 + compute_hash_of(entry.value))
-        index = index + 1
-    return hash & 9223372036854775807
+    # Appends the number of keys, as an Int, and then each key and its value.
+    fun append_to_vector(Vector<Byte> output):
+        append_to_vector(self.size(), output)
+        let index = 0
+        while index < self._capacity:
+            ref entry = self._entries[index]
+            if entry.occupied:
+                append_to_byte_vector(entry.key, output)
+                append_to_byte_vector(entry.value, output)
+            index = index + 1
 
-# Appends the keys and the values, as `{1: 10, 2: 20}`, in no particular order.
-fun<KeyType, ValueType> append_to_string(Dict<KeyType, ValueType> dict, String output):
-    output.append('{')
-    let written = 0
-    let index = 0
-    while index < dict._capacity:
-        ref entry = dict._entries[index]
-        if entry.occupied:
-            if written != 0:
-                output.append(", ")
-            to_string(entry.key, output)
-            output.append(": ")
-            to_string(entry.value, output)
-            written = written + 1
-        index = index + 1
-    output.append('}')
+    # Reads the keys and the values, in place of those that the dictionary has.
+    fun parse_from_vector(Vector<Byte> input, Int index) -> Bool:
+        self.clear()
+        let size : Int
+        if !parse_from_vector(size, input, index):
+            return false
+        let count = 0
+        while count < size:
+            let key : KeyType
+            let value : ValueType
+            if !from_byte_vector(key, input, index):
+                return false
+            if !from_byte_vector(value, input, index):
+                return false
+            self.insert(key, value)
+            count = count + 1
+        return true
 
 # Moves `index` after `expected` and the spaces before it, if it comes next.
 fun _skip(String buffer, Int index, Byte expected) -> Bool:
@@ -293,53 +342,4 @@ fun _skip(String buffer, Int index, Byte expected) -> Bool:
     if index >= buffer.size() or buffer.get(index) != expected:
         return false
     index = index + 1
-    return true
-
-# Reads the keys and the values, as `{1: 10, 2: 20}`, in place of those that
-# the dictionary has.
-fun<KeyType, ValueType> parse_string(Dict<KeyType, ValueType> result, String buffer, Int index) -> Bool:
-    result.clear()
-    if !_skip(buffer, index, '{'):
-        return false
-    if _skip(buffer, index, '}'):
-        return true
-    while true:
-        let key : KeyType
-        let value : ValueType
-        if !from_string(key, buffer, index) or !_skip(buffer, index, ':'):
-            return false
-        if !from_string(value, buffer, index):
-            return false
-        result.insert(key, value)
-        if !_skip(buffer, index, ','):
-            return _skip(buffer, index, '}')
-    return false
-
-# Appends the number of keys, as an Int, and then each key and its value.
-fun<KeyType, ValueType> append_to_vector(Dict<KeyType, ValueType> dict, Vector<Byte> output):
-    append_to_vector(dict.size(), output)
-    let index = 0
-    while index < dict._capacity:
-        ref entry = dict._entries[index]
-        if entry.occupied:
-            append_to_byte_vector(entry.key, output)
-            append_to_byte_vector(entry.value, output)
-        index = index + 1
-
-# Reads the keys and the values, in place of those that the dictionary has.
-fun<KeyType, ValueType> parse_from_vector(Dict<KeyType, ValueType> result, Vector<Byte> input, Int index) -> Bool:
-    result.clear()
-    let size : Int
-    if !parse_from_vector(size, input, index):
-        return false
-    let count = 0
-    while count < size:
-        let key : KeyType
-        let value : ValueType
-        if !from_byte_vector(key, input, index):
-            return false
-        if !from_byte_vector(value, input, index):
-            return false
-        result.insert(key, value)
-        count = count + 1
     return true

@@ -270,9 +270,9 @@ import ui.scene
 import ui.screen
 cls Knob:
     Bool unused
-fun is_drawable(Knob kind):
+fun _is_drawable(Knob kind):
     return
-fun is_clickable(Knob kind):
+fun _is_clickable(Knob kind):
     return
 fun<G, A, V, C, P> show(Screen<A> screen, G game, Knob widget, V value, C path, P pending) -> Bool:
     screen.size(20, 20)

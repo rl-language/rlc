@@ -249,11 +249,11 @@ the first that can take it. If there is none, or more than one side by side, RLC
 reports an error at your rule. Use `WithEvents` to choose one.
 
 `Switch`, `Square`, `Ring`, `Filled`, `Disc`, `PictureOf`, `Framed` and `Button` take clicks. To
-let another widget take them, write a function `is_clickable` for it. Here
+let another widget take them, write a function `_is_clickable` for it. Here
 `Portrait` is a widget named with `using`:
 
 ```rl
-fun is_clickable(Portrait kind):
+fun _is_clickable(Portrait kind):
     return
 ```
 
@@ -422,7 +422,7 @@ import ui.emittable
 cls<Int Max, Int Width> Bar:
     Bool unused
 
-fun<Int Max, Int Width> is_drawable(Bar<Max, Width> kind):
+fun<Int Max, Int Width> _is_drawable(Bar<Max, Width> kind):
     return
 
 gen python_bar(Int most, Int width):
@@ -463,7 +463,7 @@ map to_scene:
     Game -> Field<Game.health, Bar<10, 100>>
 ```
 
-* `is_drawable` lets you put the bar inside `Column`, `Field` and the other widgets.
+* `_is_drawable` lets you put the bar inside `Column`, `Field` and the other widgets.
   It does nothing else.
 * `measure` returns the size of the widget, or `None` (`null` in JavaScript) to show
   nothing.
@@ -476,7 +476,7 @@ map to_scene:
   it.
 * `add_text` adds methods to the class. `add_field(out, made, "radius", "20")` adds
   `radius = 20`, in either language.
-* To let the bar take clicks, write `is_clickable` for it too.
+* To let the bar take clicks, write `_is_clickable` for it too.
 * To arrange children in a new way, derive from `Container` and define `arrange`,
   which returns the size, and `place`, which places the children in `self.shown`.
 * `ActionButtons`, in `stdlib/ui/emit_actions.rl`, is an example that makes a

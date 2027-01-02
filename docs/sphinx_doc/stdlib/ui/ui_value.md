@@ -185,10 +185,10 @@ Click the second unit to select it.
 
 **Satisfies:** [`NamesSelection`](#namesselection), [`UIValue`](#uivalue).
 
-### Functions on Selected
+### Methods of Selected
 
 ```rlc
-fun<StringLiteral Name> selected_name(Selected<Name> value) -> StringLiteral
+fun selected_name() -> StringLiteral
 ```
 
 ## NamesSelection

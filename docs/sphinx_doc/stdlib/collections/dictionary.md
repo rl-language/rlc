@@ -114,56 +114,40 @@ fun clear()
 
 Removes all the keys.
 
-### Functions on Dict
-
 ```rlc
-fun<KeyType, ValueType> custom_equal(
-    Dict<KeyType, ValueType> lhs,
-    Dict<KeyType, ValueType> rhs
-) -> Bool
+fun custom_equal(Dict<KeyType, ValueType> rhs) -> Bool
 ```
 
 Whether two dictionaries have the same keys with equal values, in whatever
 order they were inserted.
 
 ```rlc
-fun<KeyType, ValueType> compute_hash(Dict<KeyType, ValueType> dict) -> Int
+fun compute_hash() -> Int
 ```
 
 Considers the keys and the values, and not their order.
 
 ```rlc
-fun<KeyType, ValueType> append_to_string(Dict<KeyType, ValueType> dict, String output)
+fun append_to_string(String output)
 ```
 
 Appends the keys and the values, as `{1: 10, 2: 20}`, in no particular order.
 
 ```rlc
-fun<KeyType, ValueType> parse_string(
-    Dict<KeyType, ValueType> result,
-    String buffer,
-    Int index
-) -> Bool
+fun parse_string(String buffer, Int index) -> Bool
 ```
 
 Reads the keys and the values, as `{1: 10, 2: 20}`, in place of those that
 the dictionary has.
 
 ```rlc
-fun<KeyType, ValueType> append_to_vector(
-    Dict<KeyType, ValueType> dict,
-    Vector<Byte> output
-)
+fun append_to_vector(Vector<Byte> output)
 ```
 
 Appends the number of keys, as an Int, and then each key and its value.
 
 ```rlc
-fun<KeyType, ValueType> parse_from_vector(
-    Dict<KeyType, ValueType> result,
-    Vector<Byte> input,
-    Int index
-) -> Bool
+fun parse_from_vector(Vector<Byte> input, Int index) -> Bool
 ```
 
 Reads the keys and the values, in place of those that the dictionary has.

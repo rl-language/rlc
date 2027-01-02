@@ -87,8 +87,8 @@ fun<G, A, Action, Args...> add_targets(Screen<A> screen, G game, OnRightClick<Ac
 cls<StringLiteral Name> Select:
     Bool unused
 
-fun<StringLiteral Name> selection_name(Select<Name> select) -> StringLiteral:
-    return Name
+    fun selection_name() -> StringLiteral:
+        return Name
 
 # Remembers what is under the mouse, without a click. Use it for a `Tooltip`
 # with the same name.
@@ -136,11 +136,11 @@ fun<G, A, S, Args...> add_targets(Screen<A> screen, G game, OnHover<S, Args...> 
 cls<Function F> ActionFrom:
     Bool unused
 
-fun<Function F> action_is_member(ActionFrom<F> action) -> Bool:
-    return function_is_member(F)
+    fun action_is_member() -> Bool:
+        return function_is_member(F)
 
-fun<Function F> action_function(ActionFrom<F> action) -> StringLiteral:
-    return function_name(F)
+    fun action_function() -> StringLiteral:
+        return function_name(F)
 
 fun<G, Language L, Function F> check_action_function(Emitter<G, L> out, ActionFrom<F> action, Int count):
     if !returns_action(F, G) or arity_after_game(F, G) != count:

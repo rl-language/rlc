@@ -110,7 +110,7 @@ site_packages_path = (
     target_bin_dir if not windows else os.path.join("Lib", "site-packages")
 )
 
-version="0.7.0"
+version="0.7.1"
 setup(
     name="rl_language_core",
     version=version,

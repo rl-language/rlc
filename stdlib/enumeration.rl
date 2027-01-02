@@ -115,52 +115,77 @@ fun<T> get_enumeration_errors_impl(T obj, String out, Vector<String> context):
   if obj is Enumerable:
     return
   if obj is Alternative:
-    let current = 0
     for name, field of obj:
       using Type = type(field)
-      let t : Type
-      context.append(s(name))
-      get_enumeration_errors_impl(t, out, context)
-      context.pop()
-      current = current + 1
+      if needs_enumeration_check(Type):
+        let t : Type
+        context.append(s(name))
+        get_enumeration_errors_impl(t, out, context)
+        context.pop()
     return
   for name, field of obj:
-    context.append(s(name))
-    get_enumeration_errors_impl(field, out, context)
-    context.pop()
+    using Field = type(field)
+    if needs_enumeration_check(Field):
+      context.append(s(name))
+      get_enumeration_errors_impl(field, out, context)
+      context.pop()
 
 # Returns the fields of a type that prevent it from being enumerated, and why,
 # or an empty string if there are none.
 fun<T> get_enumeration_errors(T obj) -> String:
   let to_return : String
-  let context : Vector<String>
-  get_enumeration_errors_impl(obj, to_return, context)
+  if needs_enumeration_check(T):
+    let context : Vector<String>
+    get_enumeration_errors_impl(obj, to_return, context)
 
   return to_return
 
-# Whether the compiler knows that `get_enumeration_errors` returns an empty string for
-# `T`. When this is false it can still return one, since an `enumeration_error` of the
-# program is only called when the program runs.
-fun is_surely_enumerable(type T) -> Bool:
+# 0 means no errors, 1 needs a program's hook, 2 has a known error.
+# A hook takes a value, so only the standard errors can decide failure here.
+fun _enumeration_status(type T) -> Int:
   if T is CustomEnumerationError:
-    return false
+    if T is Int or T is Byte or T is Float:
+      return 2
+    return 1
   if T is Enumerable:
-    return true
+    return 0
+  let status = 0
   if is_alternative(T):
     for Kind in alternative_types(T):
-      if !is_surely_enumerable(Kind):
-        return false
-    return true
-  if is_class(T):
+      let child = _enumeration_status(Kind)
+      if child > status:
+        status = child
+  else if is_class(T):
     for Field in field_types(T):
-      if !is_surely_enumerable(Field):
-        return false
+      let child = _enumeration_status(Field)
+      if child > status:
+        status = child
+  return status
+
+# Whether the compiler knows that `get_enumeration_errors` returns an empty string.
+fun is_surely_enumerable(type T) -> Bool:
+  return _enumeration_status(T) == 0
+
+# Whether a diagnostic can be produced for T. Used to skip whole field paths.
+fun needs_enumeration_check(type T) -> Bool:
+  return _enumeration_status(T) != 0
+
+fun _has_enumeration_error(type T) -> Bool:
+  return _enumeration_status(T) == 2
+
+# Whether a list can be made. Only undecided cases need to run custom hooks.
+fun<T> can_enumerate(T obj) -> Bool:
+  if is_surely_enumerable(T):
     return true
-  return false
+  if _has_enumeration_error(T):
+    return false
+  return get_enumeration_errors(obj).size() == 0
 
 # Prints what `get_enumeration_errors` returns. Returns true if there was
 # nothing to print.
 fun<T> print_enumeration_errors(T obj) -> Bool:
+  if is_surely_enumerable(T):
+    return true
   let s = get_enumeration_errors(obj)
   if s.size() == 0:
     return true

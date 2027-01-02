@@ -13,7 +13,7 @@ from_string(other, text) # other is now the same as value
 import string
 ```
 
-It also imports [`collections.vector`](collections/vector.md), [`enum_utils`](enum_utils.md).
+It also imports [`collections.vector`](collections/vector.md), [`enum_utils`](enum_utils.md), [`serialization.to_byte_vector`](serialization/to_byte_vector.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/string.rl)
 
@@ -127,6 +127,36 @@ Returns the string with a new line after each open parenthesis and
 comma, and before each closed parenthesis, indented by how many
 parentheses are open. What is between double quotes does not change.
 
+```rlc
+fun append_to_string(String output)
+```
+
+Appends the string between quotes, as `append_quoted` does.
+
+```rlc
+fun append_formatted(String output)
+```
+
+Strings are inserted in format strings as they are, without quotes.
+
+```rlc
+fun parse_string(String buffer, Int index) -> Bool
+```
+
+Reads a string between quotes, as `append_quoted` writes it.
+
+```rlc
+fun compute_hash() -> Int
+```
+
+Considers every character.
+
+```rlc
+fun parse_from_vector(Vector<Byte> input, Int index) -> Bool
+```
+
+Reads a string. Fails if the null terminator is missing.
+
 ### Functions on String
 
 ```rlc
@@ -144,29 +174,11 @@ Replaces `out` with the next line that the user writes, without its end.
 Returns false when there are no more, and leaves `out` empty.
 
 ```rlc
-fun append_to_string(String x, String output)
-```
-
-Appends the string between quotes, as `append_quoted` does.
-
-```rlc
-fun append_formatted(String value, String output)
-```
-
-Strings are inserted in format strings as they are, without quotes.
-
-```rlc
 fun drop_trailing_newline(String output)
 ```
 
 Removes the last character of `output` if it is a newline. Format strings
 call it once they are built.
-
-```rlc
-fun parse_string(String result, String buffer, Int index) -> Bool
-```
-
-Reads a string between quotes, as `append_quoted` writes it.
 
 ## StringSerializable
 

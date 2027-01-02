@@ -17,7 +17,7 @@ import ui.ui_value
 #     cls HealthBar:
 #         Bool unused
 #
-#     fun is_drawable(HealthBar kind):
+#     fun _is_drawable(HealthBar kind):
 #         return
 #
 # Example output for a custom health display, built here with boxed labels.
@@ -26,7 +26,7 @@ import ui.ui_value
 # | --- | --- |
 # | ![Drawable before](../../imgs/ui/reference/Drawable_before.png) | ![Drawable after](../../imgs/ui/reference/Drawable_after.png) |
 trait<T> Drawable:
-    fun is_drawable(T kind)
+    fun _is_drawable(T kind)
 
 # A widget that can take the clicks of a rule of `simulation_events`, such as
 # `Square` and `Button`. If the part of the game in the rule is drawn by several
@@ -37,7 +37,7 @@ trait<T> Drawable:
 #
 #     using Score = Label<Text{prefix: "Score "}>
 #
-#     fun is_clickable(Score kind):
+#     fun _is_clickable(Score kind):
 #         return
 #
 # A score label becomes an available click.
@@ -46,7 +46,20 @@ trait<T> Drawable:
 # | --- | --- |
 # | ![Clickable before](../../imgs/ui/reference/Clickable_before.png) | ![Clickable after](../../imgs/ui/reference/Clickable_after.png) |
 trait<T> Clickable:
-    fun is_clickable(T kind)
+    fun _is_clickable(T kind)
+
+# A widget T that can show a text that is empty. That has no width, so nobody can
+# click it.
+trait<T> CanShowEmptyText:
+    fun shows_empty_text(T widget) -> Bool
+
+# Whether a widget in the fields of `widget` can show an empty text.
+fun<K> any_shows_empty_text(K widget) -> Bool:
+    for name, child of widget:
+        if child is CanShowEmptyText:
+            if shows_empty_text(child):
+                return true
+    return false
 
 # ---- showing one variable
 #
@@ -89,8 +102,11 @@ cls Text:
 cls<Text T> Label:
     Bool unused
 
-fun<Text T> is_drawable(Label<T> kind):
-    return
+    fun _is_unclickable():
+        return
+
+    fun _is_drawable():
+        return
 
 # Writes a text on several lines. A new line starts after `Width` pixels.
 #
@@ -105,8 +121,11 @@ fun<Text T> is_drawable(Label<T> kind):
 cls<Int Width> Paragraph:
     Bool unused
 
-fun<Int Width> is_drawable(Paragraph<Width> kind):
-    return
+    fun _is_unclickable():
+        return
+
+    fun _is_drawable():
+        return
 
 # Writes a variable whose type is an enum, by its name. In the example, when
 # `color` is `Color::red` you see "red".
@@ -122,8 +141,11 @@ fun<Int Width> is_drawable(Paragraph<Width> kind):
 cls EnumLabel:
     Bool unused
 
-fun is_drawable(EnumLabel kind):
-    return
+    fun _is_unclickable():
+        return
+
+    fun _is_drawable():
+        return
 
 # The text and the background color of a `Square`. Leave out what you do not
 # need: `Style{}` is an empty square with the usual color.
@@ -155,11 +177,11 @@ cls Style:
 cls<Style S> Square:
     Bool unused
 
-fun<Style S> is_drawable(Square<S> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<Style S> is_clickable(Square<S> kind):
-    return
+    fun _is_clickable():
+        return
 
 # Writes a text that is always the same.
 #
@@ -174,8 +196,11 @@ fun<Style S> is_clickable(Square<S> kind):
 cls<StringLiteral Title> Caption:
     Bool unused
 
-fun<StringLiteral Title> is_drawable(Caption<Title> kind):
-    return
+    fun shows_empty_text() -> Bool:
+        return s(Title).size() == 0
+
+    fun _is_drawable():
+        return
 
 # Shows nothing. In a `Column` or a `Row` it leaves no gap. In a `Boxed`, it
 # leaves the empty box.
@@ -191,8 +216,8 @@ fun<StringLiteral Title> is_drawable(Caption<Title> kind):
 cls Unseen:
     Bool unused
 
-fun is_drawable(Unseen kind):
-    return
+    fun _is_drawable():
+        return
 
 # ---- shapes and pictures
 
@@ -229,11 +254,11 @@ cls Circle:
 cls<Circle C> Ring:
     Bool unused
 
-fun<Circle C> is_drawable(Ring<C> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<Circle C> is_clickable(Ring<C> kind):
-    return
+    fun _is_clickable():
+        return
 
 # A rectangle, with its size in pixels. Without a color, it has the color of
 # an empty `Square`.
@@ -275,11 +300,11 @@ cls Rectangle:
 cls<Rectangle R> Filled:
     Bool unused
 
-fun<Rectangle R> is_drawable(Filled<R> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<Rectangle R> is_clickable(Filled<R> kind):
-    return
+    fun _is_clickable():
+        return
 
 # Shows an image file, resized to `Width` by `Height` pixels. If the file is
 # missing, you see a box with its name.
@@ -295,8 +320,8 @@ fun<Rectangle R> is_clickable(Filled<R> kind):
 cls<StringLiteral File, Int Width, Int Height> Picture:
     Bool unused
 
-fun<StringLiteral File, Int Width, Int Height> is_drawable(Picture<File, Width, Height> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Draws a variable of the game as an image. What the variable contains
 # replaces the `{}` in the name of the file: in the example, when a card is 7
@@ -316,11 +341,11 @@ fun<StringLiteral File, Int Width, Int Height> is_drawable(Picture<File, Width, 
 cls<StringLiteral Pattern, Int Width, Int Height> PictureOf:
     Bool unused
 
-fun<StringLiteral Pattern, Int Width, Int Height> is_drawable(PictureOf<Pattern, Width, Height> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<StringLiteral Pattern, Int Width, Int Height> is_clickable(PictureOf<Pattern, Width, Height> kind):
-    return
+    fun _is_clickable():
+        return
 
 # ---- parts of the game
 
@@ -342,8 +367,8 @@ fun<StringLiteral Pattern, Int Width, Int Height> is_clickable(PictureOf<Pattern
 cls<Q, Drawable... Kinds> Field:
     Kinds children...
 
-fun<Q, Kinds...> is_drawable(Field<Q, Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows some fields of a class, in the order of the list. The name of each
 # field is written before it.
@@ -359,8 +384,8 @@ fun<Q, Kinds...> is_drawable(Field<Q, Kinds...> kind):
 cls<Paths...> NamedFields:
     Paths paths...
 
-fun<Paths...> is_drawable(NamedFields<Paths...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows all the fields of a class without their names, one under the other. Each
 # one looks as its rule says. A class with one field and no rule looks like this.
@@ -379,8 +404,8 @@ fun<Paths...> is_drawable(NamedFields<Paths...> kind):
 cls Unnamed:
     Bool unused
 
-fun is_drawable(Unnamed kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows all the fields of a class, with their names. This is what a class with
 # several fields and no rule looks like, so you rarely write it. Each field looks
@@ -397,8 +422,8 @@ fun is_drawable(Unnamed kind):
 cls<Drawable... Kinds> Fields:
     Kinds children...
 
-fun<Kinds...> is_drawable(Fields<Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # ---- showing part of the time, and to one player
 #
@@ -430,8 +455,8 @@ cls<Function F, Drawable K, Drawable... Otherwise> When:
     K child
     Otherwise otherwise...
 
-fun<Function F, K, Otherwise...> is_drawable(When<F, K, Otherwise...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows one of its widgets. A variable of the game chooses which one.
 #
@@ -459,11 +484,14 @@ fun<Function F, K, Otherwise...> is_drawable(When<F, K, Otherwise...> kind):
 cls<Drawable... Kinds> Switch:
     Kinds children...
 
-fun<Kinds...> is_drawable(Switch<Kinds...> kind):
-    return
+    fun shows_empty_text() -> Bool:
+        return any_shows_empty_text(self)
 
-fun<Kinds...> is_clickable(Switch<Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_clickable():
+        return
 
 # Shows what a variable of several types, such as `Unit | Door`, holds now. A
 # `Unit` looks as the rule for `Unit` says, and a `Door` as the rule for `Door`.
@@ -483,11 +511,11 @@ fun<Kinds...> is_clickable(Switch<Kinds...> kind):
 cls CurrentValue:
     Bool unused
 
-fun is_drawable(CurrentValue kind):
-    return
+    fun _is_drawable():
+        return
 
-fun is_clickable(CurrentValue kind):
-    return
+    fun _is_clickable():
+        return
 
 # Shows what a function returns, using the widget `K`. If the function has a
 # precondition, nothing is shown while it is false.
@@ -506,8 +534,8 @@ fun is_clickable(CurrentValue kind):
 cls<Function F, Drawable K> Computed:
     K child
 
-fun<Function F, K> is_drawable(Computed<F, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows what a function returns, as `Computed` does, but the function takes
 # more numbers after the game. They are written as the arguments of a click
@@ -535,8 +563,8 @@ cls<Function F, Drawable K, UIValue... Args> ComputedFor:
     K child
     Args args...
 
-fun<Function F, K, Args...> is_drawable(ComputedFor<F, K, Args...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Draws a circle with a widget in the middle. A function gives the radius in
 # pixels, and the radius of `C` is not used. In the example, a unit with more
@@ -558,11 +586,11 @@ fun<Function F, K, Args...> is_drawable(ComputedFor<F, K, Args...> kind):
 cls<Function F, Circle C, Drawable K> Disc:
     K child
 
-fun<Function F, Circle C, K> is_drawable(Disc<F, C, K> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<Function F, Circle C, K> is_clickable(Disc<F, C, K> kind):
-    return
+    fun _is_clickable():
+        return
 
 # Gives a color that depends on the game to the widgets inside. A function
 # returns it, as an `Rgb` or as a name such as `Palette::red`. The widgets
@@ -591,8 +619,8 @@ fun<Function F, Circle C, K> is_clickable(Disc<F, C, K> kind):
 cls<Function F, Drawable K> Tinted:
     K child
 
-fun<Function F, K> is_drawable(Tinted<F, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # How to draw a `Polygon`. `width` is how thick the line is: with 0, the shape
 # is filled.
@@ -631,8 +659,8 @@ cls Stroke:
 cls<Function F, Stroke S> Polygon:
     Bool unused
 
-fun<Function F, Stroke S> is_drawable(Polygon<F, S> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows the first widget to the player who owns something, and the second one
 # to the others. Without a second widget, the others see nothing. Use it for
@@ -653,8 +681,8 @@ cls<Drawable K, Drawable... Otherwise> OwnerOnly:
     K child
     Otherwise otherwise...
 
-fun<K, Otherwise...> is_drawable(OwnerOnly<K, Otherwise...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # ---- layout
 
@@ -671,8 +699,11 @@ fun<K, Otherwise...> is_drawable(OwnerOnly<K, Otherwise...> kind):
 cls<Drawable... Kinds> Column:
     Kinds children...
 
-fun<Kinds...> is_drawable(Column<Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_lined():
+        return
 
 # Puts widgets side by side.
 #
@@ -687,8 +718,11 @@ fun<Kinds...> is_drawable(Column<Kinds...> kind):
 cls<Drawable... Kinds> Row:
     Kinds children...
 
-fun<Kinds...> is_drawable(Row<Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_lined():
+        return
 
 # Puts widgets side by side, and starts a new line after `Width` pixels. A
 # list or a row of buttons inside of it can also continue on the next line.
@@ -704,8 +738,8 @@ fun<Kinds...> is_drawable(Row<Kinds...> kind):
 cls<Int Width, Drawable... Kinds> Wrap:
     Kinds children...
 
-fun<Int Width, Kinds...> is_drawable(Wrap<Width, Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Draws widgets on top of each other. The first is at the bottom.
 #
@@ -720,8 +754,8 @@ fun<Int Width, Kinds...> is_drawable(Wrap<Width, Kinds...> kind):
 cls<Drawable... Kinds> Layers:
     Kinds children...
 
-fun<Kinds...> is_drawable(Layers<Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows an array in rows, with `Columns` elements in each. The elements look
 # as their rule says, or as the widget after `Columns`.
@@ -738,8 +772,8 @@ fun<Kinds...> is_drawable(Layers<Kinds...> kind):
 cls<Int Columns, Drawable... Kinds> Grid:
     Kinds children...
 
-fun<Int Columns, Kinds...> is_drawable(Grid<Columns, Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows a board: an array of rows, such as `Int[3][3]`. The squares look as
 # their own rule says.
@@ -756,8 +790,8 @@ fun<Int Columns, Kinds...> is_drawable(Grid<Columns, Kinds...> kind):
 cls Grid2D:
     Bool unused
 
-fun is_drawable(Grid2D kind):
-    return
+    fun _is_drawable():
+        return
 
 # Returns the two grids that draw a `Grid2D`: one for the rows, and one for the
 # squares of a row.
@@ -779,8 +813,11 @@ fun<T, Int Columns, Int Rows> matrix_layout(T[Columns][Rows] matrix) -> Grid<1, 
 cls<Drawable... Kinds> List:
     Kinds children...
 
-fun<Kinds...> is_drawable(List<Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_lined():
+        return
 
 # Puts each element of a list on a square of a board. `X` and `Y` are the
 # paths to the fields of the element that hold its column and its row. Write
@@ -802,8 +839,11 @@ fun<Kinds...> is_drawable(List<Kinds...> kind):
 cls<X, Y, Drawable... Kinds> Scatter:
     Kinds children...
 
-fun<X, Y, Kinds...> is_drawable(Scatter<X, Y, Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_movable():
+        return
 
 # Puts each element of a list at a pixel, for example on a map. Two functions
 # give the pixel: one returns x and the other y. They take the game and the
@@ -833,8 +873,11 @@ fun<X, Y, Kinds...> is_drawable(Scatter<X, Y, Kinds...> kind):
 cls<Function X, Function Y, Drawable... Kinds> Placed:
     Kinds children...
 
-fun<Function X, Function Y, Kinds...> is_drawable(Placed<X, Y, Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_placement():
+        return
 
 # Puts each element of a list at a pixel, as `Placed` does, but with one
 # function. It returns any class with the fields `x` and `y`.
@@ -863,8 +906,11 @@ fun<Function X, Function Y, Kinds...> is_drawable(Placed<X, Y, Kinds...> kind):
 cls<Function F, Drawable... Kinds> PlacedAt:
     Kinds children...
 
-fun<Function F, Kinds...> is_drawable(PlacedAt<F, Kinds...> kind):
-    return
+    fun _is_drawable():
+        return
+
+    fun _is_placement():
+        return
 
 # What you can put in a `Stacked` or in an `EveryIndex`: a `Placed`, a `PlacedAt`,
 # or the other of the two.
@@ -875,13 +921,7 @@ fun<Function F, Kinds...> is_drawable(PlacedAt<F, Kinds...> kind):
 # | --- | --- |
 # | ![Placement before](../../imgs/ui/reference/Placement_before.png) | ![Placement after](../../imgs/ui/reference/Placement_after.png) |
 trait<T> Placement:
-    fun is_placement(T kind)
-
-fun<Function X, Function Y, Kinds...> is_placement(Placed<X, Y, Kinds...> kind):
-    return
-
-fun<Function F, Kinds...> is_placement(PlacedAt<F, Kinds...> kind):
-    return
+    fun _is_placement(T kind)
 
 # What you can put in a `Centered`: a `Row`, a `Column`, a `List` or a `Titled`.
 #
@@ -891,19 +931,7 @@ fun<Function F, Kinds...> is_placement(PlacedAt<F, Kinds...> kind):
 # | --- | --- |
 # | ![Lined before](../../imgs/ui/reference/Lined_before.png) | ![Lined after](../../imgs/ui/reference/Lined_after.png) |
 trait<T> Lined:
-    fun is_lined(T kind)
-
-fun<Kinds...> is_lined(Row<Kinds...> kind):
-    return
-
-fun<Kinds...> is_lined(Column<Kinds...> kind):
-    return
-
-fun<Kinds...> is_lined(List<Kinds...> kind):
-    return
-
-fun<StringLiteral Title, K> is_lined(Titled<Title, K> kind):
-    return
+    fun _is_lined(T kind)
 
 # Puts the widgets of a `Row` at the middle of its height, instead of at the top,
 # and those of a `Column` at the middle of its width, instead of at the left.
@@ -919,8 +947,8 @@ fun<StringLiteral Title, K> is_lined(Titled<Title, K> kind):
 cls<Lined K> Centered:
     K child
 
-fun<K> is_drawable(Centered<K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Draws the elements of a `Placed` or a `PlacedAt` that are at the same pixel
 # on top of each other. Without it, they go side by side. `unit_at` is the
@@ -937,11 +965,11 @@ fun<K> is_drawable(Centered<K> kind):
 cls<Placement K> Stacked:
     K child
 
-fun<K> is_drawable(Stacked<K> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<K> is_placement(Stacked<K> kind):
-    return
+    fun _is_placement():
+        return
 
 # For a list inside of a list. The function of a `Placed` or a `PlacedAt`
 # normally takes only the number of the element. In an `EveryIndex` it also
@@ -966,11 +994,11 @@ fun<K> is_placement(Stacked<K> kind):
 cls<Placement K> EveryIndex:
     K child
 
-fun<K> is_drawable(EveryIndex<K> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<K> is_placement(EveryIndex<K> kind):
-    return
+    fun _is_placement():
+        return
 
 # What you can put in a `Glides`: a `Scatter` or a `Placement`.
 #
@@ -980,12 +1008,9 @@ fun<K> is_placement(EveryIndex<K> kind):
 # | --- | --- |
 # | ![Movable before](../../imgs/ui/reference/Movable_before.png) | ![Movable after](../../imgs/ui/reference/Movable_after.png) |
 trait<T> Movable:
-    fun is_movable(T kind)
+    fun _is_movable(T kind)
 
-fun<X, Y, Kinds...> is_movable(Scatter<X, Y, Kinds...> kind):
-    return
-
-fun<Placement K> is_movable(K kind):
+fun<Placement K> _is_movable(K kind):
     return
 
 # Moves the elements of a `Scatter`, a `Placed` or a `PlacedAt` to their new
@@ -1009,8 +1034,8 @@ fun<Placement K> is_movable(K kind):
 cls<Int Milliseconds, Movable K> Glides:
     K child
 
-fun<Int Milliseconds, K> is_drawable(Glides<Milliseconds, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # ---- decoration
 
@@ -1027,8 +1052,11 @@ fun<Int Milliseconds, K> is_drawable(Glides<Milliseconds, K> kind):
 cls<StringLiteral Title, Drawable K> Titled:
     K child
 
-fun<StringLiteral Title, K> is_drawable(Titled<Title, K> kind):
-    return
+    fun _is_lined():
+        return
+
+    fun _is_drawable():
+        return
 
 # The box of a `Boxed`, in pixels.
 #
@@ -1084,8 +1112,8 @@ cls Area:
 cls<Area A, Drawable K> Boxed:
     K child
 
-fun<Area A, K> is_drawable(Boxed<A, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Changes the sizes, the font or the text color of the widgets inside.
 #
@@ -1100,8 +1128,11 @@ fun<Area A, K> is_drawable(Boxed<A, K> kind):
 cls<Sizes S, Drawable K> WithSizes:
     K child
 
-fun<Sizes S, K> is_drawable(WithSizes<S, K> kind):
-    return
+    fun shows_empty_text() -> Bool:
+        return any_shows_empty_text(self)
+
+    fun _is_drawable():
+        return
 
 # Changes how the buttons inside look: each `Button`, `Framed`, and those of an
 # `ActionButtons`.
@@ -1117,8 +1148,8 @@ fun<Sizes S, K> is_drawable(WithSizes<S, K> kind):
 cls<Buttons B, Drawable K> WithButtons:
     K child
 
-fun<Buttons B, K> is_drawable(WithButtons<B, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Draws a widget on the background of a button. With a `WithEvents` around it,
 # you get a button that shows anything, not only a text.
@@ -1134,11 +1165,11 @@ fun<Buttons B, K> is_drawable(WithButtons<B, K> kind):
 cls<Drawable K> Framed:
     K child
 
-fun<K> is_drawable(Framed<K> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<K> is_clickable(Framed<K> kind):
-    return
+    fun _is_clickable():
+        return
 
 # Leaves out the borders that show what can be clicked. Use it when nearly
 # everything can. The borders of what is selected and of what is under the
@@ -1155,8 +1186,8 @@ fun<K> is_clickable(Framed<K> kind):
 cls<Drawable K> Unmarked:
     K child
 
-fun<K> is_drawable(Unmarked<K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Keeps the mouse from what is behind a widget, such as a menu over a board.
 # Without it, a click goes to the topmost widget with a legal action, even if
@@ -1180,8 +1211,8 @@ fun<K> is_drawable(Unmarked<K> kind):
 cls<Drawable K> InputBlocking:
     K child
 
-fun<K> is_drawable(InputBlocking<K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows a widget beside the mouse, while the mouse is over something. An
 # `OnHover` with the same name says over what. In the example, you see the
@@ -1208,8 +1239,8 @@ fun<K> is_drawable(InputBlocking<K> kind):
 cls<StringLiteral Name, Drawable K> Tooltip:
     K child
 
-fun<StringLiteral Name, K> is_drawable(Tooltip<Name, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows a widget, and another one beside the mouse while the mouse rests on the
 # first. Both show the same value. In the example, a card that is too small to
@@ -1233,8 +1264,8 @@ cls<Drawable K, Drawable Tip> WithTooltip:
     K child
     Tip tip
 
-fun<K, Tip> is_drawable(WithTooltip<K, Tip> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Makes a widget larger or smaller, with everything in it. The number is in
 # percent, so 200 is twice as large. Texts and pictures stay sharp.
@@ -1250,8 +1281,8 @@ fun<K, Tip> is_drawable(WithTooltip<K, Tip> kind):
 cls<Int Percent, Drawable K> Scaled:
     K child
 
-fun<Int Percent, K> is_drawable(Scaled<Percent, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # The window of a `Viewport`.
 #
@@ -1287,8 +1318,8 @@ cls View:
 cls<View S, Drawable K> Viewport:
     K child
 
-fun<View S, K> is_drawable(Viewport<S, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # ---- clicks
 
@@ -1305,11 +1336,11 @@ fun<View S, K> is_drawable(Viewport<S, K> kind):
 cls<StringLiteral Title, Event... Handlers> Button:
     Handlers handlers...
 
-fun<StringLiteral Title, Handlers...> is_drawable(Button<Title, Handlers...> kind):
-    return
+    fun _is_drawable():
+        return
 
-fun<StringLiteral Title, Handlers...> is_clickable(Button<Title, Handlers...> kind):
-    return
+    fun _is_clickable():
+        return
 
 # Makes a widget clickable. Use it for a widget that shows no part of the
 # game. For a part of the game, write a rule of `simulation_events` instead.
@@ -1326,10 +1357,13 @@ cls<Drawable K, Event... Handlers> WithEvents:
     K child
     Handlers handlers...
 
-fun<K, Handlers...> is_drawable(WithEvents<K, Handlers...> kind):
-    return
+    fun shows_empty_text() -> Bool:
+        return any_shows_empty_text(self)
 
-fun<Clickable K, Handlers...> is_clickable(WithEvents<K, Handlers...> kind):
+    fun _is_drawable():
+        return
+
+fun<Clickable K, Handlers...> _is_clickable(WithEvents<K, Handlers...> kind):
     return
 
 # ---- buttons made from actions
@@ -1352,8 +1386,8 @@ fun<Clickable K, Handlers...> is_clickable(WithEvents<K, Handlers...> kind):
 cls<Actions...> ActionButtons:
     Actions items...
 
-fun<Actions...> is_drawable(ActionButtons<Actions...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Makes the same buttons as `ActionButtons`, but leaves out those that are not
 # legal now.
@@ -1369,8 +1403,8 @@ fun<Actions...> is_drawable(ActionButtons<Actions...> kind):
 cls<Actions...> LegalButtons:
     Actions items...
 
-fun<Actions...> is_drawable(LegalButtons<Actions...> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows where an action can be made, and makes it when you click there. Every
 # legal choice of the arguments gets a spot. In the example, there is a circle
@@ -1402,8 +1436,8 @@ cls<Action, Function X, Function Y, Drawable K> ActionSpots:
     Action action
     K child
 
-fun<Action, Function X, Function Y, K> is_drawable(ActionSpots<Action, X, Y, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows where an action can be made, as `ActionSpots` does, but with one
 # function for the pixel. It returns any class with the fields `x` and `y`, as
@@ -1430,8 +1464,8 @@ cls<Action, Function F, Drawable K> ActionSpotsAt:
     Action action
     K child
 
-fun<Action, Function F, K> is_drawable(ActionSpotsAt<Action, F, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Writes the name of an action, such as "End move" for `GameEndMove`. Use it
 # in `button_content` and in `ActionSpots`, which show actions.
@@ -1447,8 +1481,8 @@ fun<Action, Function F, K> is_drawable(ActionSpotsAt<Action, F, K> kind):
 cls ActionTitle:
     Bool unused
 
-fun is_drawable(ActionTitle kind):
-    return
+    fun _is_drawable():
+        return
 
 # What a button of `ActionButtons` shows. Without a rule, it is the name of the
 # action. The widget shows the action, so a `Field` shows one of its arguments. In
@@ -1514,8 +1548,8 @@ map button_content -> Drawable:
 cls<Action, Function F> Animation:
     Action action
 
-fun<Action, Function F> is_drawable(Animation<Action, F> kind):
-    return
+    fun _is_drawable():
+        return
 
 # What an `Animation` draws: what its function returns or, if that is a list, each
 # of its elements.
@@ -1546,8 +1580,8 @@ map animated_value:
 cls<Int Milliseconds, Drawable K> Lasts:
     K child
 
-fun<Int Milliseconds, K> is_drawable(Lasts<Milliseconds, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Waits some milliseconds before it shows a widget. In the example, the
 # explosion starts when the shot arrives.
@@ -1566,8 +1600,8 @@ fun<Int Milliseconds, K> is_drawable(Lasts<Milliseconds, K> kind):
 cls<Int Milliseconds, Drawable K> Delayed:
     K child
 
-fun<Int Milliseconds, K> is_drawable(Delayed<Milliseconds, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Moves a widget in a straight line. `Start` and `End` are paths to two
 # fields that hold pixels. In the example, a `Shot` has the fields `start` and
@@ -1584,8 +1618,8 @@ fun<Int Milliseconds, K> is_drawable(Delayed<Milliseconds, K> kind):
 cls<Start, End, Drawable K> Travels:
     K child
 
-fun<Start, End, K> is_drawable(Travels<Start, End, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Shows a widget that moves up by some pixels, like the points you win. `At`
 # is the path to the field that holds the first pixel. In the example it is
@@ -1602,8 +1636,8 @@ fun<Start, End, K> is_drawable(Travels<Start, End, K> kind):
 cls<At, Int Pixels, Drawable K> Rises:
     K child
 
-fun<At, Int Pixels, K> is_drawable(Rises<At, Pixels, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Moves a widget along any path. A function gives the pixel at each moment. It
 # takes what is drawn, here a `Shot`, and a number that goes from 0 at the
@@ -1626,8 +1660,8 @@ fun<At, Int Pixels, K> is_drawable(Rises<At, Pixels, K> kind):
 cls<Function F, Drawable K> Follows:
     K child
 
-fun<Function F, K> is_drawable(Follows<F, K> kind):
-    return
+    fun _is_drawable():
+        return
 
 # Draws a circle that grows from nothing to the radius of `C`. `At` is the
 # path to the field that holds the center. In the example it is the field
@@ -1644,8 +1678,8 @@ fun<Function F, K> is_drawable(Follows<F, K> kind):
 cls<At, Circle C> Expands:
     Bool unused
 
-fun<At, Circle C> is_drawable(Expands<At, C> kind):
-    return
+    fun _is_drawable():
+        return
 
 # ---- defaults
 

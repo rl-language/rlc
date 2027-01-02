@@ -37,10 +37,10 @@ using Tip = Filled<Rectangle{width: 30, height: 30, color: Rgb{r: 200, g: 200, b
 using Back = Filled<Rectangle{width: 100, height: 120, color: Rgb{r: 0, g: 150, b: 0}}>
 using Choice = Filled<Rectangle{width: 40, height: 40, color: Rgb{r: 10, g: 10, b: 10}}>
 
-fun is_clickable(Left kind):
+fun _is_clickable(Left kind):
     return
 
-fun is_clickable(Choice kind):
+fun _is_clickable(Choice kind):
     return
 
 using Board = Viewport<View{width: 200, height: 200}, WithTooltip<WithSizes<Sizes{gap: 0}, Row<WithEvents<Left, Events<OnClick<GamePress>, OnRightClick<GameToggle>>>, Right>>, Tip>>

@@ -121,6 +121,40 @@ fun _none_has_missing(type A, type G, type Any) -> Bool:
 fun<K, G, Any> is_incomplete(K action, G game, Any any) -> Bool:
     return _has_missing(K, G, Any)
 
+# A validator supplies the value instead of enumerating it. Its encoding
+# must still be bounded. A user's max_byte_size must be called at run time.
+fun _known_byte_bound(type T) -> Bool:
+    return T is Int or T is Float or T is Bool or T is Byte
+
+fun<Int Low, Int High> _known_byte_bound(type<BInt<Low, High>> T) -> Bool:
+    return true
+
+fun<Int Low, Int High> _known_byte_bound(type<LinearlyDistributedInt<Low, High>> T) -> Bool:
+    return true
+
+fun _needs_kind_check(type K, type G, type Any) -> Bool:
+    if _has_missing(K, G, Any):
+        for S in alternative_types(Any):
+            if K is ValidatedBy<S, G>:
+                for Arg in field_types(K):
+                    if _is_missing(S, Arg, G):
+                        if !_known_byte_bound(Arg):
+                            return true
+                    else if needs_enumeration_check(Arg):
+                        return true
+        return false
+    return needs_enumeration_check(K)
+
+# Whether all the arguments can be listed or supplied by validators
+# without checking any values at run time.
+fun is_surely_partially_enumerable(type A, type G, type Any) -> Bool:
+    if _none_has_missing(A, G, Any):
+        return is_surely_enumerable(A)
+    for K in alternative_types(A):
+        if _needs_kind_check(K, G, Any):
+            return false
+    return true
+
 # What `get_enumeration_errors` returns, without the arguments that a validator can
 # produce. `action` is an `AnyGameAction`.
 fun<A, G, Any> partial_enumeration_errors(A action, G game, Any any) -> String:
@@ -129,15 +163,18 @@ fun<A, G, Any> partial_enumeration_errors(A action, G game, Any any) -> String:
     let out : String
     for kind of action:
         using Kind = type(kind)
-        let one : A
-        let empty : Kind
-        one = empty
-        out.append(_errors_of(one, game, any))
+        if _needs_kind_check(Kind, G, Any):
+            let one : A
+            let empty : Kind
+            one = empty
+            out.append(_errors_of(one, game, any))
     return out
 
 # Prints what `partial_enumeration_errors` returns. Returns true if there was nothing to
 # print.
 fun<A, G, Any> print_partial_enumeration_errors(A action, G game, Any any) -> Bool:
+    if is_surely_partially_enumerable(A, G, Any):
+        return true
     let errors = partial_enumeration_errors(action, game, any)
     if errors.size() == 0:
         return true
@@ -150,13 +187,14 @@ fun<A, G, Any> _errors_of(A action, G game, Any any) -> String:
     let out : String
     for name, kind of action:
         using Kind = type(kind)
-        if action is Kind:
-            if _has_missing(Kind, G, Any):
-                _missing_errors(action, game, any, out, s(name))
-            else:
-                let context : Vector<String>
-                context.append(s(name))
-                get_enumeration_errors_impl(action, out, context)
+        if _needs_kind_check(Kind, G, Any):
+            if action is Kind:
+                if _has_missing(Kind, G, Any):
+                    _missing_errors(action, game, any, out, s(name))
+                else:
+                    let context : Vector<String>
+                    context.append(s(name))
+                    get_enumeration_errors_impl(action, out, context)
     return out
 
 fun<K, G, Any> _missing_errors(K action, G game, Any any, String out, String action_name):
@@ -165,13 +203,15 @@ fun<K, G, Any> _missing_errors(K action, G game, Any any, String out, String act
         if action is ValidatedBy<Kind, G>:
             for name, argument of action:
                 using Arg = type(argument)
-                if !_is_missing(Kind, Arg, G):
+                if _is_missing(Kind, Arg, G):
+                    if max_byte_size_of(argument) == -1:
+                        out.append("ERROR: "s + action_name + "."s + s(name) + " has no maximum size, so from_random cannot produce it. Replace a Vector or a String with a BoundedVector.\n"s)
+                else if needs_enumeration_check(Arg):
                     let context : Vector<String>
                     context.append(action_name)
                     context.append(s(name))
                     get_enumeration_errors_impl(argument, out, context)
-                else if max_byte_size_of(argument) == -1:
-                    out.append("ERROR: "s + action_name + "."s + s(name) + " has no maximum size, so from_random cannot produce it. Replace a Vector or a String with a BoundedVector.\n"s)
+
 
 # Appends to `out` the values of an action, as `enumerate` does, but with a single
 # one for each argument that a validator can produce: the one it has in `action`.
@@ -312,7 +352,9 @@ fun<Group, A, G, Any> _fill_from_group(PartialChoices<A> choices, Group group, G
         let action : Kind
         let choice : A
         choice = action
-        let errors = _errors_of(choice, game, any)
+        let errors : String
+        if _needs_kind_check(Kind, G, Any):
+            errors = _errors_of(choice, game, any)
         if errors.size() != 0:
             choices.errors.append(errors)
         else:
@@ -507,7 +549,7 @@ fun<Groups, A, G, Any> actions_made_of_bytes(Groups groups, A variant, G game, A
             using Kind = type(kind)
             let action : Kind
             if _has_missing(Kind, G, Any):
-                if get_enumeration_errors(action).size() != 0:
+                if !can_enumerate(action):
                     let values : Vector<Kind>
                     enumerate_partially(action, game, any, values)
                     for value in values:

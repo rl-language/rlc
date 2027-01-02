@@ -44,18 +44,6 @@ A widget that has its own events, as `Button` and `WithEvents`.
 
 **Satisfied by:** [`Button`](../ui/drawable.md#button), [`WithEvents`](../ui/drawable.md#withevents).
 
-## CanShowEmptyText
-
-```rlc
-trait<T> CanShowEmptyText:
-    fun shows_empty_text(T widget) -> Bool
-```
-
-A widget T that can show a text that is empty. That has no width, so nobody can
-click it.
-
-**Satisfied by:** [`Caption`](../ui/drawable.md#caption), [`Switch`](../ui/drawable.md#switch), [`WithEvents`](../ui/drawable.md#withevents), [`WithSizes`](../ui/drawable.md#withsizes).
-
 ## Cursor
 
 ```rlc
@@ -83,17 +71,7 @@ fun<G, Language L, K, H...> add_own_clicks(
     WithEvents<K, H...> widget,
     Vector<ResolvedClick> clicks
 )
-fun<StringLiteral Title> shows_empty_text(Caption<Title> widget) -> Bool
-fun<Sizes S, K> shows_empty_text(WithSizes<S, K> widget) -> Bool
-fun<Kinds...> shows_empty_text(Switch<Kinds...> widget) -> Bool
-fun<K, H...> shows_empty_text(WithEvents<K, H...> widget) -> Bool
 ```
-
-```rlc
-fun<K> any_shows_empty_text(K widget) -> Bool
-```
-
-Whether a widget in the fields of `widget` can show an empty text.
 
 ## The path of a value
 

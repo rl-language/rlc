@@ -54,20 +54,6 @@ fun compute_hash(Byte value) -> Int:
     x = (x ^ (x << 16)) * 72955717
     return x & 9223372036854775807
 
-# Considers every character.
-fun compute_hash(String str) -> Int:
-    let hash = 2166136261  # Smaller FNV offset basis to avoid issues with large constants
-    let fnv_prime = 16777619  # Smaller FNV prime
-    
-    let i = 0
-    while i < str.size():
-        let char_value = int(str[i])
-        hash = hash ^ char_value
-        hash = (hash * fnv_prime) & 9223372036854775807
-        i = i + 1
-    
-    return hash
-
 # Considers the elements and their order.
 fun<T> compute_hash(Vector<T> vector) -> Int:
     let hash = 1

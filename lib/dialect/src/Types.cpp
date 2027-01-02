@@ -907,7 +907,7 @@ static mlir::LogicalResult sameSignatureMethodExists(
 		llvm::StringRef functionName,
 		mlir::FunctionType functionType)
 {
-	auto resolver = OverloadResolver(table);
+	auto resolver = OverloadResolver::forTrait(table);
 	auto inputs = functionType.getInputs();
 	auto overloads = resolver.findOverloads(
 			callPoint,

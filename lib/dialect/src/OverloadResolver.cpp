@@ -705,7 +705,10 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 						}))
 			continue;
 
-		if (name.starts_with("_") and
+		// A trait constraint brings its requirements into the local scope,
+		// even when the trait itself was declared in another file.
+		if (not traitLookup and name.starts_with("_") and
+				not candidate.getDefiningOp<mlir::rlc::TraitDefinition>() and
 				not locsAreInSameFile(candidate.getLoc(), callPoint))
 			continue;
 

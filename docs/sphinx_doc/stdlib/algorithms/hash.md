@@ -40,12 +40,6 @@ Considers all the bits. Zero and minus zero, which are equal, have the same
 hash.
 
 ```rlc
-fun compute_hash(String str) -> Int
-```
-
-Considers every character.
-
-```rlc
 fun<T> compute_hash(Vector<T> vector) -> Int
 fun<T, Int N> compute_hash(T[N] array) -> Int
 ```

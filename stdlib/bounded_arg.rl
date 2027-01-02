@@ -18,8 +18,9 @@
 #
 #     act move(BInt<0, 3> x, BInt<0, 3> y)
 
+import collections.vector
 import serialization.to_byte_vector
-import string 
+import string
 
 # An integer from `min` (inclusive) to `max` (exclusive). For example,
 # `BInt<0, 3>` enumerates 0, 1 and 2. The default observation encodes these
@@ -137,6 +138,61 @@ cls<Int min, Int max> BInt:
     fun reminder(BInt<min, max> other) -> BInt<min, max>:
         return self % other.value
 
+    # Writes the distance from `min`, in one byte if there are fewer than 256
+    # values and in eight otherwise.
+    fun append_to_vector(Vector<Byte> output):
+        if max - min < 256:
+            let to_append = byte(self.value - min - 128)
+            append_to_vector(to_append, output)
+        else:
+            let to_append = self.value - min
+            append_to_vector(to_append, output)
+
+    fun max_byte_size() -> Int:
+        if max - min < 256:
+            return 1
+        return 8
+
+    # Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
+    # so the only failure is that there are too few of them.
+    fun parse_from_vector(Vector<Byte> output, Int index) -> Bool:
+        if max - min < 256:
+            let value : Byte
+            if !parse_from_vector(value, output, index):
+                return false
+            let value_casted = int(value) + 128
+            self.value = wrapped(value_casted, max - min) + min
+            return true
+        else:
+            let value : Int
+            if !parse_from_vector(value, output, index):
+                return false
+            self.value = wrapped(value, max - min) + min
+            return true
+
+    # Writes the value as an Int.
+    fun append_to_string(String output):
+        append_to_string(self.value, output)
+
+    # Reads an Int. Fails if it is out of the bounds, without changing the value.
+    fun parse_string(String input, Int index) -> Bool:
+        let value : Int
+        if !parse_string(value, input, index):
+            return false
+        if value < min or value >= max:
+            return false
+        self.value = value
+        return true
+
+    # Appends every value, from `min` to `max - 1`.
+    fun enumerate(Vector<BInt<min, max>> output):
+        let counter = min
+        while counter < max:
+            let x : BInt<min, max>
+            x.value = counter
+            output.append(x)
+            counter = counter + 1
+
 
 # The larger of two values.
 fun<Int min, Int max> max(BInt<min, max> l, BInt<min, max> r) -> BInt<min, max>:
@@ -150,62 +206,6 @@ fun<Int min, Int max> min(BInt<min, max> l, BInt<min, max> r) -> BInt<min, max>:
   if r < l:
     return r
   return l
-
-# Writes the distance from `min`, in one byte if there are fewer than 256
-# values and in eight otherwise.
-fun<Int min, Int max> append_to_vector(BInt<min, max> to_add, Vector<Byte> output):
-    if max - min < 256:
-        let to_append = byte(to_add.value - min - 128)
-        append_to_vector(to_append, output)
-    else:
-        let to_append = to_add.value - min
-        append_to_vector(to_append, output)
-
-fun<Int min, Int max> max_byte_size(BInt<min, max> obj) -> Int:
-    if max - min < 256:
-        return 1
-    return 8
-
-# Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
-# so the only failure is that there are too few of them.
-fun<Int min, Int max> parse_from_vector(BInt<min, max> to_add, Vector<Byte> output, Int index) -> Bool:
-    if max - min < 256:
-        let value : Byte 
-        if !parse_from_vector(value, output, index):
-            return false
-        let value_casted = int(value) + 128
-        to_add.value = wrapped(value_casted, max - min) + min
-        return true
-    else:
-        let value : Int
-        if !parse_from_vector(value, output, index):
-            return false
-        to_add.value = wrapped(value, max - min) + min
-        return true
-
-# Writes the value as an Int.
-fun<Int min, Int max> append_to_string(BInt<min, max> to_add, String output):
-    append_to_string(to_add.value, output)
-
-# Reads an Int. Fails if it is out of the bounds, without changing the value.
-fun<Int min, Int max> parse_string(BInt<min, max> to_add, String input, Int index) -> Bool:
-    let value : Int
-    if !parse_string(value, input, index):
-        return false
-    if value < min or value >= max:
-        return false
-    to_add.value = value
-    return true
-
-# Appends every value, from `min` to `max - 1`.
-fun<Int min, Int max> enumerate(BInt<min, max> to_add, Vector<BInt<min, max>> output):
-    let counter = min
-    while counter < max:
-        let x : BInt<min, max>
-        x.value = counter
-        output.append(x)
-        counter = counter + 1
-
 
 # An integer from `min` (inclusive) to `max` (exclusive), as `BInt`, that is
 # observed as a single number instead of a one-hot vector: `(value - min -
@@ -328,6 +328,61 @@ cls<Int min, Int max> LinearlyDistributedInt:
     fun reminder(LinearlyDistributedInt<min, max> other) -> LinearlyDistributedInt<min, max>:
         return self % other.value
 
+    # Writes the distance from `min`, in one byte if there are fewer than 256
+    # values and in eight otherwise.
+    fun append_to_vector(Vector<Byte> output):
+        if max - min < 256:
+            let to_append = byte(self.value - min - 128)
+            append_to_vector(to_append, output)
+        else:
+            let to_append = self.value - min
+            append_to_vector(to_append, output)
+
+    fun max_byte_size() -> Int:
+        if max - min < 256:
+            return 1
+        return 8
+
+    # Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
+    # so the only failure is that there are too few of them.
+    fun parse_from_vector(Vector<Byte> output, Int index) -> Bool:
+        if max - min < 256:
+            let value : Byte
+            if !parse_from_vector(value, output, index):
+                return false
+            let value_casted = int(value) + 128
+            self.value = wrapped(value_casted, max - min) + min
+            return true
+        else:
+            let value : Int
+            if !parse_from_vector(value, output, index):
+                return false
+            self.value = wrapped(value, max - min) + min
+            return true
+
+    # Writes the value as an Int.
+    fun append_to_string(String output):
+        append_to_string(self.value, output)
+
+    # Reads an Int. Fails if it is out of the bounds, without changing the value.
+    fun parse_string(String input, Int index) -> Bool:
+        let value : Int
+        if !parse_string(value, input, index):
+            return false
+        if value < min or value >= max:
+            return false
+        self.value = value
+        return true
+
+    # Appends every value, from `min` to `max - 1`.
+    fun enumerate(Vector<LinearlyDistributedInt<min, max>> output):
+        let counter = min
+        while counter < max:
+            let x : LinearlyDistributedInt<min, max>
+            x.value = counter
+            output.append(x)
+            counter = counter + 1
+
 
 # The larger of two values.
 fun<Int min, Int max> max(LinearlyDistributedInt<min, max> l, LinearlyDistributedInt<min, max> r) -> LinearlyDistributedInt<min, max>:
@@ -341,58 +396,3 @@ fun<Int min, Int max> min(LinearlyDistributedInt<min, max> l, LinearlyDistribute
   if r < l:
     return r
   return l
-
-# Writes the distance from `min`, in one byte if there are fewer than 256
-# values and in eight otherwise.
-fun<Int min, Int max> append_to_vector(LinearlyDistributedInt<min, max> to_add, Vector<Byte> output):
-    if max - min < 256:
-        let to_append = byte(to_add.value - min - 128)
-        append_to_vector(to_append, output)
-    else:
-        let to_append = to_add.value - min
-        append_to_vector(to_append, output)
-
-fun<Int min, Int max> max_byte_size(LinearlyDistributedInt<min, max> obj) -> Int:
-    if max - min < 256:
-        return 1
-    return 8
-
-# Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
-# so the only failure is that there are too few of them.
-fun<Int min, Int max> parse_from_vector(LinearlyDistributedInt<min, max> to_add, Vector<Byte> output, Int index) -> Bool:
-    if max - min < 256:
-        let value : Byte 
-        if !parse_from_vector(value, output, index):
-            return false
-        let value_casted = int(value) + 128
-        to_add.value = wrapped(value_casted, max - min) + min
-        return true
-    else:
-        let value : Int
-        if !parse_from_vector(value, output, index):
-            return false
-        to_add.value = wrapped(value, max - min) + min
-        return true
-
-# Writes the value as an Int.
-fun<Int min, Int max> append_to_string(LinearlyDistributedInt<min, max> to_add, String output):
-    append_to_string(to_add.value, output)
-
-# Reads an Int. Fails if it is out of the bounds, without changing the value.
-fun<Int min, Int max> parse_string(LinearlyDistributedInt<min, max> to_add, String input, Int index) -> Bool:
-    let value : Int
-    if !parse_string(value, input, index):
-        return false
-    if value < min or value >= max:
-        return false
-    to_add.value = value
-    return true
-
-# Appends every value, from `min` to `max - 1`.
-fun<Int min, Int max> enumerate(LinearlyDistributedInt<min, max> to_add, Vector<LinearlyDistributedInt<min, max>> output):
-    let counter = min
-    while counter < max:
-        let x : LinearlyDistributedInt<min, max>
-        x.value = counter
-        output.append(x)
-        counter = counter + 1

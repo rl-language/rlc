@@ -30,32 +30,30 @@ fun assign(T content)
 
 Changes the value.
 
-### Functions on Hidden
-
 ```rlc
-fun<T> append_to_vector(Hidden<T> to_add, Vector<Byte> output)
+fun append_to_vector(Vector<Byte> output)
 ```
 
 Writes the value. It is hidden only from observations.
 
 ```rlc
-fun<T> max_byte_size(Hidden<T> obj) -> Int
+fun max_byte_size() -> Int
 ```
 
 ```rlc
-fun<T> parse_from_vector(Hidden<T> to_add, Vector<Byte> output, Int index) -> Bool
+fun parse_from_vector(Vector<Byte> output, Int index) -> Bool
 ```
 
 Reads the value.
 
 ```rlc
-fun<T> append_to_string(Hidden<T> to_add, String output)
+fun append_to_string(String output)
 ```
 
 Writes the value. It is hidden only from observations.
 
 ```rlc
-fun<T> parse_string(Hidden<T> to_add, String input, Int index) -> Bool
+fun parse_string(String input, Int index) -> Bool
 ```
 
 Reads the value.

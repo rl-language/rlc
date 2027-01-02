@@ -16,7 +16,7 @@ import ui.show
 # too many to list, as with an argument that is an `Int`.
 fun<A> every_action(A any) -> Vector<A>:
     let moves : Vector<A>
-    if get_enumeration_errors(any).size() == 0:
+    if can_enumerate(any):
         moves = enumerate(any)
     return moves
 
@@ -36,7 +36,7 @@ cls<A> KnownActions:
 # has `from_random` for them.
 fun<G, A, Groups, Any> known_actions(G game, A any, Groups groups, Any validators) -> KnownActions<A>:
     let known : KnownActions<A>
-    if get_enumeration_errors(any).size() == 0:
+    if can_enumerate(any):
         known.all = enumerate(any)
         return known
     let picker : RandomActions<Groups, A>

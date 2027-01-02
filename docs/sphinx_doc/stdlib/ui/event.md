@@ -116,10 +116,10 @@ Click the second unit to select it.
 
 **Satisfies:** [`SelectsValue`](../ui/clicks.md#selectsvalue).
 
-### Functions on Select
+### Methods of Select
 
 ```rlc
-fun<StringLiteral Name> selection_name(Select<Name> select) -> StringLiteral
+fun selection_name() -> StringLiteral
 ```
 
 ## OnHover
@@ -181,11 +181,11 @@ Click the first unit to restore full health.
 
 **Satisfies:** [`FunctionAction`](../ui/clicks.md#functionaction).
 
-### Functions on ActionFrom
+### Methods of ActionFrom
 
 ```rlc
-fun<Function F> action_is_member(ActionFrom<F> action) -> Bool
-fun<Function F> action_function(ActionFrom<F> action) -> StringLiteral
+fun action_is_member() -> Bool
+fun action_function() -> StringLiteral
 ```
 
 ## Events

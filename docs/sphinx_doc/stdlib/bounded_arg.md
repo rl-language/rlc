@@ -14,7 +14,7 @@ act move(BInt<0, 3> x, BInt<0, 3> y)
 import bounded_arg
 ```
 
-It also imports [`serialization.to_byte_vector`](serialization/to_byte_vector.md), [`string`](string.md).
+It also imports [`collections.vector`](collections/vector.md), [`serialization.to_byte_vector`](serialization/to_byte_vector.md), [`string`](string.md).
 
 [Source](https://github.com/rl-language/rlc/blob/master/stdlib/bounded_arg.rl)
 
@@ -79,6 +79,42 @@ fun reminder(BInt<min, max> other) -> BInt<min, max>
 `+`, `-`, `*`, `/` and `%`. A result out of the bounds becomes the closest
 one that is not.
 
+```rlc
+fun append_to_vector(Vector<Byte> output)
+```
+
+Writes the distance from `min`, in one byte if there are fewer than 256
+values and in eight otherwise.
+
+```rlc
+fun max_byte_size() -> Int
+```
+
+```rlc
+fun parse_from_vector(Vector<Byte> output, Int index) -> Bool
+```
+
+Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
+so the only failure is that there are too few of them.
+
+```rlc
+fun append_to_string(String output)
+```
+
+Writes the value as an Int.
+
+```rlc
+fun parse_string(String input, Int index) -> Bool
+```
+
+Reads an Int. Fails if it is out of the bounds, without changing the value.
+
+```rlc
+fun enumerate(Vector<BInt<min, max>> output)
+```
+
+Appends every value, from `min` to `max - 1`.
+
 ### Functions on BInt
 
 ```rlc
@@ -92,50 +128,6 @@ fun<Int min, Int max> min(BInt<min, max> l, BInt<min, max> r) -> BInt<min, max>
 ```
 
 The smaller of two values.
-
-```rlc
-fun<Int min, Int max> append_to_vector(BInt<min, max> to_add, Vector<Byte> output)
-```
-
-Writes the distance from `min`, in one byte if there are fewer than 256
-values and in eight otherwise.
-
-```rlc
-fun<Int min, Int max> max_byte_size(BInt<min, max> obj) -> Int
-```
-
-```rlc
-fun<Int min, Int max> parse_from_vector(
-    BInt<min, max> to_add,
-    Vector<Byte> output,
-    Int index
-) -> Bool
-```
-
-Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
-so the only failure is that there are too few of them.
-
-```rlc
-fun<Int min, Int max> append_to_string(BInt<min, max> to_add, String output)
-```
-
-Writes the value as an Int.
-
-```rlc
-fun<Int min, Int max> parse_string(
-    BInt<min, max> to_add,
-    String input,
-    Int index
-) -> Bool
-```
-
-Reads an Int. Fails if it is out of the bounds, without changing the value.
-
-```rlc
-fun<Int min, Int max> enumerate(BInt<min, max> to_add, Vector<BInt<min, max>> output)
-```
-
-Appends every value, from `min` to `max - 1`.
 
 ## LinearlyDistributedInt
 
@@ -203,6 +195,42 @@ fun reminder(LinearlyDistributedInt<min, max> other) -> LinearlyDistributedInt<m
 `+`, `-`, `*`, `/` and `%`. A result out of the bounds becomes the closest
 one that is not.
 
+```rlc
+fun append_to_vector(Vector<Byte> output)
+```
+
+Writes the distance from `min`, in one byte if there are fewer than 256
+values and in eight otherwise.
+
+```rlc
+fun max_byte_size() -> Int
+```
+
+```rlc
+fun parse_from_vector(Vector<Byte> output, Int index) -> Bool
+```
+
+Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
+so the only failure is that there are too few of them.
+
+```rlc
+fun append_to_string(String output)
+```
+
+Writes the value as an Int.
+
+```rlc
+fun parse_string(String input, Int index) -> Bool
+```
+
+Reads an Int. Fails if it is out of the bounds, without changing the value.
+
+```rlc
+fun enumerate(Vector<LinearlyDistributedInt<min, max>> output)
+```
+
+Appends every value, from `min` to `max - 1`.
+
 ### Functions on LinearlyDistributedInt
 
 ```rlc
@@ -222,56 +250,3 @@ fun<Int min, Int max> min(
 ```
 
 The smaller of two values.
-
-```rlc
-fun<Int min, Int max> append_to_vector(
-    LinearlyDistributedInt<min, max> to_add,
-    Vector<Byte> output
-)
-```
-
-Writes the distance from `min`, in one byte if there are fewer than 256
-values and in eight otherwise.
-
-```rlc
-fun<Int min, Int max> max_byte_size(LinearlyDistributedInt<min, max> obj) -> Int
-```
-
-```rlc
-fun<Int min, Int max> parse_from_vector(
-    LinearlyDistributedInt<min, max> to_add,
-    Vector<Byte> output,
-    Int index
-) -> Bool
-```
-
-Reads what `append_to_vector` writes. Any bytes give a value in the bounds,
-so the only failure is that there are too few of them.
-
-```rlc
-fun<Int min, Int max> append_to_string(
-    LinearlyDistributedInt<min, max> to_add,
-    String output
-)
-```
-
-Writes the value as an Int.
-
-```rlc
-fun<Int min, Int max> parse_string(
-    LinearlyDistributedInt<min, max> to_add,
-    String input,
-    Int index
-) -> Bool
-```
-
-Reads an Int. Fails if it is out of the bounds, without changing the value.
-
-```rlc
-fun<Int min, Int max> enumerate(
-    LinearlyDistributedInt<min, max> to_add,
-    Vector<LinearlyDistributedInt<min, max>> output
-)
-```
-
-Appends every value, from `min` to `max - 1`.

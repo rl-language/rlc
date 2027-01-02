@@ -576,6 +576,10 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		module.walk([&](mlir::rlc::FunctionOp op) {
 			if (mlir::isa<mlir::rlc::UncheckedTraitDefinition>(op->getParentOp()))
 				return;
+			// A trait can use a private implementation from another file,
+			// but a Function argument must name a visible function.
+			if (op.getUnmangledName().starts_with("_") and not opIsInSameFile(op))
+				return;
 			auto name = op.getUnmangledName().str();
 			if (op.getIsMemberFunction())
 			{

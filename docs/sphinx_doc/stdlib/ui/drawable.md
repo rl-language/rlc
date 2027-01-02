@@ -15,7 +15,7 @@ It also imports [`string`](../string.md), [`bounded_arg`](../bounded_arg.md), [`
 
 ```rlc
 trait<T> Drawable:
-    fun is_drawable(T kind)
+    fun _is_drawable(T kind)
 ```
 
 Everything that can be drawn: `Label`, `Column`, `Button` and the others on
@@ -28,7 +28,7 @@ before you can put it inside of another widget. It does nothing.
 cls HealthBar:
     Bool unused
 
-fun is_drawable(HealthBar kind):
+fun _is_drawable(HealthBar kind):
     return
 ```
 
@@ -44,7 +44,7 @@ Example output for a custom health display, built here with boxed labels.
 
 ```rlc
 trait<T> Clickable:
-    fun is_clickable(T kind)
+    fun _is_clickable(T kind)
 ```
 
 A widget that can take the clicks of a rule of `simulation_events`, such as
@@ -59,7 +59,7 @@ to let one of them do it:
 ```rl
 using Score = Label<Text{prefix: "Score "}>
 
-fun is_clickable(Score kind):
+fun _is_clickable(Score kind):
     return
 ```
 
@@ -70,6 +70,26 @@ A score label becomes an available click.
 | ![Clickable before](../../imgs/ui/reference/Clickable_before.png) | ![Clickable after](../../imgs/ui/reference/Clickable_after.png) |
 
 **Satisfied by:** [`Button`](#button), [`CurrentValue`](#currentvalue), [`Disc`](#disc), [`Filled`](#filled), [`Framed`](#framed), [`PictureOf`](#pictureof), [`Ring`](#ring), [`Square`](#square), [`Switch`](#switch).
+
+## CanShowEmptyText
+
+```rlc
+trait<T> CanShowEmptyText:
+    fun shows_empty_text(T widget) -> Bool
+```
+
+A widget T that can show a text that is empty. That has no width, so nobody can
+click it.
+
+**Satisfied by:** [`Caption`](#caption), [`Switch`](#switch), [`WithEvents`](#withevents), [`WithSizes`](#withsizes).
+
+## Functions
+
+```rlc
+fun<K> any_shows_empty_text(K widget) -> Bool
+```
+
+Whether a widget in the fields of `widget` can show an empty text.
 
 ## Showing one variable
 
@@ -248,7 +268,13 @@ Put a fixed heading above the board.
 | --- | --- |
 | ![Caption before](../../imgs/ui/reference/Caption_before.png) | ![Caption after](../../imgs/ui/reference/Caption_after.png) |
 
-**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable).
+**Satisfies:** [`CanShowEmptyText`](#canshowemptytext), [`Drawable`](#drawable).
+
+#### Methods of Caption
+
+```rlc
+fun shows_empty_text() -> Bool
+```
 
 ### Unseen
 
@@ -624,7 +650,13 @@ Replace the values 0, 1 and 2 with empty, X and O squares.
 | --- | --- |
 | ![Switch before](../../imgs/ui/reference/Switch_before.png) | ![Switch after](../../imgs/ui/reference/Switch_after.png) |
 
-**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Clickable`](#clickable), [`Drawable`](#drawable).
+**Satisfies:** [`CanShowEmptyText`](#canshowemptytext), [`Clickable`](#clickable), [`Drawable`](#drawable).
+
+#### Methods of Switch
+
+```rlc
+fun shows_empty_text() -> Bool
+```
 
 ### CurrentValue
 
@@ -1157,7 +1189,7 @@ Place unit health at the map coordinates.
 
 ```rlc
 trait<T> Placement:
-    fun is_placement(T kind)
+    fun _is_placement(T kind)
 ```
 
 What you can put in a `Stacked` or in an `EveryIndex`: a `Placed`, a `PlacedAt`,
@@ -1175,7 +1207,7 @@ At the same position, the front unit covers the one behind it.
 
 ```rlc
 trait<T> Lined:
-    fun is_lined(T kind)
+    fun _is_lined(T kind)
 ```
 
 What you can put in a `Centered`: a `Row`, a `Column`, a `List` or a `Titled`.
@@ -1277,7 +1309,7 @@ Use both player and card indices to place the hands.
 
 ```rlc
 trait<T> Movable:
-    fun is_movable(T kind)
+    fun _is_movable(T kind)
 ```
 
 What you can put in a `Glides`: a `Scatter` or a `Placement`.
@@ -1455,7 +1487,13 @@ Enlarge the score and make it bold.
 | --- | --- |
 | ![WithSizes before](../../imgs/ui/reference/WithSizes_before.png) | ![WithSizes after](../../imgs/ui/reference/WithSizes_after.png) |
 
-**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable).
+**Satisfies:** [`CanShowEmptyText`](#canshowemptytext), [`Drawable`](#drawable).
+
+#### Methods of WithSizes
+
+```rlc
+fun shows_empty_text() -> Bool
+```
 
 ### WithButtons
 
@@ -1760,7 +1798,13 @@ The green outline marks an available click.
 | --- | --- |
 | ![WithEvents before](../../imgs/ui/reference/WithEvents_before.png) | ![WithEvents after](../../imgs/ui/reference/WithEvents_after.png) |
 
-**Satisfies:** [`CanShowEmptyText`](../ui/emittable.md#canshowemptytext), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
+**Satisfies:** [`CanShowEmptyText`](#canshowemptytext), [`Drawable`](#drawable), [`HasEvents`](../ui/emittable.md#hasevents), [`ShowsEvents`](../ui/show.md#showsevents).
+
+#### Methods of WithEvents
+
+```rlc
+fun shows_empty_text() -> Bool
+```
 
 ## Buttons made from actions
 

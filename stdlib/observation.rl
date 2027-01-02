@@ -288,40 +288,64 @@ fun<T> tensorable_warning(Vector<T> x, String out, Vector<String> context):
   out.append(" is of type Vector, which is not tensorable. Replace it instead with a BoundedVector or specify yourself how to serialize it, or wrap it in a Hidden object. It will be ignored by machine learning.
 ")
 
+# Check types before constructing field paths. Custom warnings take precedence
+# over Tensorable, since even an ignored value can have a tensor size of zero.
+fun _needs_tensor_warning(type T) -> Bool:
+  if is_array(T):
+    return _needs_tensor_warning(element_type(T))
+  if T is CustomTensorWarnings:
+    return true
+  if T is Tensorable or T is Enum:
+    return false
+  if is_alternative(T):
+    for Kind in alternative_types(T):
+      if _needs_tensor_warning(Kind):
+        return true
+  else if is_class(T):
+    let i = 0
+    for Field in field_types(T):
+      if field_names(T)[i] != "resume_index":
+        if _needs_tensor_warning(Field):
+          return true
+      i = i + 1
+  return false
+
+fun<T, Int N> _needs_tensor_warning(type<BoundedVector<T, N>> V) -> Bool:
+  return _needs_tensor_warning(T)
+
 fun<T> _observation_tensor_warnings(T obj, String out, Vector<String> context):
   if obj is CustomTensorWarnings:
     obj.tensorable_warning(out, context)
     return
-  if obj is Tensorable:
-    return
-  if obj is Enum:
-    return
   if obj is Alternative:
-    let current = 0
     for field of obj:
       using Type = type(field)
-      let t : Type
-      _observation_tensor_warnings(t, out, context)
-      current = current + 1
+      if _needs_tensor_warning(Type):
+        let t : Type
+        _observation_tensor_warnings(t, out, context)
     return
   for name, field of obj:
-    if s(name) != "resume_index":
-      context.append(s(name))
-      _observation_tensor_warnings(field, out, context)
-      context.pop()
+    using Field = type(field)
+    if _needs_tensor_warning(Field):
+      if s(name) != "resume_index":
+        context.append(s(name))
+        _observation_tensor_warnings(field, out, context)
+        context.pop()
 
 # Returns the fields of `obj` that machine learning does not observe, and why,
 # or an empty string if there are none. Wrap in `Hidden` what is left out on
 # purpose.
 fun<T> to_observation_tensor_warnings(T obj) -> String:
-  let x : Vector<String>
-  x.append("obj"s)
-  let s : String
-  _observation_tensor_warnings(obj, s, x)
-  return s
+  let warnings : String
+  if _needs_tensor_warning(T):
+    let x : Vector<String>
+    x.append("obj"s)
+    _observation_tensor_warnings(obj, warnings, x)
+  return warnings
 
 # Prints what `to_observation_tensor_warnings` returns, if there is something.
 fun<T> emit_observation_tensor_warnings(T obj):
-  let errors = to_observation_tensor_warnings(obj)
-  if errors.size() != 0:
-    print(errors)
+  if _needs_tensor_warning(T):
+    let errors = to_observation_tensor_warnings(obj)
+    if errors.size() != 0:
+      print(errors)

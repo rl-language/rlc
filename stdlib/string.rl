@@ -19,6 +19,7 @@
 
 import collections.vector
 import enum_utils
+import serialization.to_byte_vector
 
 # A sequence of characters terminated by a zero byte. A change to the string
 # can reallocate its storage and invalidate references to its characters.
@@ -210,6 +211,75 @@ cls String:
 
         return to_return
 
+    # Appends the string between quotes, as `append_quoted` does.
+    fun append_to_string(String output):
+        output.append_quoted(self)
+
+    # Strings are inserted in format strings as they are, without quotes.
+    fun append_formatted(String output):
+        output.append(self)
+
+    # Reads a string between quotes, as `append_quoted` writes it.
+    fun parse_string(String buffer, Int index) -> Bool:
+        self = ""s
+        _consume_space(buffer, index)
+        if buffer.size() == index:
+            return false
+
+        if buffer.substring_matches("\"", index):
+            index = index + 1
+        else:
+            return false
+
+        while index != buffer.size():
+            if buffer[index] == '"':
+                index = index + 1
+                return true
+            if buffer[index] == '\\':
+                index = index + 1
+                if index == buffer.size():
+                    return false
+                if buffer[index] == '"' or buffer[index] == '\\':
+                    self.append(buffer[index])
+                    index = index + 1
+                    continue
+                # a backslash that escapes nothing stands for itself
+                self.append('\\')
+
+            self.append(buffer[index])
+            index = index + 1
+
+        return false
+
+    # Considers every character.
+    fun compute_hash() -> Int:
+        let hash = 2166136261  # Smaller FNV offset basis to avoid issues with large constants
+        let fnv_prime = 16777619  # Smaller FNV prime
+
+        let i = 0
+        while i < self.size():
+            let char_value = int(self[i])
+            hash = hash ^ char_value
+            hash = (hash * fnv_prime) & 9223372036854775807
+            i = i + 1
+
+        return hash
+
+    # Reads a string. Fails if the null terminator is missing.
+    fun parse_from_vector(Vector<Byte> input, Int index) -> Bool:
+        let characters : Vector<Byte>
+        if !parse_from_vector(characters, input, index):
+            return false
+        if characters.empty():
+            return false
+        if characters.back() != '\0':
+            return false
+        characters.pop()
+        self = ""s
+        for character in characters:
+            self.append(character)
+        return true
+
 fun _indent_string(String output, Int count):
     let counter2 = 0
     while counter2 != count:
@@ -248,10 +318,6 @@ ext fun read_line(String out) -> Bool
 ext fun append_to_string(Int x, String output)
 ext fun append_to_string(Byte x, String output) 
 ext fun append_to_string(Float x, String output)
-
-# Appends the string between quotes, as `append_quoted` does.
-fun append_to_string(String x, String output):
-    output.append_quoted(x)
 
 # Appends `true` or `false`.
 fun append_to_string(Bool x, String output):
@@ -349,10 +415,6 @@ fun<T> to_string(T to_stringyfi) -> String:
 # of append_to_string, as to_string would write them.
 trait<T> Formattable:
     fun append_formatted(T value, String output)
-
-# Strings are inserted in format strings as they are, without quotes.
-fun append_formatted(String value, String output):
-    output.append(value)
 
 fun append_formatted(StringLiteral value, String output):
     output.append(value)
@@ -497,38 +559,6 @@ fun _consume_literal_token(String buffer, StringLiteral literal, Int index) -> B
     index = index + counter
 
     return true
-
-# Reads a string between quotes, as `append_quoted` writes it.
-fun parse_string(String result, String buffer, Int index) -> Bool:
-    result = ""s
-    _consume_space(buffer, index)
-    if buffer.size() == index: 
-        return false
-
-    if buffer.substring_matches("\"", index):
-        index = index + 1
-    else:
-        return false
-
-    while index != buffer.size():
-        if buffer[index] == '"':
-            index = index + 1
-            return true
-        if buffer[index] == '\\':
-            index = index + 1
-            if index == buffer.size():
-                return false
-            if buffer[index] == '"' or buffer[index] == '\\':
-                result.append(buffer[index])
-                index = index + 1
-                continue
-            # a backslash that escapes nothing stands for itself
-            result.append('\\')
-
-        result.append(buffer[index])
-        index = index + 1
-
-    return false
 
 # Reads `true` or `false`.
 fun parse_string(Bool result, String buffer, Int index) -> Bool:

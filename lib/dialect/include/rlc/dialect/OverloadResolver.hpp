@@ -30,6 +30,15 @@ namespace mlir::rlc
 		{
 		}
 
+		// Only the lookup of a trait requirement can see private implementations
+		// in other files. Ordinary calls use the default resolver.
+		static OverloadResolver forTrait(ValueTable& table)
+		{
+			OverloadResolver resolver(table);
+			resolver.traitLookup = true;
+			return resolver;
+		}
+
 		// The call wrote template arguments, as Int in make<Int>(). Only the
 		// templates they fit match, and the parameters that are not written are
 		// deduced. Both arguments must outlive the resolver.
@@ -121,6 +130,8 @@ namespace mlir::rlc
 		bool isTemplateFunction(mlir::Value function);
 
 		private:
+		bool traitLookup = false;
+
 		// the values a call to name can refer to
 		llvm::ArrayRef<mlir::Value> candidates(
 				llvm::StringRef name, bool isMemberCall) const;

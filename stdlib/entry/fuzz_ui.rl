@@ -17,7 +17,7 @@ fun<Playable G, A, Groups, Any> fuzz_ui(G game, A any, Groups groups, Any valida
     let fuzzer : Fuzzer<G, A, Groups>
     fuzzer.input = input
     fuzzer.printed = printed
-    fuzzer.can_list = get_enumeration_errors(any).size() == 0
+    fuzzer.can_list = can_enumerate(any)
     if !fuzzer.can_list:
         check_actions_can_be_found(any, game, validators)
     if fuzzer.prints_clicks():

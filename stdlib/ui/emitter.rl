@@ -598,12 +598,12 @@ fun steps_type(type P) -> type:
 cls<StringLiteral Name> PathField:
     Bool unused
 
+    fun step_name() -> StringLiteral:
+        return Name
+
 # A step of a path that is a field.
 trait<T> FieldStep:
     fun step_name(T step) -> StringLiteral
-
-fun<StringLiteral Name> step_name(PathField<Name> step) -> StringLiteral:
-    return Name
 
 # The name of the one field that a selector names, and "" when it does not name
 # exactly one.

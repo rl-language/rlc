@@ -29,25 +29,24 @@ cls<T> Hidden:
     fun assign(T content):
         self.value = content
 
-# Writes the value. It is hidden only from observations.
-fun<T> append_to_vector(Hidden<T> to_add, Vector<Byte> output):
-    append_to_byte_vector(to_add.value, output)
+    # Writes the value. It is hidden only from observations.
+    fun append_to_vector(Vector<Byte> output):
+        append_to_byte_vector(self.value, output)
 
-fun<T> max_byte_size(Hidden<T> obj) -> Int:
-    return max_byte_size_of(obj.value)
+    fun max_byte_size() -> Int:
+        return max_byte_size_of(self.value)
 
-# Reads the value.
-fun<T> parse_from_vector(Hidden<T> to_add, Vector<Byte> output, Int index) -> Bool:
-    return from_byte_vector(to_add.value, output, index)
+    # Reads the value.
+    fun parse_from_vector(Vector<Byte> output, Int index) -> Bool:
+        return from_byte_vector(self.value, output, index)
 
-# Writes the value. It is hidden only from observations.
-fun<T> append_to_string(Hidden<T> to_add, String output):
-    to_string(to_add.value, output)
+    # Writes the value. It is hidden only from observations.
+    fun append_to_string(String output):
+        to_string(self.value, output)
 
-# Reads the value.
-fun<T> parse_string(Hidden<T> to_add, String input, Int index) -> Bool:
-    return from_string(to_add.value, input, index) 
-
+    # Reads the value.
+    fun parse_string(String input, Int index) -> Bool:
+        return from_string(self.value, input, index)
 
 # A value that only the player `owner` observes, as the cards in a hand, or
 # that everyone does if `owner` is -1.

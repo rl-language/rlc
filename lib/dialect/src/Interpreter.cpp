@@ -1161,7 +1161,7 @@ namespace
 										trait.getMetaType().getRequestedFunctionNames()[index])
 										.getValue();
 		auto& session = evaluator.getSession();
-		OverloadResolver resolver(
+		auto resolver = OverloadResolver::forTrait(
 				session.getBuilder(evaluator.getModule()).getSymbolTable());
 		auto [overload, overloadSignature, templateArguments] =
 				resolver.resolveInstance(

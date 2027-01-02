@@ -240,7 +240,7 @@ fun<Group, AllActionsVariant> append_group_actions(Group group, Vector<AllAction
     # enumerate has a value even for an Int, which is not one of its choices
     if is_surely_enumerable(Action):
       _append_values(action, out)
-    else if get_enumeration_errors(action).size() == 0:
+    else if can_enumerate(action):
       _append_values(action, out)
 
 fun<Action, AllActionsVariant> _append_values(Action action, Vector<AllActionsVariant> out):

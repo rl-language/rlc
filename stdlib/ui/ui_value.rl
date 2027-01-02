@@ -205,6 +205,9 @@ fun<G, S, A, B> value_now(Screen<S> screen, G game, Add<A, B> value) -> GivenNum
 cls<StringLiteral Name> Selected:
     Bool unused
 
+    fun selected_name() -> StringLiteral:
+        return Name
+
 fun<G, Language L, StringLiteral Name> value_code(Emitter<G, L> out, Selected<Name> value) -> ValueCode:
     return optional_code(out, "selected(state, "s + quoted(out, Name) + ")"s)
 
@@ -220,9 +223,6 @@ fun<G, S, StringLiteral Name> value_now(Screen<S> screen, G game, Selected<Name>
 # | ![NamesSelection before](../../imgs/ui/reference/NamesSelection_before.png) | ![NamesSelection after](../../imgs/ui/reference/NamesSelection_after.png) |
 trait<T> NamesSelection:
     fun selected_name(T value) -> StringLiteral
-
-fun<StringLiteral Name> selected_name(Selected<Name> value) -> StringLiteral:
-    return Name
 
 # What a function returns. The function takes the game and the numbers after
 # it, and returns an `Int`. In the example, a click gives a unit all the

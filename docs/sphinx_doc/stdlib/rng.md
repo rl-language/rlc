@@ -43,21 +43,14 @@ fun next() -> Int
 
 Returns the next 64 random bits, which can be a negative number.
 
-### Functions on RNG
-
 ```rlc
-fun size_as_observation_tensor(RNG obj) -> Int
+fun size_as_observation_tensor() -> Int
 ```
 
 Generators are not observed.
 
 ```rlc
-fun write_in_observation_tensor(
-    RNG obj,
-    Int observer_id,
-    Vector<Float> output,
-    Int counter
-)
+fun write_in_observation_tensor(Int observer_id, Vector<Float> output, Int counter)
 ```
 
 Writes nothing: knowing the generator would be knowing the future.
