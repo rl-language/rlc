@@ -9,6 +9,7 @@
 # RUN: rlc-lsp --annotated %t/can.rl -i %stdlib | FileCheck %t/can.rl
 # RUN: rlc-lsp --annotated %t/after_return.rl -i %stdlib | FileCheck %t/after_return.rl
 # RUN: rlc-lsp --annotated %t/subaction.rl -i %stdlib | FileCheck %t/subaction.rl
+# RUN: rlc-lsp --annotated %t/compile_time.rl -i %stdlib | FileCheck %t/compile_time.rl
 # RUN: rlc-lsp --annotated %t/enum_value.rl -i %stdlib | FileCheck %t/enum_value.rl --implicit-check-not=terminator
 
 # Files as they are while someone types them.
@@ -136,3 +137,18 @@ fun main() -> Int:
     return Color::red.value
     #             ^ hover
     # CHECK: Unexpected token: 'Dot', expected 'Equal'
+
+#--- compile_time.rl
+# CHECK: Unexpected token: 'Newline', expected 'Colons'
+cls<Int N> Circle:
+    Bool unused
+
+fun main() -> Int:
+    let circle : Circle<3>
+    circle.unused = true
+    #       ^ completion
+    # CHECK: unused
+    return 0
+
+fun kind_of(type<Int> T)
+    return 0

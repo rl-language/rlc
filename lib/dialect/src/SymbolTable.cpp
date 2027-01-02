@@ -1507,15 +1507,24 @@ mlir::Value mlir::rlc::ModuleBuilder::resolveFunctionCall(
 			getSymbolTable(), logErrors ? callSite : nullptr);
 	if (not templateArguments.empty())
 		resolver.setTemplateArguments(templateArguments, getConverter());
-	// In a template x.f() can call the function f a trait asks for, which its
-	// check already allowed. It is not a method of the type that replaces T.
-	if (isMemberCall)
-		if (auto fun = callSite->getParentOfType<mlir::rlc::ActionFunction>();
-				fun and getActionInstance(fun) and
-				resolver
-						.findOverloads(callSite->getLoc(), true, name, arguments.getTypes())
-						.empty())
-			isMemberCall = false;
+	// In a template x.f() and f(x) can both call the function f a trait asks for,
+	// which its check already allowed. The type that replaces T may only have the
+	// other one.
+	if (auto fun = callSite->getParentOfType<mlir::rlc::ActionFunction>();
+			fun and getActionInstance(fun))
+	{
+		auto exists = [&](bool isMember) {
+			return not resolver
+										 .findOverloads(
+												 callSite->getLoc(),
+												 isMember,
+												 name,
+												 arguments.getTypes())
+										 .empty();
+		};
+		if (not exists(isMemberCall) and exists(not isMemberCall))
+			isMemberCall = not isMemberCall;
+	}
 	return resolver.instantiateOverload(
 			rewriter, isMemberCall, callSite->getLoc(), name, arguments);
 }

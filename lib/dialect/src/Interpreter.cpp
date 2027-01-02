@@ -1157,16 +1157,19 @@ namespace
 
 		auto index =
 				llvm::find(trait.getResults(), input) - trait.getResults().begin();
-		auto name = trait.getMetaType().getRequestedFunctionNames()[index];
+		auto name = mlir::cast<mlir::StringAttr>(
+										trait.getMetaType().getRequestedFunctionNames()[index])
+										.getValue();
 		auto& session = evaluator.getSession();
 		OverloadResolver resolver(
 				session.getBuilder(evaluator.getModule()).getSymbolTable());
 		auto [overload, overloadSignature, templateArguments] =
 				resolver.resolveInstance(
-				op.getLoc(),
-				false,
-				mlir::cast<mlir::StringAttr>(name).getValue(),
-				signature.getInputs());
+						op.getLoc(),
+						resolver.isTraitFunctionMember(
+								op.getLoc(), name, signature.getInputs()),
+						name,
+						signature.getInputs());
 		auto* fun = overload ? overload.getDefiningOp() : nullptr;
 		// is_done, or one of the actions of a game
 		if (fun != nullptr and mlir::isa<ActionFunction>(fun))

@@ -98,12 +98,16 @@ namespace mlir::rlc
 				else
 					break;
 
+			auto name = mlir::cast<mlir::StringAttr>(
+											trait.getMetaType().getRequestedFunctionNames()[index])
+											.getValue();
+			auto inputs = op.getType().getInputs();
 			auto newInstantiation = resolver.instantiateOverload(
 					rewriter,
-					false,
+					resolver.isTraitFunctionMember(op.getLoc(), name, inputs),
 					op.getLoc(),
-					trait.getMetaType().getRequestedFunctionNames()[index],
-					op.getType().getInputs());
+					name,
+					inputs);
 
 			if (newInstantiation == nullptr)
 			{

@@ -56,6 +56,16 @@ namespace mlir::rlc
 				llvm::StringRef name,
 				mlir::TypeRange arguments);
 
+		// A function asked by a trait can be a member of the type or not. This
+		// tells which one is used: the member, if there is no other.
+		bool isTraitFunctionMember(
+				mlir::Location callPoint,
+				llvm::StringRef name,
+				mlir::TypeRange arguments)
+		{
+			return findOverloads(callPoint, false, name, arguments).empty();
+		}
+
 		llvm::SmallVector<mlir::Value, 2> findOverloads(
 				mlir::Location callPoint,
 				bool isMemberCall,

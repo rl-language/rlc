@@ -32,6 +32,8 @@
   crash the language server.
 * A file that ends after a `'`, and a field of an `enum` whose value is half
   written, do not break the language server.
+* A half-written function on types, such as `fun kind_of(type<Int> T)` without the
+  `:`, does not crash the language server.
 * `rlc-fuzz-lsp` edits programs and sends requests to the language server, to
   find what makes it crash.
 * A type used as the size of an array, as in `Int[Ring]`, is an error. Before, it
@@ -267,6 +269,10 @@ written. See [the language reference](docs/sphinx_doc/language-reference.md).
 
 A map can ask a trait of what its rules give, as in
 `map to_scene -> Drawable:`.
+
+The functions a trait asks for can be functions of the class. With
+`trait<T> Deck: fun draw(T deck) -> Int`, a class with `fun draw() -> Int` is a
+`Deck`. `x is Deck` is now true for such a class, where it was false before.
 
 The widgets of interfaces use this. A widget of your own needs two more lines
 to go inside the others:

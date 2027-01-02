@@ -2592,10 +2592,41 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 	auto* bodyB = builder.createBlock(
 			&fun->getBody(), {}, fun->getArgumentTypes(), argLocs);
 
-	auto onExit = [&, this]() {
+	auto endBody = [&, this]() {
 		builder.setInsertionPointToEnd(bodyB);
 		emitYieldIfNeeded(getCurrentSourcePos());
 		builder.restoreInsertionPoint(pos);
+	};
+
+	auto makeCompileTime = [&, this]() -> mlir::Operation* {
+		auto ip = builder.saveInsertionPoint();
+		builder.setInsertionPoint(*fun);
+		auto compileTimeFun = builder.create<mlir::rlc::CompileTimeFunctionOp>(
+				fun->getLoc(),
+				fun->getUnmangledName(),
+				fun->getInfo(),
+				fun->getFunctionType(),
+				false);
+		if (!fun->getTemplateParameters().empty())
+			compileTimeFun->setAttr(
+					"pattern_parameters", fun->getTemplateParameters());
+		compileTimeFun.getBody().takeBody(fun->getBody());
+		if (auto comment = fun->getOperation()->getAttr("comment"))
+			compileTimeFun->setAttr("comment", comment);
+		if (auto generator = fun->getOperation()->getAttr("generator"))
+			compileTimeFun->setAttr("generator", generator);
+		builder.restoreInsertionPoint(ip);
+		fun->erase();
+		return compileTimeFun.getOperation();
+	};
+
+	// after an error, what was read is still a valid function
+	auto onExit = [&]() {
+		endBody();
+		if (not isCompileTime)
+			return;
+		fun->getPrecondition().getBlocks().clear();
+		makeCompileTime();
 	};
 
 	// the precondition region is optional
@@ -2657,7 +2688,7 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 	{
 		TRY(body, statementList(), onExit());
 	}
-	onExit();
+	endBody();
 
 	if (not isCompileTime)
 		return fun->getOperation();
@@ -2671,24 +2702,7 @@ Expected<mlir::Operation*> Parser::functionDefinition(bool isMemberFunction)
 				declarationLocation);
 	}
 
-	auto ip = builder.saveInsertionPoint();
-	builder.setInsertionPoint(*fun);
-	auto compileTimeFun = builder.create<mlir::rlc::CompileTimeFunctionOp>(
-			fun->getLoc(),
-			fun->getUnmangledName(),
-			fun->getInfo(),
-			fun->getFunctionType(),
-			false);
-	if (!fun->getTemplateParameters().empty())
-		compileTimeFun->setAttr("pattern_parameters", fun->getTemplateParameters());
-	compileTimeFun.getBody().takeBody(fun->getBody());
-	if (auto comment = fun->getOperation()->getAttr("comment"))
-		compileTimeFun->setAttr("comment", comment);
-	if (auto generator = fun->getOperation()->getAttr("generator"))
-		compileTimeFun->setAttr("generator", generator);
-	builder.restoreInsertionPoint(ip);
-	fun->erase();
-	return compileTimeFun.getOperation();
+	return makeCompileTime();
 }
 
 /**

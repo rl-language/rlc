@@ -299,6 +299,31 @@ Here `unbox(box)` deduces `T` as `Int`. An occurrence of the same
 parameter in another argument must agree. A trait before a type
 parameter restricts which types can match it.
 
+A type implements a trait when the functions the trait asks for exist. They can
+be functions of the class too:
+
+```rlc
+trait<T> Deck:
+    fun draw(T deck) -> Int
+
+cls Ring:
+    Int next
+
+    fun draw() -> Int:
+        self.next = self.next + 1
+        return self.next
+
+fun<Deck T> draw_two(T deck) -> Int:
+    return deck.draw() + draw(deck)
+
+fun main() -> Int:
+    let ring : Ring
+    return draw_two(ring) - 3
+```
+
+Inside the template, `deck.draw()` and `draw(deck)` are the same call, however
+`draw` was written.
+
 The arguments of a call do not always tell every parameter. Write the
 template arguments after the name of the function:
 

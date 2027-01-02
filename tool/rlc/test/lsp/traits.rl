@@ -23,10 +23,16 @@ cls Dog:
 fun noise(Dog dog) -> Int:
     return 1
 
-# a function of the class does not implement the trait
+# a function of the class implements the trait too
+cls Wolf:
+    Int age
+    fun noise() -> Int:
+        return 1
+
+# not with other arguments
 cls Rock:
     Int weight
-    fun noise() -> Int:
+    fun noise(Int volume) -> Int:
         return 1
 
 cls<T> Crate:
@@ -65,6 +71,8 @@ using A = Cage<Dog>
 # CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
 # CHECK: {{^ *}}Dog
 # CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
+# CHECK: {{^ *}}Wolf
+# CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
 # CHECK: {{^ *}}Crate
 # CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
 # CHECK: {{^ *}}Puppy
@@ -74,6 +82,8 @@ using B = Lap<Dog>
 # CHECK: completion
 # CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
 # CHECK: {{^ *}}Dog
+# CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
+# CHECK: {{^ *}}Wolf
 # CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
 # CHECK: {{^ *}}Puppy
 # CHECK-NOT: {{^ *}}{{Int|Rock|Stone|Cage|Side|many}}
@@ -158,6 +168,11 @@ cls Cat:
 cls Cow:
     Int age
 
+cls Wolf:
+    Int age
+    fun noise() -> Int:
+        return 1
+
 cls Rock:
     Int age
 
@@ -167,6 +182,7 @@ using A = Cage<
 # CHECK: completion
 # CHECK-NEXT: Cat
 # CHECK-NEXT: Cow
+# CHECK-NEXT: Wolf
 # CHECK-NEXT: completion
 using B = Lap<
 #             ^ completion

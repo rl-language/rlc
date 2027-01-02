@@ -901,14 +901,18 @@ void TypeMentions::collectSignatures()
 	module.walk([&](mlir::rlc::FunctionOp function) {
 		Signature signature;
 		signature.templateParameters = function.getTemplateParameters();
+		// a function still inside its class does not receive self yet
+		if (auto cls = mlir::dyn_cast<mlir::rlc::ClassDeclaration>(
+						function->getParentOp()))
+			signature.inputs.push_back(
+					mlir::rlc::ScalarUseType::get(module.getContext(), cls.getName()));
 		llvm::append_range(
 				signature.inputs, function.getFunctionType().getInputs());
 		if (auto trait = mlir::dyn_cast<mlir::rlc::UncheckedTraitDefinition>(
 						function->getParentOp()))
 			traits[trait.getName()].functions.emplace_back(
 					function.getUnmangledName().str(), std::move(signature));
-		// those of a class do not implement a trait
-		else if (not function.getIsMemberFunction())
+		else
 			signatures[function.getUnmangledName()].push_back(std::move(signature));
 	});
 	module.walk([&](mlir::rlc::UncheckedTraitDefinition trait) {
