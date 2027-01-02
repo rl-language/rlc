@@ -443,6 +443,31 @@ fun main() -> Int:
 
 `Bool` can be written in English, because there is a `write` for it, but not in Italian.
 
+A template parameter of a function, or of an action function, can ask for such a
+trait. Its arguments are always written:
+
+```rlc
+trait<Value, T> Deck:
+    fun draw(T deck) -> Value
+
+cls Ring:
+    Int next
+
+    fun draw() -> Int:
+        self.next = self.next + 1
+        return self.next
+
+fun<Deck<Int> T> draw_two(T deck) -> Int:
+    return deck.draw() + deck.draw()
+
+fun main() -> Int:
+    let ring : Ring
+    return draw_two(ring) - 3
+```
+
+The arguments cannot be other template parameters, as `V` in `fun<V, Deck<V> T>`.
+The parameters of a class can only ask for traits without parameters.
+
 ##### Value template arguments
 
 A parameter declared with a value type, such as `Int N`, binds a

@@ -884,7 +884,29 @@ static void registerConversions(
 	converter.addConversion(
 			[&](mlir::rlc::UncheckedTemplateParameterType t)
 					-> std::optional<mlir::Type> {
-				if (auto written = t.getValueType())
+				auto written = t.getValueType();
+				auto declared = written and not t.getTrait().empty()
+														? types.getOne(t.getTrait())
+														: mlir::Type();
+				if (mlir::isa_and_nonnull<mlir::rlc::TraitMetaType>(declared))
+				{
+					auto trait = mlir::dyn_cast_or_null<mlir::rlc::TraitMetaType>(
+							converter.convertType(written));
+					if (not trait)
+						return std::nullopt;
+					for (auto argument : trait.getTemplateParameters().drop_back())
+						if (mlir::rlc::isTemplateType(argument).succeeded())
+						{
+							mlir::emitError(errorPoint)
+									<< "the arguments of the trait "
+									<< mlir::rlc::prettyTrait(trait) << " of " << t.getName()
+									<< " cannot be template parameters";
+							return std::nullopt;
+						}
+					return mlir::rlc::TemplateParameterType::get(
+							t.getContext(), t.getName(), trait, mlir::Type(), t.getIsPack());
+				}
+				if (written and t.getTrait().empty())
 				{
 					auto type = converter.convertType(written);
 					if (not type)
@@ -917,17 +939,28 @@ static void registerConversions(
 				if (auto maybeType = types.getOne(t.getTrait()))
 				{
 					if (auto trait = mlir::dyn_cast<mlir::rlc::TraitMetaType>(maybeType))
+					{
+						auto needed = trait.getTemplateParameters().size() - 1;
+						if (needed != 0)
+						{
+							mlir::emitError(errorPoint)
+									<< "the trait " << trait.getName() << " needs " << needed
+									<< " argument" << (needed == 1 ? "" : "s") << ", write it as "
+									<< mlir::rlc::prettyTrait(trait) << " " << t.getName();
+							return std::nullopt;
+						}
 						return mlir::rlc::TemplateParameterType::get(
 								t.getContext(),
 								t.getName(),
 								trait,
 								mlir::Type(),
 								t.getIsPack());
+					}
 
 					// a type in place of a trait declares a parameter that receives a
 					// value of that type
-					if (mlir::rlc::isValueLiteralType(
-									maybeType, makeLiteralLookup(types, module)))
+					if (not written and mlir::rlc::isValueLiteralType(
+																	maybeType, makeLiteralLookup(types, module)))
 						return mlir::rlc::TemplateParameterType::get(
 								t.getContext(),
 								t.getName(),
@@ -1341,6 +1374,32 @@ mlir::rlc::ModuleBuilder::ModuleBuilder(
 
 	for (auto decl : op.getOps<mlir::rlc::ClassDeclaration>())
 		typeTypeDeclaration[decl.getResult().getType()] = decl.getOperation();
+}
+
+void mlir::rlc::rememberWrittenTraits(
+		mlir::Operation* op,
+		mlir::ArrayAttr parameters,
+		RLCTypeConverter& converter)
+{
+	bool found = false;
+	llvm::SmallVector<mlir::Attribute> traits;
+	for (auto type : parameters.getAsValueRange<mlir::TypeAttr>())
+	{
+		auto parameter = mlir::dyn_cast<UncheckedTemplateParameterType>(type);
+		traits.push_back(mlir::UnitAttr::get(op->getContext()));
+		if (not parameter or not parameter.getValueType() or
+				parameter.getTrait().empty())
+			continue;
+		auto checked = converter.shugarizedConvertType(parameter.getValueType());
+		if (not checked)
+			continue;
+		found = true;
+		traits.back() = mlir::TypeAttr::get(
+				withWrittenLiterals(parameter.getValueType(), checked));
+	}
+	if (found)
+		op->setAttr(
+				writtenTraitsAttr, mlir::ArrayAttr::get(op->getContext(), traits));
 }
 
 mlir::rlc::TraitDefinition mlir::rlc::ModuleBuilder::getTraitDefinition(

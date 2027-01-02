@@ -294,11 +294,39 @@ mlir::rlc::OverloadResolver::bindWritten(
 		if (deduceSubstitutions(callPoint, result, parameter, binding).succeeded())
 			continue;
 		mlir::emitError(written[index].getLocation().getStart())
-				<< prettyType(binding) << " is not a " << parameter.getTrait().getName()
+				<< prettyType(binding) << " is not a "
+				<< prettyTrait(parameter.getTrait())
 				<< ", so it cannot be an argument of " << function.getUnmangledName();
 		return std::nullopt;
 	}
 	return result;
+}
+
+// In fun<Deck<Int> T> f(T deck), the declaration of T tells what the Value of
+// trait<Value, T> Deck is for a call as draw(deck).
+static bool deduceTraitArguments(
+		mlir::rlc::TraitDefinition trait,
+		llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type>& deductions)
+{
+	using namespace mlir::rlc;
+	auto parameters = trait.getMetaType().getTemplateParameters();
+	if (parameters.size() == 1)
+		return true;
+	auto self = mlir::dyn_cast_or_null<TemplateParameterType>(
+			deductions.lookup(mlir::cast<TemplateParameterType>(parameters.back())));
+	if (not self or not self.getTrait() or
+			self.getTrait().getName() != trait.getMetaType().getName())
+		return true;
+	return llvm::all_of(
+			llvm::zip(
+					parameters.drop_back(),
+					self.getTrait().getTemplateParameters().drop_back()),
+			[&](auto pair) {
+				auto [parameter, argument] = pair;
+				auto [known, isNew] = deductions.try_emplace(
+						mlir::cast<TemplateParameterType>(parameter), argument);
+				return isNew or known->second == argument;
+			});
 }
 
 mlir::rlc::OverloadResolver::Instance mlir::rlc::OverloadResolver::match(
@@ -315,16 +343,19 @@ mlir::rlc::OverloadResolver::Instance mlir::rlc::OverloadResolver::match(
 		return { candidate, callee, {} };
 	}
 
+	auto trait = candidate.getDefiningOp<TraitDefinition>();
 	auto deduceArguments = [&](Deductions& deductions) {
 		return llvm::all_of(
-				llvm::zip(callee.getInputs(), arguments), [&](auto pair) {
-					return deduceSubstitutions(
-										 callPoint,
-										 deductions,
-										 std::get<0>(pair),
-										 std::get<1>(pair))
-							.succeeded();
-				});
+							 llvm::zip(callee.getInputs(), arguments),
+							 [&](auto pair) {
+								 return deduceSubstitutions(
+														callPoint,
+														deductions,
+														std::get<0>(pair),
+														std::get<1>(pair))
+										 .succeeded();
+							 }) and
+					 (not trait or deduceTraitArguments(trait, deductions));
 	};
 	auto parameters = parametersOf(candidate);
 	auto isKnown = [&](const Deductions& deductions) {

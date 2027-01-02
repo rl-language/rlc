@@ -217,6 +217,18 @@ namespace mlir::rlc
 		std::shared_ptr<PendingRequirements> pendingRequirements;
 	};
 
+	// The traits with arguments of the template parameters of an operation, as
+	// the user wrote them, for the formatter: aliases and literals are not kept
+	// in the checked parameters.
+	inline constexpr llvm::StringLiteral writtenTraitsAttr = "written_traits";
+
+	// Sets writtenTraitsAttr on op, whose parameters are still unchecked. It
+	// holds the trait of each of them, or a unit attribute.
+	void rememberWrittenTraits(
+			mlir::Operation* op,
+			mlir::ArrayAttr parameters,
+			RLCTypeConverter& converter);
+
 	class ModuleBuilder
 	{
 		private:

@@ -442,7 +442,8 @@ static mlir::LogicalResult declareActionEntities(mlir::ModuleOp op)
 static mlir::LogicalResult deduceClassBody(
 		mlir::ModuleOp op,
 		mlir::rlc::ClassDeclaration decl,
-		const llvm::StringSet<>& traitNames)
+		// how many parameters each trait has, with the type that implements it
+		const llvm::StringMap<size_t>& traits)
 {
 	mlir::rlc::ModuleBuilder builder(op);
 	mlir::IRRewriter& rewriter = builder.getRewriter();
@@ -468,8 +469,24 @@ static mlir::LogicalResult deduceClassBody(
 		// Traits are not known yet, since their functions mention classes. Only
 		// the name is kept, for when what the class asks can be checked.
 		mlir::StringAttr trait;
-		if (not unchecked.getValueType() and
-				(traitNames.contains(unchecked.getTrait().getValue()) or
+		auto declared = traits.find(unchecked.getTrait().getValue());
+		bool hasArguments = declared != traits.end() and
+												(declared->second != 1 or unchecked.getValueType());
+		if (hasArguments and not decl->hasAttr(mlir::rlc::actionTemplateFrameAttr))
+			return mlir::rlc::logError(
+					decl,
+					"the trait " + declared->first().str() + " of " +
+							unchecked.getName().str() +
+							" has parameters, only traits without parameters can be used in "
+							"a class");
+		// The copies of a template action function are the only types its frame
+		// can be, and their arguments are checked against such a trait.
+		if (hasArguments)
+			unchecked = mlir::rlc::UncheckedTemplateParameterType::get(
+					op.getContext(), unchecked.getName(), rewriter.getStringAttr(""));
+		else if (
+				not unchecked.getValueType() and
+				(declared != traits.end() or
 				 not mlir::rlc::exactlyClass(unchecked.getTrait()).empty()))
 		{
 			trait = unchecked.getTrait();
@@ -646,17 +663,18 @@ static mlir::LogicalResult deduceEntitiesBodies(mlir::ModuleOp op)
 	if (getClassDeclarationSortedByDependencies(op, decls).failed())
 		return mlir::failure();
 
-	llvm::StringSet<> traitNames;
+	llvm::StringMap<size_t> traits;
 	for (auto trait : op.getOps<mlir::rlc::UncheckedTraitDefinition>())
-		traitNames.insert(trait.getName());
+		traits[trait.getName()] = trait.getTemplateParameters().size();
 	for (auto trait : op.getOps<mlir::rlc::TraitDefinition>())
-		traitNames.insert(trait.getMetaType().getName());
+		traits[trait.getMetaType().getName()] =
+				trait.getMetaType().getTemplateParameters().size();
 
 	for (auto& decl : decls)
 	{
 		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassDeclaration>(decl))
 		{
-			if (deduceClassBody(op, casted, traitNames).failed())
+			if (deduceClassBody(op, casted, traits).failed())
 				return mlir::failure();
 		}
 		else if (auto casted = mlir::dyn_cast<mlir::rlc::TypeAliasOp>(decl))
@@ -1426,6 +1444,7 @@ static mlir::LogicalResult resolveTypePatterns(
 			converter.registerType(parameter.getName(), parameter);
 			parameters.push_back(parameter);
 		}
+		rememberWrittenTraits(fun, declared, converter);
 		fun->setAttr("pattern_parameters", attrs.getTypeArrayAttr(parameters));
 	}
 	llvm::SmallVector<mlir::Type> inputs, patterns;

@@ -75,6 +75,9 @@ namespace mlir::rlc
 
 	std::string prettyType(mlir::Type type);
 
+	// trait as it is written before a template parameter, as in Deck<Int> T
+	std::string prettyTrait(TraitMetaType trait);
+
 	// text, a type written on one line, broken over several lines when it
 	// does not fit in width columns starting at column: the arguments of a
 	// bracket go one per line, indented by four more than indent, until each

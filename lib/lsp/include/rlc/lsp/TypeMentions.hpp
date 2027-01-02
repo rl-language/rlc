@@ -120,8 +120,9 @@ namespace mlir::rlc::lsp
 		// the parameter can follow, as in `fun<Deck T`.
 		std::optional<llvm::StringRef> declaresParameterOf(llvm::StringRef text);
 
-		// the traits that a template parameter can ask for, sorted
-		std::vector<std::string> traitNames();
+		// the traits that a template parameter can ask for, sorted. Those with
+		// arguments, as in Deck<Int> T, only if withArguments.
+		std::vector<std::string> traitNames(bool withArguments);
 
 		// Whether a class or alias may implement the trait of argument. This only
 		// reads what is written, since a program that is being edited often has
@@ -179,8 +180,8 @@ namespace mlir::rlc::lsp
 			bool hasArguments = false;
 		};
 		llvm::StringMap<Trait> traits;
-		// those written after the first error, if they only have that parameter
-		llvm::StringSet<> unreadTraits;
+		// those written after the first error, and if they have more parameters
+		llvm::StringMap<bool> unreadTraits;
 		llvm::StringSet<> actionTypes;
 		// the functions that those have
 		llvm::StringSet<> actionMembers;

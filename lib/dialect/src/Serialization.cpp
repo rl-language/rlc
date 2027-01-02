@@ -146,12 +146,27 @@ namespace
 			llvm::raw_ostream& OS,
 			mlir::rlc::SerializationContext& ctx,
 			// a class keeps the traits of its parameters out of their types
-			llvm::StringRef trait = "")
+			llvm::StringRef trait = "",
+			// the operation that declares the parameters in declared
+			mlir::Operation* owner = nullptr,
+			mlir::ArrayAttr declared = nullptr)
 	{
+		std::string withArguments;
 		if (auto casted = dyn_cast<mlir::rlc::TemplateParameterType>(type))
 		{
-			if (casted.getTrait() != nullptr)
-				trait = casted.getTrait().getName();
+			if (auto checked = casted.getTrait())
+			{
+				auto written = owner ? owner->getAttrOfType<mlir::ArrayAttr>(
+																	 mlir::rlc::writtenTraitsAttr)
+														 : mlir::ArrayAttr();
+				if (written)
+					for (auto [parameter, shown] : llvm::zip(declared, written))
+						if (auto asType = mlir::dyn_cast<mlir::TypeAttr>(shown);
+								asType and
+								mlir::cast<mlir::TypeAttr>(parameter).getValue() == type)
+							checked = mlir::cast<mlir::rlc::TraitMetaType>(asType.getValue());
+				trait = withArguments = mlir::rlc::prettyTrait(checked);
+			}
 			if (not trait.empty())
 			{
 				OS << trait << (casted.getIsPack() ? "... " : " ");
@@ -1412,10 +1427,12 @@ void mlir::rlc::FunctionOp::serialize(
 		OS << "<";
 		for (auto arg : llvm::drop_end(tArgs))
 		{
-			serializeTypeDecl(arg, OS, ctx);
+			serializeTypeDecl(
+					arg, OS, ctx, "", getOperation(), getTemplateParameters());
 			OS << ", ";
 		}
-		serializeTypeDecl(tArgs[tArgs.size() - 1], OS, ctx);
+		serializeTypeDecl(
+				tArgs.back(), OS, ctx, "", getOperation(), getTemplateParameters());
 		OS << ">";
 	}
 	OS << " " << getUnmangledName() << "(";
@@ -1722,7 +1739,10 @@ void mlir::rlc::ActionFunction::serialize(
 		llvm::interleaveComma(
 				holder.getTemplateParameters().getAsValueRange<mlir::TypeAttr>(),
 				OS,
-				[&](mlir::Type type) { serializeTypeDecl(type, OS, ctx); });
+				[&](mlir::Type type) {
+					serializeTypeDecl(
+							type, OS, ctx, "", holder, holder.getTemplateParameters());
+				});
 		OS << ">";
 	}
 	OS << " " << getUnmangledName() << "(";
@@ -1825,7 +1845,7 @@ void mlir::rlc::CompileTimeFunctionOp::serialize(
 		OS << "<";
 		llvm::interleaveComma(
 				parameters.getAsValueRange<mlir::TypeAttr>(), OS, [&](mlir::Type type) {
-					serializeTypeDecl(type, OS, ctx);
+					serializeTypeDecl(type, OS, ctx, "", getOperation(), parameters);
 				});
 		OS << ">";
 	}

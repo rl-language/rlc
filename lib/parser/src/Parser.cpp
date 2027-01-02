@@ -2321,8 +2321,9 @@ Parser::functionArguments()
  * templateArguments: "<" parameter ("," parameter)* ">"
  * parameter: ident ident? | ident ("[" int64 "]")+ ident
  *          | ident "..." ident?
- * a trait before a pack constrains each of its types, as in Widget... Kinds
- * where a trait goes, Exactly<Name> accepts only the class Name
+ *          | ident "<" templateArgument ("," templateArgument)* ">" "..."?
+ * ident a trait before a pack constrains each of its types, as in Widget...
+ * Kinds where a trait goes, Exactly<Name> accepts only the class Name
  */
 Expected<std::string> Parser::traitName()
 {
@@ -2391,6 +2392,34 @@ Parser::templateArguments()
 			toReturn.push_back(
 					mlir::rlc::UncheckedTemplateParameterType::get(
 							ctx, lIdent, builder.getStringAttr(""), false, type));
+			continue;
+		}
+		// a trait with parameters, as in Deck<Int> T or Deck<Int>... Ts
+		if (acceptOpenAngle())
+		{
+			llvm::SmallVector<mlir::Type, 2> arguments;
+			do
+			{
+				TRY(argument, templateArgument(/*allowExpansion=*/false));
+				arguments.push_back(*argument);
+			} while (accept<Token::Comma>());
+			EXPECT_CLOSE_ANGLE();
+			typeRanges.push_back(typeRange());
+			bool isPack = accept<Token::Dot>();
+			if (isPack)
+			{
+				EXPECT(Token::Dot);
+				EXPECT(Token::Dot);
+			}
+			EXPECT(Token::Identifier);
+			toReturn.push_back(mlir::rlc::UncheckedTemplateParameterType::get(
+					ctx,
+					lIdent,
+					builder.getStringAttr(first),
+					isPack,
+					mlir::rlc::ScalarUseType::get(ctx, first, 0, arguments)));
+			if (isPack)
+				break;
 			continue;
 		}
 		auto firstRange = typeRange();
@@ -2889,7 +2918,8 @@ Expected<mlir::Operation*> Parser::topLevelAction(bool emitClasses)
 	llvm::SmallVector<mlir::Type, 2> types(
 			parameters->begin(), parameters->end());
 	for (auto parameter : *parameters)
-		if (parameter.getValueType() or parameter.getIsPack())
+		if ((parameter.getValueType() and parameter.getTrait().empty()) or
+				parameter.getIsPack())
 			return error(
 					"the template parameters of an action function can only be types",
 					location);

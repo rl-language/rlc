@@ -612,7 +612,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			item.kind = kind;
 			list.items.push_back(item);
 		};
-		for (const auto &trait : getMentions().traitNames())
+		for (const auto &trait : getMentions().traitNames(
+						 /*withArguments=*/keyword == "act" or keyword == "fun"))
 			add(trait, llvm::lsp::CompletionItemKind::Interface);
 		if (keyword == "act")
 			return;

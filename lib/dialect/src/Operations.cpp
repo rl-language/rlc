@@ -3635,6 +3635,7 @@ mlir::LogicalResult mlir::rlc::FunctionOp::typeCheckFunctionDeclaration(
 	getResult().setType(fType);
 	setInfoAttr(
 			getInfo().replaceTypes(mlir::cast<mlir::FunctionType>(shugarized)));
+	rememberWrittenTraits(*this, getTemplateParameters(), scopedConverter);
 	setTemplateParametersAttr(
 			rewriter.getTypeArrayAttr(checkedTemplateParameters));
 

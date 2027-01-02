@@ -280,6 +280,8 @@ mlir::LogicalResult mlir::rlc::deduceActionTemplateParameters(
 			return mlir::failure();
 		parameters.push_back(converted);
 	}
+	rememberWrittenTraits(
+			action, action.getTemplateParameters(), builder.getConverter());
 	action.setTemplateParametersAttr(
 			builder.getRewriter().getTypeArrayAttr(parameters));
 
@@ -516,7 +518,7 @@ std::optional<std::string> mlir::rlc::unmetTraitOf(ActionInstance instance)
 													builder.getSymbolTable())
 											.failed())
 			return prettyType(argument.getType()) + " does not implement the trait " +
-						 trait.getName().str();
+						 prettyTrait(trait);
 	}
 	return std::nullopt;
 }

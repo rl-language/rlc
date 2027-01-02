@@ -371,8 +371,7 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 		OS << maybeType.getName();
 		if (maybeType.getTrait() != nullptr)
 		{
-			OS << ":";
-			typeToPretty(OS, maybeType.getTrait());
+			OS << ":" << mlir::rlc::prettyTrait(maybeType.getTrait());
 		}
 		return;
 	}
@@ -617,6 +616,12 @@ namespace mlir::rlc
 		if (auto maybeType = mlir::dyn_cast<mlir::rlc::TraitMetaType>(t))
 		{
 			OS << maybeType.getName();
+			// Deck<Int> and Deck<Bool> are different traits
+			for (auto argument : maybeType.getTemplateParameters().drop_back())
+			{
+				OS << "_";
+				typeToMangled(OS, argument);
+			}
 			return;
 		}
 		if (auto maybeType =
@@ -846,6 +851,30 @@ std::string mlir::rlc::prettyType(mlir::Type type)
 	return s;
 }
 
+std::string mlir::rlc::prettyTrait(mlir::rlc::TraitMetaType trait)
+{
+	std::string result = trait.getName().str();
+	auto arguments = trait.getTemplateParameters().drop_back();
+	if (arguments.empty())
+		return result;
+	result += "<";
+	llvm::raw_string_ostream OS(result);
+	llvm::interleaveComma(arguments, OS, [&](mlir::Type argument) {
+		auto parameter = mlir::dyn_cast<TemplateParameterType>(argument);
+		if (not parameter)
+		{
+			OS << prettyType(argument);
+			return;
+		}
+		// those of the trait itself have a unique name
+		auto name = parameter.getName();
+		name.consume_front("TraitType");
+		OS << name;
+	});
+	OS << ">";
+	return result;
+}
+
 mlir::FunctionType mlir::rlc::replaceTemplateParameter(
 		mlir::FunctionType original,
 		mlir::rlc::TemplateParameterType toReplace,
@@ -889,8 +918,15 @@ static mlir::LogicalResult sameSignatureMethodExists(
 	for (auto &overload : overloads)
 	{
 		auto overloadType = mlir::cast<mlir::FunctionType>(overload.getType());
+		auto expected = resultTypeOrVoid(functionType);
 
-		if (resultTypeOrVoid(overloadType) == resultTypeOrVoid(functionType))
+		if (resultTypeOrVoid(overloadType) == expected)
+			return mlir::success();
+		// what a template returns for these arguments, as Int for a Box<Int>
+		// given to fun<T> draw(Box<T> box) -> T
+		if (isTemplateType(resultTypeOrVoid(overloadType)).succeeded() and
+				resultTypeOrVoid(
+						resolver.match(callPoint, overload, inputs).signature) == expected)
 			return mlir::success();
 	}
 	return mlir::failure();
@@ -1334,10 +1370,7 @@ bool mlir::rlc::TemplateParameterType::isIntParameter() const
 void mlir::rlc::TemplateParameterType::rlc_serialize(
 		llvm::raw_ostream &OS, const mlir::rlc::SerializationContext &ctx) const
 {
-	if (getTrait() != nullptr)
-	{
-		mlir::cast<mlir::rlc::RLCSerializable>(getTrait()).rlc_serialize(OS, ctx);
-	}
+	// the trait is written only where the parameter is declared
 	if (getName().starts_with("TraitType"))
 		OS << getName().drop_front(9);
 	else

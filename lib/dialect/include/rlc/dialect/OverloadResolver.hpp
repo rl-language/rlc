@@ -88,6 +88,13 @@ namespace mlir::rlc
 			// see template_arguments of TemplateInstantiationOp
 			llvm::SmallVector<mlir::Type, 2> templateArguments;
 		};
+		// The instance of candidate that arguments call, which has a null
+		// function if candidate does not accept them.
+		Instance match(
+				mlir::Location callPoint,
+				mlir::Value candidate,
+				mlir::TypeRange arguments);
+
 		Instance resolveInstance(
 				mlir::Location loc,
 				bool isMemberCall,
@@ -125,13 +132,6 @@ namespace mlir::rlc
 		// candidate, or nothing, after emitting an error, if they do not fit
 		std::optional<Deductions> bindWritten(
 				mlir::Location callPoint, mlir::Value candidate);
-
-		// The instance of candidate that arguments call, which has a null
-		// function if candidate does not accept them.
-		Instance match(
-				mlir::Location callPoint,
-				mlir::Value candidate,
-				mlir::TypeRange arguments);
 
 		// Emits the error of the written template arguments if it is why no
 		// candidate matches.

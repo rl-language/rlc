@@ -213,7 +213,8 @@ def RLC_UncheckedTemplateParameterType : RLC_Type<"UncheckedTemplateParameter", 
 	 rapresents template parameter before typecheckng
   }];
   // value_type is the type written before the name when it is more than a
-  // name, as in Face[3] Faces
+  // name, as in Face[3] Faces. Of a trait with parameters, as in Deck<Int> T,
+  // it is the whole trait.
   let parameters = (ins StringRefParameter<>:$name, OptionalParameter<"mlir::StringAttr", "\"\"">:$trait, "bool":$is_pack, OptionalParameter<"mlir::Type">:$value_type);
   let assemblyFormat = "`<`  $name (`:` $trait^ )? struct($is_pack, $value_type) `>`";
   let builders = [TypeBuilder<(ins "llvm::StringRef":$name, "mlir::StringAttr":$trait), [{

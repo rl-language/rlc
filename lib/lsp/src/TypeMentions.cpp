@@ -856,15 +856,16 @@ std::optional<llvm::StringRef> TypeMentions::declaresParameterOf(
 	return std::nullopt;
 }
 
-std::vector<std::string> TypeMentions::traitNames()
+std::vector<std::string> TypeMentions::traitNames(bool withArguments)
 {
 	collectSignatures();
 	std::vector<std::string> result;
 	for (const auto& trait : traits)
-		if (not trait.second.hasArguments)
+		if (withArguments or not trait.second.hasArguments)
 			result.push_back(trait.first().str());
 	for (const auto& trait : unreadTraits)
-		if (not traits.contains(trait.first()))
+		if (not traits.contains(trait.first()) and
+				(withArguments or not trait.second))
 			result.push_back(trait.first().str());
 	llvm::sort(result);
 	return result;
@@ -908,6 +909,9 @@ std::optional<TemplateArgument> TypeMentions::templateArgumentAt(
 		valueType = written.getValueType();
 		if (written.getTrait())
 			trait = written.getTrait().getValue().str();
+		// a trait with arguments, as in Deck<Int> T
+		if (not trait.empty())
+			valueType = nullptr;
 		if (trait == "Function")
 			return TemplateArgument{ Kind::function, "", nullptr };
 		// a type in the place of a trait is the type of a value
@@ -1032,8 +1036,8 @@ void TypeMentions::collectUnreadFunctions()
 		{
 			int parameters = 0;
 			trait = readParts(trait, [&](llvm::StringRef) { parameters++; });
-			if (auto name = identifier(trait); parameters == 1 and not name.empty())
-				unreadTraits.insert(name);
+			if (auto name = identifier(trait); not name.empty())
+				unreadTraits[name] = parameters != 1;
 			continue;
 		}
 		text.consume_front("ext ");

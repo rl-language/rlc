@@ -59,6 +59,18 @@
 * `subaction` can use an action function that is written later in the file.
   Before, its actions were missing, or the compiler crashed.
 
+## Traits with arguments
+
+* A parameter of a template function, or of a template action function, can ask
+  for a trait with arguments, as in `fun<Deck<Int> T> take(T deck)`. See
+  [traits with parameters](docs/sphinx_doc/language-reference.md#traits-with-parameters).
+* Such a trait without its arguments, as in `fun<Deck T>`, is an error where it is
+  written. Before, it was accepted, but no call could use the function.
+* A class cannot ask for a trait that has parameters. It is an error where the
+  class is declared.
+* A template function that returns one of its parameters, such as
+  `fun<T> draw(Box<T> box) -> T`, can implement a function of a trait.
+
 ## Template arguments in calls
 
 * The template arguments of a function can be written in a call, as in
