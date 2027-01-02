@@ -839,6 +839,37 @@ std::optional<TemplateArgument> TypeMentions::templateArgumentAfter(
 	return sameKind ? result : std::nullopt;
 }
 
+std::optional<llvm::StringRef> TypeMentions::declaresParameterOf(
+		llvm::StringRef text)
+{
+	auto code = withoutStringsAndComments(text);
+	auto open = openBracket(code);
+	if (not open or code[open->position] != '<')
+		return std::nullopt;
+	size_t begin = open->commas.empty() ? open->position : open->commas.front();
+	if (not llvm::all_of(
+					llvm::StringRef(code).drop_front(begin + 1).ltrim(), isIdentifier))
+		return std::nullopt;
+	for (llvm::StringRef keyword : { "fun", "act", "cls", "trait" })
+		if (open->name == keyword)
+			return keyword;
+	return std::nullopt;
+}
+
+std::vector<std::string> TypeMentions::traitNames()
+{
+	collectSignatures();
+	std::vector<std::string> result;
+	for (const auto& trait : traits)
+		if (not trait.second.hasArguments)
+			result.push_back(trait.first().str());
+	for (const auto& trait : unreadTraits)
+		if (not traits.contains(trait.first()))
+			result.push_back(trait.first().str());
+	llvm::sort(result);
+	return result;
+}
+
 // What the template parameter at index accepts. cls is the class they belong
 // to, or null for those of a function.
 std::optional<TemplateArgument> TypeMentions::templateArgumentAt(
@@ -917,15 +948,19 @@ void TypeMentions::collectSignatures()
 	});
 	module.walk([&](mlir::rlc::UncheckedTraitDefinition trait) {
 		auto parameters = trait.getTemplateParameters();
-		if (not parameters.empty())
-			traits[trait.getName()].parameter = headOf(
-					mlir::cast<mlir::TypeAttr>(*std::prev(parameters.end())).getValue());
+		if (parameters.empty())
+			return;
+		auto& known = traits[trait.getName()];
+		known.parameter = headOf(
+				mlir::cast<mlir::TypeAttr>(*std::prev(parameters.end())).getValue());
+		known.hasArguments = parameters.size() != 1;
 	});
 	for (auto definition : module.getOps<mlir::rlc::TraitDefinition>())
 	{
 		auto type = definition.getMetaType();
 		auto& trait = traits[type.getName()];
 		trait.parameter = headOf(type.getTemplateParameters().back());
+		trait.hasArguments = type.getTemplateParameters().size() != 1;
 		for (auto [name, requested] : llvm::zip(
 						 type.getRequestedFunctionNames(),
 						 type.getRequestedFunctionTypes()))
@@ -993,6 +1028,14 @@ void TypeMentions::collectUnreadFunctions()
 		rest = rest.split('\n').second;
 		if (line <= lastRead)
 			continue;
+		if (auto trait = text; trait.consume_front("trait<"))
+		{
+			int parameters = 0;
+			trait = readParts(trait, [&](llvm::StringRef) { parameters++; });
+			if (auto name = identifier(trait); parameters == 1 and not name.empty())
+				unreadTraits.insert(name);
+			continue;
+		}
 		text.consume_front("ext ");
 		if (not text.consume_front("fun") or text.empty() or
 				isIdentifier(text.front()))

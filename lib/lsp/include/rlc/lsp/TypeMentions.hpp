@@ -115,6 +115,14 @@ namespace mlir::rlc::lsp
 		// place, or if the class accepts any type there.
 		std::optional<TemplateArgument> templateArgumentAfter(llvm::StringRef text);
 
+		// The keyword before the template parameters that text ends in, as fun in
+		// `fun<Int N, De`. Nothing if it is another place, or if only the name of
+		// the parameter can follow, as in `fun<Deck T`.
+		std::optional<llvm::StringRef> declaresParameterOf(llvm::StringRef text);
+
+		// the traits that a template parameter can ask for, sorted
+		std::vector<std::string> traitNames();
+
 		// Whether a class or alias may implement the trait of argument. This only
 		// reads what is written, since a program that is being edited often has
 		// an error and is not checked. It is true when that does not tell.
@@ -167,8 +175,12 @@ namespace mlir::rlc::lsp
 		{
 			std::string parameter;
 			std::vector<std::pair<std::string, Signature>> functions;
+			// it has more parameters, as Value in trait<Value, T>
+			bool hasArguments = false;
 		};
 		llvm::StringMap<Trait> traits;
+		// those written after the first error, if they only have that parameter
+		llvm::StringSet<> unreadTraits;
 		llvm::StringSet<> actionTypes;
 		// the functions that those have
 		llvm::StringSet<> actionMembers;

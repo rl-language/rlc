@@ -601,6 +601,33 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		});
 	}
 
+	// What can be written before the name of a template parameter: a trait, or
+	// the type of a value. Those of an act are always types.
+	void getParameterKinds(
+			llvm::lsp::CompletionList &list, llvm::StringRef keyword)
+	{
+		auto add = [&](llvm::StringRef name, llvm::lsp::CompletionItemKind kind) {
+			llvm::lsp::CompletionItem item;
+			item.label = name.str();
+			item.kind = kind;
+			list.items.push_back(item);
+		};
+		for (const auto &trait : getMentions().traitNames())
+			add(trait, llvm::lsp::CompletionItemKind::Interface);
+		if (keyword == "act")
+			return;
+		if (keyword == "cls")
+			add("Exactly", llvm::lsp::CompletionItemKind::Keyword);
+		for (llvm::StringRef name :
+				 { "Function", "StringLiteral", "Int", "Byte", "Float", "Bool" })
+			add(name, llvm::lsp::CompletionItemKind::TypeParameter);
+		for (auto op : module.getOps<mlir::rlc::ClassDeclaration>())
+			if (not op.getName().empty() and op.getTemplateParameters().empty())
+				add(op.getName(), llvm::lsp::CompletionItemKind::TypeParameter);
+		for (auto op : module.getOps<mlir::rlc::TypeAliasOp>())
+			add(op.getName(), llvm::lsp::CompletionItemKind::TypeParameter);
+	}
+
 	// with an argument, only those that it may accept
 	void getTypes(
 			llvm::lsp::CompletionList &list,
@@ -733,6 +760,11 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			lineStart++;
 		}
 		text = text.take_front(lineStart + completePos.character);
+		if (auto keyword = getMentions().declaresParameterOf(text))
+		{
+			getParameterKinds(list, *keyword);
+			return mlir::success();
+		}
 		auto suggestions = getMentions().insideLiteral(text);
 		if (not suggestions)
 		{

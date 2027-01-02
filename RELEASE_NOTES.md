@@ -32,6 +32,8 @@
   crash the language server.
 * A file that ends after a `'`, and a field of an `enum` whose value is half
   written, do not break the language server.
+* Completion after `act<`, `fun<`, `cls<` and `trait<` gives the traits. All but
+  `act<` also give the types whose values can be a parameter, such as `Int`.
 * A half-written function on types, such as `fun kind_of(type<Int> T)` without the
   `:`, does not crash the language server.
 * `rlc-fuzz-lsp` edits programs and sends requests to the language server, to
