@@ -760,10 +760,18 @@ std::optional<std::vector<LiteralSuggestion>> TypeMentions::insideLiteral(
 	return result;
 }
 
+static bool isPack(mlir::Type type)
+{
+	if (auto casted =
+					mlir::dyn_cast<mlir::rlc::UncheckedTemplateParameterType>(type))
+		return casted.getIsPack();
+	auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
+	return casted and casted.getIsPack();
+}
+
 std::optional<TemplateArgument> TypeMentions::templateArgumentAfter(
 		llvm::StringRef text)
 {
-	using Kind = TemplateArgument::Kind;
 	auto code = withoutStringsAndComments(text);
 	auto open = openBracket(code);
 	if (not open or code[open->position] != '<')
@@ -774,22 +782,58 @@ std::optional<TemplateArgument> TypeMentions::templateArgumentAfter(
 					llvm::StringRef(code).drop_front(begin + 1).ltrim(), isIdentifier))
 		return std::nullopt;
 
+	size_t index = open->commas.size();
 	auto cls =
 			mlir::dyn_cast_if_present<mlir::rlc::ClassDeclaration>(named(open->name));
-	if (not cls or cls.getTemplateParameters().empty())
+	if (cls)
+		return templateArgumentAt(
+				cls.getTemplateParameters().getValue(), index, cls.getDeclaredType());
+
+	// make<Int>(), where only methods can follow a dot
+	bool isMethod = llvm::StringRef(code)
+											.take_front(open->name.data() - code.data())
+											.rtrim()
+											.ends_with(".");
+	using Kind = TemplateArgument::Kind;
+	TemplateArgument anyType{ Kind::type, "", nullptr };
+	std::optional<TemplateArgument> result;
+	bool sameKind = true;
+	module.walk([&](mlir::rlc::FunctionOp function) {
+		if (function.getUnmangledName() != open->name or
+				function.getIsMemberFunction() != isMethod)
+			return;
+		auto parameters = function.getTemplateParameters().getValue();
+		// the object a method is called on tells the parameters of its class
+		if (auto ofClass = function->getAttrOfType<mlir::IntegerAttr>(
+						"class_template_parameters"))
+			parameters = parameters.drop_front(ofClass.getInt());
+		if (parameters.empty() or
+				(index >= parameters.size() and
+				 not isPack(mlir::cast<mlir::TypeAttr>(parameters.back()).getValue())))
+			return;
+		auto accepted =
+				templateArgumentAt(parameters, index, nullptr).value_or(anyType);
+		if (not result)
+			result = accepted;
+		sameKind &= accepted.kind == result->kind;
+		// overloads that do not accept the same types
+		if (accepted.trait != result->trait)
+			result->trait = "";
+	});
+	return sameKind ? result : std::nullopt;
+}
+
+// What the template parameter at index accepts. cls is the class they belong
+// to, or null for those of a function.
+std::optional<TemplateArgument> TypeMentions::templateArgumentAt(
+		llvm::ArrayRef<mlir::Attribute> parameters, size_t index, mlir::Type cls)
+{
+	using Kind = TemplateArgument::Kind;
+	if (parameters.empty())
 		return std::nullopt;
-	auto parameters = cls.getTemplateParameters();
 	auto at = [&](size_t index) {
 		return mlir::cast<mlir::TypeAttr>(parameters[index]).getValue();
 	};
-	auto isPack = [](mlir::Type type) {
-		if (auto casted =
-						mlir::dyn_cast<mlir::rlc::UncheckedTemplateParameterType>(type))
-			return casted.getIsPack();
-		auto casted = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
-		return casted and casted.getIsPack();
-	};
-	size_t index = open->commas.size();
 	if (index >= parameters.size())
 	{
 		index = parameters.size() - 1;
@@ -807,8 +851,8 @@ std::optional<TemplateArgument> TypeMentions::templateArgumentAfter(
 			return TemplateArgument{ Kind::function, "", nullptr };
 		if (checked.getTrait())
 			trait = checked.getTrait().getName().str();
-		else
-			trait = mlir::rlc::requiredTrait(cls.getDeclaredType(), checked).str();
+		else if (cls)
+			trait = mlir::rlc::requiredTrait(cls, checked).str();
 	}
 	else if (
 			auto written =

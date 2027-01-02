@@ -69,6 +69,12 @@ namespace mlir::rlc
 						templateParameters.push_back(
 								mlir::cast<mlir::TypeAttr>(templateParamenter).getValue());
 
+					// only the others can be written in a call
+					if (not decl.getTemplateParameters().empty())
+						function->setAttr(
+								"class_template_parameters",
+								rewriter.getI64IntegerAttr(
+										decl.getTemplateParameters().size()));
 					function.setTemplateParametersAttr(
 							rewriter.getTypeArrayAttr(templateParameters));
 					function.setInfoAttr(function.getInfo().addSelfArgument());

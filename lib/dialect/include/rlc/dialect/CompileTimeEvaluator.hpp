@@ -44,6 +44,15 @@ namespace mlir::rlc
 	struct CtComposite;
 	struct CtHeapBlock;
 
+	// which instance of a template function a value is, or null for a function
+	// that is not a template. See TemplateInstantiationOp.
+	struct TemplateInstance
+	{
+		mlir::FunctionType signature;
+		llvm::SmallVector<mlir::Type, 2> arguments;
+		explicit operator bool() const { return signature != nullptr; }
+	};
+
 	// A value computed by the evaluator. Booleans, integers and floats are
 	// stored inline. Strings, types and lists are attributes. Instances of
 	// classes, arrays and alternatives are composites owned by the value that
@@ -85,12 +94,8 @@ namespace mlir::rlc
 		static CtValue integer(int64_t value, unsigned width);
 		static CtValue real(double value);
 		static CtValue function(mlir::Operation* function);
-		// an instance of the template function, whose signature is instance
 		static CtValue function(
-				mlir::Operation* function, mlir::FunctionType instance);
-		// the precondition of function, which returns whether a call to
-		// function with the same arguments would respect it
-		static CtValue precondition(mlir::Operation* function);
+				mlir::Operation* function, TemplateInstance instance);
 		// One of the functions an action function defines: the one that starts
 		// it, its is_done function, or the function of its member-th distinct
 		// action statement.
@@ -123,16 +128,8 @@ namespace mlir::rlc
 		{
 			return kind == Kind::function ? functionValue : nullptr;
 		}
-		// the signature of the instance of a template function, or nullptr
-		mlir::FunctionType getInstance() const
-		{
-			if (kind != Kind::function)
-				return nullptr;
-			return mlir::dyn_cast_or_null<mlir::FunctionType>(
-					mlir::dyn_cast_or_null<mlir::TypeAttr>(attribute)
-							? mlir::cast<mlir::TypeAttr>(attribute).getValue()
-							: nullptr);
-		}
+		// the instance of a template function, which is null for the others
+		TemplateInstance getInstance() const;
 		bool isPrecondition() const
 		{
 			return kind == Kind::function and integerValue != 0;
@@ -236,11 +233,11 @@ namespace mlir::rlc
 		const LifetimeEnds& getLifetimeEnds(
 				mlir::ModuleOp module, mlir::Operation* function);
 		// the init, assign or drop function the program defines for
-		// arguments, with the signature of its instance when it is a template
+		// arguments, with its instance when it is a template
 		struct LifecycleFunction
 		{
 			mlir::Operation* function = nullptr;
-			mlir::FunctionType instance = nullptr;
+			TemplateInstance instance;
 			explicit operator bool() const { return function != nullptr; }
 		};
 		LifecycleFunction lookUpLifecycleFunction(
@@ -263,8 +260,8 @@ namespace mlir::rlc
 		{
 			mlir::Operation* function;
 			mlir::Location callLocation;
-			// the type of the instance run, for templates
-			mlir::FunctionType instance;
+			// the instance run, for templates
+			TemplateInstance instance;
 		};
 		// the calls being run, the outermost first
 		std::vector<Frame> callStack;
@@ -349,10 +346,9 @@ namespace mlir::rlc
 		// it.
 		mlir::FailureOr<bool> runPrecondition();
 
-		// Makes the call an instance of the template function, whose
-		// signature is instance: the template parameters stand for the types
-		// they take in it.
-		void setInstance(mlir::FunctionType instance);
+		// Makes the call one to this instance of the template function: the
+		// template parameters stand for the types they take in it.
+		void setInstance(TemplateInstance instance);
 		// After run, the slot a function returning a reference returned.
 		CtValue* getReturnedSlot() const { return returnedSlot; }
 
@@ -519,7 +515,7 @@ namespace mlir::rlc
 			llvm::ArrayRef<CtValue*> arguments,
 			mlir::Location callLocation,
 			CtValue** returnedSlot = nullptr,
-			mlir::FunctionType instance = nullptr);
+			TemplateInstance instance = {});
 
 	// Prints an error the way the compiled program does when it aborts, and
 	// emits it so that the calls that led to it are shown.

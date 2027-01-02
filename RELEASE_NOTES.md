@@ -28,6 +28,23 @@
 * An error in an imported file is shown at its `import`, with the file and the
   line it is in. Before, it was shown at that line of the open file.
 
+## Template arguments in calls
+
+* The template arguments of a function can be written in a call, as in
+  `make<Int>()`. They are needed for the parameters that the arguments do not
+  tell, which are those only used in the result or in the body of the function:
+  before, such a function could not be called. The ones that are not written are
+  deduced. See
+  [template functions](docs/sphinx_doc/language-reference.md#template-functions).
+* The names of such instances in the wrappers include the arguments:
+  `make_Int`.
+* `f(a < b, c > (d))` is now read as a call of `a` with template arguments.
+  Write `f((a < b), c > (d))` to compare.
+* The formatter keeps the template arguments of a call. In the language server
+  they are completed with what the parameter accepts, and definition, hover,
+  references and rename work on them.
+* An error in a type that is written twice is reported in both places.
+
 ## Preconditions
 
 * A condition of an action can be a validator, a value of any type with a function

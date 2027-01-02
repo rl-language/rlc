@@ -521,7 +521,10 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 
 	if (auto maybeType = mlir::dyn_cast<mlir::rlc::ScalarUseType>(t))
 	{
-		OS << maybeType.getReadType();
+		if (maybeType.getUnderlying() != nullptr)
+			typeToPretty(OS, maybeType.getUnderlying());
+		else
+			OS << maybeType.getReadType();
 		if (maybeType.getExplicitTemplateParameters().size() != 0)
 		{
 			OS << "<";
@@ -537,7 +540,6 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 				maybeType.getSize() !=
 						mlir::rlc::IntegerLiteralType::get(maybeType.getContext(), 0))
 		{
-			typeToPretty(OS, maybeType.getUnderlying());
 			OS << "[";
 			typeToPretty(OS, maybeType.getSize());
 			OS << "]";

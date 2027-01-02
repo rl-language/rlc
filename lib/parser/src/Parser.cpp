@@ -359,10 +359,14 @@ Expected<mlir::Value> Parser::primaryExpression()
 
 	if (accept<Token::Identifier>())
 	{
-		if (not accept<Token::ColonsColons>())
-			return builder.create<mlir::rlc::UnresolvedReference>(location, lIdent);
-
 		auto enumName = lIdent;
+		if (not accept<Token::ColonsColons>())
+		{
+			auto templateArguments = tryCallTemplateArguments();
+			return builder.create<mlir::rlc::UnresolvedReference>(
+					location, unkType(), enumName, templateArguments);
+		}
+
 		std::string enumField = "";
 		if (accept(Token::Identifier))
 		{
@@ -535,7 +539,7 @@ llvm::Expected<mlir::Value> Parser::canCallExpression()
  *					| "is" "Alternative"
  *					|("["expression"]"
  *					|"("argumentExpressionList ")" |
- *					. identifier? ["(" argumentExpressionList")"]))
+ *					. identifier? [callTemplateArguments? "(" argumentExpressionList")"]))
  *			| primaryExpression
  */
 Expected<mlir::Value> Parser::postFixExpression()
@@ -589,6 +593,7 @@ Expected<mlir::Value> Parser::postFixExpression()
 			std::string memberName = "";
 			if (accept<Token::Identifier>())
 				memberName = lIdent;
+			auto templateArguments = tryCallTemplateArguments();
 			auto callLoc = getCurrentSourcePos();
 			if (not accept<Token::LPar>())
 			{
@@ -602,7 +607,7 @@ Expected<mlir::Value> Parser::postFixExpression()
 			arguments->insert(arguments->begin(), std::move(exp));
 
 			auto ref = builder.create<mlir::rlc::UnresolvedReference>(
-					location, unkType(), memberName);
+					location, unkType(), memberName, templateArguments);
 
 			exp = builder
 								.create<mlir::rlc::CallOp>(
@@ -1989,6 +1994,78 @@ Expected<mlir::Type> Parser::templateArgument(bool allowExpansion)
 		argument = mlir::rlc::PackExpansionType::get(ctx, argument);
 	}
 	return argument;
+}
+
+/**
+ * callTemplateArguments : "<" [templateArgument ("," templateArgument)*] ">"
+ */
+Expected<mlir::ArrayAttr> Parser::callTemplateArguments()
+{
+	auto begin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+	llvm::SmallVector<mlir::Attribute, 2> arguments;
+	auto add = [&](mlir::Type type) {
+		arguments.push_back(
+				mlir::rlc::ShugarizedTypeAttr::get(
+						ctx,
+						mlir::rlc::SourceRangeAttr::get(
+								begin, mlir::cast<mlir::FileLineColLoc>(getLastTokenEndPos())),
+						type));
+	};
+	EXPECT_OPEN_ANGLE();
+	if (acceptCloseAngle())
+	{
+		add(mlir::rlc::TypePackType::get(ctx, {}));
+		return builder.getArrayAttr(arguments);
+	}
+	do
+	{
+		begin = mlir::cast<mlir::FileLineColLoc>(getCurrentSourcePos());
+		TRY(argument, templateArgument(/*allowExpansion=*/true));
+		add(*argument);
+	} while (accept<Token::Comma>());
+	EXPECT_CLOSE_ANGLE();
+	return builder.getArrayAttr(arguments);
+}
+
+/**
+ * Reads the template arguments of a call, if the name just read has any. In
+ * f<Int>(x) they are those of f, while in a < b they are not: the < starts them
+ * only when what follows can be read as such and the > is followed by a (.
+ * Otherwise returns null, without consuming anything.
+ */
+mlir::ArrayAttr Parser::tryCallTemplateArguments()
+{
+	if (current != Token::LAng)
+		return nullptr;
+	auto restore = [=,
+									this,
+									lexer = lexer,
+									current = current,
+									pos = pos,
+									lastTokenEndpos = lastTokenEndpos,
+									lInt64 = lInt64,
+									lDouble = lDouble,
+									lIdent = lIdent,
+									lString = lString,
+									lFormatString = lFormatString]() {
+		this->lexer = lexer;
+		this->current = current;
+		this->pos = pos;
+		this->lastTokenEndpos = lastTokenEndpos;
+		this->lInt64 = lInt64;
+		this->lDouble = lDouble;
+		this->lIdent = lIdent;
+		this->lString = lString;
+		this->lFormatString = lFormatString;
+		valueLiteralAllowed = false;
+	};
+	auto arguments = callTemplateArguments();
+	if (arguments and current == Token::LPar)
+		return *arguments;
+	if (not arguments)
+		llvm::consumeError(arguments.takeError());
+	restore();
+	return nullptr;
 }
 
 /**

@@ -168,7 +168,7 @@ namespace
 				CtSession& session, ActionFunction action, mlir::Location location)
 				: session(session)
 		{
-			session.callStack.push_back({ action, location, nullptr });
+			session.callStack.push_back({ action, location, {} });
 		}
 		~ActionCall() { session.callStack.pop_back(); }
 		ActionCall(const ActionCall&) = delete;

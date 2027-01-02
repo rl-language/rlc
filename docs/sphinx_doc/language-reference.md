@@ -299,6 +299,40 @@ Here `unbox(box)` deduces `T` as `Int`. An occurrence of the same
 parameter in another argument must agree. A trait before a type
 parameter restricts which types can match it.
 
+The arguments of a call do not always tell every parameter. Write the
+template arguments after the name of the function:
+
+```rlc
+import range
+
+cls Dog:
+    Int age
+
+fun<T> make() -> T:
+    let result : T
+    return result
+
+fun<Int N, T> copies(T value) -> T[N]:
+    let result : T[N]
+    for i in range(N):
+        result[i] = value
+    return result
+
+fun main() -> Int:
+    let dog = make<Dog>()
+    return dog.age + copies<3>(4)[2] - 4
+```
+
+The ones that are not written at the end, as `T` in `copies<3>(4)`, are
+deduced. A method is called in the same way, `box.convert<Float>()`,
+without the parameters of its class. What is written must fit the
+parameter: a type that has the trait, a value, a member of an enum or a
+function. `f<>()` gives an empty pack.
+
+A name followed by `<` starts template arguments only when what follows
+can be read as such, and the `>` is followed by `(`. Otherwise `<` compares,
+as in `a < b`.
+
 A class can restrict its parameters in the same way. `Widget... Kinds`
 restricts every type of a pack:
 

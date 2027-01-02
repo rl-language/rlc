@@ -658,7 +658,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				return mlir::failure();
 			if (argument->kind == TemplateArgument::Kind::type)
 			{
-				getTypes(list, &*argument);
+				getTypes(list, argument->trait.empty() ? nullptr : &*argument);
 				return mlir::success();
 			}
 			if (argument->kind == TemplateArgument::Kind::function)

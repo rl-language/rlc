@@ -17,7 +17,7 @@ namespace mlir::rlc
 	class TraitDefinition;
 	class ActionFunction;
 	class TraitMetaType;
-	class TraitMetaType;
+	class ShugarizedTypeAttr;
 
 	template<typename T>
 	class SymbolTable
@@ -163,6 +163,20 @@ namespace mlir::rlc
 			return shugarizedConverter.convertType(type);
 		}
 
+		// What the first template parameters of a function stand for in a call
+		// with written template arguments, as Int in make<Int>(). The others are
+		// deduced. Emits an error and fails if they do not fit the parameters.
+		mlir::FailureOr<llvm::SmallVector<mlir::Type>> bindFunctionArguments(
+				llvm::StringRef function,
+				llvm::ArrayRef<mlir::Type> parameters,
+				llvm::ArrayRef<ShugarizedTypeAttr> written);
+
+		// The types of the template arguments written in a valid call, keeping the
+		// names of the aliases. Fails without fitting them to the parameters.
+		mlir::FailureOr<llvm::SmallVector<mlir::Type>> convertFunctionArguments(
+				llvm::ArrayRef<mlir::Type> parameters,
+				llvm::ArrayRef<ShugarizedTypeAttr> written);
+
 		void setErrorLocation(mlir::Location newLoc) { loc = newLoc; }
 
 		// While set, a conversion that fails because a type name is unknown
@@ -294,15 +308,18 @@ namespace mlir::rlc
 				bool isMemberCall,
 				llvm::StringRef name,
 				mlir::ValueRange arguments,
-				bool logErrors = true);
+				bool logErrors = true,
+				llvm::ArrayRef<ShugarizedTypeAttr> templateArguments = {});
 
+		// templateArguments are those written between < and >, if any
 		mlir::Operation* emitCall(
 				mlir::Operation* callSite,
 				bool isMemberCall,
 				llvm::StringRef name,
 				mlir::ValueRange arguments,
 				bool log = true,
-				bool allowImplicitAssigns = true);
+				bool allowImplicitAssigns = true,
+				llvm::ArrayRef<ShugarizedTypeAttr> templateArguments = {});
 
 		ValueTable& getRootTable() { return values.front()->getRoot(); }
 

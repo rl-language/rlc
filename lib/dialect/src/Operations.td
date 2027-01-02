@@ -1376,13 +1376,15 @@ def RLC_CallOp : RLC_Dialect<"call",
     DeclareOpInterfaceMethods<SymbolUserOpInterface>,
 	DeclareOpInterfaceMethods<TypeCheckable>,
     DeclareOpInterfaceMethods<Serializable>,
-    DeclareOpInterfaceMethods<DefinitionUser>
+    DeclareOpInterfaceMethods<DefinitionUser>,
+    DeclareOpInterfaceMethods<TypeUser>
     ]>
 {
 
     let summary = "Call operation.";
 
-    let arguments = (ins AnyFunctionType:$callee, BoolAttr:$is_member_call, Variadic<AnyType>:$args);
+	// written_template_arguments holds the ShugarizedTypeAttr of Int in f<Int>(x)
+    let arguments = (ins AnyFunctionType:$callee, BoolAttr:$is_member_call, Variadic<AnyType>:$args, OptionalAttr<ArrayAttr>:$written_template_arguments);
     let results = (outs Variadic<AnyType>);
 
     let assemblyFormat = [{
@@ -1394,16 +1396,19 @@ def RLC_CallOp : RLC_Dialect<"call",
 			auto calleeType = callee.getType();
 			auto functionType = mlir::cast<FunctionType>(calleeType);
 			if (functionType.getResults().size() == 0 or functionType.getResults().front() == VoidType::get($_builder.getContext()))
-				build($_builder, $_state, mlir::TypeRange(), callee, is_member_call ,args);
+				build($_builder, $_state, mlir::TypeRange(), callee, is_member_call, args);
 			else
 			{
 
 				mlir::Type resType = functionType.getResults().front();
 				if (auto casted = mlir::dyn_cast<mlir::rlc::ReferenceType>(resType))
 					resType = casted.getUnderlying();
-				build($_builder, $_state, resType, callee, is_member_call, args);
+				build($_builder, $_state, mlir::TypeRange(resType), callee, is_member_call, args);
 			}
-        }]>    
+        }]>,
+        OpBuilder<(ins "mlir::TypeRange":$types, "Value":$callee, "bool":$is_member_call, "mlir::ValueRange":$args), [{
+			build($_builder, $_state, types, callee, is_member_call, args, mlir::ArrayAttr());
+        }]>
 	];
 
     let extraClassDeclaration = [{
@@ -2484,12 +2489,13 @@ def RLC_StorageCast : RLC_Dialect<"storage_cast", [DeclareOpInterfaceMethods<Typ
   }];
 }
 
-def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceMethods<TypeCheckable>]> {
+def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<TypeUser>]> {
   let summary = "statement list.";
 
-  let arguments = (ins StrAttr:$name);
+  let arguments = (ins StrAttr:$name, OptionalAttr<ArrayAttr>:$written_template_arguments);
   let description = [{
-	expression.
+	expression. The callee of f<Int>(x) has the ShugarizedTypeAttr of Int in
+	written_template_arguments.
   }];
   let results = (outs AnyType:$result);
 
@@ -2500,6 +2506,9 @@ def RLC_UnresolvedReference : RLC_Dialect<"unresolved_ref", [DeclareOpInterfaceM
   let builders = [
         OpBuilder<(ins "llvm::StringRef":$name), [{
             build($_builder, $_state, UnknownType::get($_builder.getContext()), name);
+    }]>,
+        OpBuilder<(ins "mlir::Type":$type, "llvm::StringRef":$name), [{
+            build($_builder, $_state, type, name, mlir::ArrayAttr());
     }]>];
 }
 
@@ -2658,9 +2667,22 @@ def RLC_MemSetZero : RLC_Dialect<"mem_set_zero"> {
 
 def RLC_TemplateInstantiationOp : RLC_Dialect<"template_instantiation", [DeclareOpInterfaceMethods<CompileTimeEvaluable>, DeclareOpInterfaceMethods<TypeCheckable>, DeclareOpInterfaceMethods<Serializable>]> {
 
-  let arguments = (ins FunctionType:$inputTemplate);
+  let description = [{
+	The instance of inputTemplate that has the type of result. The type does not
+	tell which instance it is when a template parameter cannot be deduced from
+	the arguments of the function, as in fun<T> name() -> StringLiteral. In that
+	case template_arguments has what each template parameter stands for, else it
+	is empty.
+  }];
+
+  let arguments = (ins FunctionType:$inputTemplate, DefaultValuedAttr<TypeArrayAttr, "{}">:$template_arguments);
 
   let results = (outs FunctionType:$result);
+
+  let builders = [
+        OpBuilder<(ins "mlir::Type":$type, "mlir::Value":$inputTemplate, "mlir::TypeRange":$template_arguments), [{
+            build($_builder, $_state, type, inputTemplate, $_builder.getTypeArrayAttr(llvm::to_vector(template_arguments)));
+    }]>];
 
   let assemblyFormat = [{
 	$inputTemplate type($inputTemplate) `->` type($result) attr-dict 

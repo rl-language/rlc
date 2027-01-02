@@ -43,16 +43,22 @@ namespace mlir::rlc
 									.getValue());
 
 			llvm::StringMap<llvm::SmallVector<NameLiteralAttr, 1>> referenced;
+			auto addReferences = [&](mlir::Type type) {
+				type.walk([&](mlir::rlc::ValueLiteralType value) {
+					if (auto id = mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(value.getValue()))
+						referenced[id.getName().getValue()].push_back(id);
+				});
+			};
 			getOperation().walk([&](mlir::rlc::TypeUser user) {
 				for (auto use : user.getShugarizedTypes())
-				{
-					if (not use)
-						continue;
-					use.getType().walk([&](mlir::rlc::ValueLiteralType value) {
-						if (auto id = mlir::dyn_cast<mlir::rlc::NameLiteralAttr>(value.getValue()))
-							referenced[id.getName().getValue()].push_back(id);
-					});
-				}
+					if (use)
+						addReferences(use.getType());
+			});
+			// the function in apply<double>(3)
+			getOperation().walk([&](mlir::rlc::TemplateInstantiationOp op) {
+				for (auto type :
+						 op.getTemplateArguments().getAsValueRange<mlir::TypeAttr>())
+					addReferences(type);
 			});
 
 			// a trait finds the functions it requires by name when a template

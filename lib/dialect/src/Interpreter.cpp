@@ -651,7 +651,7 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 		llvm::ArrayRef<CtValue*> arguments,
 		mlir::Location callLocation,
 		CtValue** returnedSlot,
-		mlir::FunctionType instance)
+		TemplateInstance instance)
 {
 	CtSessionScope scope;
 	auto& session = scope.get();
@@ -677,7 +677,7 @@ mlir::FailureOr<CtValue> mlir::rlc::callFunction(
 		return callNative(function, arguments, callLocation);
 
 	CompileTimeEvaluator evaluator(module, fun, arguments, callLocation);
-	if (instance != nullptr)
+	if (instance)
 		evaluator.setInstance(instance);
 	auto respected = evaluator.runPrecondition();
 	if (mlir::failed(respected))
@@ -1078,6 +1078,8 @@ namespace
 		{
 			CompileTimeEvaluator precondition(
 					evaluator.getModule(), fun, arguments, op.getLoc());
+			if (auto instance = (*callee)->getInstance())
+				precondition.setInstance(instance);
 			auto respected = precondition.runPrecondition();
 			if (mlir::failed(respected))
 				return mlir::failure();
@@ -1126,7 +1128,16 @@ namespace
 				return mlir::emitError(op.getLoc())
 							 << "internal error: instantiating a value that is not a "
 									"function";
-			evaluator.setValue(op.getResult(), CtValue::function(fun, signature));
+			TemplateInstance result{ signature, {} };
+			for (auto type :
+					 op.getTemplateArguments().getAsValueRange<mlir::TypeAttr>())
+			{
+				auto argument = evaluator.instantiate(type, op.getLoc());
+				if (mlir::failed(argument))
+					return mlir::failure();
+				result.arguments.push_back(*argument);
+			}
+			evaluator.setValue(op.getResult(), CtValue::function(fun, result));
 			return mlir::success();
 		}
 
@@ -1136,7 +1147,8 @@ namespace
 		auto& session = evaluator.getSession();
 		OverloadResolver resolver(
 				session.getBuilder(evaluator.getModule()).getSymbolTable());
-		auto [overload, overloadInstance] = resolver.resolveInstance(
+		auto [overload, overloadSignature, templateArguments] =
+				resolver.resolveInstance(
 				op.getLoc(),
 				false,
 				mlir::cast<mlir::StringAttr>(name).getValue(),
@@ -1153,8 +1165,9 @@ namespace
 			return mlir::emitError(op.getLoc())
 						 << "could not find the function " << name << " for "
 						 << prettyType(signature);
-		if (isTemplateType(overload.getType()).failed())
-			overloadInstance = nullptr;
+		TemplateInstance overloadInstance;
+		if (resolver.isTemplateFunction(overload))
+			overloadInstance = { overloadSignature, templateArguments };
 		evaluator.setValue(
 				op.getResult(), CtValue::function(fun, overloadInstance));
 		return mlir::success();
@@ -1646,13 +1659,7 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 				auto callee = evaluator.getInitialized(op.getCallee());
 				if (mlir::failed(callee))
 					return mlir::failure();
-				if ((*callee)->isActionMember())
-				{
-					evaluator.setValue(op.getResult(), (*callee)->asPrecondition());
-					return mlir::success();
-				}
-				evaluator.setValue(
-						op.getResult(), CtValue::precondition((*callee)->getFunction()));
+				evaluator.setValue(op.getResult(), (*callee)->asPrecondition());
 				return mlir::success();
 			})
 			.Case([&](CurrentFrameOp op) -> Result {
@@ -1770,7 +1777,7 @@ mlir::LogicalResult mlir::rlc::interpretOperation(
 							literal, mlir::cast<mlir::FunctionType>(*type).getInputs());
 					if (not fun)
 						return mlir::failure();
-					evaluator.setValue(op.getResult(), CtValue::function(fun, nullptr));
+					evaluator.setValue(op.getResult(), CtValue::function(fun));
 					return mlir::success();
 				}
 				evaluator.setValue(
@@ -1880,7 +1887,8 @@ namespace
 	}
 
 	// the name of the function a frame runs; the instances of templates also
-	// give the types of their arguments, as emit(Field<"slots">, Board)
+	// give the types of their arguments, as emit(Field<"slots">, Board), and what
+	// was written in the call if that is not enough, as make<Int>()
 	std::string nameOf(const CtSession::Frame& frame)
 	{
 		if (auto action = mlir::dyn_cast<ActionFunction>(frame.function))
@@ -1889,13 +1897,23 @@ namespace
 		if (not fun)
 			return "function";
 		std::string name = fun.getUnmangledName().str();
-		if (fun.getTemplateParameters().empty() or frame.instance == nullptr)
+		if (fun.getTemplateParameters().empty() or not frame.instance)
 			return name;
 		llvm::raw_string_ostream OS(name);
+		if (not frame.instance.arguments.empty())
+		{
+			OS << "<";
+			llvm::interleaveComma(
+					frame.instance.arguments, OS, [&](mlir::Type type) {
+						OS << prettyType(type);
+					});
+			OS << ">";
+		}
 		OS << "(";
-		llvm::interleaveComma(frame.instance.getInputs(), OS, [&](mlir::Type type) {
-			OS << prettyType(type);
-		});
+		llvm::interleaveComma(
+				frame.instance.signature.getInputs(), OS, [&](mlir::Type type) {
+					OS << prettyType(type);
+				});
 		OS << ")";
 		return name;
 	}

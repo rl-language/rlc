@@ -77,7 +77,7 @@ namespace mlir::rlc
 				else if (mlir::isa<ClassType>(owner))
 				{
 					OverloadResolver resolver(symbols);
-					auto [fn, signature] = resolver.resolveInstance(
+					auto [fn, signature, ignored] = resolver.resolveInstance(
 							loc,
 							true,
 							"get",

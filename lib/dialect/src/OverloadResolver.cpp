@@ -24,8 +24,20 @@ limitations under the License.
 mlir::rlc::TypeSubstitution mlir::rlc::OverloadResolver::deduceInstantiation(
 		mlir::Location callPoint,
 		mlir::FunctionType generic,
-		mlir::FunctionType concrete)
+		mlir::FunctionType concrete,
+		mlir::ArrayAttr parameters,
+		mlir::ArrayAttr templateArguments)
 {
+	if (templateArguments and not templateArguments.empty())
+	{
+		mlir::rlc::TypeSubstitution result;
+		for (auto [parameter, argument] : llvm::zip_equal(
+						 parameters.getAsValueRange<mlir::TypeAttr>(),
+						 templateArguments.getAsValueRange<mlir::TypeAttr>()))
+			result.add(parameter, argument);
+		return result;
+	}
+
 	llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type> deductions;
 	for (auto [first, second] :
 			 llvm::zip(generic.getInputs(), concrete.getInputs()))
@@ -194,48 +206,208 @@ mlir::LogicalResult mlir::rlc::OverloadResolver::deduceSubstitutions(
 	return mlir::failure();
 }
 
-mlir::Type mlir::rlc::OverloadResolver::deduceTemplateCallSiteType(
-		mlir::Location callPoint,
-		mlir::TypeRange callSiteArgumentTypes,
-		mlir::FunctionType possibleCallee,
-		mlir::TypeRange caleeTemplateArguments)
+static llvm::SmallVector<mlir::rlc::TemplateParameterType, 2> parametersOf(
+		mlir::Value candidate)
 {
-	llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type> substitutions;
-	for (auto [callSiteArgument, calleeArgument] :
-			 llvm::zip(callSiteArgumentTypes, possibleCallee.getInputs()))
-	{
-		if (deduceSubstitutions(
-						callPoint, substitutions, calleeArgument, callSiteArgument)
-						.failed())
-			return nullptr;
-	}
+	llvm::SmallVector<mlir::rlc::TemplateParameterType, 2> result;
+	// a function received as an argument is not defined by an operation
+	auto function = candidate.getDefiningOp<mlir::rlc::FunctionOp>();
+	if (not function)
+		return result;
+	for (auto type :
+			 function.getTemplateParameters().getAsValueRange<mlir::TypeAttr>())
+		if (auto parameter = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type))
+			result.push_back(parameter);
+	return result;
+}
 
-	for (auto templateParameter : caleeTemplateArguments)
+// The parameters of a method start with those of its class, which the object it
+// is called on tells. They are not written in the call.
+static size_t parametersOfClass(mlir::Value candidate)
+{
+	auto function = candidate.getDefiningOp<mlir::rlc::FunctionOp>();
+	if (not function)
+		return 0;
+	auto count =
+			function->getAttrOfType<mlir::IntegerAttr>("class_template_parameters");
+	return count ? count.getInt() : 0;
+}
+
+llvm::SmallVector<mlir::Type, 2>
+mlir::rlc::OverloadResolver::writableParameters(mlir::Value function)
+{
+	auto parameters = parametersOf(function);
+	return { parameters.begin() + parametersOfClass(function), parameters.end() };
+}
+
+// A variable or an argument that holds a function. Its type can name template
+// parameters of the function around it, but it is not a template itself.
+static bool holdsFunction(mlir::Value value)
+{
+	return mlir::isa<mlir::BlockArgument>(value) or
+				 value.getDefiningOp<mlir::rlc::DeclarationStatement>();
+}
+
+bool mlir::rlc::OverloadResolver::isTemplateFunction(mlir::Value function)
+{
+	if (holdsFunction(function))
+		return false;
+	// a parameter that is only used in the body does not show in the type
+	return isTemplateType(function.getType(), isTemplate).succeeded() or
+				 not parametersOf(function).empty();
+}
+
+std::optional<mlir::rlc::OverloadResolver::Deductions>
+mlir::rlc::OverloadResolver::bindWritten(
+		mlir::Location callPoint, mlir::Value candidate)
+{
+	Deductions result;
+	if (written.empty())
+		return result;
+	auto function = candidate.getDefiningOp<mlir::rlc::FunctionOp>();
+	auto parameters = parametersOf(candidate);
+	auto own =
+			llvm::ArrayRef(parameters).drop_front(parametersOfClass(candidate));
+	auto errorPoint = written.front().getLocation().getStart();
+	if (own.empty())
 	{
-		auto templateArg =
-				mlir::dyn_cast<mlir::rlc::TemplateParameterType>(templateParameter);
-		if (not templateArg)
+		mlir::emitError(errorPoint)
+				<< (function ? function.getUnmangledName() : llvm::StringRef("this"))
+				<< " is not a template, it takes no template arguments";
+		return std::nullopt;
+	}
+	auto bindings = converter->bindFunctionArguments(
+			function.getUnmangledName(),
+			llvm::SmallVector<mlir::Type>(own.begin(), own.end()),
+			written);
+	if (mlir::failed(bindings))
+		return std::nullopt;
+	for (auto [index, parameter, binding] :
+			 llvm::enumerate(own.take_front(bindings->size()), *bindings))
+	{
+		if (deduceSubstitutions(callPoint, result, parameter, binding).succeeded())
 			continue;
-		if (not substitutions.contains(templateArg))
-		{
-			return nullptr;
-		}
+		mlir::emitError(written[index].getLocation().getStart())
+				<< prettyType(binding) << " is not a " << parameter.getTrait().getName()
+				<< ", so it cannot be an argument of " << function.getUnmangledName();
+		return std::nullopt;
+	}
+	return result;
+}
+
+mlir::rlc::OverloadResolver::Instance mlir::rlc::OverloadResolver::match(
+		mlir::Location callPoint,
+		mlir::Value candidate,
+		mlir::TypeRange arguments)
+{
+	auto callee = mlir::cast<mlir::FunctionType>(candidate.getType());
+	if (holdsFunction(candidate))
+	{
+		if (not written.empty() or
+				mlir::TypeRange(callee.getInputs()) != arguments)
+			return {};
+		return { candidate, callee, {} };
 	}
 
-	if (possibleCallee.getNumResults() == 0)
-		return mlir::FunctionType::get(
-				possibleCallee.getContext(), callSiteArgumentTypes, mlir::TypeRange());
+	auto deduceArguments = [&](Deductions& deductions) {
+		return llvm::all_of(
+				llvm::zip(callee.getInputs(), arguments), [&](auto pair) {
+					return deduceSubstitutions(
+										 callPoint,
+										 deductions,
+										 std::get<0>(pair),
+										 std::get<1>(pair))
+							.succeeded();
+				});
+	};
+	auto parameters = parametersOf(candidate);
+	auto isKnown = [&](const Deductions& deductions) {
+		return llvm::all_of(parameters, [&](TemplateParameterType parameter) {
+			return deductions.contains(parameter);
+		});
+	};
 
-	// The function of a trait can return a parameter of the template around the
-	// call, as in `if x is Trait<T>`. No argument tells what it is, so it stays.
-	auto resultType = possibleCallee.getResult(0);
-	if (isTemplateType(resultType).succeeded())
-		resultType = mlir::rlc::TypeSubstitution(substitutions).apply(resultType);
+	Deductions deductions;
+	Instance result;
+	if (written.empty())
+	{
+		if (not deduceArguments(deductions) or not isKnown(deductions))
+			return {};
+	}
+	else
+	{
+		// the caller reports why, if nothing else matches
+		mlir::ScopedDiagnosticHandler silence(
+				callPoint.getContext(),
+				[](mlir::Diagnostic&) { return mlir::success(); });
+		auto bound = bindWritten(callPoint, candidate);
+		if (not bound)
+			return {};
+		deductions = std::move(*bound);
+		if (not deduceArguments(deductions))
+			return {};
+		// like the one of a class, a pack nothing is given to is empty
+		if (isPackParameter(parameters.back()))
+			deductions.try_emplace(
+					parameters.back(), TypePackType::get(callPoint.getContext(), {}));
+		if (not isKnown(deductions))
+			return {};
 
-	return mlir::FunctionType::get(
-			possibleCallee.getContext(),
-			callSiteArgumentTypes,
-			mlir::TypeRange(resultType));
+		// the same instance as the call without them, when that is possible
+		Deductions deduced;
+		if (not deduceArguments(deduced) or not isKnown(deduced))
+			for (auto parameter : parameters)
+				result.templateArguments.push_back(deductions.lookup(parameter));
+	}
+
+	llvm::SmallVector<mlir::Type, 1> results;
+	if (callee.getNumResults() != 0)
+	{
+		// The function of a trait can return a parameter of the template around
+		// the call, as in `if x is Trait<T>`. No argument tells what it is, so it
+		// stays.
+		results.push_back(callee.getResult(0));
+		if (isTemplateType(results[0]).succeeded())
+			results[0] = mlir::rlc::TypeSubstitution(deductions).apply(results[0]);
+	}
+	result.function = candidate;
+	result.signature =
+			mlir::FunctionType::get(callee.getContext(), arguments, results);
+	return result;
+}
+
+bool mlir::rlc::OverloadResolver::emitWrittenArgumentsError(
+		mlir::Location callPoint,
+		llvm::ArrayRef<mlir::Value> candidates,
+		size_t argumentsCount)
+{
+	if (written.empty())
+		return false;
+	std::optional<std::pair<mlir::Location, std::string>> error;
+	for (auto candidate : candidates)
+	{
+		auto type = mlir::dyn_cast<mlir::FunctionType>(candidate.getType());
+		if (not type or type.getNumInputs() != argumentsCount)
+			continue;
+		std::optional<std::pair<mlir::Location, std::string>> current;
+		{
+			mlir::ScopedDiagnosticHandler record(
+					callPoint.getContext(), [&](mlir::Diagnostic& diagnostic) {
+						if (not current)
+							current = { diagnostic.getLocation(), diagnostic.str() };
+						return mlir::success();
+					});
+			bindWritten(callPoint, candidate);
+		}
+		// another candidate accepts them, or has something else against them
+		if (not current or (error and error->second != current->second))
+			return false;
+		error = current;
+	}
+	if (not error)
+		return false;
+	mlir::emitError(error->first) << error->second;
+	return true;
 }
 
 static int argScore(mlir::Type calleArgType, mlir::Type callsiteArgType)
@@ -286,18 +458,15 @@ static void sortTemplatesOverloads(
 			});
 }
 
-static mlir::Value findBestMatch(
-		mlir::ValueRange candidates,
-		mlir::TypeRange arguments,
-		mlir::DenseMap<mlir::Type, bool>& isTemplateTypeCache)
+mlir::Value mlir::rlc::OverloadResolver::findBestMatch(
+		mlir::ValueRange candidates, mlir::TypeRange arguments)
 {
 	llvm::SmallVector<mlir::Value> nonTemplates;
 	llvm::SmallVector<mlir::Value> templates;
 
 	for (auto candidate : candidates)
 	{
-		if (mlir::rlc::isTemplateType(candidate.getType(), isTemplateTypeCache)
-						.succeeded())
+		if (isTemplateFunction(candidate))
 			templates.push_back(candidate);
 		else
 			nonTemplates.push_back(candidate);
@@ -325,6 +494,49 @@ llvm::ArrayRef<mlir::Value> mlir::rlc::OverloadResolver::candidates(
 	return symbolTable->get(name);
 }
 
+// For a candidate with parameters that its arguments do not tell, which were not
+// written either, how the call must be.
+static std::string howToWriteArguments(mlir::Value candidate, size_t written)
+{
+	auto parameters = parametersOf(candidate);
+	auto own = llvm::ArrayRef(parameters).drop_front(parametersOfClass(candidate));
+	auto inputs = mlir::cast<mlir::FunctionType>(candidate.getType()).getInputs();
+	auto isInInputs = [&](mlir::Type parameter) {
+		return llvm::any_of(inputs, [&](mlir::Type input) {
+			return input
+					.walk([&](mlir::Type type) {
+						return type == parameter ? mlir::WalkResult::interrupt()
+																		 : mlir::WalkResult::advance();
+					})
+					.wasInterrupted();
+		});
+	};
+	std::string missing;
+	size_t needed = 0;
+	for (auto [index, parameter] : llvm::enumerate(own))
+	{
+		if (index < written or isInInputs(parameter))
+			continue;
+		missing = parameter.getName().str();
+		needed = index + 1;
+	}
+	if (needed == 0)
+		return "";
+	std::string result = ", the arguments do not tell what " + missing +
+											 " is, so write it in the call: " +
+											 candidate.getDefiningOp<mlir::rlc::FunctionOp>()
+													 .getUnmangledName()
+													 .str() +
+											 "<";
+	llvm::raw_string_ostream OS(result);
+	llvm::interleaveComma(
+			own.take_front(needed), OS, [&](mlir::rlc::TemplateParameterType type) {
+				OS << type.getName();
+			});
+	OS << ">(...)";
+	return result;
+}
+
 mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		mlir::Location callPoint,
 		bool isMemberCall,
@@ -335,18 +547,31 @@ mlir::Value mlir::rlc::OverloadResolver::findOverload(
 			findOverloads(callPoint, isMemberCall, name, arguments);
 
 	if (not matching.empty())
-		if (auto value = findBestMatch(matching, arguments, isTemplate))
+		if (auto value = findBestMatch(matching, arguments))
 			return value;
 
 	if (errorEmitter and matching.empty() and
 			mlir::rlc::emitErrorIfDeferred(errorEmitter, name))
 		return nullptr;
 
+	if (errorEmitter and matching.empty() and
+			emitWrittenArgumentsError(callPoint, candidates(name, isMemberCall), arguments.size()))
+		return nullptr;
+
 	if (errorEmitter)
 	{
 		std::string error;
 		llvm::raw_string_ostream stream(error);
-		stream << "Could not find matching function " << name << "(";
+		stream << "Could not find matching function " << name;
+		if (not written.empty())
+		{
+			stream << "<";
+			llvm::interleaveComma(written, stream, [&](ShugarizedTypeAttr argument) {
+				stream << prettyType(argument.getDisplayType());
+			});
+			stream << ">";
+		}
+		stream << "(";
 		size_t index = 1;
 		for (auto argument : arguments)
 		{
@@ -368,7 +593,8 @@ mlir::Value mlir::rlc::OverloadResolver::findOverload(
 		if (errorEmitter and candidate.getDefiningOp())
 			auto _ = logRemark(
 					candidate.getDefiningOp(),
-					("Candidate: " + prettyType(candidate.getType())));
+					("Candidate: " + prettyType(candidate.getType()) +
+					 howToWriteArguments(candidate, written.size())));
 	}
 	return nullptr;
 }
@@ -378,28 +604,6 @@ static bool locsAreInSameFile(mlir::Location l, mlir::Location r)
 	auto casted1 = mlir::cast<mlir::FileLineColLoc>(l);
 	auto catsed2 = mlir::cast<mlir::FileLineColLoc>(r);
 	return casted1.getFilename() == catsed2.getFilename();
-}
-
-static llvm::SmallVector<mlir::Type, 2> templateArguments(mlir::Operation* op)
-{
-	llvm::SmallVector<mlir::Type, 2> toReturn;
-	// a function received as an argument is not defined by an operation
-	auto function = llvm::dyn_cast_or_null<mlir::rlc::FunctionOp>(op);
-	if (!function)
-		return toReturn;
-	for (auto parameter : function.getTemplateParameters())
-	{
-		toReturn.push_back(mlir::cast<mlir::TypeAttr>(parameter).getValue());
-	}
-	return toReturn;
-}
-
-// A variable or an argument that holds a function. Its type can name template
-// parameters of the function around it, but it is not a template itself.
-static bool holdsFunction(mlir::Value value)
-{
-	return mlir::isa<mlir::BlockArgument>(value) or
-				 value.getDefiningOp<mlir::rlc::DeclarationStatement>();
 }
 
 // Whether a parameter can be seen to not accept an argument without deducing
@@ -458,13 +662,6 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 				not locsAreInSameFile(candidate.getLoc(), callPoint))
 			continue;
 
-		if (holdsFunction(candidate))
-		{
-			if (mlir::TypeRange(casted.getInputs()) == arguments)
-				matching.push_back(candidate);
-			continue;
-		}
-
 		if (auto casted = candidate.getDefiningOp<mlir::rlc::FunctionOp>())
 		{
 			// the functions the compiler declares for enums are called either way
@@ -473,14 +670,8 @@ llvm::SmallVector<mlir::Value, 2> mlir::rlc::OverloadResolver::findOverloads(
 				continue;
 		}
 
-		if (deduceTemplateCallSiteType(
-						callPoint,
-						arguments,
-						mlir::cast<mlir::FunctionType>(candidate.getType()),
-						templateArguments(candidate.getDefiningOp())) != nullptr)
-		{
+		if (match(callPoint, candidate, arguments).function)
 			matching.push_back(candidate);
-		}
 	}
 	return matching;
 }
@@ -492,19 +683,15 @@ mlir::Value mlir::rlc::OverloadResolver::instantiateOverload(
 		llvm::StringRef name,
 		mlir::TypeRange arguments)
 {
-	auto [overload, instantiated] =
-			resolveInstance(loc, isMemberCall, name, arguments);
-	if (not overload)
-		return overload;
-	if (holdsFunction(overload) or
-			isTemplateType(overload.getType(), isTemplate).failed())
-		return overload;
+	auto instance = resolveInstance(loc, isMemberCall, name, arguments);
+	if (not instance.function or not isTemplateFunction(instance.function))
+		return instance.function;
 
 	return rewriter.create<mlir::rlc::TemplateInstantiationOp>(
-			loc, instantiated, overload);
+			loc, instance.signature, instance.function, instance.templateArguments);
 }
 
-std::pair<mlir::Value, mlir::FunctionType>
+mlir::rlc::OverloadResolver::Instance
 mlir::rlc::OverloadResolver::resolveInstance(
 		mlir::Location loc,
 		bool isMemberCall,
@@ -513,14 +700,6 @@ mlir::rlc::OverloadResolver::resolveInstance(
 {
 	auto overload = findOverload(loc, isMemberCall, name, arguments);
 	if (not overload)
-		return { overload, nullptr };
-	if (holdsFunction(overload))
-		return { overload, mlir::cast<mlir::FunctionType>(overload.getType()) };
-
-	auto instantiated = deduceTemplateCallSiteType(
-			loc,
-			arguments,
-			mlir::cast<mlir::FunctionType>(overload.getType()),
-			templateArguments(overload.getDefiningOp()));
-	return { overload, mlir::cast_or_null<mlir::FunctionType>(instantiated) };
+		return {};
+	return match(loc, overload, arguments);
 }

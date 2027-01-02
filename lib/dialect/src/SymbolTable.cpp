@@ -482,6 +482,63 @@ static void emitUnknownTypeName(
 	mlir::emitError(location) << "No known type named " << name;
 }
 
+// Converts one of the arguments written for a template. A name that is not a
+// type, given to a value parameter, is a member of the enum the parameter
+// expects, as in Tint<red>, or a function.
+static mlir::Type convertTemplateArgument(
+		mlir::TypeConverter& converter,
+		mlir::rlc::TypeTable& types,
+		mlir::ModuleOp module,
+		mlir::Location errorPoint,
+		bool deferCompileTimeCalls,
+		mlir::Type argument,
+		bool isValue)
+{
+	if (auto name = mlir::dyn_cast<mlir::rlc::ScalarUseType>(argument);
+			name and isValue and name.getUnderlying() == nullptr and
+			name.getExplicitTemplateParameters().empty() and
+			name.getSize() ==
+					mlir::rlc::IntegerLiteralType::get(name.getContext(), 0) and
+			types.getOne(name.getReadType()) == nullptr)
+	{
+		auto* context = name.getContext();
+		return mlir::rlc::UncheckedValueLiteralType::get(
+				context,
+				mlir::rlc::NameLiteralAttr::get(
+						context,
+						mlir::StringAttr::get(context, ""),
+						mlir::StringAttr::get(context, name.getReadType())));
+	}
+	auto parameter = converter.convertType(argument);
+	if (not parameter)
+		return nullptr;
+	if (mlir::rlc::hasUnexpandedPack(parameter) &&
+			!mlir::isa<mlir::rlc::UncheckedTemplateParameterType>(argument))
+	{
+		mlir::emitError(errorPoint, "a type pack must be expanded with ...");
+		return nullptr;
+	}
+	if (auto expansion = mlir::dyn_cast<mlir::rlc::PackExpansionType>(parameter))
+	{
+		auto pattern = expansion.getPattern();
+		bool hasList = false;
+		pattern.walk([&](mlir::rlc::TypeCallType call) {
+			hasList |= mlir::rlc::isTypeListBuiltin(module, call.getName());
+		});
+		if (mlir::rlc::isPackParameter(pattern))
+			return pattern;
+		if (!deferCompileTimeCalls ||
+				(!hasList && !mlir::rlc::hasUnexpandedPack(pattern)))
+		{
+			mlir::emitError(errorPoint, "expected a type pack to expand");
+			return nullptr;
+		}
+	}
+	return parameter;
+}
+
+// A conversion that fails returns std::nullopt. The converter remembers a null
+// type, and would not emit the error again for the same type elsewhere.
 static void registerConversions(
 		mlir::TypeConverter& converter,
 		mlir::rlc::TypeTable& types,
@@ -543,10 +600,10 @@ static void registerConversions(
 			});
 	converter.addConversion([](mlir::rlc::TemplateParameterType t) { return t; });
 	converter.addConversion([](mlir::rlc::TypePackType t) { return t; });
-	converter.addConversion([&](mlir::rlc::PackExpansionType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::PackExpansionType t) -> std::optional<mlir::Type> {
 		auto pattern = converter.convertType(t.getPattern());
 		if (!pattern)
-			return nullptr;
+			return std::nullopt;
 		return mlir::rlc::PackExpansionType::get(t.getContext(), pattern);
 	});
 	converter.addConversion([](mlir::rlc::TypeType t) { return t; });
@@ -557,9 +614,7 @@ static void registerConversions(
 				{
 					auto convertedUnderlying = converter.convertType(use.getUnderlying());
 					if (not convertedUnderlying)
-					{
-						return convertedUnderlying;
-					}
+						return std::nullopt;
 
 					if (auto casted =
 									mlir::dyn_cast<mlir::rlc::IntegerLiteralType>(use.getSize()))
@@ -573,7 +628,7 @@ static void registerConversions(
 
 					auto convertedSize = converter.convertType(use.getSize());
 					if (not convertedSize)
-						return convertedSize;
+						return std::nullopt;
 					return mlir::rlc::ArrayType::get(
 							use.getContext(), convertedUnderlying, convertedSize);
 				}
@@ -593,12 +648,12 @@ static void registerConversions(
 						{
 							auto step = converter.convertType(raw);
 							if (!step)
-								return nullptr;
+								return std::nullopt;
 							if (mlir::isa<IntegerLiteralType, UncheckedValueLiteralType,
 										PackExpansionType, TypePackType>(step))
 							{
 								mlir::emitError(errorPoint, "expected a type or field name in Path");
-								return nullptr;
+								return std::nullopt;
 							}
 							steps.push_back(step);
 						}
@@ -606,7 +661,7 @@ static void registerConversions(
 					if (steps.empty() || mlir::isa<TypePackType>(steps.front()))
 					{
 						mlir::emitError(errorPoint, "Path requires a root type");
-						return nullptr;
+						return std::nullopt;
 					}
 					auto path = makePath(steps);
 					// A path written in full must exist. One that depends on template
@@ -616,8 +671,6 @@ static void registerConversions(
 					return path;
 				}
 
-				// a name that is not a type, given to a value parameter, is a member
-				// of the enum the parameter expects, as in Tint<red>
 				auto valueParameters = [&]() {
 					llvm::SmallVector<bool, 4> isValue;
 					auto declared = types.getOne(use.getReadType());
@@ -634,54 +687,16 @@ static void registerConversions(
 				for (auto [index, templateParameter] :
 						 llvm::enumerate(use.getExplicitTemplateParameters()))
 				{
-					if (auto name =
-									mlir::dyn_cast<mlir::rlc::ScalarUseType>(templateParameter);
-							name and index < valueParameters.size() and
-							valueParameters[index] and name.getUnderlying() == nullptr and
-							name.getExplicitTemplateParameters().empty() and
-							name.getSize() ==
-									mlir::rlc::IntegerLiteralType::get(name.getContext(), 0) and
-							types.getOne(name.getReadType()) == nullptr)
-					{
-						auto *context = name.getContext();
-						explicitTemplateParameters.push_back(
-								mlir::rlc::UncheckedValueLiteralType::get(
-										context,
-										mlir::rlc::NameLiteralAttr::get(
-												context,
-												mlir::StringAttr::get(context, ""),
-												mlir::StringAttr::get(context, name.getReadType()))));
-						continue;
-					}
-					auto parameter = converter.convertType(templateParameter);
+					auto parameter = convertTemplateArgument(
+							converter,
+							types,
+							module,
+							errorPoint,
+							deferCompileTimeCalls,
+							templateParameter,
+							index < valueParameters.size() and valueParameters[index]);
 					if (not parameter)
 						return std::nullopt;
-					if (mlir::rlc::hasUnexpandedPack(parameter) &&
-							!mlir::isa<mlir::rlc::UncheckedTemplateParameterType>(
-									templateParameter))
-					{
-						mlir::emitError(
-								errorPoint, "a type pack must be expanded with ...");
-						return std::nullopt;
-					}
-					if (auto expansion =
-									mlir::dyn_cast<mlir::rlc::PackExpansionType>(parameter))
-					{
-						auto pattern = expansion.getPattern();
-						bool hasList = false;
-						pattern.walk([&](mlir::rlc::TypeCallType call) {
-							hasList |= mlir::rlc::isTypeListBuiltin(module, call.getName());
-						});
-						if (mlir::rlc::isPackParameter(pattern))
-							parameter = pattern;
-						else if (
-								!deferCompileTimeCalls ||
-								(!hasList && !mlir::rlc::hasUnexpandedPack(pattern)))
-						{
-							mlir::emitError(errorPoint, "expected a type pack to expand");
-							return std::nullopt;
-						}
-					}
 					explicitTemplateParameters.push_back(parameter);
 				}
 
@@ -744,7 +759,7 @@ static void registerConversions(
 				{
 					auto converted = converter.convertType(subtype);
 					if (not converted)
-						return converted;
+						return std::nullopt;
 					types.push_back(converted);
 				}
 
@@ -752,7 +767,7 @@ static void registerConversions(
 				{
 					auto converted = converter.convertType(subtype);
 					if (not converted)
-						return converted;
+						return std::nullopt;
 					outs.push_back(converted);
 				}
 
@@ -766,32 +781,32 @@ static void registerConversions(
 				{
 					auto converted = converter.convertType(subtype);
 					if (not converted)
-						return converted;
+						return std::nullopt;
 					types.push_back(converted);
 				}
 
 				auto converted = converter.convertType(use.getSubTypes().back());
 				if (not converted)
-					return converted;
+					return std::nullopt;
 
 				return mlir::FunctionType::get(use.getContext(), types, { converted });
 			});
-	converter.addConversion([&](mlir::rlc::ReferenceType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::ReferenceType t) -> std::optional<mlir::Type> {
 		auto converted = converter.convertType(t.getUnderlying());
 		if (not converted)
-			return converted;
+			return std::nullopt;
 		return mlir::rlc::ReferenceType::get(t.getContext(), converted);
 	});
-	converter.addConversion([&](mlir::rlc::FrameType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::FrameType t) -> std::optional<mlir::Type> {
 		auto converted = converter.convertType(t.getUnderlying());
 		if (not converted)
-			return converted;
+			return std::nullopt;
 		return mlir::rlc::FrameType::get(t.getContext(), converted);
 	});
-	converter.addConversion([&](mlir::rlc::ContextType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::ContextType t) -> std::optional<mlir::Type> {
 		auto converted = converter.convertType(t.getUnderlying());
 		if (not converted)
-			return converted;
+			return std::nullopt;
 		return mlir::rlc::ContextType::get(t.getContext(), converted);
 	});
 	converter.addConversion([](mlir::rlc::IntegerType t) { return t; });
@@ -803,33 +818,33 @@ static void registerConversions(
 	converter.addConversion([](mlir::rlc::ValueLiteralType t) { return t; });
 	converter.addConversion(
 			[](mlir::rlc::UncheckedValueLiteralType t) { return t; });
-	converter.addConversion([&](mlir::rlc::OwningPtrType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::OwningPtrType t) -> std::optional<mlir::Type> {
 		auto converted = converter.convertType(t.getUnderlying());
 		if (converted == nullptr)
-			return converted;
+			return std::nullopt;
 		return mlir::rlc::OwningPtrType::get(t.getContext(), converted);
 	});
-	converter.addConversion([&](mlir::rlc::AlternativeType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::AlternativeType t) -> std::optional<mlir::Type> {
 		llvm::SmallVector<mlir::Type, 2> content;
 		for (mlir::Type underlying : t.getUnderlying())
 		{
 			auto converted = converter.convertType(underlying);
 			if (converted == nullptr)
-				return nullptr;
+				return std::nullopt;
 			content.push_back(converted);
 		}
 
 		return mlir::rlc::AlternativeType::get(
 				t.getContext(), content, t.getName());
 	});
-	converter.addConversion([&](mlir::rlc::ArrayType t) -> mlir::Type {
+	converter.addConversion([&](mlir::rlc::ArrayType t) -> std::optional<mlir::Type> {
 		auto converted = converter.convertType(t.getUnderlying());
 		if (converted == nullptr)
-			return converted;
+			return std::nullopt;
 		return mlir::rlc::ArrayType::get(t.getContext(), converted, t.getSize());
 	});
 	converter.addConversion(
-			[&](mlir::rlc::ClassType t) -> mlir::Type { return t; });
+			[&](mlir::rlc::ClassType t) -> std::optional<mlir::Type> { return t; });
 	converter.addConversion(
 			[&](mlir::rlc::UncheckedTemplateParameterType t)
 					-> std::optional<mlir::Type> {
@@ -937,6 +952,99 @@ mlir::rlc::RLCTypeConverter::RLCTypeConverter(mlir::ModuleOp op)
 			*evaluatedCalls,
 			*pendingRequirements,
 			false);
+}
+
+mlir::FailureOr<llvm::SmallVector<mlir::Type>>
+mlir::rlc::RLCTypeConverter::convertFunctionArguments(
+		llvm::ArrayRef<mlir::Type> parameters,
+		llvm::ArrayRef<ShugarizedTypeAttr> written)
+{
+	llvm::SmallVector<mlir::Type> result;
+	for (auto [index, argument] : llvm::enumerate(written))
+	{
+		auto parameter =
+				index < parameters.size()
+						? mlir::dyn_cast<TemplateParameterType>(parameters[index])
+						: TemplateParameterType();
+		setErrorLocation(argument.getLocation().getStart());
+		auto converted = convertTemplateArgument(
+				shugarizedConverter,
+				types,
+				module,
+				loc,
+				deferCompileTimeCalls,
+				argument.getType(),
+				parameter and parameter.isValueParameter());
+		if (not converted)
+			return mlir::failure();
+		result.push_back(converted);
+	}
+	return result;
+}
+
+mlir::FailureOr<llvm::SmallVector<mlir::Type>>
+mlir::rlc::RLCTypeConverter::bindFunctionArguments(
+		llvm::StringRef function,
+		llvm::ArrayRef<mlir::Type> parameters,
+		llvm::ArrayRef<ShugarizedTypeAttr> written)
+{
+	auto parameterAt = [&](size_t index) {
+		return index < parameters.size()
+							 ? mlir::dyn_cast<TemplateParameterType>(parameters[index])
+							 : TemplateParameterType();
+	};
+	llvm::SmallVector<mlir::Type> arguments;
+	for (auto [index, argument] : llvm::enumerate(written))
+	{
+		setErrorLocation(argument.getLocation().getStart());
+		auto parameter = parameterAt(index);
+		auto converted = convertTemplateArgument(
+				converter,
+				types,
+				module,
+				loc,
+				deferCompileTimeCalls,
+				argument.getType(),
+				parameter and parameter.isValueParameter());
+		if (not converted)
+			return mlir::failure();
+		auto plain = converted;
+		while (auto alias = mlir::dyn_cast<AliasType>(plain))
+			plain = alias.getUnderlying();
+		if (parameter and not parameter.isValueParameter() and
+				mlir::isa<IntegerLiteralType>(plain))
+			return mlir::emitError(loc)
+						 << "the parameter " << parameter.getName() << " of " << function
+						 << " expects a type, not the value " << prettyType(converted);
+		arguments.push_back(converted);
+	}
+	setErrorLocation(written.front().getLocation().getStart());
+
+	bool variadic = not parameters.empty() and isPackParameter(parameters.back());
+	// the parameters that are not written, a pack too, are deduced
+	if (written.size() <= parameters.size() - variadic)
+		parameters = parameters.take_front(written.size());
+	else if (not variadic)
+		return mlir::emitError(loc)
+					 << function << " has " << parameters.size() << " template parameter"
+					 << (parameters.size() == 1 ? "" : "s") << ", but " << written.size()
+					 << " arguments were written";
+
+	llvm::SmallVector<mlir::Type> bindings;
+	if (not bindTemplateArguments(parameters, arguments, bindings))
+		return mlir::emitError(loc)
+					 << "a type pack must be the only argument given to the pack "
+							"parameter of "
+					 << function;
+	if (mlir::failed(checkValueArguments(
+					function,
+					parameters,
+					bindings,
+					loc,
+					makeLiteralLookup(types, module),
+					module)))
+		return mlir::failure();
+	return bindings;
 }
 
 mlir::rlc::RLCTypeConverter::RLCTypeConverter(
@@ -1320,18 +1428,21 @@ mlir::Operation* mlir::rlc::ModuleBuilder::emitCall(
 		llvm::StringRef name,
 		mlir::ValueRange arguments,
 		bool emitLog,
-		bool allowImplicitAssigns)
+		bool allowImplicitAssigns,
+		llvm::ArrayRef<ShugarizedTypeAttr> templateArguments)
 {
-	if (auto maybeCast = emitCast(rewriter, callSite, name, arguments))
-		return maybeCast;
+	if (templateArguments.empty())
+	{
+		if (auto maybeCast = emitCast(rewriter, callSite, name, arguments))
+			return maybeCast;
 
-	if (auto* maybeCast = emitBuiltinAssign(
-					*this, callSite, name, arguments, allowImplicitAssigns))
-		return maybeCast;
+		if (auto* maybeCast = emitBuiltinAssign(
+						*this, callSite, name, arguments, allowImplicitAssigns))
+			return maybeCast;
+	}
 
-	auto argTypes = arguments.getType();
-	auto overload =
-			resolveFunctionCall(callSite, isMemberCall, name, arguments, emitLog);
+	auto overload = resolveFunctionCall(
+			callSite, isMemberCall, name, arguments, emitLog, templateArguments);
 
 	if (overload == nullptr)
 		return nullptr;
@@ -1351,10 +1462,13 @@ mlir::Value mlir::rlc::ModuleBuilder::resolveFunctionCall(
 		bool isMemberCall,
 		llvm::StringRef name,
 		mlir::ValueRange arguments,
-		bool logErrors)
+		bool logErrors,
+		llvm::ArrayRef<ShugarizedTypeAttr> templateArguments)
 {
 	mlir::rlc::OverloadResolver resolver(
 			getSymbolTable(), logErrors ? callSite : nullptr);
+	if (not templateArguments.empty())
+		resolver.setTemplateArguments(templateArguments, getConverter());
 	return resolver.instantiateOverload(
 			rewriter, isMemberCall, callSite->getLoc(), name, arguments);
 }

@@ -30,6 +30,17 @@ namespace mlir::rlc
 		{
 		}
 
+		// The call wrote template arguments, as Int in make<Int>(). Only the
+		// templates they fit match, and the parameters that are not written are
+		// deduced. Both arguments must outlive the resolver.
+		void setTemplateArguments(
+				llvm::ArrayRef<ShugarizedTypeAttr> arguments,
+				RLCTypeConverter& converter)
+		{
+			written = arguments;
+			this->converter = &converter;
+		}
+
 		// like find overload, except that if the found overload is a template, it
 		// gets istantiated
 		mlir::Value instantiateOverload(
@@ -51,15 +62,6 @@ namespace mlir::rlc
 				llvm::StringRef name,
 				mlir::TypeRange arguments);
 
-		// returns the type of the intantiated template if possibleCallee is the
-		// type of a template, or returns possibleCallee if it is not a template.
-		// returns nullptr if the overload does not match
-		mlir::Type deduceTemplateCallSiteType(
-				mlir::Location callPoint,
-				mlir::TypeRange callSiteArgumentTypes,
-				mlir::FunctionType possibleCallee,
-				mlir::TypeRange templateParameters);
-
 		mlir::LogicalResult deduceSubstitutions(
 				mlir::Location callPoint,
 				llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type>&
@@ -67,10 +69,16 @@ namespace mlir::rlc
 				mlir::Type calleeArgument,
 				mlir::Type callSiteArgument);
 
-		// the function name(arguments) calls and the signature of the
-		// instance that is called, which is the type of the function when it
-		// is not a template. Returns a null function if there is none.
-		std::pair<mlir::Value, mlir::FunctionType> resolveInstance(
+		// What a call refers to. function is null if there is none.
+		struct Instance
+		{
+			mlir::Value function;
+			// the type of the function when it is not a template
+			mlir::FunctionType signature;
+			// see template_arguments of TemplateInstantiationOp
+			llvm::SmallVector<mlir::Type, 2> templateArguments;
+		};
+		Instance resolveInstance(
 				mlir::Location loc,
 				bool isMemberCall,
 				llvm::StringRef name,
@@ -78,20 +86,57 @@ namespace mlir::rlc
 
 		// the replacements of the template parameters of generic that turn its
 		// arguments and result into those of concrete, the signature of one of
-		// its instantiations
+		// its instantiations. templateArguments are those of the
+		// TemplateInstantiationOp, and parameters what they are given to.
 		TypeSubstitution deduceInstantiation(
 				mlir::Location callPoint,
 				mlir::FunctionType generic,
-				mlir::FunctionType concrete);
+				mlir::FunctionType concrete,
+				mlir::ArrayAttr parameters = nullptr,
+				mlir::ArrayAttr templateArguments = nullptr);
+
+		// The parameters that a call of function can write, without those of the
+		// class of a method, which the object it is called on tells.
+		static llvm::SmallVector<mlir::Type, 2> writableParameters(
+				mlir::Value function);
+
+		// if function must be instantiated to be called
+		bool isTemplateFunction(mlir::Value function);
 
 		private:
 		// the values a call to name can refer to
 		llvm::ArrayRef<mlir::Value> candidates(
 				llvm::StringRef name, bool isMemberCall) const;
 
+		using Deductions =
+				llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type>;
+
+		// what the written template arguments give to the parameters of
+		// candidate, or nothing, after emitting an error, if they do not fit
+		std::optional<Deductions> bindWritten(
+				mlir::Location callPoint, mlir::Value candidate);
+
+		// The instance of candidate that arguments call, which has a null
+		// function if candidate does not accept them.
+		Instance match(
+				mlir::Location callPoint,
+				mlir::Value candidate,
+				mlir::TypeRange arguments);
+
+		// Emits the error of the written template arguments if it is why no
+		// candidate matches.
+		bool emitWrittenArgumentsError(
+				mlir::Location callPoint, llvm::ArrayRef<mlir::Value> candidates,
+				size_t argumentsCount);
+
+		mlir::Value findBestMatch(
+				mlir::ValueRange candidates, mlir::TypeRange arguments);
+
 		ValueTable* symbolTable;
 		mlir::Operation* errorEmitter;
 		mlir::DenseMap<mlir::Type, bool> isTemplate;
+		llvm::ArrayRef<ShugarizedTypeAttr> written;
+		RLCTypeConverter* converter = nullptr;
 	};
 
 }	 // namespace mlir::rlc

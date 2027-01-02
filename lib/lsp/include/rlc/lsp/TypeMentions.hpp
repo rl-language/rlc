@@ -55,7 +55,7 @@ namespace mlir::rlc::lsp
 		mlir::Type type;
 	};
 
-	// What a class accepts as one of its template arguments.
+	// What a class or a function accepts as one of its template arguments.
 	struct TemplateArgument
 	{
 		enum class Kind
@@ -68,7 +68,7 @@ namespace mlir::rlc::lsp
 			function
 		};
 		Kind kind;
-		// the name of a trait, or Exactly<Name>
+		// the name of a trait, or Exactly<Name>. Empty if any type fits.
 		std::string trait;
 		mlir::Type valueType;
 	};
@@ -110,9 +110,9 @@ namespace mlir::rlc::lsp
 		std::optional<std::vector<LiteralSuggestion>> insideLiteral(
 				llvm::StringRef text);
 
-		// what fits at the end of text, if that is a template argument of a class,
-		// as in `Boxed<Area{padding: 15}, `. Nothing if it is another place, or if
-		// the class accepts any type there.
+		// what fits at the end of text, if that is a template argument of a class
+		// or of a call, as in `Boxed<Area{padding: 15}, `. Nothing if it is another
+		// place, or if the class accepts any type there.
 		std::optional<TemplateArgument> templateArgumentAfter(llvm::StringRef text);
 
 		// Whether a class or alias may implement the trait of argument. This only
@@ -139,6 +139,10 @@ namespace mlir::rlc::lsp
 		mlir::Type elementOf(mlir::Type owner);
 		std::vector<std::pair<std::string, mlir::Type>> fieldsOf(mlir::Type owner);
 		bool mayImplement(llvm::StringRef type, llvm::StringRef trait, int depth);
+		std::optional<TemplateArgument> templateArgumentAt(
+				llvm::ArrayRef<mlir::Attribute> parameters,
+				size_t index,
+				mlir::Type cls);
 
 		// a function of a trait, or one that may implement it
 		struct Signature

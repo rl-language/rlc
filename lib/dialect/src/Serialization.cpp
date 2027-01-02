@@ -16,6 +16,7 @@ limitations under the License.
 #include <set>
 
 #include "Annotations.hpp"
+#include "TemplateArguments.hpp"
 
 #include "llvm/ADT/StringExtras.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -690,6 +691,21 @@ void mlir::rlc::CallOp::serialize(
 	}
 
 	serializeExpression(callee, OS, ctx);
+	if (auto arguments = getShugarizedTypes(); not arguments.empty())
+	{
+		OS << "<";
+		llvm::interleaveComma(
+				arguments, OS, [&](mlir::rlc::ShugarizedTypeAttr argument) {
+					auto type = argument.getDisplayType();
+					// the empty pack of f<>()
+					if (mlir::isa<mlir::rlc::TypePackType>(type))
+						return;
+					serializeType(type, OS, ctx);
+					if (mlir::rlc::isPackParameter(type))
+						OS << "...";
+				});
+		OS << ">";
+	}
 	OS << "(";
 	size_t i = getIsMemberCall();
 	for (auto arg : llvm::drop_begin(getArgs(), getIsMemberCall()))

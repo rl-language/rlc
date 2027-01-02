@@ -18,6 +18,8 @@ limitations under the License.
 #include "ImplicitFunctions.hpp"
 #include "LowerForFields.hpp"
 #include "TemplateArguments.hpp"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/IRMapping.h"
@@ -39,6 +41,9 @@ namespace mlir::rlc
 			mlir::rlc::TemplateInstantiationOp op)
 	{
 		for (auto type : op.getType().getInputs())
+			if (isTemplateType(type).succeeded())
+				return false;
+		for (auto type : op.getTemplateArguments().getAsValueRange<mlir::TypeAttr>())
 			if (isTemplateType(type).succeeded())
 				return false;
 		return true;
@@ -161,6 +166,59 @@ namespace mlir::rlc
 
 		bool compileTimeEvaluationFailed = false;
 
+		// The names of functions tell them apart by the types they receive, and
+		// those of make<Int>() and make<Bool>() are the same. They are called
+		// make_Int and make_Bool, in the wrappers too.
+		void renameInstance(
+				OverloadResolver& resolver,
+				mlir::rlc::TemplateInstantiationOp op,
+				mlir::rlc::FunctionOp original,
+				mlir::rlc::FunctionOp instance)
+		{
+			auto inputsOnly = [](mlir::FunctionType type) {
+				return mlir::FunctionType::get(type.getContext(), type.getInputs(), {});
+			};
+			// the wrappers tell apart functions with the same name by their
+			// arguments
+			auto signature = [&](llvm::StringRef name, mlir::rlc::FunctionOp function) {
+				return mlir::rlc::mangledName(
+						name,
+						function.getIsMemberFunction(),
+						inputsOnly(function.getFunctionType()));
+			};
+			if (functionNames.empty())
+				for (auto function : getOperation().getOps<mlir::rlc::FunctionOp>())
+					functionNames.insert(
+							signature(function.getUnmangledName(), function));
+
+			auto deduced = resolver.deduceInstantiation(
+					op.getLoc(),
+					inputsOnly(original.getFunctionType()),
+					inputsOnly(op.getType()));
+			std::string name = original.getUnmangledName().str();
+			for (auto [parameter, argument] : llvm::zip_equal(
+							 original.getTemplateParameters().getAsValueRange<mlir::TypeAttr>(),
+							 op.getTemplateArguments().getAsValueRange<mlir::TypeAttr>()))
+			{
+				if (deduced.lookup(parameter))
+					continue;
+				name += "_";
+				// Vector<Int> gives Vector_Int
+				for (char c : prettyType(argument))
+					if (llvm::isAlnum(c))
+						name += c;
+					else if (name.back() != '_')
+						name += '_';
+				while (name.back() == '_')
+					name.pop_back();
+			}
+			auto unique = name;
+			for (size_t i = 2; not functionNames.insert(signature(unique, instance)).second; i++)
+				unique = name + "_" + std::to_string(i);
+			instance.setUnmangledName(unique);
+		}
+		llvm::StringSet<> functionNames;
+
 		mlir::Value instantiate(
 				mlir::rlc::ModuleBuilder& builder,
 				mlir::IRRewriter& rewriter,
@@ -169,12 +227,21 @@ namespace mlir::rlc
 		{
 			rewriter.setInsertionPoint(op.getInputTemplate().getDefiningOp());
 			OverloadResolver resolver(builder.getSymbolTable());
-			auto* clone = rewriter.clone(*op.getInputTemplate().getDefiningOp());
+			auto original =
+					mlir::cast<mlir::rlc::FunctionOp>(op.getInputTemplate().getDefiningOp());
+			auto* clone = rewriter.clone(*original);
 
 			resolver
 					.deduceInstantiation(
-							op.getLoc(), op.getInputTemplate().getType(), op.getType())
+							op.getLoc(),
+							op.getInputTemplate().getType(),
+							op.getType(),
+							original.getTemplateParameters(),
+							op.getTemplateArguments())
 					.applyTo(clone);
+			if (not op.getTemplateArguments().empty())
+				renameInstance(
+						resolver, op, original, mlir::cast<mlir::rlc::FunctionOp>(clone));
 
 			clone->walk([](MemberAccess access) {
 				if (!access->hasAttr("after_pack"))
@@ -219,13 +286,16 @@ namespace mlir::rlc
 			public:
 			mlir::Operation* originalTemplate;
 			mlir::Type instationationType;
+			mlir::Attribute templateArguments;
 
 			bool operator<(const AlreadyReplacedMapEntry& other) const
 			{
-				return std::pair{ originalTemplate,
-													instationationType.getAsOpaquePointer() } <
-							 std::pair{ other.originalTemplate,
-													other.instationationType.getAsOpaquePointer() };
+				return std::tuple{ originalTemplate,
+													 instationationType.getAsOpaquePointer(),
+													 templateArguments.getAsOpaquePointer() } <
+							 std::tuple{ other.originalTemplate,
+													 other.instationationType.getAsOpaquePointer(),
+													 other.templateArguments.getAsOpaquePointer() };
 			}
 		};
 
@@ -320,7 +390,8 @@ namespace mlir::rlc
 					continue;
 
 				auto input = op.getInputTemplate();
-				if (isTemplateType(input.getType()).failed())
+				if (isTemplateType(input.getType()).failed() and
+						op.getTemplateArguments().empty())
 				{
 					op.replaceAllUsesWith(input);
 					op.erase();
@@ -328,7 +399,9 @@ namespace mlir::rlc
 				}
 
 				auto [instance, isNew] = alreadyReplaced.try_emplace(
-						AlreadyReplacedMapEntry{ input.getDefiningOp(), op.getType() });
+						AlreadyReplacedMapEntry{ input.getDefiningOp(),
+																		 op.getType(),
+																		 op.getTemplateArguments() });
 				if (isNew)
 				{
 					instance->second =

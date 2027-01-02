@@ -231,19 +231,31 @@ CtValue CtValue::function(mlir::Operation* function)
 }
 
 CtValue CtValue::function(
-		mlir::Operation* function, mlir::FunctionType instance)
+		mlir::Operation* function, TemplateInstance instance)
 {
 	auto value = CtValue::function(function);
-	if (instance != nullptr)
-		value.attribute = mlir::TypeAttr::get(instance);
+	if (not instance)
+		return value;
+	// the signature, and then the arguments
+	llvm::SmallVector<mlir::Attribute, 4> types{ mlir::TypeAttr::get(
+			instance.signature) };
+	for (auto type : instance.arguments)
+		types.push_back(mlir::TypeAttr::get(type));
+	value.attribute =
+			mlir::ArrayAttr::get(instance.signature.getContext(), types);
 	return value;
 }
 
-CtValue CtValue::precondition(mlir::Operation* function)
+TemplateInstance CtValue::getInstance() const
 {
-	auto value = CtValue::function(function);
-	value.integerValue = 1;
-	return value;
+	TemplateInstance instance;
+	if (kind != Kind::function or attribute == nullptr)
+		return instance;
+	auto types = llvm::to_vector(
+			mlir::cast<mlir::ArrayAttr>(attribute).getAsValueRange<mlir::TypeAttr>());
+	instance.signature = mlir::cast<mlir::FunctionType>(types.front());
+	llvm::append_range(instance.arguments, llvm::drop_begin(types));
+	return instance;
 }
 
 CtValue CtValue::actionMember(mlir::Operation* action, int64_t member)
@@ -470,13 +482,13 @@ CtSession::LifecycleFunction CtSession::lookUpLifecycleFunction(
 					getBuilder(module).getSymbolTable(), name, arguments))
 	{
 		OverloadResolver resolver(getBuilder(module).getSymbolTable());
-		auto [function, instance] = resolver.resolveInstance(
+		auto [function, signature, templateArguments] = resolver.resolveInstance(
 				mlir::UnknownLoc::get(module.getContext()), true, name, arguments);
 		if (function != nullptr)
 		{
 			result.function = function.getDefiningOp();
-			if (isTemplateType(function.getType()).succeeded())
-				result.instance = instance;
+			if (resolver.isTemplateFunction(function))
+				result.instance = { signature, templateArguments };
 		}
 	}
 	lifecycleFunctions[key] = result;
@@ -574,10 +586,21 @@ mlir::FailureOr<CtValue> CompileTimeEvaluator::run()
 	return mlir::failure();
 }
 
-void CompileTimeEvaluator::setInstance(mlir::FunctionType instance)
+void CompileTimeEvaluator::setInstance(TemplateInstance instance)
 {
+	if (not instance.arguments.empty())
+	{
+		for (auto [parameter, argument] : llvm::zip_equal(
+						 mlir::cast<FunctionOp>(fun)
+								 .getTemplateParameters()
+								 .getAsValueRange<mlir::TypeAttr>(),
+						 instance.arguments))
+			substitutions.add(parameter, argument);
+		return;
+	}
 	auto& session = getSession();
-	std::pair<mlir::Type, mlir::Type> key(getFunctionType(fun), instance);
+	std::pair<mlir::Type, mlir::Type> key(
+			getFunctionType(fun), instance.signature);
 	if (session.isInterpreting())
 	{
 		auto known = session.instances.find(key);
@@ -590,7 +613,7 @@ void CompileTimeEvaluator::setInstance(mlir::FunctionType instance)
 	auto& table = session.getBuilder(module).getSymbolTable();
 	OverloadResolver resolver(table);
 	substitutions = resolver.deduceInstantiation(
-			callLocation, getFunctionType(fun), instance);
+			callLocation, getFunctionType(fun), instance.signature);
 	if (session.isInterpreting())
 		session.instances.try_emplace(key, substitutions);
 }
@@ -1278,13 +1301,14 @@ static mlir::FailureOr<CtValue*> callByName(
 	auto module = evaluator.getModule();
 	OverloadResolver resolver(
 			evaluator.getSession().getBuilder(module).getSymbolTable());
-	auto [function, instance] =
+	auto [function, signature, templateArguments] =
 			resolver.resolveInstance(location, true, name, types);
 	if (function == nullptr or not function.getDefiningOp<FunctionOp>())
 		return mlir::emitError(location)
 					 << "could not find the function " << name << " to iterate";
-	if (isTemplateType(function.getType()).failed())
-		instance = nullptr;
+	TemplateInstance instance;
+	if (resolver.isTemplateFunction(function))
+		instance = { signature, templateArguments };
 	CtValue* returnedSlot = nullptr;
 	auto result = callFunction(
 			module,

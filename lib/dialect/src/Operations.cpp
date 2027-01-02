@@ -1065,6 +1065,8 @@ mlir::LogicalResult mlir::rlc::UncheckedCanOp::typeCheck(
 			getLoc(), call.getCallee());
 	auto newCall = builder.getRewriter().create<mlir::rlc::CallOp>(
 			call.getLoc(), properCanOp, call.getIsMemberCall(), call.getArgs());
+	newCall.setWrittenTemplateArgumentsAttr(
+			call.getWrittenTemplateArgumentsAttr());
 	if (call.getNumResults() == 1)
 	{
 		call.replaceAllUsesWith(newCall.getResults());
@@ -2230,6 +2232,45 @@ static mlir::Value functionParameterCallee(
 			parameter);
 }
 
+// The template arguments of a valid call, as the formatter and the language
+// server need them.
+static mlir::ArrayAttr checkedTemplateArguments(
+		mlir::rlc::ModuleBuilder &builder,
+		mlir::Value callee,
+		llvm::ArrayRef<mlir::rlc::ShugarizedTypeAttr> written)
+{
+	if (auto instance = callee.getDefiningOp<mlir::rlc::TemplateInstantiationOp>())
+		callee = instance.getInputTemplate();
+	auto checked = builder.getConverter().convertFunctionArguments(
+			mlir::rlc::OverloadResolver::writableParameters(callee), written);
+	assert(mlir::succeeded(checked) && "the arguments of a valid call are valid");
+	llvm::SmallVector<mlir::Attribute> result;
+	for (auto [argument, type] : llvm::zip(written, *checked))
+		result.push_back(argument.replaceType(type));
+	return builder.getRewriter().getArrayAttr(result);
+}
+
+static llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2> writtenArguments(
+		std::optional<mlir::ArrayAttr> arguments)
+{
+	if (not arguments)
+		return {};
+	return llvm::to_vector<2>(
+			arguments->getAsRange<mlir::rlc::ShugarizedTypeAttr>());
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::CallOp::getShugarizedTypes()
+{
+	return writtenArguments(getWrittenTemplateArguments());
+}
+
+llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr, 2>
+mlir::rlc::UnresolvedReference::getShugarizedTypes()
+{
+	return writtenArguments(getWrittenTemplateArguments());
+}
+
 mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
@@ -2238,8 +2279,16 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 	mlir::Operation *newCall = nullptr;
 	auto unresolvedCallee =
 			getCallee().getDefiningOp<mlir::rlc::UnresolvedReference>();
+	llvm::SmallVector<mlir::rlc::ShugarizedTypeAttr> templateArguments;
+	if (unresolvedCallee)
+		templateArguments = unresolvedCallee.getShugarizedTypes();
 	if (auto callee = functionParameterCallee(builder, *this))
 	{
+		if (not templateArguments.empty())
+			return logError(
+					*this,
+					unresolvedCallee.getName() +
+							" is a function, it takes no template arguments");
 		rewriter.setInsertionPoint(getOperation());
 		auto call =
 				rewriter.create<mlir::rlc::CallOp>(getLoc(), callee, false, getArgs());
@@ -2251,6 +2300,13 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 	}
 	if (isCallToCompileTimeFunction(*this))
 	{
+		if (not templateArguments.empty())
+			return logError(
+					*this,
+					unresolvedCallee.getName() +
+							" is a compile time function, it receives types as arguments, "
+							"as in " +
+							unresolvedCallee.getName() + "(Int)");
 		rewriter.setInsertionPoint(getOperation());
 		auto call = rewriter.create<mlir::rlc::CompileTimeCallOp>(
 				getLoc(),
@@ -2279,9 +2335,18 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 				unresolvedCallee,
 				getIsMemberCall(),
 				unresolvedCallee.getName(),
-				getArgs());
+				getArgs(),
+				/*log=*/true,
+				/*allowImplicitAssigns=*/true,
+				templateArguments);
 		if (newCall == nullptr)
 			return mlir::failure();
+		if (not templateArguments.empty())
+		{
+			auto call = mlir::cast<mlir::rlc::CallOp>(newCall);
+			call.setWrittenTemplateArgumentsAttr(checkedTemplateArguments(
+					builder, call.getCallee(), templateArguments));
+		}
 	}
 	else
 	{
