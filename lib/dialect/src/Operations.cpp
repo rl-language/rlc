@@ -4430,8 +4430,9 @@ llvm::SmallVector<mlir::Operation *, 2> mlir::rlc::CallOp::getUsedOperations()
 	if (auto casted = mlir::dyn_cast_or_null<mlir::rlc::TemplateInstantiationOp>(
 					getCallee().getDefiningOp()))
 		toReturn.push_back(casted.getInputTemplate().getDefiningOp());
-	else
-		toReturn.push_back(getCallee().getDefiningOp());
+	// a function received as an argument has none
+	else if (auto *function = getCallee().getDefiningOp())
+		toReturn.push_back(function);
 	return toReturn;
 }
 

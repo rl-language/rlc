@@ -489,7 +489,11 @@ static mlir::LogicalResult deduceClassBody(
 			requirements.required.push_back({ checkedParameterType, trait });
 		if (not checkedParameterType)
 		{
-			return mlir::rlc::logError(op, "While analyzing class declaration, could not understand the semantics of " + mlir::rlc::prettyType(unchecked)) ;
+			return mlir::rlc::logError(
+					decl,
+					"While analyzing class declaration, could not understand the "
+					"semantics of " +
+							mlir::rlc::prettyType(unchecked));
 		}
 		checkedTemplateParameters.push_back(checkedParameterType);
 		auto actualType =

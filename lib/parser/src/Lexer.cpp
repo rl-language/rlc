@@ -924,10 +924,15 @@ Token Lexer::nextWithoutTrailingConsume()
 		std::string asWritten;
 		parsingString = true;
 		asWritten += eatChar();
-		lInt64 = eatCharLiteral();
+		// the file can end after the first '
+		if (*in != '\0')
+			lInt64 = eatCharLiteral();
 		asWritten += lInt64;
 		if (*in != '\'')
+		{
+			parsingString = false;
 			return Token::Error;
+		}
 		asWritten += eatChar();
 		lString = escapeString(asWritten);
 		parsingString = false;

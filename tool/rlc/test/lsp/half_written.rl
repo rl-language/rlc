@@ -9,6 +9,7 @@
 # RUN: rlc-lsp --annotated %t/can.rl -i %stdlib | FileCheck %t/can.rl
 # RUN: rlc-lsp --annotated %t/after_return.rl -i %stdlib | FileCheck %t/after_return.rl
 # RUN: rlc-lsp --annotated %t/subaction.rl -i %stdlib | FileCheck %t/subaction.rl
+# RUN: rlc-lsp --annotated %t/enum_value.rl -i %stdlib | FileCheck %t/enum_value.rl --implicit-check-not=terminator
 
 # Files as they are while someone types them.
 
@@ -123,3 +124,15 @@ act draft(frm Ring ring) -> Draft:
 #                   ^ completion
 # CHECK: completion
 # CHECK-NEXT: current Int
+
+#--- enum_value.rl
+enum Color:
+    red:
+        Int number = 1
+    blue:
+        Int number .
+
+fun main() -> Int:
+    return Color::red.value
+    #             ^ hover
+    # CHECK: Unexpected token: 'Dot', expected 'Equal'

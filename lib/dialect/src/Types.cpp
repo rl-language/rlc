@@ -590,8 +590,25 @@ static void typeToPretty(llvm::raw_ostream &OS, mlir::Type t)
 		return;
 	}
 
-	t.dump();
-	assert(false && "unrechable");
+	// what was written and could not be checked
+	if (auto pattern = mlir::dyn_cast<mlir::rlc::TypePatternType>(t))
+	{
+		typeToPretty(OS, pattern.getPattern());
+		return;
+	}
+	if (auto function = mlir::dyn_cast<mlir::rlc::FunctionUseType>(t))
+	{
+		OS << "(";
+		llvm::interleave(
+				function.getSubTypes(),
+				OS,
+				[&](mlir::Type type) { typeToPretty(OS, type); },
+				" -> ");
+		OS << ")";
+		return;
+	}
+
+	OS << t;
 }
 namespace mlir::rlc
 {

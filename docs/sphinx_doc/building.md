@@ -105,6 +105,41 @@ Write `name=value` after a request for the parameters it needs besides the
 position, as in `^ rename newName=Disk`. The comments that follow a request are
 not part of the program. The tests are in `tool/rlc/test/lsp`.
 
+### Fuzz the language server
+
+`rlc-fuzz-lsp` edits programs the way someone who is writing them does, and after
+each edit sends every request at 24 of the words, or at all of them with
+`--every-word`. It stops when the server crashes,
+hangs, or parses a program into something invalid.
+
+```bash
+mkdir found
+rlc-release/tool/rlc-fuzz-lsp/rlc-fuzz-lsp --stdlib=rlc/stdlib -max_total_time=60 found rlc/tool/rlc/test/lsp
+```
+
+The programs in the last directory are the ones it starts from, and it only
+writes in the first one. The program that fails is written in the current
+directory, as `crash-...` or `timeout-...`. Give it back to the tool to open it again.
+`--verbose` prints the requests, and the last one is the one that failed:
+
+```bash
+rlc-release/tool/rlc-fuzz-lsp/rlc-fuzz-lsp --stdlib=rlc/stdlib --verbose crash-95da1d
+```
+
+To make it shorter, still failing:
+
+```bash
+rlc-release/tool/rlc-fuzz-lsp/rlc-fuzz-lsp --stdlib=rlc/stdlib --every-word -minimize_crash=1 -max_total_time=60 crash-95da1d
+```
+
+The other options are the ones of [libFuzzer](https://llvm.org/docs/LibFuzzer.html).
+Use `-seed=` to repeat a run.
+
+It finds more when the compiler is built to tell it which edits reach new code,
+and to check memory. Use another build directory for that, with
+`-DCMAKE_CXX_FLAGS="-O1 -g -fsanitize=address,fuzzer-no-link"` and
+`-DCMAKE_BUILD_TYPE=None`, which keeps the assertions.
+
 ## Build the language server for web pages
 
 `build.py` also compiles `rlc-lsp` to WebAssembly, so that an editor in a web page can use it without a server. The result is `rlc-lsp.js` and `rlc-lsp.wasm` in `rlc-wasm/install/lib/rlc/wasm`. The standard library is embedded in them.

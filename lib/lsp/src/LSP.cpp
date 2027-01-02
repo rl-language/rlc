@@ -1210,6 +1210,11 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		if (not casted)
 			return;
 
+		// a function received as an argument
+		if (auto call = mlir::dyn_cast<mlir::rlc::CallOp>(nearestDecl))
+			if (auto argument = mlir::dyn_cast<mlir::BlockArgument>(call.getCallee()))
+				addLocation(argument.getLoc(), locations);
+
 		for (auto *op : casted.getUsedOperations())
 		{
 			auto action = mlir::dyn_cast<mlir::rlc::ActionFunction>(op);
@@ -1665,7 +1670,10 @@ static std::string hoverText(mlir::Operation *op)
 	}
 	if (auto casted = llvm::dyn_cast<mlir::rlc::CallOp>(op))
 	{
-		return hoverText(casted.getCallee().getDefiningOp());
+		// a function received as an argument has no declaration
+		if (auto *function = casted.getCallee().getDefiningOp())
+			return hoverText(function);
+		return writtenType(casted.getCallee().getType());
 	}
 	if (auto casted = llvm::dyn_cast<mlir::rlc::TemplateInstantiationOp>(op))
 	{

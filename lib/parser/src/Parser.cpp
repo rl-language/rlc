@@ -3010,8 +3010,13 @@ Expected<mlir::rlc::EnumFieldDeclarationOp> Parser::enumFieldDeclaration()
 		auto* inner = builder.createBlock(&current.getBody());
 		builder.setInsertionPointToEnd(inner);
 
-		EXPECT(Token::Equal, onExit());
-		TRY(exp, expression(), onExit());
+		// a field without its value is not kept
+		const auto onError = [&]() {
+			current.erase();
+			onExit();
+		};
+		EXPECT(Token::Equal, onError());
+		TRY(exp, expression(), onError());
 		current->setLoc((*exp).getLoc());
 
 		builder.create<mlir::rlc::Yield>(

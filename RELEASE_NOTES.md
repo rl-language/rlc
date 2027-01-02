@@ -28,6 +28,12 @@
 * A half-written `can`, an `actions:` without options, and an `act<T>` without a
   name do not crash the language server.
 * A statement written after a `return` does not stop the suggestions.
+* Definition and hover on a call to a function received as an argument do not
+  crash the language server.
+* A file that ends after a `'`, and a field of an `enum` whose value is half
+  written, do not break the language server.
+* `rlc-fuzz-lsp` edits programs and sends requests to the language server, to
+  find what makes it crash.
 * A type used as the size of an array, as in `Int[Ring]`, is an error. Before, it
   was accepted, or crashed the compiler.
 * Completion gives the template action functions after `act name -> Type = `, and

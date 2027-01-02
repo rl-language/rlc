@@ -468,6 +468,10 @@ The second is only built with `RLC_WASM_LSP`, which skips everything else in
 `lsp` link: extend it if they need another library of LLVM. The workflows do
 not build it.
 
+`rlc-fuzz-lsp` edits programs and sends requests to the server. Run it after a
+change to the parser, the type checker or the server. `Edits.cpp` has the edits.
+`ctest -R fuzz-lsp` is a short run of it.
+
 `prettyType` writes paths in their long form, and `rlc_serialize` in the short
 one. Only types that were checked can be serialized.
 
