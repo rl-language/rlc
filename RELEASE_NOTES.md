@@ -25,6 +25,13 @@
   variable, a field, a constant, an alias, an `else` or a `return` without a
   value, and between the fields of an `enum`.
 * A comment after `assert(condition, "message")` does not change the message.
+* A half-written `can`, an `actions:` without options, and an `act<T>` without a
+  name do not crash the language server.
+* A statement written after a `return` does not stop the suggestions.
+* A type used as the size of an array, as in `Int[Ring]`, is an error. Before, it
+  was accepted, or crashed the compiler.
+* Completion gives the template action functions after `act name -> Type = `, and
+  what the trait asks for after a value of type `T`, as in `fun<Deck T>`.
 * An error in an imported file is shown at its `import`, with the file and the
   line it is in. Before, it was shown at that line of the open file.
 
@@ -39,6 +46,8 @@
   evaluates it when it is not an action.
 * An option of `actions:` that does not start with an `act`, and a `subaction`
   in a `for` loop, are errors. Before, they crashed the compiler or the program.
+* `subaction` can use an action function that is written later in the file.
+  Before, its actions were missing, or the compiler crashed.
 
 ## Template arguments in calls
 

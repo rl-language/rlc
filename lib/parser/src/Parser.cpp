@@ -522,9 +522,12 @@ llvm::Expected<mlir::Value> Parser::canCallExpression()
 	auto* bb = builder.createBlock(&canExp.getBody());
 	builder.setInsertionPointToStart(bb);
 
+	// what was read stays, for the suggestions of the language server
 	auto onExit = [&]() {
-		canExp.erase();
+		for (auto& op : llvm::make_early_inc_range(*bb))
+			op.moveBefore(canExp);
 		builder.setInsertionPointAfter(canExp);
+		canExp.erase();
 	};
 
 	TRY(exp, postFixExpression(), onExit());
@@ -1191,7 +1194,19 @@ llvm::Expected<mlir::rlc::SubActionStatement> Parser::subActionStatement()
 	auto onExit = [&, this](bool success) -> mlir::rlc::SubActionStatement {
 		builder.restoreInsertionPoint(insertionPoint);
 		if (not success)
+		{
+			// what was read stays, for the suggestions of the language server
+			for (auto* region : { &forwardedArgsRegion, &bodyRegion })
+				for (auto& block : *region)
+					while (not block.empty() and
+								 not block.front().hasTrait<mlir::OpTrait::IsTerminator>())
+					{
+						auto* op = &block.front();
+						op->remove();
+						builder.insert(op);
+					}
 			return nullptr;
+		}
 		auto operation =
 				builder.create<mlir::rlc::SubActionStatement>(location, name, runOnce);
 		operation.getBody().takeBody(bodyRegion);
@@ -1203,9 +1218,9 @@ llvm::Expected<mlir::rlc::SubActionStatement> Parser::subActionStatement()
 	builder.createBlock(&forwardedArgsRegion);
 	if (accept<Token::LPar>())
 	{
-		TRY(list, argumentExpressionList());
+		TRY(list, argumentExpressionList(), onExit(false));
 		expressions = *list;
-		EXPECT(Token::RPar);
+		EXPECT(Token::RPar, onExit(false));
 	}
 	builder.create<mlir::rlc::Yield>(getCurrentSourcePos(), expressions);
 	builder.createBlock(&bodyRegion);
@@ -1287,11 +1302,14 @@ llvm::Expected<mlir::rlc::ActionsStatement> Parser::actionsStatement()
 		for (auto* op : ops[i])
 			op->moveBefore(bb, bb->end());
 
-		if (not mlir::isa<mlir::rlc::Yield>(ops[i].back()) and
-				not mlir::isa<mlir::rlc::ReturnStatement>(ops[i].back()))
+		// there are none while the first act is being written
+		if (ops[i].empty() or
+				not mlir::isa<mlir::rlc::Yield, mlir::rlc::ReturnStatement>(
+						ops[i].back()))
 		{
-			builder.setInsertionPointAfter(ops[i].back());
-			builder.create<mlir::rlc::Yield>(ops[i].back()->getLoc());
+			builder.setInsertionPointToEnd(bb);
+			builder.create<mlir::rlc::Yield>(
+					ops[i].empty() ? location : ops[i].back()->getLoc());
 		}
 	}
 	builder.setInsertionPointAfter(statements);
@@ -1693,6 +1711,16 @@ Expected<mlir::rlc::AssertOp> Parser::assertStatement()
 }
 
 Expected<mlir::Operation*> Parser::statement()
+{
+	auto* block = builder.getBlock();
+	auto parsed = anyStatement();
+	// the statement may have been left half written, in a block of its own
+	if (not parsed)
+		builder.setInsertionPointToEnd(block);
+	return parsed;
+}
+
+Expected<mlir::Operation*> Parser::anyStatement()
 {
 	if (current == Token::KeywordAction)
 		return actionStatement();
@@ -2770,15 +2798,26 @@ Expected<mlir::Operation*> Parser::actionSignature(
 		}
 	};
 
-	TRY(args, functionArguments(), onExit());
+	// actionDefinition writes the end of the precondition when there is no error
+	auto onError = [&]() {
+		auto decl = llvm::dyn_cast<mlir::rlc::ActionFunction>(onExit());
+		if (not decl)
+			return;
+		auto pos = builder.saveInsertionPoint();
+		builder.setInsertionPointToEnd(&decl.getPrecondition().front());
+		emitYieldIfNeeded(getCurrentSourcePos());
+		builder.restoreInsertionPoint(pos);
+	};
+
+	TRY(args, functionArguments(), onError());
 
 	info = *args;
 
 	std::string name;
 	if (actionFunction)
 	{
-		EXPECT(Token::Arrow, onExit());
-		EXPECT(Token::Identifier, onExit());
+		EXPECT(Token::Arrow, onError());
+		EXPECT(Token::Identifier, onError());
 		name = lIdent;
 	}
 	retType = mlir::rlc::ClassType::getIdentified(ctx, name, {});
@@ -2850,7 +2889,12 @@ Expected<mlir::Operation*> Parser::topLevelAction(bool emitClasses)
 	auto definition = actionDefinition(location);
 	builder.restoreInsertionPoint(position);
 	if (not definition)
+	{
+		// the language server looks at what was read, if the name was there
+		if (holder.getBody().front().empty())
+			holder.erase();
 		return definition.takeError();
+	}
 	return holder.getOperation();
 }
 

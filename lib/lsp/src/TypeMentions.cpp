@@ -204,7 +204,9 @@ class TypeMentions::Scanner
 	{
 		auto declared = owner.typeNamed(name);
 		auto cls = mlir::dyn_cast_if_present<mlir::rlc::ClassType>(declared);
-		if (not cls or llvm::is_contained(arguments, mlir::Type()))
+		if (not cls or llvm::any_of(arguments, [](mlir::Type argument) {
+					return not argument or mlir::isa<mlir::rlc::UnknownType>(argument);
+				}))
 			return declared;
 		auto type = mlir::rlc::ClassType::getIdentified(
 				cls.getContext(), cls.getName(), arguments);

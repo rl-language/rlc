@@ -1534,6 +1534,35 @@ namespace mlir::rlc
 	}
 }	 // namespace mlir::rlc
 
+// Type checks the action function that has type as frame, if there is one and
+// it was not done yet, because it can be written later in the file.
+static mlir::LogicalResult checkActionOf(
+		mlir::rlc::ModuleBuilder &builder, mlir::Type type)
+{
+	auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+	if (not casted or not builder.isClassOfAction(casted))
+		return mlir::success();
+
+	auto actionFunction =
+			builder.getActionOf(casted).getDefiningOp<mlir::rlc::ActionFunction>();
+
+	builder.removeActionFromRootTable(actionFunction);
+	builder.removeAction(actionFunction);
+	auto newF = mlir::rlc::detail::typeCheckAction(
+			actionFunction, &builder.getRootTable());
+	if (not newF)
+		return mlir::failure();
+
+	builder.addActionToRootTable(newF);
+	// Type checking an action replaces it, and first does so to those it
+	// uses, which this builder still knows as the erased ones.
+	if (newF != actionFunction)
+		builder.registerAllActions();
+	else
+		builder.registerAction(newF);
+	return mlir::success();
+}
+
 mlir::LogicalResult mlir::rlc::SubActionStatement::typeCheck(
 		mlir::rlc::ModuleBuilder &builder)
 {
@@ -1567,6 +1596,14 @@ mlir::LogicalResult mlir::rlc::SubActionStatement::typeCheck(
 			dependsOnParameters = true;
 			continue;
 		}
+		llvm::SmallVector<mlir::Type, 2> types({ frameVar.getType() });
+		if (auto alternative = mlir::dyn_cast<AlternativeType>(types.front()))
+			types.assign(
+					alternative.getUnderlying().begin(),
+					alternative.getUnderlying().end());
+		for (auto type : types)
+			if (checkActionOf(builder, type).failed())
+				return mlir::failure();
 		if (waitsForActions(builder, frameVar.getType()))
 			frames.push_back(frameVar);
 		else if (isInCopy and not isPartlyAction(builder, frameVar.getType()))
@@ -2340,35 +2377,6 @@ mlir::LogicalResult mlir::rlc::ArrayCallOp::typeCheck(
 	return mlir::success();
 }
 
-static mlir::LogicalResult maybeInstantiateAction(
-		mlir::rlc::ModuleBuilder &builder, mlir::Value maybeActionClass)
-{
-	auto casted = dyn_cast<mlir::rlc::ClassType>(maybeActionClass.getType());
-	if (not casted or not builder.isClassOfAction(casted))
-		return mlir::success();
-
-	auto actionFunction =
-			builder.getActionOf(casted).getDefiningOp<mlir::rlc::ActionFunction>();
-
-	builder.removeActionFromRootTable(actionFunction);
-	builder.removeAction(actionFunction);
-	auto newF = mlir::rlc::detail::typeCheckAction(
-			actionFunction, &builder.getRootTable());
-
-	if (newF)
-	{
-		builder.addActionToRootTable(newF);
-		// Type checking an action replaces it, and first does so to those it
-		// uses, which this builder still knows as the erased ones.
-		if (newF != actionFunction)
-			builder.registerAllActions();
-		else
-			builder.registerAction(newF);
-		return mlir::success();
-	}
-	return mlir::failure();
-}
-
 // The callee of F(args), where F is a Function template parameter. Which
 // function it is, and what it returns, is known once the template is
 // instantiated. Until then the call returns function_result(F).
@@ -2535,7 +2543,7 @@ mlir::LogicalResult mlir::rlc::CallOp::typeCheck(
 		if (unresolvedCallee)
 			rewriter.eraseOp(unresolvedCallee);
 
-		return maybeInstantiateAction(builder, newCall->getResults()[0]);
+		return checkActionOf(builder, newCall->getResults()[0].getType());
 	}
 
 	if (newCall->getNumResults() == 0 and not getResults().empty() and
@@ -3461,6 +3469,10 @@ mlir::LogicalResult mlir::rlc::UnresolvedMemberAccess::typeCheck(
 	{
 		return logError(*this, "Member accesses cannot refer to a empty name");
 	}
+
+	if (not structType.isInitialized() and
+			checkActionOf(builder, structType).failed())
+		return mlir::failure();
 
 	for (const auto &index : llvm::enumerate(structType.getMembers()))
 	{

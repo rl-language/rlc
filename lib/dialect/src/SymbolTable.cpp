@@ -472,6 +472,24 @@ static mlir::Type instantiateTemplate(
 	return result;
 }
 
+// Reports sizes that are not numbers, such as Int[Ring]
+static bool checkArraySize(mlir::Type size, mlir::Location location)
+{
+	using namespace mlir::rlc;
+	if (not mlir::isa<
+					ClassType,
+					ArrayType,
+					AlternativeType,
+					IntegerType,
+					FloatType,
+					BoolType>(removeCompileTimeShugar(size)))
+		return true;
+	mlir::emitError(location)
+			<< "The size of an array must be a number, not the type "
+			<< prettyType(size);
+	return false;
+}
+
 static void emitUnknownTypeName(
 		mlir::ModuleOp module, mlir::Location location, llvm::StringRef name)
 {
@@ -635,7 +653,8 @@ static void registerConversions(
 					}
 
 					auto convertedSize = converter.convertType(use.getSize());
-					if (not convertedSize)
+					if (not convertedSize or
+							not checkArraySize(convertedSize, errorPoint))
 						return std::nullopt;
 					return mlir::rlc::ArrayType::get(
 							use.getContext(), convertedUnderlying, convertedSize);
@@ -742,10 +761,10 @@ static void registerConversions(
 						mlir::rlc::hasRequirements(maybeType))
 					pendingRequirements.emplace_back(errorPoint, maybeType);
 				// Round<Draft> is DraftRound, but it must be printed as written
-				if (not deshugarizeAliases and
+				auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(maybeType);
+				if (cls and not deshugarizeAliases and
 						not use.getExplicitTemplateParameters().empty() and
-						mlir::cast<mlir::rlc::ClassType>(maybeType).getName() !=
-								use.getReadType())
+						cls.getName() != use.getReadType())
 					maybeType = mlir::rlc::AliasType::get(
 							use.getReadType(), maybeType, explicitTemplateParameters);
 
@@ -761,6 +780,8 @@ static void registerConversions(
 				auto convertedSize = converter.convertType(use.getSize());
 				if (not convertedSize)
 					return convertedSize;
+				if (not checkArraySize(convertedSize, errorPoint))
+					return std::nullopt;
 
 				return mlir::rlc::ArrayType::get(
 						use.getContext(), maybeType, convertedSize);

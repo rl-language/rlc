@@ -94,6 +94,7 @@ namespace rlc
 		llvm::Expected<mlir::rlc::ExpressionStatement> expressionStatement();
 		llvm::Expected<mlir::rlc::IfStatement> ifStatement();
 		llvm::Expected<mlir::Operation*> statement();
+		llvm::Expected<mlir::Operation*> anyStatement();
 		llvm::Expected<mlir::rlc::ActionStatement> actionStatement();
 		llvm::Expected<mlir::rlc::ActionsStatement> actionsStatement();
 		llvm::Expected<mlir::rlc::DeclarationStatement> declarationStatement();

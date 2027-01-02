@@ -133,6 +133,48 @@ static mlir::rlc::TypeDeclarer getTypeDeclarer(
 	return nullptr;
 }
 
+// Statements can be written after a return, as while adding one to the end of a
+// function, and would stop everything else from being checked. The return is
+// reported, and put last.
+static void moveReturnsLast(mlir::ModuleOp module)
+{
+	llvm::SmallVector<mlir::rlc::ReturnStatement> early;
+	module.walk([&](mlir::rlc::ReturnStatement statement) {
+		if (&statement->getBlock()->back() != statement.getOperation())
+			early.push_back(statement);
+	});
+	for (auto statement : early)
+	{
+		auto &last = statement->getBlock()->back();
+		// one that the parser adds when it stops at an error is not an error
+		if (not mlir::isa<mlir::rlc::Yield>(last) or
+				last.getPrevNode() != statement.getOperation())
+			mlir::emitError(
+					statement.getLoc(),
+					"Return statement should be the last statement of its code block.");
+		if (mlir::isa<mlir::rlc::ReturnStatement>(last))
+		{
+			statement.erase();
+			continue;
+		}
+		statement->moveAfter(&last);
+		if (last.hasTrait<mlir::OpTrait::IsTerminator>())
+			last.erase();
+	}
+}
+
+// where the statements of a block end, which may be after its return
+static mlir::FileLineColLoc lastLocation(mlir::Block &block)
+{
+	auto location = mlir::cast<mlir::FileLineColLoc>(block.back().getLoc());
+	if (auto *previous = block.back().getPrevNode())
+		if (auto other = mlir::dyn_cast<mlir::FileLineColLoc>(previous->getLoc());
+				other and other.getFilename() == location.getFilename() and
+				other.getLine() > location.getLine())
+			return other;
+	return location;
+}
+
 class mlir::rlc::lsp::LSPModuleInfoImpl
 {
 	public:
@@ -183,8 +225,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			auto loc = mlir::cast<mlir::FileLineColLoc>(decl.getLoc());
 			declarations.emplace_back(
 					locsToRange(loc, firstInstructionLoc), decl.getOperation());
-			auto yieldLoc = mlir::cast<mlir::FileLineColLoc>(
-					decl.getBody().front().back().getLoc());
+			auto yieldLoc = lastLocation(decl.getBody().front());
 			functionAndActionFunctions.emplace_back(
 					locsToRange(loc, yieldLoc), decl.getOperation());
 			// increment the range by one so that if the user
@@ -215,8 +256,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			auto loc = mlir::cast<mlir::FileLineColLoc>(decl.getLoc());
 			declarations.emplace_back(
 					locsToRange(loc, firstInstructionLoc), decl.getOperation());
-			auto yieldLoc = mlir::cast<mlir::FileLineColLoc>(
-					decl.getBody().front().back().getLoc());
+			auto yieldLoc = lastLocation(decl.getBody().front());
 			functionAndActionFunctions.emplace_back(
 					locsToRange(loc, yieldLoc), decl.getOperation());
 		});
@@ -377,7 +417,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 	{
 		auto cls = mlir::dyn_cast<mlir::rlc::ClassType>(
 				mlir::rlc::decayCtxFrmType(access.getValue().getType()));
-		if (not cls or access.getMemberIndex() >= cls.getMembers().size())
+		if (not cls or not cls.isInitialized() or
+				access.getMemberIndex() >= cls.getMembers().size())
 			return "";
 		return cls.getMembers()[access.getMemberIndex()].getName();
 	}
@@ -581,7 +622,8 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		for (mlir::rlc::ClassDeclaration op :
 				 module.getOps<mlir::rlc::ClassDeclaration>())
 		{
-			if (not fits(op.getName()))
+			// the frame of an action function has no name until it is written
+			if (op.getName().empty() or not fits(op.getName()))
 				continue;
 			llvm::lsp::CompletionItem toReturn;
 			toReturn.kind = llvm::lsp::CompletionItemKind::TypeParameter;
@@ -750,6 +792,19 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		return mlir::success();
 	}
 
+	// Whether text is as act pick_round -> PickRound = ro, which has an error
+	// until the template is written.
+	static bool isActionInstance(llvm::StringRef text)
+	{
+		auto [declared, name] = text.split('=');
+		if (declared.size() == text.size() or
+				not declared.trim().consume_front("act "))
+			return false;
+		auto [function, frame] = declared.split("->");
+		return not frame.empty() and not function.contains('(') and
+					 not name.contains('<');
+	}
+
 	mlir::LogicalResult getCompleteType(
 			const llvm::lsp::Position &completePos, llvm::lsp::CompletionList &list)
 	{
@@ -771,6 +826,19 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 
 		if (getCompleteLiteral(completePos, list).succeeded())
 			return mlir::success();
+
+		if (isActionInstance(line.take_front(completePos.character)))
+		{
+			for (auto action : module.getOps<mlir::rlc::ActionTemplate>())
+			{
+				llvm::lsp::CompletionItem item;
+				item.label = action.getFunction().getUnmangledName().str();
+				item.kind = llvm::lsp::CompletionItemKind::Function;
+				item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
+				list.items.push_back(item);
+			}
+			return mlir::success();
+		}
 
 		mlir::Operation *construct = nullptr;
 
@@ -944,7 +1012,9 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 		}
 
 		auto type = memberAccess->getOperand(0).getType();
-		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type))
+		// the frame of an action function with an error has no members
+		if (auto casted = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+				casted and casted.isInitialized())
 		{
 			for (auto field : casted.getMembers())
 			{
@@ -957,12 +1027,43 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 			}
 		}
 
+		// what its trait asks for is all that is known of a T
+		if (auto parameter = mlir::dyn_cast<mlir::rlc::TemplateParameterType>(type);
+				parameter and parameter.getTrait())
+		{
+			auto trait = parameter.getTrait();
+			auto self = trait.getTemplateParameters().back();
+			for (auto [name, asked] : llvm::zip(
+							 trait.getRequestedFunctionNames(),
+							 trait.getRequestedFunctionTypes()))
+			{
+				if (asked.getNumInputs() == 0 or asked.getInput(0) != self)
+					continue;
+				llvm::lsp::CompletionItem item;
+				item.label = name.str();
+				item.kind = llvm::lsp::CompletionItemKind::Function;
+				item.insertTextFormat = llvm::lsp::InsertTextFormat::PlainText;
+				mlir::AttrTypeReplacer replacer;
+				replacer.addReplacement([&](mlir::Type t) -> std::optional<mlir::Type> {
+					if (t != self)
+						return std::nullopt;
+					return type;
+				});
+				item.detail = prettyType(replacer.replace(asked));
+				list.items.push_back(item);
+			}
+		}
+
 		mlir::rlc::ValueTable table;
 		mlir::rlc::OverloadResolver resolver(table);
 
+		// the moves of a copy are those of its own action function
+		auto frame = mlir::dyn_cast<mlir::rlc::ClassType>(type);
+		bool isCopy = frame and mlir::rlc::isTemplateType(frame).failed();
 		for (auto fun : module.getOps<mlir::rlc::FunctionOp>())
 		{
-			if (fun.getType().getNumInputs() == 0)
+			if (fun.getType().getNumInputs() == 0 or
+					(isCopy and isMoveOfTemplate(fun)))
 				continue;
 
 			llvm::DenseMap<mlir::rlc::TemplateParameterType, mlir::Type>
@@ -1250,6 +1351,7 @@ class mlir::rlc::lsp::LSPModuleInfoImpl
 				&context, includes, &lspContext.getSourceManager(), module);
 		auto res = parser.parseFromBuffer(contents, path);
 		findImports(parser);
+		moveReturnsLast(module);
 
 		if (!res)
 		{

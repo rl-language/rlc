@@ -597,6 +597,14 @@ mlir::Value mlir::rlc::OverloadResolver::findOverload(
 	{
 		if (not mlir::isa<mlir::FunctionType>(candidate.getType()))
 			continue;
+		// outside of templates, the copies are the functions to call
+		if (candidate.getDefiningOp() and
+				candidate.getDefiningOp()->hasAttr(
+						mlir::rlc::actionTemplatePartAttr) and
+				llvm::none_of(arguments, [](mlir::Type argument) {
+					return mlir::rlc::isTemplateType(argument).succeeded();
+				}))
+			continue;
 		if (errorEmitter and candidate.getDefiningOp())
 			auto _ = logRemark(
 					candidate.getDefiningOp(),
